@@ -18,7 +18,6 @@
 #include <adapters/Quests/Journal.h>
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
-#include <type_traits>
 #include <utility>
 
 namespace Coop::Native
@@ -257,9 +256,6 @@ void Journal::Bind(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle)
     const ScopedSet presenting(s_replaying, true);
     auto* quest = Quest(aQuest);
     auto* alias = quest ? quest->GetRefAlias(aSlot) : nullptr;
-    // HeldObject refuses every item, so a binding taken from one would never run.
-    static_assert(!std::is_invocable_v<decltype(&BindItem), const HeldObject&, BGSBaseAlias&>);
-    static_assert(!std::is_invocable_v<decltype(&BindItem), TESObjectREFR&, BGSBaseAlias&>);
     if (alias)
         BindItem(HeldItem(aHandle), *alias);
 }

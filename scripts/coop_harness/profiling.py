@@ -457,8 +457,7 @@ class Profiling:
         return "\n".join(lines) + "\n"
 
 
-# Console lines for --route: Whiterun's plains to the city and the inn (cell loads and streaming, as the 2026-11-04
-# playtest walked).
+# Console lines for --route: Whiterun's plains to the city and the inn (cell loads and streaming).
 ROUTES = {
     "whiterun": ["cow Tamriel 0 -4", "cow Tamriel 1 -3", "cow Tamriel 2 -2", "cow Tamriel 3 -1", "cow Tamriel 4 -1",
                  "coc WhiterunOrigin", "coc WhiterunBanneredMare", "coc WhiterunOrigin"],

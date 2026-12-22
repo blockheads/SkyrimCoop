@@ -26,8 +26,8 @@ std::optional<RayHit> CastRayOnce(const float acFrom[3], const float acTo[3], ui
     bhkPickData pick{};
     for (int axis = 0; axis < 3; ++axis)
     {
-        pick.From[axis] = acFrom[axis] * 0.0142875f;
-        pick.To[axis] = acTo[axis] * 0.0142875f;
+        pick.From[axis] = acFrom[axis] / cHavokToGame;
+        pick.To[axis] = acTo[axis] / cHavokToGame;
     }
     pick.FilterInfo = aLayer & 0x7F;
     pick.HitFraction = 1.f;
@@ -90,6 +90,12 @@ std::optional<RayHit> CastRay(const float acFrom[3], const float acTo[3], uint32
             return RayHit{.Distance = glm::distance(cStart, cEnd)};
     }
     return std::nullopt;
+}
+
+bool ActorHit(const RayHit& acHit) noexcept
+{
+    const auto* pForm = acHit.Reference ? TESForm::GetById(acHit.Reference) : nullptr;
+    return pForm && pForm->formType == Actor::Type;
 }
 
 bool HasClearPath(const Actor* apFrom, const Actor* apTo) noexcept

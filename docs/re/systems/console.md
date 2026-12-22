@@ -1,13 +1,12 @@
 # The console
 
-How a console line runs, and how the test harness reads what it printed (`harness/TestHarness/ConsoleOutput.cpp`,
-2026-10-21, verified in IDA).
+How a console line runs, when, and how the test harness reads what it printed (`harness/TestHarness/ConsoleOutput.cpp`,
+read in IDA).
 
 ```
 Console::ExecuteCommand (442672)    echoes the line, splits it, stores each command's text in the
                                     queue (0x1431ACD78, count 0x1431ACD88; Script::sub_21883)
-... later in the frame ...
-Main::Update → Console::RunQueuedCommands (442673)
+Main::Update → Console::RunQueuedCommands (442673), the only caller (0x140659311)
   per queued command: Script::CompileAndRun_Impl (441582, `(Script*, ScriptCompiler*, COMPILER_NAME 1, target ref)`)
     → ScriptCompiler::Compile (21954, `(ScriptCompiler*, Script*, TESObjectREFR* target, COMPILER_NAME, bool)`, read in IDA 1.7.104)
       ignores `target`; resolves inline `ref.cmd` prefixes into `Script::references`
@@ -20,9 +19,11 @@ Main::Update → Console::RunQueuedCommands (442673)
 
 | ID | Function | Notes |
 |---|---|---|
-| 442672 | `Console::ExecuteCommand` | Queues only: nothing has run when it returns. |
-| 442673 | `Console::RunQueuedCommands` | `void ()`, from `Main::Update`. Hooked by the harness (a flag while it runs). |
-| 441582 | `Script::CompileAndRun_Impl` (CommonLibSSE-NG, AE 1.6.1130+) | Hooked by the harness: inside `RunQueuedCommands`, a script whose text (`Script+0x38`) is a waiting harness line takes what is printed on this thread. |
+| 442672 | `Console::ExecuteCommand` | Queues only: nothing has run when it returns. For keys bound to a line (442700), plugins and the harness. |
+| 442673 | `Console::RunQueuedCommands` | `void ()`. Our detour runs it between frames ([below](#lines-run-between-frames)). |
+| 51084 | The Console menu's Enter | Makes a script of the typed text and adds it (52951) to a queue of its own (52950, 0x143258BC8). |
+| 52952 | Runs the typed lines | `void (queue*)`, each through 441582. Our detour runs it between frames too. |
+| 441582 | `Script::CompileAndRun_Impl` (CommonLibSSE-NG, AE 1.6.1130+) | Hooked: a guest's world edits go to the host, and a harness line can name its target. |
 | 51110 | `ConsoleLog::VPrint` (CommonLibSSE-NG; IDA had `ConsoleLog::Print`) | `(ConsoleLog*, fmt, va_list)`: formats into `lastMessage` (`+0x001`), then appends to the history. Only caller: the variadic `ConsoleLog::Log`. Hooked by the harness. |
 
 Natives print their results only in console mode (`TLSData::consoleMode`, TLS `+0x600`; e.g.
@@ -35,7 +36,31 @@ from the main menu runs the whole new game in console mode: the story manager's 
 it checks (`GetIsID >> 0.00`). In the 2,551-plugin pack that was 118 M lines and 15 s of a 31 s `coc` (measured
 2026-11-29 by patching the byte off). The coc handler (22873) only calls `PlayerCharacter::CenterOnCell_Impl`
 (40437, which starts the world from the main menu itself), so the harness's boot `coc` calls 40437 directly
-(`EngineCalls::CenterOnCell`, the vanilla harness too) and prints nothing.
+(`PlayerCharacter::CenterOnCell`, the vanilla harness too) and prints nothing.
+
+## Lines run between frames
+
+`Main::Update` (36564) runs `ExecuteCommand`'s queue after it has started the frame's jobs (35408) and before it waits
+for them (35409). The typed lines run on the main thread while the game is paused (0x14065937F), else on `Job_UI`
+(39042), a job itself. In Skyrim that is safe: an open console pauses the game, and a paused frame starts no jobs. In a
+session no menu pauses ([SessionFlags](../../../Code/sync/time/rules/Menus.cpp)), so a typed line, and every harness
+line, ran beside the AI, animation and script jobs.
+
+It crashed or hung a game in four known ways:
+
+- `coc` ended a fighting wolf's combat while a job updated it
+  ([2026-10-12](../crashes/2026-10-12-wolf-combat-coc.md)).
+- `save` and the script VM's update took two locks in opposite orders
+  ([2026-10-29](../crashes/2026-10-29-synchronous-save-phase.md)).
+- `player.equipspell` destroyed an equipped item's graph holder while 20106 (0x1402FD480) walked the player's
+  equipment slots on a job thread, without a lock: a pure virtual call. Swapping a bow and a spell by line hung a game
+  after 1142 lines, in 31 s.
+- `player.equipitem` cancelled a clip load whose lock 63997 had already taken. The lock stays taken for good, and the
+  next request for it never returns ([animation-file-loads.md](animation-file-loads.md#what-we-do)).
+
+Our detours of 442673 and 52952 do nothing at the engine's own calls. [Frames.cpp](../../../Code/hooks/Intercepts/Frames.cpp)
+runs both queues at the entry of 36564, where no job runs. The lines keep their order and run at most one frame later.
+`load` only queues its request (22941 → 35728), so its timing does not change.
 
 ## What the console prints (1.6.1170, read 2026-10-21)
 
@@ -55,15 +80,14 @@ it checks (`GetIsID >> 0.00`). In the 2,551-plugin pack that was 118 M lines and
 ## A line on a reference
 
 The console takes `ID.command` only for an id starting with a letter (`C2CE8.getlocked`), and `prid` does not carry
-through the harness. The harness's `console` command takes a `target`: its `CompileAndRun_Impl` hook runs that line
-with the reference as the target (the argument the queue fills with the console's selected reference), and a missing
-reference is reported, the line not run. `run_console` sends every `<hex id>.<command>` line that way, so scenarios
-keep writing `f"{npc:X}.disable"`.
+through the harness. The harness's `console` command takes a `target`: the line runs with that reference as the
+target (the argument the queue fills with the console's selected reference). A missing reference is reported and the
+line does not run. `run_console` sends every `<hex id>.<command>` line that way, so scenarios keep writing
+`f"{npc:X}.disable"`.
 
-`scripts/coop_test.py`'s `run_console` waits for its line to run (harness `console` gives a ticket,
-`console_result` its output), logs what it printed, and fails the scenario on `not found`, `Syntax error`,
-`Missing parameter` or `Compiled script not saved`. A line that fails silently (`coc` to no cell) is still the
-scenario's to check.
+The harness serves commands between frames. `console` queues its line, runs the queue and answers with what the line
+printed. `run_console` logs it and fails the scenario on `not found`, `Syntax error`, `Missing parameter` or
+`Compiled script not saved`. A line that fails silently (`coc` to no cell) is still the scenario's to check.
 
 ## Bytecode, function lookup, and spawn / drop handlers (1.7.104 & 1.6.1170, read in IDA)
 

@@ -18,7 +18,6 @@
 #include <adapters/Scripts/Filters.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <algorithm>
-#include <core/ProfileTypes.h>
 #include <core/ReferenceTypes.h>
 #if COOP_TEST_HARNESS
 #include <adapters/Scripts/ScriptObserver.h>

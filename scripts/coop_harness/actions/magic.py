@@ -1,4 +1,5 @@
 """Power selection, native spell events and effects on the two games."""
+from .physics import pressing
 from ..checks import magic as spells
 from ..checks.combat import expected, frames
 from ..common import COMPANIONS_HOUSEKEEPING, STORM_CALL_BOLT, WEREWOLF_BEAST_RACE
@@ -34,25 +35,13 @@ def selected(ctx, game, power, label, *, setup=True):
                  lambda actual: expected(actual, power, "selected power"), 5, setup=setup)
 
 
-def event_mark(ctx, game):
-    mark = reading(ctx, game, "engine_events", since=0).get("next")
-    if type(mark) is not int:
-        raise Inconclusive(f"[{game or 'host'}] missing engine event cursor")
-    return mark
-
-
-def events_since(ctx, game, since, kind, *fields):
-    reply = reading(ctx, game, "engine_events", since=since)
-    events = reply.get("events")
-    if not isinstance(events, list) or any(not isinstance(e, dict) or not e.get("kind") for e in events):
-        raise Inconclusive("invalid engine event history")
-    return dict(since=since, next=reply.get("next"), truncated=reply.get("truncated"),
-                events=[{k: e.get(k) for k in ("seq", "kind", *fields)} for e in events if e["kind"] == kind])
-
-
 def event(ctx, game, since, label, kind, **fields):
-    return until(ctx, label, lambda: events_since(ctx, game, since, kind, *fields),
-                 lambda row: spells.event_problems(row, kind, fields), 5)
+    return until(ctx, label, lambda: events_of(ctx, game, since, kind),
+                 lambda events: spells.event_problems(events, kind, fields), 5)
+
+
+def events_of(ctx, game, since, kind):
+    return [e for e in ctx.engine_events(game, since, strict=True)[0] if e["kind"] == kind]
 
 
 def script_frames(game, prefix):
@@ -72,15 +61,11 @@ def script_frames(game, prefix):
 
 
 def three_words(ctx, game, spell, description):
-    since = event_mark(ctx, game)
+    since = ctx.engine_events(game)[1]
     start = frame(ctx, game)
-    ctx.press(game, "shout")
-    try:
+    with pressing(ctx, game, "shout"):
         until(ctx, "the shout button is held through a full three-word charge",
               lambda: frame(ctx, game), lambda now: frames(now, start, 120), 5)
-    finally:
-        with cleanup(ctx):
-            ctx.release(game, "shout")
     event(ctx, game, since, description, "spell_cast", caster=0x14, spell=spell)
 
 
@@ -114,12 +99,6 @@ class MagicActions:
         if "value" not in response:
             raise Inconclusive(f"[{instance or 'host'}] missing {script}.{name}")
         return response["value"]
-
-    def copy_race_on_host(ctx):
-        """The copy may be recreated. Resolve it and read its race in one observation."""
-        row = status(ctx, "")
-        copy = ctx.other_player(row.get("actors") or {})
-        return ((row.get("world") or {}).get(str(copy), {}).get("identity") or {}).get("race")
 
     def prepare_beast_form(ctx, instance):
         # QA characters bypass the Companions' original-race setup.

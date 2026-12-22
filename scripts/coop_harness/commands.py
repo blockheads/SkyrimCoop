@@ -1,4 +1,5 @@
 """Commands for the co-op harness."""
+from .checks import bodies
 from .source_tags import tags_for
 from pathlib import Path
 import argparse
@@ -34,7 +35,7 @@ from .common import (
     WINDOWS,
 )
 from .duo_lock import TAKEOVER_ENV
-from . import game as game_module
+from . import duo_lock, game as game_module
 from .errors import Inconclusive, TestFailure
 from .follow import Follower
 from .observations import lock_audit_problem
@@ -42,7 +43,7 @@ from .reporting import deployed_hashes
 from .comparisons import (
     active_states,
     describe_world_differences,
-    world_differences,
+    differing,
 )
 from .utilities import (
     atomic_write,
@@ -181,7 +182,6 @@ class Commands:
         passed = False
         try:
             # Both games boot at once, then each is waited for.
-            started = {}
             for name in ("", "client"):
                 _game = ctx.game(name)
                 log(f"--- {name or 'host'} ---")
@@ -189,7 +189,7 @@ class Commands:
                 # a save it loaded itself would be its own world, which it hosts (SteamService::HostWorld).
                 join_at_menu = args.save and name and not load_only
                 launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if join_at_menu else args
-                started[name] = (launch_args, ctx.start_launch(launch_args, run_dir, _game=_game))
+                ctx.start_launch(launch_args, run_dir, _game=_game)
                 if keep and not name:
                     # Only a replacement duo invalidates restart options. Some flows restart just the host.
                     (ctx.host.control / BOOT_FILE).unlink(missing_ok=True)
@@ -199,9 +199,10 @@ class Commands:
                     keep = False
                     raise Inconclusive("the deployed DLLs changed while the duo was starting")
                 if WINDOWS:  # both games share one SkyrimPrefs.ini there (window place): the host reads it first
-                    ctx.await_or_relaunch(launch_args, started.pop(name)[1], run_dir, _game=_game)
-            for name, (launch_args, launcher) in started.items():
-                ctx.await_or_relaunch(launch_args, launcher, run_dir, _game=ctx.game(name))
+                    ctx.await_or_relaunch(_game=_game)
+            if not WINDOWS:
+                for game in ctx.games:
+                    ctx.await_or_relaunch(_game=game)
             if load_only:
                 if args.keep_running:
                     ctx.record_boot(args, run_dir, launch)
@@ -296,16 +297,18 @@ class Commands:
             time.sleep(0.5)
 
     def command_world_diff(ctx, args):
-        differences = world_differences(*ctx.sample_worlds())
+        rows = ctx.shared_world_rows()
+        differences = differing(rows)
+        notes = bodies.comparison_notes(bodies.loosened(rows))
         if not differences:
-            print("in sync: every reference in the loaded cells matches the host's")
+            print("\n".join(["in sync: every reference in the loaded cells matches the host's", *notes]))
             return
         fields = {}
         for changed in differences.values():
             for field in changed:
                 fields[field] = fields.get(field, 0) + 1
         print(f"{len(differences)} references differ (" + ", ".join(f"{f} {n}" for f, n in fields.items()) + ")")
-        for line in describe_world_differences(differences, args.details or None):
+        for line in [*describe_world_differences(differences, args.details or None), *notes]:
             print("  " + line)
         raise SystemExit(1)
 
@@ -1196,10 +1199,8 @@ class Commands:
         if command not in DUO_COMMANDS or getattr(args, "dry_run", False) or \
                 (command == "affected" and not args.run):
             return
-        from .duo_lock import DuoBusy
         if WINDOWS:  # no queue there: refused while another process (an MCP session's duo) holds it
-            from .actions.repro import duo_home, windows_refuse_other
-            return windows_refuse_other(duo_home(), command)
+            return duo_lock.windows_refuse_other(duo_lock.home_of(ROOT, TEST_HOME), command)
         if not (lock := ctx.duo_lock()):
             return
         if threading.current_thread() is threading.main_thread():
@@ -1209,7 +1210,7 @@ class Commands:
         before = {game.name: set(ctx.crash_logs(game.name)) for game in ctx.games}
         try:
             role = lock.acquire(" ".join(sys.argv[1:]), timeout=wait, batch=command in BATCH_COMMANDS)
-        except DuoBusy as error:
+        except duo_lock.DuoBusy as error:
             raise ctx.failure(f"{error} (waits {wait:.0f} s at most, COOP_DUO_WAIT)") from None
         for name, logs in before.items():  # another run of this checkout crashed while this one queued
             ctx.KNOWN_CRASHES[name].update(set(ctx.crash_logs(name)) - logs)

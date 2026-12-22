@@ -263,7 +263,8 @@ void SampleActor(Log& aLog, Actor& aActor, Watch& aWatch)
                                {"flags", capsule.at("flags")},
                                {"filter", capsule.at("filter")},
                                {"at", capsule.at("position")},
-                               {"step", capsule.at("step_velocity")}};
+                               {"step", capsule.at("step_velocity")},
+                               {"tilt", capsule.at("tilt")}};
     if (auto* root = model)
     {
         entry["root"] = Bodies::Coordinates(root->world.translate);

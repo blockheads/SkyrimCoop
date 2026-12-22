@@ -1,4 +1,5 @@
 #include "Combat/CombatController.h"
+#include <Combat/CombatManager.h>
 #include <Actor.h>
 #include <TESObjectREFR.h>
 #include <RTTI.h>
@@ -18,4 +19,14 @@ void CombatController::SetTarget(Actor* apTarget)
     setTarget(this, apTarget);
 }
 
+CombatManager* CombatManager::Get() noexcept
+{
+    POINTER_SKYRIMSE(CombatManager*, manager, 405246);
+    return *manager.Get();
+}
 
+float CombatManager::GetLowestStealthPoints(Actor* apActor) noexcept
+{
+    ENGINE_FUNCTION(lowest, 46877);
+    return lowest(this, apActor);
+}

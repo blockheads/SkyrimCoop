@@ -24,7 +24,7 @@ observations. Python returns the original input label on the delivered result.
 Each shortcut prints a `[staging]` line. The runner saves `controls` in flow history, failure
 evidence, soak results and playthrough steps. A failure snapshot precedes runner restoration.
 The full flow includes cleanup. Counts describe RPC attempts from both games. File controls
-(`boot.txt`, `session.txt`, `console.txt`) record `written` separately from any game reply.
+(`boot.txt`, `session.txt`, and `console.txt` for the vanilla stand-in) record `written` separately from any game reply.
 The recorded tool transcript includes nested calls in each top-level entry. Exported comments
 flag staging, unclassified calls and setup carried over from before recording. These annotations
 leave playback and verdicts unchanged.

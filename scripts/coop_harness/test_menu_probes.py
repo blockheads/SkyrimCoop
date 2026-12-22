@@ -7,22 +7,16 @@ from .actions import play_verbs
 from .actions.play_verbs import PlayerVerbs
 from .actions.session import SessionActions
 from .common import ACTIVATE_KEY, ENTER_KEY, FLAMES, IRON_SWORD, QUANTITY_PROMPT, TAB_KEY, TYPED_KEYS
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive
 from .actions import menus
 from .actions import personal_state
+from .offline import Failed as Failure, polls
 from .scenarios.world.host_map_keeps_world_running import player_reads_both_maps
-
-
-def wait(label, observe, timeout, *, explain=None, **kwargs):
-    for _ in range(3):
-        if result := observe():
-            return result
-    raise Failure(f"Timed out after {timeout}s: {label} {explain() if explain else ''}")
 
 
 class MenuProbes(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        self.ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         self.ctx.menu_flags.side_effect = lambda game, name: PlayerVerbs.menu_flags(self.ctx, game, name)
         self.rpc = self.ctx.game.return_value.rpc
 
@@ -36,6 +30,7 @@ class MenuProbes(unittest.TestCase):
         ctx.container_items.side_effect = lambda *_: {15: next(left)}
         ctx.player_command.return_value = dict(name="Gold")
         ctx.menu_var.side_effect = lambda game, menu, path: alpha if path == QUANTITY_PROMPT else 2
+        self.rpc.return_value = dict(ok=True, value=["Gold"])
         ctx.tap_key.reset_mock()
         with patch.object(play_verbs, "trace_summary", return_value={}):
             PlayerVerbs.loot(ctx, "client", "chest", "Gold")
@@ -128,7 +123,7 @@ class MenuProbes(unittest.TestCase):
         players = personal_state.PersonalStates(self.ctx)
         with patch.object(personal_state, "WINDOWS", False):
             self.ctx.player_command.return_value = held(FLAMES)
-            with self.assertRaisesRegex(Failure, "already equipped"):
+            with self.assertRaisesRegex(Inconclusive, "already equipped"):
                 players.guest_presses_flames_key()
             self.ctx.hold_key.assert_not_called()
             self.ctx.player_command.side_effect = [held(0), held(0), held(FLAMES)]

@@ -520,9 +520,7 @@ TEST_CASE_METHOD(RewardGames, "A guest removing untouched base-container items u
     REQUIRE(host.HostItems()->CountItem(ben, kGold) == 140);
     REQUIRE(host.HostItems()->CountItem(ben, dagger.base) == 1);
 
-    // Downstream coverage of what follows the 16059 removal notice (RunItemRemoval is unit-tested
-    // in item_removal_call_tests.cpp): once GameInput::changed receives the removed base items,
-    // the guest reconciles its bag and updates the host's record.
+    // The 16059 hook names each removed item. The guest then reads its bag again and updates the host's record.
     away.bag.bag.erase(goldStack);
     away.bag.bag.erase(dagger);
     GameInput input;

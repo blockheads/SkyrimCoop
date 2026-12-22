@@ -2,7 +2,6 @@
 and the recorder that turns a session's calls into a scenario. The MCP server (scripts/coop_mcp.py) calls these;
 scenarios can too."""
 import contextlib
-import inspect
 import json
 import collections
 import math
@@ -11,12 +10,14 @@ import re
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-from .. import controls
+from .physics import discard
+from .. import controls, duo_lock
 from ..common import BOOT_FILE, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import actor_world, body_problems, flatten
 from ..checks import Missing, recorded
+from ..duo_lock import DuoBusy, DuoLock, home_of
+from ..pair_reuse import KEEPER, KEPT_FILE
 from ..evidence import check as verify, sample, until
 from . import expectations
 from .expectations import screens, settled
@@ -126,72 +127,16 @@ def game_differences(host, guest):
     return {key: pair for key, pair in changes(host, guest).items() if not key.startswith(UNCOMPARED)}
 
 
-def duo_home():
-    """The main checkout's build/coop-test, where every worktree's duo lock lives (COOP_DUO_HOME overrides). Kept here, not
-    duo_lock.home_of: mcp_reload keeps a running server's duo_lock module, which may predate it."""
-    if home := os.environ.get("COOP_DUO_HOME"):
-        return Path(home)
-    common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                            capture_output=True, text=True).stdout.strip()
-    return (Path(common).parent if common else ROOT).joinpath("build/coop-test").resolve()
-
-
-# Windows has no shared queue (duo_lock needs flock): the process that claimed the duo owns it until its duo_stop or
-# its end, and no other process may drive or stop those games.
-WINDOWS_HOLD = "windows-hold.json"
-
-
-def windows_holder(home):
-    """The live process holding the duo on Windows ({pid, created, what}), or None."""
-    import psutil
-    try:
-        holder = json.loads((Path(home) / WINDOWS_HOLD).read_text())
-        if psutil.Process(holder["pid"]).create_time() == holder["created"]:
-            return holder
-    except (OSError, ValueError, KeyError, TypeError, psutil.Error):
-        pass
-    return None
-
-
-def held_here(holder):
-    """Whether this process, or one it descends from, is the holder."""
-    import psutil
-    me = psutil.Process()
-    return holder["pid"] in {me.pid, *(parent.pid for parent in me.parents())}
-
-
-def windows_claim(home, what):
-    """Takes the Windows hold, or keeps this process's (or an ancestor's); refused while another process holds it."""
-    import psutil
-    if holder := windows_holder(home):
-        if not held_here(holder):
-            raise TestFailure(f"the duo is held by process {holder['pid']} ({holder.get('what')}): one duo at a time "
-                              "on Windows, free at its duo_stop or when that process ends")
-        return "holder"
-    Path(home).mkdir(parents=True, exist_ok=True)
-    me = psutil.Process()
-    (Path(home) / WINDOWS_HOLD).write_text(json.dumps({"pid": me.pid, "created": me.create_time(), "what": what}))
-    return "holder"
-
-
-def windows_refuse_other(home, doing):
-    """Refuses `doing` while a process other than this one (or its ancestors) holds the Windows duo."""
-    if (holder := windows_holder(home)) and not held_here(holder):
-        raise TestFailure(f"{doing}: not ours, process {holder['pid']} holds the duo ({holder.get('what')})")
-
-
 class ReproActions:
-    # --- The duo's lock (coop_harness/duo_lock.py); on Windows the hold above (no queue) ---
+    # --- The duo's lock (coop_harness/duo_lock.py); on Windows its hold without a queue ---
 
     def duo_lock(ctx, name=None):
         if WINDOWS:
             return None
         if getattr(ctx, "DUO_LOCK", None) is None:
-            from ..duo_lock import DuoLock
             stop_env = [f"{k}={v}" for k, v in (PACK["pin_env"].items() if PACK else [("COOP_PACK", "0")])]
-            ctx.DUO_LOCK = DuoLock(duo_home(), ROOT, name or os.environ.get("COOP_DUO_NAME") or ROOT.name,
-                                   # A server started before the second pair keeps a lock class that only knows pair 1.
-                                   **({} if PAIR == 1 else {"pair": PAIR}),
+            ctx.DUO_LOCK = DuoLock(home_of(ROOT, TEST_HOME), ROOT, name or os.environ.get("COOP_DUO_NAME") or ROOT.name,
+                                   pair=PAIR,
                                    # COOP_PACK and the pair as this hold's games run: a waiter's stop looks in our prefixes
                                    stop_command=["env", *stop_env, f"{PAIR_ENV}={PAIR}", sys.executable,
                                                  str(ROOT / "scripts/coop_test.py"), "stop"])
@@ -203,25 +148,21 @@ class ReproActions:
     def duo_claim(ctx, owner, what, wait_seconds=0, keep_place=False, capped=False):
         """Holds the shared duo (or joins this checkout's hold), waiting up to wait_seconds in the queue. capped: an
         interactive hold, which the first in line takes after its cap (duo_lock.over_cap)."""
-        from ..duo_lock import DuoBusy
         if WINDOWS:
-            return windows_claim(duo_home(), what)
+            return duo_lock.windows_claim(home_of(ROOT, TEST_HOME), what)
         if not (lock := ctx.duo_lock(owner)):
             return None
         try:
-            # mcp_reload keeps a running server's duo_lock module: one loaded before the cap takes no `capped`.
-            extra = {"capped": capped} if "capped" in inspect.signature(lock.acquire).parameters else {}
-            role = lock.acquire(what, timeout=wait_seconds, keep_place=keep_place, **extra)
+            role = lock.acquire(what, timeout=wait_seconds, keep_place=keep_place, capped=capped)
         except DuoBusy as error:
             raise ctx.failure(str(error)) from None
-        if role == "joined" and getattr(lock, "take_kept", None) and lock.take_kept(capped=capped):
+        if role == "joined" and lock.take_kept(capped=capped):
             ctx.stop_kept_pair()  # the pair `run` kept is not this session's: it boots its own
             role = "holder"
         return role
 
     def stop_kept_pair(ctx):
         """Stops the pair a `run` of this checkout kept (suite.SharedPair.keep), once its hold is this process's."""
-        from ..pair_reuse import KEPT_FILE
         (ctx.host.control / KEPT_FILE).unlink(missing_ok=True)
         ctx.stop_duo()
 
@@ -230,11 +171,11 @@ class ReproActions:
         leaves the queue. Refused otherwise unless this process holds it: never stop a duo someone else started."""
         if WINDOWS:
             try:
-                windows_refuse_other(duo_home(), "duo_stop")
+                duo_lock.windows_refuse_other(home_of(ROOT, TEST_HOME), "duo_stop")
             except TestFailure as error:
                 raise ctx.failure(str(error)) from None
             ctx.stop_duo()
-            (duo_home() / WINDOWS_HOLD).unlink(missing_ok=True)
+            (home_of(ROOT, TEST_HOME) / duo_lock.WINDOWS_HOLD).unlink(missing_ok=True)
             return "freed"
         lock = ctx.duo_lock(owner)
         if lock and lock.role == "queued":
@@ -263,7 +204,7 @@ class ReproActions:
         if not lock or not lock.role:
             return
         if lock.role == "holder" and ctx.duo_games_running():
-            if lock.park([sys.executable, str(ROOT / "scripts/duo.py"), "keep"]):
+            if lock.park(KEEPER):
                 print(f"{pair_label(PAIR)}: games left running; a keeper holds it until `coop_test.py stop` "
                       f"(or {IDLE_MINUTES:.0f} idle minutes)", file=sys.stderr)
                 return
@@ -276,18 +217,6 @@ class ReproActions:
         return [line.split(None, 1)[0] for line in listing if "SkyrimSE.exe" in line and folder.lower() in line.lower()]
 
     # --- Handles: a repro's names for what it staged, per game ---
-
-    def graph_watch(ctx, seconds=60.0, every=0.25, lasting=2.0, limit=10, ids=()):
-        """Owner against copy, both read live, for NPCs on both games: the runs apart for `lasting` s or more (`scenario`
-        runs this watch over each flow). `ids`: owner form ids; else the first `limit` pairs at each look."""
-        wanted = {int(i, 16) if isinstance(i, str) else i for i in ids}
-        watch = ctx.graph_watch_start(every, lasting, wanted, limit)
-        watch["stop"].wait(seconds)
-        watch["stop"].set()
-        watch["thread"].join(10)
-        apart, start = watch["apart"], watch["started"]
-        return {"actors": [f"{owner:X}" for owner in sorted(watch["actors"])], "samples": apart.samples,
-                "apart": [{**run, "actor": f"{run['actor']:X}", "at": round(run["at"] - start, 1)} for run in apart.finish(time.time())]}
 
     def handles(ctx):
         if not hasattr(ctx, "REPRO_HANDLES"):
@@ -591,18 +520,18 @@ class ReproActions:
             if ctx.load_home("").get("cell_name"):
                 return spot
             x, y, z = spot  # A story save's home is no flat hall: the stage lies on the ground there.
-            ground = (ctx.player_command("", {"cmd": "ray", "from": [x, y, z + 200.0], "to": [x, y, z - 500.0]}) or {}).get("ray") or {}
-            if not ground.get("hit"):
+            floor = ctx.floor_beneath("", x, y, z - 150, span=350)
+            if floor is None:
                 raise ctx.failure(f"no floor under the stage at {[round(v) for v in spot]}")
-            return [x, y, ground["point"][2]]
+            return [x, y, floor]
         heading = ctx.player_snapshot("")["placement"]["rotation"][2]
         reach = gap + 100.0 * index
         x, y = here[0] + math.sin(heading) * reach, here[1] + math.cos(heading) * reach
         chest = [here[0], here[1], here[2] + 100.0]
-        floor = (ctx.player_command("", {"cmd": "ray", "from": [x, y, here[2] + 200.0], "to": [x, y, here[2] - 500.0]}) or {}).get("ray") or {}
-        if not floor.get("hit"):
+        floor = ctx.floor_beneath("", x, y, here[2] - 150, span=350)
+        if floor is None:
             raise ctx.failure(f"no floor {reach:.0f} units ahead of the host at {[round(v) for v in here]}: turn, or stage elsewhere")
-        goal = [x, y, floor["point"][2]]
+        goal = [x, y, floor]
         sight = (ctx.player_command("", {"cmd": "ray", "from": chest, "to": [x, y, goal[2] + 100.0]}) or {}).get("ray") or {}
         if sight.get("hit"):
             raise ctx.failure(f"something stands between the host and the spot {reach:.0f} units ahead: {sight}")
@@ -701,13 +630,12 @@ class ReproActions:
     def describe_bodies(ctx, refs, mine):
         """Each game's body of the object (motion, awake, speed), how far apart the games show it, and how near the
         other game's copy of the swinging player stands to it there."""
-        games = {"host": "", "guest": "client"}
-        bodies = {who: ctx.body_of(games[who], ref) for who, ref in refs.items()}
+        bodies = {who: ctx.body_of(INSTANCE[who], ref) for who, ref in refs.items()}
         parts = [f"{who} motion {b['motion']} {'awake' if b['awake'] else 'asleep'} {math.hypot(*b['velocity']):.2f} units/s"
                  for who, b in bodies.items()]
         parts.append(f"{math.dist(bodies['host']['position'], bodies['guest']['position']):.2f} units apart")
         other = "host" if mine == "guest" else "guest"
-        if (copy := ctx.other_player_position(games[other])) is not None:
+        if (copy := ctx.other_player_position(INSTANCE[other])) is not None:
             parts.append(f"the {mine}'s copy {math.dist(copy[:2], bodies[other]['position'][:2]):.0f} units from the {other}'s")
         return ", ".join(parts)
 
@@ -729,8 +657,7 @@ class ReproActions:
         instance = "client" if game in ("guest", "client") else ""
         mine = "guest" if instance else "host"
         refs = {"host": ctx.resolve(name, "host"), "guest": ctx.resolve(name, "guest")}
-        games = {"host": "", "guest": "client"}
-        where = lambda who: ctx.body_of(games[who], refs[who])["position"]
+        where = lambda who: ctx.body_of(INSTANCE[who], refs[who])["position"]
         ctx.draw(instance)
         # Still and agreeing for a second, by place (the host can keep a resting body awake, creeping under 0.1
         # units/s). A placed object settling, or the host's rolling one played on the guest, would pass for a knock.
@@ -751,7 +678,7 @@ class ReproActions:
             ctx.wait_for(f"{name} still lies still with the player before it", still_for(1.0, True), seconds * 3)
             # Keyframed on the other game's frames it is massless: the swing's impulse would be 0 (38628).
             ctx.wait_for(f"[{mine}] {name} is its own to hit (dynamic, not played on the host's frames)",
-                         lambda: ctx.body_of(games[mine], refs[mine])["motion"] not in (4, 5), seconds * 3)
+                         lambda: ctx.body_of(INSTANCE[mine], refs[mine])["motion"] not in (4, 5), seconds * 3)
         except TestFailure as failure:
             raise ctx.failure(f"{failure}: {ctx.describe_bodies(refs, mine)}") from None
         starts = {who: where(who) for who in refs}
@@ -761,7 +688,7 @@ class ReproActions:
         ctx.attack(instance)
         seen = {"woke": False, "speed": 0.0, "velocity": [0.0, 0.0, 0.0], "off": 0.0}
         def knocked():
-            body = ctx.body_of(games[mine], refs[mine])
+            body = ctx.body_of(INSTANCE[mine], refs[mine])
             speed = math.hypot(*body["velocity"])
             seen["woke"] |= body["awake"]
             if speed > seen["speed"]:
@@ -812,31 +739,6 @@ class ReproActions:
             if cut_now(state):
                 return {"swings": len(healths), "healths": healths}
         raise ctx.failure(f"[{mine}] {swings} swings did not cut {name}: health after each {healths}, now {state}")
-
-    def guest_gets_rest(ctx, name, seconds=10):
-        """The host's moving object stops; within 2 s the guest places the host's rest of it (its `BodyService: placed
-        the owner's rest` line: no readout tells a placed rest from frames still played) and shows it at the host's
-        place, though Havok may keep the host's island awake (physics-sync.md, "One rule": rest from a body's own
-        motion). Returns whether the host's stayed awake."""
-        refs = {"host": ctx.resolve(name, "host"), "guest": ctx.resolve(name, "guest")}
-        body = lambda game, who: ctx.body_of(game, refs[who])
-        log = ctx.plugin_log("client")
-        logged = log.stat().st_size
-        ctx.settled(refs["host"], still_for=0.5, timeout=seconds)
-        rest_line = re.compile(rf"BodyService: placed the owner's rest of 0*{refs['guest']:X} body")
-        seen = {}
-        def rested():
-            host, guest = body("", "host"), body("client", "guest")
-            with log.open("rb") as file:
-                file.seek(logged)
-                seen["rest"] = bool(rest_line.search(file.read().decode(errors="replace")))
-            seen.update(host_awake=host["awake"], motion=guest["motion"], apart=round(math.dist(host["position"], guest["position"]), 2))
-            return seen["rest"] and guest["motion"] != 4 and seen["apart"] < 1.0
-        try:
-            ctx.wait_for(f"[guest] {name} has the host's rest", rested, 2)
-        except TestFailure as failure:
-            raise ctx.failure(f"{failure}: {seen}") from None
-        return {"host_awake": seen["host_awake"]}
 
     def unstage(ctx):
         """Removes what stage made (objects, spawned NPCs, out of the follower slot first) in both games and thaws the world."""
@@ -968,8 +870,7 @@ class ReproActions:
         if handle not in ctx.handles() or "host" not in ctx.handles()[handle]:
             return
         form = ctx.resolve(handle, "host")
-        ctx.console_on("", f"{form:08X}.disable")
-        ctx.console_on("", f"{form:08X}.markfordelete")
+        discard(ctx, "", form)
 
     # --- watch: what is going on, without a throwaway script ---
 
@@ -1044,23 +945,6 @@ class ReproActions:
         return {"scenario": str(path)}
 
     # --- observe and expect ---
-
-    def reference_follows(ctx, name, field, seconds=300.0, within=5.0):
-        """Observe a real change, then require the guest to show that exact value."""
-        def read(instance, game):
-            ref = ctx.resolve(name, game)
-            value = ctx.world_state(instance, [ref]).get(ref)
-            for key in field.split("."):
-                value = value.get(key) if isinstance(value, dict) else None
-            if value is None:
-                raise Missing(f"[{game}] {name} has no {field}")
-            return value
-
-        start = settled(ctx, f"[host] initial {name} {field}", lambda: read("", "host"), lambda _: [], 0)
-        change = until(ctx, f"[host] {name} {field} changes from {start}", lambda: read("", "host"),
-                       lambda current: [f"still {start!r}"] if recorded.equal(current, start) else [], seconds)
-        until(ctx, f"[guest] {name} {field} follows the change to {change!r}", lambda: read("client", "guest"),
-              lambda current: recorded.values({"guest": current}, change, field), within)
 
     def sky(ctx, instance, region=0):
         """That game's sky (the harness's sky command): weather, last (fading out), pct, override, default, region,

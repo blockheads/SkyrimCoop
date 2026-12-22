@@ -220,13 +220,14 @@ def agreement(ctx, name):
         # A created reference has its id in brackets. A placed one starts with the id.
         return name == "all" or any(label.startswith(f"{ref:X} ") or f"({ref:X} on " in label for ref in refs)
 
-    differences = ctx.check_world(getattr(ctx, "SCENE_KNOWN_WORLD", set()))
+    notes = []
+    differences = ctx.check_world(getattr(ctx, "SCENE_KNOWN_WORLD", set()), notes=notes)
     world = {label: fields for label, fields in differences.items() if named(label)}
     problems = actor + describe_world_differences(world, 8)
     sample(ctx, f"{name}: actor and world", dict(refs=refs, actors=actor, world=world), problems)
     if problems:
         raise ctx.failure(f"{name}: the games disagree: " + " | ".join(problems[:8]))
-    return {"agree": True}
+    return {"agree": True, "notes": notes}
 
 
 def rest(ctx, name, game, other, within, seconds):

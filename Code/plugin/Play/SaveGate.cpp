@@ -108,8 +108,6 @@ SaveRequest Request(Hooks::SaveCall aCall)
         return SaveRequest::Save;
     case Journal:
         return SaveRequest::Journal;
-    case Console:
-        return SaveRequest::Console;
     case Autosave:
         return SaveRequest::Autosave;
     case Quicksave:
@@ -160,9 +158,7 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         return false;
     if (action == SaveAction::Defer)
     {
-        if (aCall == Hooks::SaveCall::Console && !name)
-            return Refuse(request, *view, SaveFailure::NativeFailed);
-        s_deferred.Post({view->world, aCall, aSave});
+        s_deferred.Post({view->world, aSave});
         return true;
     }
     // The last party may already have ended. This also protects ordinary solo saves.

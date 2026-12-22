@@ -3,14 +3,12 @@ from contextlib import contextmanager
 
 from .inventory import count_now
 from .menus import OpenMenu, opened
-from .physics import place_before
-from ..checks import menus as rules
+from ..checks import PLAYERS, menus as rules
 from ..common import DOOR_CLOSED
 from ..errors import cleanup
 from ..evidence import observing, until
 
 PICKING, LOCKPICK = "Lockpicking Menu", 0xA
-PLAYERS = ("host", "guest")
 
 
 @contextmanager
@@ -55,7 +53,7 @@ class LockedDoor:
         try:
             if not had_pick:
                 ctx.console_on(player, f"player.additem {LOCKPICK:X} 1")
-            place_before(ctx, player, self.ref, 100)
+            ctx.place_before(player, self.ref, 100)
             with observing(f"[{player}] aiming at the locked door"):
                 ctx.activate_ref(player, self.ref, "the locked door")
             with opened(ctx, player, PICKING, LockMenu, seconds=5) as menu:

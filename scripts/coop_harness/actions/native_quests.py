@@ -1,8 +1,10 @@
 """Shared quests and gifts to NPCs, from the journals of two freshly loaded games."""
 from contextlib import contextmanager
 
-from .inventory import chest_list, guest_record, open_menus
-from ..checks import Missing, inventory, quests
+from ..checks.population import one, representative
+from .native_tools import guest_chat_marker
+from .inventory import chest_list, list_texts, guest_record, open_menus
+from ..checks import PLAYERS, inventory, Missing, quests
 from ..checks.story import expected
 from ..common import (
     ACTIVATE_KEY, CR03_QUEST, GOLDEN_CLAW_QUEST, HOME_CELL, ITEM_LISTS, LUTE_QUEST, SWEETROLL,
@@ -10,7 +12,7 @@ from ..common import (
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
-from . import native_followers, pickup, population
+from . import pickup, population
 
 MOSS_MOTHER, VALDR, HEALING = 0x376EE, 0x411B9, 0x3EADD
 MOSS_MOTHER_LOCATION = 0x1927E
@@ -123,53 +125,26 @@ class SharedQuest:
 
 def world_script_sets_stage(ctx, who, quest, stage):
     """A quest's own script (no caller, no player's action) sets the stage on that game; done when its VM call returns.
-    On the guest it is not the supported personal request (Dispatch::PapyrusCall::Suppress), so nothing is sent; a
-    sweet roll then makes a round trip to the host's record, after anything the guest sent before it."""
+    On the guest it is not the supported personal request (Dispatch::PapyrusCall::Suppress), so nothing is sent."""
     ctx.script_answer(who, "Quest", "SetCurrentStageID", [stage], on=quest)
-    if who != "guest":
-        return
-    def counted(label, count):
-        if type(count) is not int:  # None: the guest is unavailable to the host's record
-            raise Missing(f"{label} unreadable ({count!r})")
-        return count
-
-    def readable(label):
-        return lambda count: counted(label, count) is None or []
-
-    record = guest_record(ctx, SWEETROLL)
-    check(ctx, "the host's record of the guest's sweet rolls", record, readable("host record"), setup=True)
-    own = ctx.item_count("guest", 0x14, SWEETROLL)
-    check(ctx, "the guest's sweet rolls", own, readable("guest count"), setup=True)
-    added = False
-    ctx.console_on("guest", f"player.additem {SWEETROLL:X} 1")
-    try:
-        until(ctx, "the guest holds its added sweet roll", lambda: ctx.item_count("guest", 0x14, SWEETROLL),
-              lambda count: [] if counted("guest count", count) == own + 1 else [f"guest {count}, expected {own + 1}"],
-              5, setup=True)
-        added = True
-        until(ctx, "the host records the guest's later sweet roll", lambda: guest_record(ctx, SWEETROLL),
-              lambda count: [] if counted("host record", count) == record + 1 else [f"host record {count}, expected {record + 1}"],
-              10, setup=True)
-    finally:
-        if added:  # only the roll this step added: never one the guest had before
-            with cleanup(ctx):
-                ctx.console_on("guest", f"player.removeitem {SWEETROLL:X} 1")
+    if who == "guest":
+        guest_chat_marker(ctx)
 
 
 def read(ctx, quest=LUTE_QUEST, **options):
     request = {"cmd": "quest_status", "quest": quest, **options}
     if not options.get("stop"):
-        return {who: ctx.player_command(who, request) for who in pickup.PLAYERS}
+        return {who: ctx.player_command(who, request) for who in PLAYERS}
     # A partial arm or a failed stop on one game must still release the other probe.
     stopped = {}
-    for who in pickup.PLAYERS:
+    for who in PLAYERS:
         with cleanup(ctx):
             stopped[who] = ctx.player_command(who, request)
     return stopped
 
 
 def journals(ctx, quest=LUTE_QUEST):
-    statuses = {who: ctx.game(who).read_status(live=True) or {} for who in pickup.PLAYERS}
+    statuses = {who: ctx.game(who).read_status(live=True) or {} for who in PLAYERS}
     for who, status in statuses.items():
         if (status.get("session") or {}).get("world_ready") is not True:
             raise Missing(f"{who} world unavailable")
@@ -184,7 +159,7 @@ def guest_speaker(ctx, form):
           lambda ready: expected(ready, True, "takes input"), 15, setup=True)
 
     def ready(host, guest):
-        return population.representative(host, guest, population.one(host, "form", form))
+        return representative(host, guest, one(host, "form", form))
 
     actors = population.observe(ctx, f"{form:X} is alive with one ready copy", ready, timeout=20)
     return ready(actors["host"]["actors"], actors["guest"]["actors"])["form"]
@@ -196,17 +171,11 @@ def gift_list(ctx):
         menus = open_menus(ctx, "guest")
         if menus is None or "GiftMenu" not in menus:
             return dict(menus=menus)
-        path = ITEM_LISTS + ".ItemsList.entryList"
-        count = ctx.menu_var("guest", "GiftMenu", path + ".length")
-        if type(count) not in (int, float) or count < 0 or not float(count).is_integer():
-            raise Inconclusive(f"unreadable gift list length {count!r}")
-        return dict(menus=menus, entries=[ctx.menu_var("guest", "GiftMenu", f"{path}.{i}.text")
-                                          for i in range(int(count))])
+        return dict(menus=menus, entries=list_texts(ctx, "guest", "GiftMenu"))
 
-    row = until(ctx, "[guest] gift list", listing, quests.gift_entries, 15)
+    until(ctx, "[guest] gift list", listing, quests.gift_entries, 15)
     check(ctx, "[host] stays out of guest's gift menu", open_menus(ctx, "host"),
           lambda menus: inventory.menu_state(menus, "GiftMenu", False))
-    print(f"[guest] gift list {row['entries']}")
 
 
 def host_stacks(ctx):
@@ -227,7 +196,6 @@ def host_gift_stack(ctx):
                                        for f in s["frames"])]
     check(ctx, "host waits for the gift selection",
           dict(calls=calls, count=len(stacks), related=related[:3] or stacks[:3]), quests.gift_stack_problems)
-    print(f"Host waiting for a gift selection {calls[0]}")
     return calls[0]["id"]
 
 
@@ -256,7 +224,7 @@ def wait_for_fragment(ctx, stack_id):
 
 
 def potions(ctx):
-    return tuple(ctx.item_count(player, 0x14, HEALING) for player in pickup.PLAYERS)
+    return tuple(ctx.item_count(player, 0x14, HEALING) for player in PLAYERS)
 
 
 def potion_stock(ctx):
@@ -312,7 +280,7 @@ class PotionForValdr:
     def guest_offers_potion(self):
         """Valdr asks for help himself (B31F1 opens a blocking branch). The guest offers the potion."""
         self.ctx.activate_on("guest", self.copy)
-        native_followers.pick_line(self.ctx, "guest", self.copy, 0xB31F0, 0x40F7E)
+        self.ctx.pick_with_keys("guest", 0xB31F0, 0x40F7E)
 
     def expect_menu_only_for_guest(self):
         gift_list(self.ctx)
@@ -368,7 +336,7 @@ class SuppliesFromAlvor:
 
     def guest_asks(self):
         self.ctx.activate_on("guest", self.copy)
-        native_followers.pick_line(self.ctx, "guest", self.copy, 0x2D74B)
+        self.ctx.pick_with_keys("guest", 0x2D74B)
 
     def expect_menu_only_for_guest(self):
         gift_list(self.ctx)

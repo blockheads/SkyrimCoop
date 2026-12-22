@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <RTTI.h>
+#include <TESQueuedHandles.h>
 #include <VersionDb.h>
 #include <Functions/Core.h>
 
@@ -33,6 +34,12 @@ ProcessLists* ProcessLists::Get() noexcept
     POINTER_SKYRIMSE(ProcessLists*, processLists, 400315);
 
     return *processLists.Get();
+}
+
+TESQueuedHandles* TESQueuedHandles::Get() noexcept
+{
+    POINTER_SKYRIMSE(TESQueuedHandles*, queuedHandles, 400332);
+    return *queuedHandles.Get();
 }
 
 std::vector<uint32_t> ProcessLists::GetPlayingVisualFormIds(uint32_t aRefHandle) noexcept

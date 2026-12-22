@@ -1,4 +1,5 @@
 #include <Forms/TESObjectCELL.h>
+#include <Havok/bhkCollision.h>
 #include <Havok/Raycast.h>
 #include <Havok/bhkCharacterController.h>
 #include <PlayerCharacter.h>
@@ -53,16 +54,10 @@ Json Capsule(const Actor& aPlayer)
     const auto* capsule = Controller(aPlayer);
     if (!capsule)
         return {{"found", false}};
-    constexpr float scale = bhkCharacterController::kHavokToGame;
+    constexpr float scale = cHavokToGame;
     // The player's proxy slope reads zero on 1.7.104. terrain.py supplies its documented estimate.
     return {{"found", true}, {"radius", capsule->radius * scale}, {"height", capsule->height * scale},
             {"actor_height", capsule->actorHeight * scale}, {"scale", capsule->scale}};
-}
-
-bool ActorHit(const GameRaycast::RayHit& aHit)
-{
-    const auto* form = aHit.Reference ? TESForm::GetById(aHit.Reference) : nullptr;
-    return form && form->formType == Actor::Type;
 }
 
 // A failed pick is distinct from open air. Retry this whole column on a fresh frame.
@@ -85,7 +80,7 @@ std::optional<Json> Column(float aX, float aY, float aTop, float aBottom)
             break;
         const float z = hit->Point[2];
         from = z - 4.f;
-        if (ActorHit(*hit))
+        if (GameRaycast::ActorHit(*hit))
             continue;
         long room = -1;
         if (hit->Normal[2] > 0.5f)
@@ -98,7 +93,7 @@ std::optional<Json> Column(float aX, float aY, float aTop, float aBottom)
                     return {};
                 if (!ceiling->Hit)
                     break;
-                if (!ActorHit(*ceiling))
+                if (!GameRaycast::ActorHit(*ceiling))
                 {
                     room = std::lround(ceiling->Point[2] - z);
                     break;

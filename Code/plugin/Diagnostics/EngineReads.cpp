@@ -105,14 +105,10 @@ Attention ReadAttention(Actor& aActor, ActorRead aRead)
 
     // The ProcessTracking gate (38009) can ignore populated slots, notably off screen.
     POINTER_SKYRIMSE(Setting, disabled, 381267);
-    POINTER_SKYRIMSE(float, normal, 370871);
-    POINTER_SKYRIMSE(float, large, 370879);
-    const auto* race = aActor.race;
-    const auto* distance = race && race->size == TESRace::kSizeExtraLarge ? large.Get() : normal.Get();
     const auto* setting = disabled.Get();
-    if (!distance || !setting)
+    if (!setting)
         return read;
-    const float range = *distance;
+    const float range = aActor.HeadTrackRange();
     const auto& p = aActor.position;
     const auto& q = player->position;
     const auto* controller = middle ? middle->charController : nullptr;
@@ -129,7 +125,7 @@ Attention ReadAttention(Actor& aActor, ActorRead aRead)
         .Range = range,
         .FarFromPlayer = std::hypot(p.x - q.x, p.y - q.y, p.z - q.z) > range && aActor.GetFaceGenAnimationData(),
         .TrackingOn = (aActor.actorState.flags2 & 8) != 0,
-        .RaceTracks = race && (race->raceFlags & TESRace::kUseHeadTrackAnims) != 0,
+        .RaceTracks = aActor.race && (aActor.race->raceFlags & TESRace::kUseHeadTrackAnims) != 0,
         .Has3D = aActor.GetNiNode() != nullptr,
         .Player = &aActor == player,
         .ThirdPerson = camera && camera->state && camera->state->id >= TESCameraState::kThirdPerson});
@@ -159,7 +155,7 @@ nlohmann::json BodyPose(Actor& aActor)
         if (!hit || !hit->Hit)
             return nullptr;
         const float floor = hit->Point[2];
-        const bool actor = Cast<Actor>(TESForm::GetById(hit->Reference)) != nullptr;
+        const bool actor = GameRaycast::ActorHit(*hit);
         if (hit->Layer != 12 && !hit->Simulated && !actor)
             return {{"floor_gap", p.z - floor}, {"root", root->world.translate.z - floor},
                     {"skeleton", (skeleton ? skeleton : root)->world.translate.z - floor},

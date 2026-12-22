@@ -50,12 +50,12 @@ TEST_CASE("A reply's work does not run on the thread that pushed it", "[harness]
 
 TEST_CASE("A ready reply goes out the frame its command ran", "[harness]")
 {
-    // A console_result takes the line's output: held for a frame, a load frame next would outlast the caller's wait.
+    // Held for a frame, a load frame next would outlast the caller's wait.
     ReplyQueue queue;
-    queue.Push(std::string("{\"ran\":true}"));
+    queue.Push(std::string("{\"ok\":true}"));
     std::string out;
     queue.Drain(out);
-    CHECK(out == "{\"ran\":true}\n");
+    CHECK(out == "{\"ok\":true}\n");
     CHECK(queue.Empty());
 }
 

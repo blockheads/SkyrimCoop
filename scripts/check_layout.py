@@ -33,13 +33,11 @@ TEST_HELPERS = {
     "engine/AddressLibrary.h",
     "engine/Animation/GraphModel.h",
     "engine/BSCore/LockOrderHistory.h",
-    "harness/TestHarness/ConsoleTickets.h",
     "harness/TestHarness/GaitMeasure.h",
     "harness/TestHarness/JsonReply.h",
     "harness/TestHarness/ReplyQueue.h",
     "harness/TestHarness/Play/ActionSteer.h",
     "harness/TestHarness/Play/BodyControl.h",
-    "harness/TestHarness/Play/ChangeStacks.h",
     "harness/TestHarness/Play/GraphSamples.h",
     "harness/TestHarness/Play/ScriptChecks.h",
     "harness/TestHarness/Play/ClipLine.h",
@@ -287,7 +285,7 @@ HARNESS_SETUP = {
                           "constexpr auto kPoll = &TestHarness::Poll; #else "
                           "constexpr auto kPoll = &Coop::Runtime::OnlineFrame;"),
     "plugin/skse_entry.cpp": ("#include <TestHarness/TestHarness.h>",
-                              "TestHarness::Configure(pluginDirectory, apSkse->QueryInterface);"),
+                              "TestHarness::Configure(pluginDirectory);"),
 }
 # Only pass existing facts. No arbitrary expressions, calls, stores, or decisions based on a callback's result.
 FACT = r"(?:\*?\w+(?:(?:\.|->)\w+)*|channel->recorder\.get\(\))"

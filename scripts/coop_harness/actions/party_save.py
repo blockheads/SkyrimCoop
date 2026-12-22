@@ -4,14 +4,15 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..checks import saves, v1, visits
-from ..checks.saves import PLAYERS
+from ..checks import PLAYERS, saves, v1, visits
 from ..checks.session import differences, field
 from ..common import INN, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
 from ..errors import Inconclusive
 from ..evidence import check, until
 from ..utilities import log
-from . import arrival, join, native_save, population, save_watch, solo_save, visit_exit
+from . import arrival, join, native_save, population, solo_save, visit_exit
+from .dialogue import input_state
+from ..save_files import save_entries, watch
 
 
 @contextmanager
@@ -72,7 +73,7 @@ class PartySaves:
         return self._keep(self.ctx.journal_new_save(""), "Save", self.owned)
 
     def overwrites(self, saved):
-        with save_watch.watch(self.host_folder) as events:
+        with watch(self.host_folder) as events:
             new = self._keep(solo_save.overwrite(self.ctx, saved.path, saved.pair), "Save", {})
         check(self.ctx, "Journal overwrite order", events,
               lambda row: saves.overwrite_order(row, {p.name for p in saved.pair}, {p.name for p in new.pair}))
@@ -86,12 +87,12 @@ class PartySaves:
 
     def quicksaves(self):
         self.ctx.tap_key("", QUICKSAVE_KEY)
-        return self._keep(solo_save.rolling_save(self.ctx, self.host_folder, "Quicksave", 15, party=True),
+        return self._keep(solo_save.rolling_save(self.ctx, self.host_folder, "Quicksave", 15),
                           "Quicksave", self.owned)
 
     def takes_inn_door(self):
         self.ctx.player_command("", {"cmd": "activate", "object": INN_DOOR_INSIDE})
-        return self._keep(solo_save.rolling_save(self.ctx, self.host_folder, "Autosave", 45, party=True),
+        return self._keep(solo_save.rolling_save(self.ctx, self.host_folder, "Autosave", 45),
                           "Autosave", self.owned)
 
     def deletes(self, saved):
@@ -289,7 +290,7 @@ def own(ctx, files, folder, path, kind, kept):
     if not path or path.parent != folder or not path.match(f"{kind}*.ess") or path in kept:
         raise ctx.failure(f"Expected a new {kind} in {folder}, got {path}")
     # Never adopt one of several candidates, even for a quicksave or autosave.
-    if solo_save.save_entries(folder) - set(kept) - {path, path.with_suffix(".skse")}:
+    if save_entries(folder) - set(kept) - {path, path.with_suffix(".skse")}:
         raise ctx.failure(f"Unexpected files alongside {path}")
     owned = kept | native_save.own_pair(ctx, files, path)
     solo_save.check_folder(ctx, folder, owned)
@@ -303,7 +304,7 @@ def refusals(ctx, guest_saves=0, guest_loads=0):
 
 def ready(ctx):
     until(ctx, "both players regain input after the fade",
-          lambda: dict(host=solo_save.controls(ctx, ""), guest=solo_save.controls(ctx, "guest")),
+          lambda: dict(host=input_state(ctx, ""), guest=input_state(ctx, "guest")),
           lambda pair: [f"[{who}] {p}" for who, row in pair.items() for p in saves.ready(row)], 45)
 
 

@@ -6,9 +6,10 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from .checks import pairs as checks
-from .errors import Inconclusive, TestFailure as Failure
+from .checks import PLAYERS, pairs as checks
+from .errors import Inconclusive, TestFailure
 from .actions import native_pairs as pairs
+from .offline import Failed as Failure, polls
 from .scenarios.combat import native_pairs as scenario
 
 
@@ -24,7 +25,7 @@ def observations():
     before = {}
     x, y, z = pairs.WOLF_SPOT
     lead = (x - pairs.MELEE_GAP, y, z)
-    for n, who in enumerate(pairs.PLAYERS, 1):
+    for n, who in enumerate(PLAYERS, 1):
         before[who] = dict(ok=True, ready=True, world=81, local=(1 << 32) + n, cell=pairs.HALL, controls=127,
                            blocked=False, camera=0, target=n,
                            watch=dict(accepted=1, delivered=1, cancelled=2, awards=1),
@@ -32,7 +33,7 @@ def observations():
                            victim=actor(0xFF000070 + n, 3, n + 8, pairs.WOLF_SPOT))
     before["guest"].update(attack_target=before["guest"]["victim"]["form"], should_attack_kill=True)
     after = deepcopy(before)
-    for n, who in enumerate(pairs.PLAYERS, 1):
+    for n, who in enumerate(PLAYERS, 1):
         row = after[who]
         row["victim"].update(dead=True, lying=True)
         row["watch"] = dict(instance=n, action=50, idle=61, start_us=1_100_000, exit_us=2_800_000,
@@ -60,7 +61,7 @@ class NativePairs(unittest.TestCase):
             {"actors": []}, {"actors": [wolf]}, {"actors": [wolf]}, {"actors": [copy]},
             *initial.values(), *initial.values(), *before.values(),
         ]
-        ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or self.fail(label)
+        ctx.wait_for.side_effect = polls(1)
         subjects, ready = pairs.prepare(ctx, lead)
         self.assertEqual(subjects, {"attacker": lead, "victim": 72})
         self.assertTrue(pairs.eligible(ready))
@@ -143,7 +144,7 @@ class NativePairs(unittest.TestCase):
                 self.assertTrue(checks.problems(before, after))
 
     def test_only_one_death_per_game_with_correct_credit_and_timing(self):
-        for who in pairs.PLAYERS:
+        for who in PLAYERS:
             for change in (dict(dying=0), dict(dying=2), dict(deaths=0), dict(deaths=2),
                            dict(killer=0x14), dict(other_death_events=1), dict(dying_us=2_000_000),
                            dict(death_us=2_000_000), dict(dying_us=2_600_000), dict(start_us=100_000)):
@@ -220,7 +221,7 @@ class WatchedPair(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.ctx = Mock(run_dir=Path(temp.name), failure=Failure, cleanup_errors=[])
-        self.ctx.wait_for.side_effect = self.once
+        self.ctx.wait_for.side_effect = polls(1)
         self.before, self.after = observations()
         self.after["guest"]["position"] = [600, 2048, 6978]
         copy = self.after["host"]["attacker"]
@@ -229,11 +230,6 @@ class WatchedPair(unittest.TestCase):
         self.end = deepcopy(self.after)
         self.end["guest"]["attacker"]["weapon_state"] = pairs.WEAPON_SHEATHED
         self.stopped = []
-
-    def once(self, label, poll, timeout, *, explain):
-        if rows := poll():
-            return rows
-        raise Failure(f"{label} ({explain()})")
 
     def status(self, ctx, who, op, **subjects):
         if op == "arm":
@@ -340,7 +336,7 @@ class WatchedPair(unittest.TestCase):
                 return next(answers, self.status(ctx, who, op))
             return self.status(ctx, who, op, **subjects)
 
-        self.ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or poll()
+        self.ctx.wait_for.side_effect = polls(2)
         self.play(dropped)
         self.swing.assert_called_once_with(self.ctx)
         record = self.read()
@@ -365,7 +361,7 @@ class WatchedPair(unittest.TestCase):
                 return next(answers)
             return self.status(ctx, who, op, **subjects)
 
-        self.ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or poll()
+        self.ctx.wait_for.side_effect = polls(2)
         with self.assertRaisesRegex(Failure, "pair attacker unavailable"):
             self.play(lost)
         record = self.read()
@@ -417,7 +413,7 @@ class WatchedPair(unittest.TestCase):
                     return self.before[who] | changed
                 return self.status(ctx, who, op, **subjects)
 
-            with self.subTest(changed=changed), self.assertRaises(Failure) as raised:
+            with self.subTest(changed=changed), self.assertRaises(TestFailure) as raised:
                 self.play(moved)
             self.assertEqual(raised.exception.verdict, verdict)
             self.swing.assert_not_called()
@@ -438,7 +434,7 @@ class WatchedPair(unittest.TestCase):
 
         def transient(label, poll, timeout, *, explain):
             if not self.ctx.key_on.called:
-                return self.once(label, poll, timeout, explain=explain)
+                return polls(1)(label, poll, timeout, explain=explain)
             result = poll()
             self.end["host"]["victim"]["lying"] = True
             return result or poll()
@@ -455,7 +451,7 @@ class WatchedPair(unittest.TestCase):
         self.after[who] = idle
 
     def test_no_observed_response_cannot_prove_a_missing_pair(self):
-        for who in pairs.PLAYERS:
+        for who in PLAYERS:
             self.no_pair(who)
         with self.assertRaisesRegex(Inconclusive, "no.*response"):
             self.play()

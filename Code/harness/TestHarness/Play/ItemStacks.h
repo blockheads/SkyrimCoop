@@ -18,7 +18,6 @@ using Json = nlohmann::json;
 }
 
 [[nodiscard]] Json Inspect(std::string_view aCommand, const Json& aRequest);
-[[nodiscard]] Json Recipe(uint32_t aForm);
 
 // Borrow the actual list only up to the next native operation.
 struct Selection

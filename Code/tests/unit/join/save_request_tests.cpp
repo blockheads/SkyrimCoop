@@ -34,7 +34,7 @@ TEST_CASE("Returning from a private load requires id zero and the exact safe bac
 
 TEST_CASE("Only an explicit write can dismiss the gift picker", "[save][gift-menu][req:features/dialogue:R5]")
 {
-    for (const auto request : {SaveRequest::Save, SaveRequest::Console, SaveRequest::Quicksave})
+    for (const auto request : {SaveRequest::Save, SaveRequest::Quicksave})
         CHECK(MayCloseGift(request));
     for (const auto request : {SaveRequest::Autosave, SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave,
                                SaveRequest::Load, SaveRequest::QueuedLoad, SaveRequest::Private})
@@ -59,13 +59,12 @@ TEST_CASE("One autosave warning belongs to the visit across changing worlds", "[
     }
 }
 
-TEST_CASE("Solo forwards even console saves, and guests refuse direct and queued requests",
+TEST_CASE("Solo forwards every save and load, and guests refuse direct and queued requests",
           "[save][load][req:features/session:R3]")
 {
     for (const auto request :
-         {SaveRequest::Save, SaveRequest::Console, SaveRequest::Autosave, SaveRequest::Quicksave,
-          SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave, SaveRequest::Load, SaveRequest::QueuedLoad,
-          SaveRequest::Journal})
+         {SaveRequest::Save, SaveRequest::Autosave, SaveRequest::Quicksave, SaveRequest::QueueAutosave,
+          SaveRequest::QueueQuicksave, SaveRequest::Load, SaveRequest::QueuedLoad, SaveRequest::Journal})
     {
         CHECK(DecideSaveRequest(request, {}) == SaveAction::Forward);
         CHECK(DecideSaveRequest(request, {SaveMode::Guest, 1}) == SaveAction::Refuse);
@@ -139,7 +138,7 @@ TEST_CASE("Destructive preparation withdraws host records before the next frame"
     CHECK_FALSE(saves.Read()->records);
     CHECK_FALSE(saves.Publish(saves.Read(), bytes));
     CHECK(DecideSaveRequest(SaveRequest::Save, *saves.Read()) == SaveAction::Refuse);
-    CHECK(DecideSaveRequest(SaveRequest::Console, *saves.Read(), 7) == SaveAction::Cancel);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, *saves.Read(), 7) == SaveAction::Cancel);
     CHECK(ready->records == bytes);
     const auto replacement = saves.Begin(SaveMode::Host, 8);
     CHECK(saves.Publish(replacement, bytes));
@@ -172,20 +171,15 @@ TEST_CASE("A UI job posts one owned save request and preserves a generated name"
 {
     Posted<Hooks::DeferredSave> pending;
     char name[] = "before";
-    pending.Post({9, Hooks::SaveCall::Console, {nullptr, 2, 5, name}});
-    pending.Post({9, Hooks::SaveCall::Journal, {nullptr, 2, 0, nullptr}});
-    pending.Post({9, Hooks::SaveCall::Journal, {nullptr, 2, 0, name, 123}});
+    pending.Post({9, {nullptr, 2, 0, nullptr}});
+    pending.Post({9, {nullptr, 2, 5, name, 123}});
     name[0] = 'X';
     const auto batch = pending.Drain();
-    REQUIRE(batch.size() == 3);
+    REQUIRE(batch.size() == 2);
     CHECK(pending.Drain().empty());
-    const auto console = batch[0].Replay(nullptr);
-    REQUIRE(console.name);
-    CHECK(std::string_view(console.name) == "before");
-    CHECK(console.outputStats == 5);
-    CHECK(batch[1].call == Hooks::SaveCall::Journal);
-    CHECK(batch[1].Replay(nullptr).name == nullptr);
-    const auto replacement = batch[2].Replay(nullptr);
+    CHECK(batch[0].Replay(nullptr).name == nullptr);
+    const auto replacement = batch[1].Replay(nullptr);
+    CHECK(replacement.outputStats == 5);
     CHECK(replacement.overwriteTime == 123);
     REQUIRE(replacement.name);
     CHECK(std::string_view(replacement.name) == "before");
@@ -200,28 +194,12 @@ TEST_CASE("Journal replay checks the current host publication before a write or 
     host.records = std::make_shared<const std::string>("ready");
     CHECK(DecideSaveRequest(SaveRequest::Journal, host, 7) == SaveAction::Write);
     CHECK(DecideSaveRequest(SaveRequest::Journal, host, 8) == SaveAction::Cancel);
+    for (const auto request : {SaveRequest::Save, SaveRequest::Autosave, SaveRequest::Quicksave})
+        CHECK(DecideSaveRequest(request, host, 7) == SaveAction::Cancel);
     CHECK(DecideSaveRequest(SaveRequest::Journal, {}, 7) == SaveAction::Cancel);
     CHECK(DecideSaveRequest(SaveRequest::Journal, {SaveMode::Guest, 7}, 7) == SaveAction::Cancel);
     CHECK(DecideSaveRequest(SaveRequest::Journal, {}) == SaveAction::Forward);
     CHECK(MayCloseGift(SaveRequest::Journal));
-}
-
-TEST_CASE("A deferred console save needs a fresh host publication in the same world",
-          "[save][req:features/session:R3]")
-{
-    SaveAccess host{SaveMode::Host, 7, std::make_shared<const std::string>("first")};
-    CHECK(DecideSaveRequest(SaveRequest::Console, host) == SaveAction::Defer);
-    const auto queued = host.world;
-    host.records.reset();
-    CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Refuse);
-    host.records = std::make_shared<const std::string>("second");
-    CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Write);
-    for (const auto request : {SaveRequest::Save, SaveRequest::Autosave, SaveRequest::Quicksave})
-        CHECK(DecideSaveRequest(request, host, queued) == SaveAction::Cancel);
-    ++host.world;
-    CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Cancel);
-    CHECK(DecideSaveRequest(SaveRequest::Console, {}, queued) == SaveAction::Cancel);
-    CHECK(DecideSaveRequest(SaveRequest::Console, {SaveMode::Guest, queued}, queued) == SaveAction::Cancel);
 }
 
 TEST_CASE("Both roles quiet repeated autosave refusals and still explain manual and quick saves",
@@ -242,7 +220,6 @@ TEST_CASE("Both roles quiet repeated autosave refusals and still explain manual 
     const auto queued = ExplainRefusal(SaveRequest::QueueAutosave, SaveFailure::GuestSave, false);
     CHECK(queued.notice.starts_with("Only the host saves"));
     CHECK(DeniedSave(SaveRequest::QueueQuicksave, SaveMode::Guest) == SaveFailure::GuestSave);
-    CHECK_FALSE(ExplainRefusal(SaveRequest::Console, SaveFailure::NotReady, true).notice.empty());
 }
 
 TEST_CASE("Refusals during a write explain the failure even after a quiet autosave", "[save][req:features/session:R3]")
@@ -308,7 +285,7 @@ TEST_CASE("A guest stays protected through departure and answers as solo at Fini
         CHECK(done.reason == pending.reason);
         CHECK(done.Mode() == SaveMode::Solo);
         CHECK(DecideSaveRequest(SaveRequest::QueuedLoad, {done.Mode()}) == SaveAction::Forward);
-        CHECK(DecideSaveRequest(SaveRequest::Console, {done.Mode()}) == SaveAction::Forward);
+        CHECK(DecideSaveRequest(SaveRequest::Save, {done.Mode()}) == SaveAction::Forward);
     }
 }
 

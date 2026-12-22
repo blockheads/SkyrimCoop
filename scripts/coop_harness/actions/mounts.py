@@ -5,7 +5,6 @@ import time
 from .actors import host_actors, spawn_session
 from .expectations import GAMES, worlds
 from .magic import reading, status
-from .physics import place_before
 from ..checks import actors, rides
 from ..checks.inventory import equals, has_ref, number, point
 from ..checks.session import field
@@ -110,38 +109,26 @@ def forward(ctx, game, bearing, label, problems, seconds, *, start=None):
     return start
 
 
-def clear_bearing(ctx, game, feet, heading, least):
-    """Check both heights across the width of a horse before committing to a direction. The rays follow the slope: level
-    ones met a gentle rise."""
+def way_blocked(ctx, game, feet, bearing, least):
+    """What stops a horse on that bearing within `least` units, at both heights across its width (None: nothing). The
+    rays follow the slope: level ones met a gentle rise."""
     far = least + 250
 
-    def hit(bearing, height, rise):
+    def toward(bearing, reach):
         angle = math.radians(bearing)
+        return feet[0] + math.sin(angle) * reach, feet[1] + math.cos(angle) * reach
 
-        def at(reach):
-            return [feet[0] + math.sin(angle) * reach, feet[1] + math.cos(angle) * reach,
-                    feet[2] + height + rise * reach / far]
-
-        ray = reading(ctx, game, "ray", **{"from": at(130), "to": at(far)}).get("ray")
-        if field(ray, "hit", bool):
-            return f"{bearing}: {field(ray, 'distance', float, int) + 130:.0f}"
-
-    hits = []
     with observing(f"[{screen(game)}] rays from the horse"):
-        for turn in range(0, 360, 45):
-            bearing = round(heading + turn) % 360
-            angle = math.radians(bearing)
-            try:
-                rise = ctx.floor_under(game, [feet[0] + math.sin(angle) * far, feet[1] + math.cos(angle) * far,
-                                              feet[2]])[2] - feet[2]
-            except Inconclusive as error:
-                hits.append(f"{bearing}: {error}")
-                continue
-            blocked = [h for side in (-22, 0, 22) for height in (30, 100) if (h := hit(bearing + side, height, rise))]
-            if not blocked:
-                return bearing
-            hits.append(blocked[0])
-    raise Inconclusive(f"[{screen(game)}] no way out {least} units clear from the horse, first hits {hits}")
+        try:
+            rise = ctx.floor_under(game, [*toward(bearing, far), feet[2]])[2] - feet[2]
+        except Inconclusive as error:
+            return f"{bearing}: {error}"
+        for side in (-22, 0, 22):
+            for height in (30, 100):
+                start, end = ([*toward(bearing + side, reach), feet[2] + height + rise * reach / far] for reach in (130, far))
+                ray = reading(ctx, game, "ray", **{"from": start, "to": end}).get("ray")
+                if field(ray, "hit", bool):
+                    return f"{bearing + side}: {field(ray, 'distance', float, int) + 130:.0f}"
 
 
 def landing(ctx, npc, ref, goal):
@@ -206,16 +193,6 @@ class MountsActions:
         ctx.name_handle(handle, {"host": horse, "guest": copy})
         return handle
 
-    def mount_roundtrip(ctx, riding_game="client", cross_border=False, leave=False, follow=False):
-        """Ride the host's horse and return it after a dismount or disconnect."""
-        from .horseback import roundtrip
-        roundtrip(ctx, riding_game, cross_border=cross_border, leave=leave, follow=follow)
-
-    def seated_on_mount(ctx, game):
-        """The seat is ready after the rider and every ridden horse finish the entry pair."""
-        with observing("rider seat"):
-            return not rides.seated(seat(ctx, game))
-
     def npc_beside_rider(ctx, instance, npc, horse, right=0.0, ahead=0.0):
         """Land and freeze a target beside a mounted player, then wait for its copy."""
         ref = ctx.resolve(npc, "")
@@ -261,18 +238,6 @@ class MountsActions:
         ctx.tap_key(instance, ACTIVATE_KEY)
         ctx.wait_off(instance)
 
-    def ride_out(ctx, instance, horse, least=300):
-        """Ride away from the stable wall so Skyrim has room for the dismount."""
-        view = world(ctx, instance)
-        with observing("horse and rider leaving the stall"):
-            rider = body(view, 0x14)
-            start = rides.position(rider, "rider")
-            heading = math.degrees(point(rider["rotation"], "rotation")[2])
-            feet = rides.position(body(view, ctx.resolve(horse, instance)), "horse")
-        bearing = clear_bearing(ctx, instance, feet, heading, least)
-        forward(ctx, instance, bearing, f"[{screen(instance)}] rides {least} units out along {bearing}",
-                lambda at, before: rides.distance_ridden(at, before, least), 10, start=start)
-
     def wait_off(ctx, instance):
         until(ctx, f"[{screen(instance)}] player standing off the horse",
               lambda: body(world(ctx, instance), 0x14), rides.off, 15)
@@ -292,10 +257,6 @@ class MountsActions:
             reply = ctx.player_command(instance, {"cmd": "activate_text", "ref": ctx.resolve(target, instance)})
             return field(reply, "text", str)
 
-    def prompt_offers(ctx, instance, target, word="Ride"):
-        until(ctx, f"[{screen(instance)}] prompt for {target} offers {word}", lambda: ctx.prompt_text(instance, target),
-              lambda text: rides.prompt(text, word), 5)
-
     def name_data(ctx, target):
         """Each game's name and ExtraTextDisplayData for the target."""
         return {game or "host": ctx.player_command(game, {"cmd": "name_data", "ref": ctx.resolve(target, game)})
@@ -304,7 +265,7 @@ class MountsActions:
     def expect_prompt_lacks(ctx, instance, target, word="Talk"):
         return check(ctx, f"[{screen(instance)}] prompt for {target} omits {word}",
                      dict(prompt=ctx.prompt_text(instance, target)),
-                     lambda row: rides.prompt(row["prompt"], word, offered=False))
+                     lambda row: rides.prompt_lacks(row["prompt"], word))
 
     def drives(ctx, instance, horse, seconds=2.5, least=300):
         """Hold W once. A rider lost along the way cannot be replaced by a later seat."""
@@ -321,10 +282,6 @@ class MountsActions:
         until(ctx, f"[{screen(instance)}] drives {least}+ units on both games", moved,
               lambda now: rides.driven(before, now, least), 5)
 
-    def riders_with_horse(ctx, horse, within=80.0):
-        until(ctx, "each riding copy's reference is at its horse", lambda: riders(ctx, horse),
-              lambda rows: rides.with_horse(rows, within), 5)
-
     def watch_riders(ctx):
         """Exclude the staging move, then follow each player and its copy through the transition."""
         rows = until(ctx, "each player's copy caught up before recording", lambda: riders(ctx), rides.copies_ready, 10,
@@ -336,14 +293,9 @@ class MountsActions:
         """Allow a measured instant seat only during boarding. Check every body and clip on both screens."""
         judge_riders(ctx, step, most, snap, forbid, pop)
 
-    def mount_readout(ctx, actors):
-        """Diagnostic state for requested actors, grouped by live screen."""
-        views = {who: world(ctx, who) for who in dict.fromkeys(screen(game) for game, _ in actors)}
-        return "; ".join(describe(ctx, game, views[screen(game)], ctx.resolve(form, game)) for game, form in actors)
-
     def ride_once(ctx, instance, horse, gap=130, settle=0.0):
         """Mount with Activate and measure the pose after a dismount at a chosen delay."""
-        place_before(ctx, instance, horse, gap)
+        ctx.place_before(instance, horse, gap)
         ctx.use(instance, horse)
         ctx.wait_seated(instance)
         time.sleep(settle)  # Measure how soon a dismount plays its exit clip.
@@ -402,15 +354,3 @@ def landing_pose(actor):
     height = number(pose.get("pelvis"), "pelvis") - number(pose.get("floor_gap"), "floor gap")
     return dict(pelvis=round(height), sit=field(actor.get("state"), "sit_sleep", int),
                 riding=field(actor.get("placement"), "riding", bool))
-
-
-def describe(ctx, game, view, form):
-    label = f"[{screen(game)} {form:X}]"
-    row = body(view, form)
-    if row is None:
-        return f"{label} absent"
-    place = reading(ctx, game, "actor_place", actor=form)
-    return (f"{label} {row['role']} riding={row['riding']} ridden={row['ridden']} getting_on_off={row['changing']} "
-            f"sit={row['sit']} process={place.get('process_level')} package={place.get('package')} "
-            f"point_clear={place.get('mount_point_clear')} synced={place.get('synced')} "
-            f"at {row['position']} rotation={row['rotation']}")

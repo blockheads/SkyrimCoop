@@ -3,7 +3,7 @@ with everything it carried. The same press on a dead NPC opens its loot."""
 from ...actions.player_body import named_guest
 
 
-# hand-written: the body must be named, dead and at rest before the engine would offer it as loot
+# hand-written: the body must be named and dead before the engine would offer it as loot
 NAME = "host-cannot-loot-guest"
 TAGS = ("death", "gate", "inventory", "restart")
 FIXTURE = "baseline"

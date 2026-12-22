@@ -5,7 +5,7 @@ Orgnar hands it back to the host, or the guest picks it up first. The other play
 from ...actions.bystander import orgnar_notices_drops
 
 
-# hand-written: played through the MCP first (2026-12-06). Orgnar is held still so the guest's pickup comes first
+# hand-written: played through the MCP first. Orgnar is held still so the guest's pickup comes first
 NAME = "dropped-item-handed-back"
 TAGS = ("drops", "inventory", "party-items", "quest")
 FIXTURE = "baseline"

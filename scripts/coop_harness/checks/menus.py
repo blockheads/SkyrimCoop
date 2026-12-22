@@ -191,6 +191,10 @@ def entry_matches(text, wanted):
     return text.lstrip("$").split(" (")[0].casefold() == wanted.lstrip("$").casefold()
 
 
+def names_entry(names, wanted):
+    return [] if any([entry_matches(name, wanted) for name in names]) else [f"{wanted} is absent ({names})"]
+
+
 def highlight_moved(value, previous):
     return [] if number(value, "highlight") != previous else [f"highlight stayed on {previous}"]
 
@@ -227,7 +231,7 @@ def purchase_step(row):
 
 
 def stack_count(count):
-    """An entry's count field (entryList.N.count, a number): its text is the bare name (20261220-045743)."""
+    """An entry's count field (entryList.N.count, a number): its text is the bare name."""
     if not isinstance(count, (int, float)) or isinstance(count, bool) or count < 1 or int(count) != count:
         raise Missing(f"unreadable stack count {count!r}")
     return int(count)

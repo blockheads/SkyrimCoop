@@ -276,3 +276,8 @@ def hud_line(lines, wanted=None):
     if len(reports) != 1:
         return [f"expected one new bounty line in {lines}"]
     return [] if wanted is None else difference("guest HUD line", reports[0], wanted)
+
+
+def bottles(row, inn_holders, wanted):
+    parts = [row[holder] for holder in inn_holders]
+    return counts({"guest": row["guest"], "inn": None if None in parts else sum(parts)}, wanted)

@@ -18,7 +18,6 @@ Initializer s_traces([] {
     Install<FindFragment>();
     Install<StoryLog>();
     Install<Print>();
-    Install<RunQueued>();
     Install<ActivateBody>();
     Install<ActivateIsland>();
     Install<DestroySprings>();

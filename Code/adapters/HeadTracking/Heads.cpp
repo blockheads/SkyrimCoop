@@ -6,7 +6,6 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/HeadTracking/Heads.h>
 #include <cmath>
-#include <core/ProfileTypes.h>
 
 namespace Coop::Native
 {
@@ -54,11 +53,7 @@ bool Distant(Actor* apActor)
 {
     ENGINE_FUNCTION(controller, 39856);
     const auto* body = controller(apActor->currentProcess);
-    POINTER_SKYRIMSE(float, normal, 370871);
-    POINTER_SKYRIMSE(float, large, 370879);
-    const bool big = apActor->race && apActor->race->size == TESRace::kSizeExtraLarge;
-    const auto* limit = big ? large.Get() : normal.Get();
-    return body && (body->lodDistance < 0 || (limit && body->lodDistance > *limit));
+    return body && (body->lodDistance < 0 || body->lodDistance > apActor->HeadTrackRange());
 }
 
 } // namespace
@@ -130,7 +125,6 @@ std::optional<HeadObservation> Heads::Observe(const ActorSource& aSource, ActorL
     const auto view = Active();
     if (!view)
         return {};
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::headObservation);
     const auto ref = view->actors->Resolve(aSource.body);
     auto* actor = ref.Get();
     auto* process = actor ? actor->currentProcess : nullptr;

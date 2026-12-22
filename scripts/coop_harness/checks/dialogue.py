@@ -95,37 +95,23 @@ def cursor(state):
     return field(field(state, "swf", dict), "cursor_index")
 
 
-def selection(state):
-    if not field(state, "menu", bool):
-        return ["dialogue menu closed before selection"]
-    index, shown = cursor(state), options(state)
-    if not 0 <= index < len(shown):
-        return [f"cursor {index} outside {len(shown)} options"]
-    return [] if shown[index]["info"] else [f"selected row {index} has no INFO"]
+def highlighted(state, topic, info=None):
+    """The menu takes a pick, and its highlight is on that topic's line."""
+    index, rows = cursor(state), options(state)
+    if not 0 <= index < len(rows):
+        return pick_ready(state) + [f"highlight outside the list at {index}"]
+    problems = pick_ready(state) + difference("highlighted topic", rows[index]["topic"], topic)
+    return problems + (difference("highlighted info", rows[index]["info"], info) if info is not None else [])
 
 
-def ended(rows, *, released=False):
+def ended(rows):
     problems = []
     for who in ("host", "guest"):
         row = field(rows, who, dict)
         problems += difference(f"{who} speaker", field(row, "speaker"), 0)
         problems += difference(f"{who} menu", field(row, "menu", bool), False)
-        if released:
-            problems += difference(f"{who} conversation", field(field(row, "shared", dict), "id"), 0)
+        problems += difference(f"{who} conversation", field(field(row, "shared", dict), "id"), 0)
     return problems
-
-
-def followed(rows, npc, copy):
-    """A goodbye clears both managers. Otherwise compare every field of the next list."""
-    host, guest = rows["host"], rows["guest"]
-    if not field(host, "speaker"):
-        return ended(rows)
-    problems = talking(host, npc, menu=None, listed=True)
-    problems += talking(guest, copy)
-    for who, row in rows.items():
-        if who == "guest" or field(row, "menu", bool):
-            problems += [f"{who} {p}" for p in movie(row)]
-    return problems + difference("guest next options", options(guest), options(host))
 
 
 def underway(state, speaker):
@@ -567,27 +553,18 @@ def stored_pair(runtime):
             for p in difference(k, field(runtime, k, bool), True)]
 
 
-def held(place, before=None):
+def came_interrupted(copy):
+    """The guest's copy as the host's image brought it. Whether both halves of the pair survive is the scenario's to judge."""
+    row = field(field(copy, "mod", dict), "runtime", dict)
+    return (expect("role", copy.get("role"), "copy") + expect("persistent", row.get("persistent"), False)
+            + expect("extra_package_data", row.get("extra_package_data"), True))
+
+
+def held(place):
     if place.get("deleted") is True:
         return ["copy deleted"]
-    problems = [p for k in ("copy", "persistent") for p in difference(k, field(place, k, bool), True)]
-    cell = field(place, "cell")
-    if before is None:
-        return problems + difference("cell still attached", field(place, "cell_attached", bool), False)
-    problems += difference("copy cell", cell, field(before, "cell"))
-    if field(place, "extra_package_data", bool) and not field(place, "extra_package", bool):
-        problems.append("ExtraPackageData without ExtraPackage")
-    return problems
-
-
-def let_go(place):
-    """Skyrim collects a reference nothing holds once its cell is unloaded (features/actors E6): it saves the
-    reference on the way, which is where a lone ExtraPackageData crashed. One still there keeps the pair."""
-    if not place or place.get("deleted") is True:
-        return []
-    if field(place, "extra_package_data", bool) and not field(place, "extra_package", bool):
-        return ["ExtraPackageData without ExtraPackage"]
-    return []
+    return [p for k in ("copy", "persistent") for p in difference(k, field(place, k, bool), True)] + difference(
+        "cell still attached", field(place, "cell_attached", bool), False)
 
 
 def input_problems(row):
@@ -620,7 +597,7 @@ def menu_closed(row):
 
 
 def out_of_conversation(row):
-    return ended(row, released=True) + [f"guest {p}" for p in input_problems(row["input"])]
+    return ended(row) + [f"guest {p}" for p in input_problems(row["input"])]
 
 
 def readable_position(point):

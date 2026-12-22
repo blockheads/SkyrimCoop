@@ -3,6 +3,5 @@
 
 namespace TestHarness
 {
-void LoadedScreen();
 [[nodiscard]] nlohmann::json ScreenStatus();
 } // namespace TestHarness

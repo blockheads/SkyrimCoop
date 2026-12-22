@@ -3,6 +3,7 @@
 Both players meet the fire plate, falling rocks and poison gas. The mace swings at the guest, and the host pulls the
 lever that drops the logs on the guest."""
 from ...actions.traps import trap_warehouse
+from ...registry import Round
 
 
 # recorded: 20261123-185606-warehouse-traps-hurt-both.jsonl, 10 calls (scripts/check_scenarios.py)
@@ -17,13 +18,21 @@ def run(ctx):
     with trap_warehouse(ctx) as warehouse:
         caught(warehouse.fire_plate, "guest")
         caught(warehouse.rocks, "guest")
-        caught(warehouse.rocks, "host")
         caught(warehouse.mace, "guest")
         caught(warehouse.fire_plate, "host")
         caught(warehouse.logs, "guest", by="host")
         for player in ("guest", "host"):
             for _ in range(2):
                 caught(warehouse.gas_plate, player)
+
+
+def rocks_hurt_host(ctx):
+    """In its own launch: rocks from the guest's trap can roll onto the host's tripwire."""
+    with trap_warehouse(ctx) as warehouse:
+        caught(warehouse.rocks, "host")
+
+
+ROUNDS = (Round("warehouse-rocks-hurt-host", rocks_hurt_host, FIXTURE),)
 
 
 def caught(trap, victim, *, by=None):

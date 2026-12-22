@@ -3,9 +3,8 @@ from contextlib import contextmanager
 
 from .story import script_frames
 from .world import calendars, dismiss_rest, finish_rest, original_owner, set_owner
-from ..checks import world
+from ..checks import PLAYERS, world
 from ..checks.story import expected
-from ..checks.travel import PLAYERS
 from ..common import HOME_CELL, INN
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until

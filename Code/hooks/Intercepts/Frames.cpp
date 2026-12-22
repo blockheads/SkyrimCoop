@@ -16,6 +16,33 @@ namespace
 Frame s_betweenFrames;
 Frame s_update;
 
+// Skyrim runs console lines beside the frame's jobs. An open console pauses it, so there are none. A session never
+// pauses, so both queues run before the next frame's jobs start (docs/re/systems/console.md).
+struct QueuedLines : Detour<442673> // Console::ExecuteCommand's
+{
+    static void Run()
+    {
+        Real();
+    }
+
+    static void Hook()
+    {
+    }
+};
+
+struct MenuLines : Detour<52952> // typed in the Console menu
+{
+    static void Run()
+    {
+        ENGINE_FUNCTION(typed, 52950);
+        Real(typed());
+    }
+
+    static void Hook(TypedLines*)
+    {
+    }
+};
+
 struct MainLoop : Detour<36564>
 {
     static short Hook(Main* apMain)
@@ -26,6 +53,8 @@ struct MainLoop : Detour<36564>
         {
             const LockOrder::FrameStretch stretch(LockOrderAttribution::kMainLoopTasks);
             s_betweenFrames();
+            QueuedLines::Run();
+            MenuLines::Run();
         }
         return Real(apMain);
     }
@@ -56,6 +85,8 @@ struct HavokStep : Detour<77851>
 };
 
 Initializer s_frames([] {
+    Install<QueuedLines>();
+    Install<MenuLines>();
     Install<MainLoop>();
     Install<UpdateVM>();
     Install<HavokStep>();
@@ -64,6 +95,11 @@ Initializer s_frames([] {
     LockOrder::IgnoreFrames(EntryOf<HavokStep>());
 });
 } // namespace
+
+void RunConsoleLines()
+{
+    QueuedLines::Run();
+}
 
 void SetFrameCallbacks(Frame aBetweenFrames, Frame aUpdate)
 {

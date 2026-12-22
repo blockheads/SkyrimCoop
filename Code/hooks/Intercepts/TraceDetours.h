@@ -77,21 +77,8 @@ struct Print : Detour<51110>
     static void Hook(ConsoleLog* apLog, const char* apFormat, va_list aArguments)
     {
         Real(apLog, apFormat, aArguments);
-        if (const auto* observe = g_consoleObserver.load())
-            observe->printed(apLog);
-    }
-};
-
-struct RunQueued : Detour<442673>
-{
-    static void Hook()
-    {
-        const auto* observe = g_consoleObserver.load();
-        if (observe)
-            observe->queue(true);
-        Real();
-        if (observe)
-            observe->queue(false);
+        if (const auto observe = g_consoleObserver.load())
+            observe(apLog);
     }
 };
 } // namespace Hooks::Trace

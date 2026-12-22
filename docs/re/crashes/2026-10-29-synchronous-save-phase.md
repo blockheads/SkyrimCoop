@@ -20,6 +20,10 @@ The failed processes were preserved through the watchdog dump and file capture, 
 by the runner. The following fresh launch succeeds with the same configuration. This is an
 intermittent failure, not a dependency attribution.
 
+**Since 2026-12-22** every console line runs between frames, where no job runs
+([console.md](../systems/console.md#lines-run-between-frames)). A console save needs no queue of its own any more, so
+only the Journal's save still waits for the frame boundary.
+
 ## Native lock cycle
 
 Both captured stacks and IDA establish the cycle:

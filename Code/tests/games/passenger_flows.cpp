@@ -554,6 +554,21 @@ TEST_CASE_METHOD(RideGames, "The unseated player can land late, lose the horse o
     {
         rider.grounded = false;
         home.native.swimming = true;
+        const auto collide = [&](const RiderGame& aViewer) { return aViewer.playback.positions.at(first.actor).collides; };
+        for (auto* viewer : {&benGame, &cyGame})
+            viewer->playback.ExitClipEnds(first.actor);
+        Frame(2);
+        // Coming off the horse's back, the copies touch nothing. No step turns a swimmer's capsule on again (37507).
+        CHECK_FALSE(collide(benGame));
+        CHECK_FALSE(collide(cyGame));
+        now += 2000;
+        for (int i = 0; i < 20; ++i)
+        {
+            now += 15;
+            Frame();
+        }
+        CHECK(collide(benGame));
+        CHECK(collide(cyGame));
     }
     SECTION("Another graph has replaced the original")
     {

@@ -3,6 +3,7 @@ import math
 import time
 from contextlib import contextmanager
 
+from .magic import frame
 from .. import smoothness
 from ..checks import combat, movement
 from ..checks.dialogue import after_frames
@@ -11,7 +12,6 @@ from ..common import INSTANCE, ON_GROUND
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 from ..objects import AnimTrace
-from .dialogue import frame
 from .input import held_key
 from .play_verbs import SPRINT_AFTER
 

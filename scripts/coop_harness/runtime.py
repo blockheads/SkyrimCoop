@@ -19,7 +19,6 @@ from .reporting import deployed_hashes
 from .common import (
     PACK,
     WINE_ERRORS,
-    PREFIX_STEM,
     parse_cgroup_size,
     VERSIONLIB_NAME,
     SKSE_DLL_NAME,
@@ -79,6 +78,8 @@ def late_save_sources():
 OLD_DLL_NAME = "SkyrimTogetherClient.dll"
 CGROUP_ROOT = Path("/sys/fs/cgroup/skyrimcoop-pack")
 
+from .duo_lock import home_of
+from .pair_reuse import footprint, game_readings
 from .game import main_menu_ready, player_loaded, playing_as
 from .utilities import (
     atomic_write,
@@ -97,9 +98,9 @@ class Runtime:
     def shared_setup(ctx, name):
         """What both pairs use (the namespace, its delays, the duo user's Steam) is changed by one of them at a time."""
         import fcntl
-        from .actions.repro import duo_home
-        duo_home().mkdir(parents=True, exist_ok=True)
-        with (duo_home() / f"{name}.lock").open("a") as lock:
+        home = home_of(ROOT, TEST_HOME)
+        home.mkdir(parents=True, exist_ok=True)
+        with (home / f"{name}.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
 
@@ -220,7 +221,7 @@ class Runtime:
                    # A pack's loads are slow under the lock-order checker (1:45 more per coc) and the quarantine
                    # (~0:30): off there unless asked for (testing.md, The pack duo).
                    SKYRIMCOOP_LOCKORDER=env.get("SKYRIMCOOP_LOCKORDER", "0" if PACK else "1"),
-                   # Its late hook hung MinHook's thread freeze once among a pack's threads (2026-11-29).
+                   # Its late hook hung MinHook's thread freeze once among a pack's threads.
                    SKYRIMCOOP_GRAPH_CHECK=env.get("SKYRIMCOOP_GRAPH_CHECK", "0" if PACK else "1"),
                    # `stop` kills the games: no crash report and zip from that at the next boot.
                    SKYRIMCOOP_NO_CRASH_REPORTS="1",
@@ -704,11 +705,11 @@ class Runtime:
 
     def crash_logs(ctx, name):
         """CrashLoggerSSE's logs for a game instance, oldest first."""
-        directory = TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE"
+        directory = ctx.game(name).my_games / "SKSE"
         return sorted(path for path in directory.glob("crash-*.log") if path.suffixes == [".log"])
 
     def plugin_log(ctx, name):
-        return PLUGINS / f"logs/tp_client{'-' + name if name else ''}.log"
+        return ctx.game(name).install / f"Data/SKSE/Plugins/logs/tp_client{'-' + name if name else ''}.log"
 
     def settle_crash_log(ctx, crash_log, timeout=30, *, _game=None):
         """Waits for CrashLoggerSSE to finish writing (the file stops growing for 2s, or the game is
@@ -988,7 +989,8 @@ class Runtime:
         log(f"Copied the late save {save} into {target.parent}")
 
     def launch(ctx, args, run_dir, *, _game=None):
-        launched = ctx.await_or_relaunch(args, ctx.start_launch(args, run_dir, _game=_game), run_dir, _game=_game)
+        ctx.start_launch(args, run_dir, _game=_game)
+        launched = ctx.await_or_relaunch(_game=_game)
         if "run_dir" in vars(ctx):
             ctx.record_restart(ctx.game(_game), run_dir)
         return launched
@@ -1040,7 +1042,7 @@ class Runtime:
             if status := _game.read_status():
                 return status
             if signature := ctx.launch_death(launcher, _game=_game):
-                raise LaunchDeath(_game.name or "host", signature)
+                raise LaunchDeath(_game.name, signature)
             return None
 
         status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", heartbeat,
@@ -1088,8 +1090,8 @@ class Runtime:
             return "skse64_loader.log: Launching SkyrimSE.exe failed (731)"
         if signature := ctx.proton_death(launcher):
             return signature
-        plugin = _game.install / f"Data/SKSE/Plugins/logs/tp_client{'-' + _game.name if _game.name else ''}.log"
-        if launcher.poll() is not None and not any(fresh(path) for path in (_game.my_games / "SKSE/skse64.log", plugin)):
+        logs = _game.my_games / "SKSE/skse64.log", ctx.plugin_log(_game.name)
+        if launcher.poll() is not None and not any(fresh(path) for path in logs):
             return "the launcher exited with no new SKSE or plugin log"
         return None
 
@@ -1102,16 +1104,17 @@ class Runtime:
         marker = next((marker for marker in ctx.PROTON_DEATHS if marker in text), None)
         return marker and f"proton.log: {marker}"
 
-    def await_or_relaunch(ctx, args, launcher, run_dir, *, _game=None):
+    def await_or_relaunch(ctx, *, _game=None):
         """await_launch; a launch that provably died in Wine's start-up (this game's, or the other game's still
         waiting for its heartbeat) is kept, recorded in launch_deaths and started once more. A second death, or any
         crash after a heartbeat, fails as always (testing.md, Launch deaths)."""
         _game = ctx.game(_game)
+        pending = ctx.pending_launches[_game.name]
         while True:
-            # The other game's wait may have relaunched this one: wait on its newest launcher.
-            launcher = ctx.pending_launches.get(_game.name, {}).get("launcher", launcher)
+            # Either game's wait may have relaunched this one; after its heartbeat it has no record.
+            pending = ctx.pending_launches.get(_game.name, pending)
             try:
-                return ctx.await_launch(args, launcher, _game=_game)
+                return ctx.await_launch(pending["args"], pending["launcher"], _game=_game)
             except LaunchDeath as death:
                 ctx.relaunch_dead(death)
 
@@ -1174,7 +1177,7 @@ class Runtime:
         _game = ctx.game(_game)
         sources = {
             "status.json": _game.control / "status.json",
-            "tp_client.log": _game.install / f"Data/SKSE/Plugins/logs/tp_client{'-' + _game.name if _game.name else ''}.log",
+            "tp_client.log": ctx.plugin_log(_game.name),
             "skse64.log": _game.my_games / "SKSE/skse64.log",
             "skse64_loader.log": _game.my_games / "SKSE/skse64_loader.log",
         }
@@ -1196,43 +1199,33 @@ class Runtime:
                 run_dir = run_dir.with_name(f"{stem}-{index}")
 
     def run_console(ctx, command, timeout=10, *, _game=None):
-        """Runs a console command in the test game (after the boot command) and waits until the console ran it; returns
-        what it printed. A line the console could not run fails the scenario with the console's own error."""
+        """Runs a console command in the test game and returns what it printed. A line the console could not run fails
+        the scenario with the console's own error."""
         _game = ctx.game(_game)
-        request = {"cmd": "console", "line": command}
-        if on_reference := CONSOLE_ON_REFERENCE.match(command):
-            request.update(line=on_reference.group(2), target=int(on_reference.group(1), 16))
-        response = _game.rpc(request, timeout=timeout)
-        if response and response.get("ok"):
-            ticket, deadline = response.get("ticket"), time.monotonic() + timeout
-            while ticket is not None:
-                result = _game.rpc({"cmd": "console_result", "ticket": ticket}) or {}
-                if result.get("ran"):
-                    output = result.get("output") or []
-                    log(f"Console: {command}" + (f"  -> {' | '.join(output)}" if output else ""))
-                    if errors := [line for line in output if CONSOLE_ERRORS.search(line)]:
-                        raise ctx.failure(f"console could not run `{command}`: {' | '.join(errors)}")
-                    return output
-                # A game that crashed running the line never answers: say so, not "still queued".
-                ctx.check_for_crash()
-                if time.monotonic() > deadline:
-                    raise ctx.failure(f"console line `{command}` never ran (still queued after {timeout}s)")
-                time.sleep(0.01)
-            log(f"Console: {command}")
-            return []
-        request_id = uuid.uuid4().hex[:12]
-        atomic_write(_game.control / "console.txt", f"{request_id} {command}\n")
-        _game.controls.file("console.txt")
-        ctx.wait_for(f"Console: {command}", lambda: (_game.read_status() or {}).get("console_id") == request_id, timeout, _game=_game)
-        # The vanilla stand-in's capture (VanillaHarness.cpp); results can print a few frames after the line ran.
-        printed, lines, deadline = _game.control / "console_out.txt", [], time.monotonic() + 0.3
-        while time.monotonic() < deadline:
-            lines = printed.read_text(errors="replace").splitlines() if printed.exists() else []
-            time.sleep(0.05)
-        output = [line for line in lines[1:] if line.strip()] if lines and lines[0] == request_id else []
+        served = (_game.control / "rpc.json").exists()
+        output = (ctx.console_served if served else ctx.console_from_file)(command, timeout, _game)
+        log(f"Console: {command}" + (f"  -> {' | '.join(output)}" if output else ""))
         if errors := [line for line in output if CONSOLE_ERRORS.search(line)]:
             raise ctx.failure(f"console could not run `{command}`: {' | '.join(errors)}")
         return output
+
+    def console_served(ctx, command, timeout, game):
+        request = {"cmd": "console", "line": command}
+        if on_reference := CONSOLE_ON_REFERENCE.match(command):
+            request.update(line=on_reference.group(2), target=int(on_reference.group(1), 16))
+        reply = game.rpc(request, timeout=timeout) or {}
+        if not reply.get("ok"):
+            raise ctx.failure(f"console could not run `{command}`: {reply.get('error', 'no answer')}")
+        return reply["output"]
+
+    def console_from_file(ctx, command, timeout, game):
+        """The vanilla stand-in's answer (VanillaHarness.cpp). It serves no commands."""
+        request_id = uuid.uuid4().hex[:12]
+        atomic_write(game.control / "console.txt", f"{request_id} {command}\n")
+        game.controls.file("console.txt")
+        ctx.wait_for(f"the console to run {command}",
+                     lambda: (game.read_status() or {}).get("console_id") == request_id, timeout, _game=game)
+        return [line for line in (game.control / "console_out.txt").read_text(errors="replace").splitlines()[1:] if line.strip()]
 
     def face_actor(ctx, actor_id, *, _game=None):
         """Turns the player toward an actor so it is on screen (for screenshots / `watch`)."""
@@ -1305,21 +1298,11 @@ class Runtime:
 
     def report_game_memory(ctx):
         """Prints each of this pair's games' memory (resident + swapped) and warns when a restart is due."""
-        sizes = []
-        for status in [Path(f"/proc/{pid}/status") for game in ctx.games for pid in ctx.prefix_processes(_game=game)]:
-            try:
-                if "SkyrimSE.exe" not in (status.parent / "cmdline").read_bytes().decode(errors="replace"):
-                    continue
-                fields = dict(line.split(":", 1) for line in status.read_text().splitlines() if ":" in line)
-            except OSError:
-                continue
-            kb = sum(int(fields.get(key, "0 kB").split()[0]) for key in ("VmRSS", "VmSwap"))
-            if kb > 100 * 1024:  # not the launcher stubs that share the name
-                sizes.append(kb // 1024)
+        sizes = sorted(footprint(game) >> 20 for game in game_readings(ctx).values() if "pid" in game)
         if not sizes:
             return
-        print("Game memory: " + ", ".join(f"{mb}MB" for mb in sorted(sizes)))
-        if max(sizes) > GAME_MEMORY_LIMIT_MB:
+        print("Game memory: " + ", ".join(f"{mb}MB" for mb in sizes))
+        if sizes[-1] > GAME_MEMORY_LIMIT_MB:
             print(f"WARNING: a game is over {GAME_MEMORY_LIMIT_MB}MB from hot reloads; restart them "
                   f"(`stop`, then `duo --keep-running`)")
 

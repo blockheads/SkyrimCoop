@@ -1015,7 +1015,7 @@ Each line is a run of the branch's current code unless it says committed build. 
 
 ### No kill move on a giant, sabre cat or bear
 
-`kill_move_table` (host attacker, 2026-11-25): trolls pair, but every giant, sabre cat and bear row swings plainly. The
+`kill_move_table` (now `kill-moves-every`; host attacker, 2026-11-25): trolls pair, but every giant, sabre cat and bear row swings plainly. The
 swing's target is the victim (the harness's `kill_move_check`: `should_attack_kill` and `killable` true, `attack_target`
 the victim; a reused form id made it look like an earlier victim at first). Same on dev `c5265779` (A/B on the duo).
 Draugr too: 7 of 7 rows on `agent/compass-enemy-dots` (2026-11-25), not compared with dev.

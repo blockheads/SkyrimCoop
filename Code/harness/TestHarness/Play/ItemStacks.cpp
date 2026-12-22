@@ -12,7 +12,6 @@
 #include <RTTI.h>
 #include <TESObjectREFR.h>
 #include <TestHarness/Play/ItemStacks.h>
-#include <TestHarness/Play/RecipeId.h>
 #include <Values/Identity.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
@@ -150,20 +149,6 @@ bool Visit(const TESForm& aBase, Row aRow, const auto& aRead)
 }
 
 } // namespace
-
-Json Recipe(uint32_t aForm)
-{
-    const auto* base = TESForm::GetById(aForm);
-    const auto stack = base && !base->IsDeleted() && base->IsTemporary() ? Native::Stack(*base, nullptr) : std::nullopt;
-    if (!stack || !stack->item.mixture)
-        return Failure("not a player-made potion or poison");
-    const auto& recipe = *stack->item.mixture;
-    Json effects = Json::array();
-    for (const auto& effect : recipe.effects)
-        effects.push_back({{"effect", static_cast<uint32_t>(effect.effect)}, {"magnitude", effect.magnitude},
-                           {"duration", effect.duration}});
-    return {{"ok", true}, {"id", RecipeId(recipe)}, {"poison", recipe.poison}, {"effects", std::move(effects)}};
-}
 
 Json Inspect(std::string_view aCommand, const Json& aRequest)
 {

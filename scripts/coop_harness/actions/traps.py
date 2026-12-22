@@ -1,5 +1,4 @@
 """Traps (docs/re/systems/traps.md): who a trap touched and hurt, in each game."""
-import math
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -7,32 +6,16 @@ from types import SimpleNamespace
 
 from ..checks import Missing, traps
 from ..checks.inventory import number, point
-from ..common import BASELINE_SAVE, INSTANCE
-from ..comparisons import first_body
+from ..common import INSTANCE
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
-from ..evidence import check, sample, until
-from .physics import event_cursors, events_since
+from ..evidence import check, sample
+from .physics import event_cursors
 
 TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with nobody on them.
-ARMED_RELOADS = 2  # A spent rocks trap reloads the party's baseline save at most twice before giving up.
-# Skyrim.esm placements in WarehouseTraps (000243DF): each cluster's hanging rocks before its tripwire snaps.
-ROCK_HANGING = dict(
-    host={
-        0x7997E: (5054, -3021, 143), 0x7997F: (5050, -3100, 143), 0x79980: (5064, -3040, 203),
-        0x79981: (5125, -3054, 158), 0x79982: (5108, -3105, 208), 0x79983: (5043, -3082, 255),
-        0x79984: (5070, -3062, 292), 0x79985: (5074, -3019, 272),
-    },
-    guest={
-        0x7996F: (4991, -2668, 134), 0x79970: (5114, -2537, 143), 0x79971: (5185, -2510, 122),
-        0x79972: (5199, -2607, 133), 0x79973: (5164, -2455, 129), 0x79974: (5087, -2459, 132),
-        0x79975: (5044, -2635, 141), 0x79977: (4993, -2615, 133), 0x79978: (5112, -2626, 136),
-        0x79979: (5031, -2578, 136), 0x7997A: (5231, -2487, 129),
-    },
-)
 BARROW_DRAUGR = 0x39FE1  # It wakes and fights whoever stands by the pillars.
 PILLAR_ROOM = (5000, -500, -754)
 # Where coc arrives. Far from the pillars too: a puzzle pillar plays its start pose on a game once that game's player
-# comes near (AA8CC, 20261220-0445), so a player waiting beside it leaves it turned on that game alone.
+# comes near (AA8CC), so a player waiting beside it leaves it turned on that game alone.
 BARROW_ENTRY = (-7211, 1082, 573)
 
 
@@ -49,7 +32,6 @@ class Site:
     health: int = 100
     far: tuple | None = None  # Out of sight, where a game's camera no longer keeps the trap's animation running.
     parts: tuple = ()  # Bases of what falls: where each lies goes in the round's sample, so a miss says if it fell.
-    armed: dict | None = None  # Per-victim {ref: (x, y, z)} expected before a round; spent reloads the cell first.
 
 
 BLADES = Site("swinging blades", at=dict(host=(6336, -7168, -2300), guest=(6336, -7168, -2300)),
@@ -66,7 +48,7 @@ FIRE_PLATE = Site("fire plate", at=dict(host=(3328, -480, -128), guest=(3328, -4
                   away=dict(host=(3100, -380, -128), guest=(3100, -480, -128)), seconds=5)
 ROCKS = Site("falling rocks", at=dict(host=(5115, -3048, -121), guest=(5120, -2491, -121)),
              away=dict(host=(5110, -2800, -121), guest=(5110, -2280, -121)),
-             parts=(0x79922, 0x79923), armed=ROCK_HANGING)
+             parts=(0x79922, 0x79923))
 MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D")
 LOGS = Site("log pile", at=dict(guest=(5500, -650, -128)), away=dict(guest=(5300, -700, -128)), trigger="78EE0")
 GAS_PLATE = Site("gas plate", away=dict(host=(-1121, -2420, 266), guest=(-1121, -2420, 266)),
@@ -114,7 +96,7 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
         row["hits"] = traps.damage(row)
         row["samples"] = [before, *actions, min(before, *actions, *watch, number(final, "final health"))]
         for label, side in INSTANCE.items():
-            events = events_since(ctx, side, since[side])
+            events, _ = ctx.engine_events(side, since[side], strict=True)
             row[label] = traps.contacts(events, 12)
             targets = (0x14, ctx.other_player_form(side))
             row["struck"][label] = [f"{target:X} by {cause:X}" for target, cause in traps.hits(events, targets)][:8]
@@ -127,37 +109,15 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
 class Trap:
     """One trap, and every measured round of each player in it."""
 
-    def __init__(self, ctx, site, *, reload=None):
-        self.ctx, self.site, self.reload = ctx, site, reload
+    def __init__(self, ctx, site):
+        self.ctx, self.site = ctx, site
         self.rounds = dict(host=[], guest=[])
-
-    def _ensure_armed(self, victim, game):
-        """A single-use trap already tripped by something else reloads the party's save and enters fresh first."""
-        hanging = self.site.armed and self.site.armed.get(victim)
-        if not hanging:
-            return None
-        for attempt in range(ARMED_RELOADS + 1):
-            lying = self.lying(game)
-            try:
-                problems = traps.armed(lying, hanging)
-            except Missing as error:
-                raise Inconclusive(f"[{victim}] {self.site.name} armed check: {error}") from error
-            if not problems:
-                return attempt
-            sample(self.ctx, f"[{victim}] {self.site.name} spent before round (attempt {attempt + 1})",
-                   dict(lying=lying, problems=problems))
-            if attempt == ARMED_RELOADS or not self.reload:
-                suffix = f"after {attempt} reload{'s' if attempt != 1 else ''}"
-                raise Inconclusive(f"[{victim}] {self.site.name} already spent before the round ({suffix}): "
-                                   + "; ".join(problems))
-            self.reload()
 
     def set_off(self, *, victim, by):
         """`by` springs the trap once on `victim`, whose health its own game watches for the whole swing or burn."""
         ctx, site, game = self.ctx, self.site, INSTANCE[victim]
         lever = site.trigger if isinstance(site.trigger, str) else None
         plate = site.trigger if lever is None else None
-        reloads = self._ensure_armed(victim, game)
         with toughened(ctx, game, site.health):
             ctx.put_player(game, site.away[victim])
             if plate:
@@ -170,10 +130,6 @@ class Trap:
                              lever if by != victim else None, site.walk_onto, site.within, site.seconds)
             if site.parts:
                 row["parts"] = {**parts, "after": self.lying(game)}
-            if reloads is not None:
-                row["armed"] = True
-                if reloads:
-                    row["reloads"] = reloads
             self.rounds[victim].append(row)
             sample(ctx, f"[{victim}] {site.name} round {len(self.rounds[victim])}, set off by the {by}", row)
             ctx.put_player(game, site.away[victim])
@@ -218,14 +174,9 @@ def toughened(ctx, game, health):
 
 @contextmanager
 def trap_cell(ctx, cell, **sites):
-    def reload_cell():
-        ctx.unstage()
-        ctx.retry(BASELINE_SAVE)
-        ctx.scene(at=f"coc {cell}")
-
     try:
         ctx.scene(at=f"coc {cell}")
-        yield SimpleNamespace(**{name: Trap(ctx, site, reload=reload_cell) for name, site in sites.items()})
+        yield SimpleNamespace(**{name: Trap(ctx, site) for name, site in sites.items()})
     finally:
         with cleanup(ctx):
             ctx.unstage()
@@ -254,15 +205,6 @@ def trap_warehouse(ctx):
     """The game's own trap test cell. Its rocks, mace and logs fire once per load."""
     return trap_cell(ctx, "WarehouseTraps", fire_plate=FIRE_PLATE, rocks=ROCKS, mace=MACE, logs=LOGS,
                      gas_plate=GAS_PLATE)
-
-
-def body_views(ctx, game, ids):
-    refs = ctx.world_state(game, [int(i, 16) for i in ids])
-    result = {}
-    for ref in ids:
-        body = first_body(refs.get(int(ref, 16)))
-        result[ref] = None if body is None else dict(motion=body.get("motion"), position=body.get("position"))
-    return result
 
 
 def horse_health(ctx, game, actor):
@@ -320,68 +262,6 @@ class TrapActions:
         time.sleep(0.5)
         where = (ctx.actor_place(instance, 0x14) or {}).get("position")
         check(ctx, f"[{instance or 'host'}] on floor at {at}", dict(where=where, floor=floor), traps.standing, setup=True)
-
-    def body_readings(ctx, ids, motion=None):
-        """Host motion and place before a reload."""
-        return check(ctx, "host bodies before load", body_views(ctx, "", ids), lambda row: traps.motion_readings(row, motion))
-
-    def expect_bodies_as_host(ctx, ids, seconds=5.0, within=20.0, like=None):
-        """Every observation must match, even if a falling rock later snaps back."""
-        start = time.monotonic()
-        while True:
-            row = dict(host=body_views(ctx, "", ids), guest=body_views(ctx, "client", ids),
-                       seconds=time.monotonic() - start)
-            check(ctx, f"bodies as host at {row['seconds']:.1f}s", row, lambda pair: traps.as_host(pair, within, like))
-            if time.monotonic() - start >= seconds:
-                return {ref: body["motion"] for ref, body in row["host"].items()}
-            time.sleep(0.5)
-
-    def rider_meets_trap(ctx, instance, horse, base="7144D", ahead=400.0, aside=500.0, seconds=4.0):
-        """The guest's player, riding `horse`, rides onto a trap (`base`: a bear trap, which fires on OnTriggerEnter) the
-        host placed `ahead` units before it (the host's player then `aside` units to the right): the guest's game takes
-        exactly one hit with no actor cause on the horse (TESHitEvent) and its health drops, and the host's copy shows it; else fails naming
-        each game's trap contacts and hits. Returns the health before and after."""
-        if instance not in ("client", "guest"):
-            raise ctx.failure(f"rider_meets_trap: the rider is the guest's player (the host's stages the trap), not {instance!r}")
-        placement = ctx.player_snapshot("client").get("placement") or {}
-        try:
-            at = point(placement.get("position"), "rider position")
-            heading = point(placement.get("rotation"), "rider rotation")[2]
-        except Missing as error:
-            raise Inconclusive(str(error)) from error
-        # Skyrim's heading: 0 north (+y), clockwise.
-        spot = [at[0] + ahead * math.sin(heading), at[1] + ahead * math.cos(heading), at[2]]
-        ctx.put_player("", spot)
-        trap = ctx.place_object(base)
-        ctx.put_player("", [spot[0] + aside * math.cos(heading), spot[1] - aside * math.sin(heading), spot[2]])
-        owner, copy = ctx.resolve(horse, "client"), ctx.resolve(horse, "")
-
-        before = check(ctx, "horse health before ride", horse_health(ctx, "client", owner), traps.initial_health, setup=True)
-        since = event_cursors(ctx)
-        ctx.hold_key("client", "w", seconds)
-
-        def read_hit():
-            guest = events_since(ctx, "client", since["client"])
-            row = dict(before=before, health=horse_health(ctx, "client", owner), trap=trap,
-                       causes=traps.causes(guest, owner))
-            if row["causes"] and row["causes"] != [0]:
-                check(ctx, "horse hit count and cause", row, traps.horse_hit)
-            host = events_since(ctx, "", since[""])
-            row["contacts"] = {"host": traps.contacts(host, 6, names=True),
-                               "guest": traps.contacts(guest, 6, names=True)}
-            return row
-
-        hurt = until(ctx, "[guest] the trap hurts the horse", read_hit, traps.horse_hurt, 5)
-        after = hurt["health"]
-        until(ctx, "[host] its copy of the horse shows the hit",
-              lambda: dict(copy=horse_health(ctx, "", copy), owner=after), traps.horse_copy, 5)
-        # A second hit can land while the copy catches up.
-        try:
-            final = read_hit()
-        except Missing as error:
-            raise Inconclusive(str(error)) from error
-        check(ctx, "horse took one hit through copy agreement", final, traps.horse_hit)
-        return {"before": before, "after": after}
 
     def other_player_form(ctx, instance):
         """That game's copy of the other player (0: none)."""

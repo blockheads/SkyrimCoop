@@ -8,8 +8,9 @@ from unittest.mock import Mock, call, patch
 from .actions.dialogue import DialogueActions
 from .checks import Missing, menus as rules
 from .common import ACTIVATE_KEY, DOWN_KEY, ENTER_KEY, ESCAPE_KEY, MENU_RIGHT_KEY, TAB_KEY, TYPED_KEYS
-from .errors import Inconclusive, TestFailure as Failure
-from .actions import belethor, locks, menus, world_map
+from .errors import Inconclusive
+from .actions import belethor, inventory, locks, menus, world_map
+from .offline import Failed as Failure, polls
 from .scenarios.dialogue import dialogue_guest_barter_return_accepts_choice as barter_return
 from .scenarios.world import (
     guest_journal_keeps_world_running as guest_journal, guest_lockpick_menu_builds_lock as guest_lockpick,
@@ -18,57 +19,29 @@ from .scenarios.world import (
 )
 
 
-def wait(label, poll, seconds, *, explain=None):
-    if result := poll():
-        return result
-    raise Failure(f"{label} ({explain() if explain else seconds})")
-
-
 def status(stamina, hour, raw_days=0):
     return {"world": {"20": {"values": {"stamina": stamina}}}, "game": {"time": {"hour": hour, "raw_days": raw_days}}}
 
 
 class LiveMenu(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.host, self.guest = Mock(), Mock()
         self.ctx.game.side_effect = lambda game: self.guest if game in ("client", "guest") else self.host
         self.ctx.menus.return_value = {"Journal Menu"}
         self.live = dict(flags=0, pauses=0)
         self.ctx.menu_flags.return_value = self.live
 
-    def stage_book(self, guest_books):
-        book = dict(base=menus.BOOK, flags=0)
-        worlds = {"host": {7: book}, "guest": {8: book}}
-        self.ctx.world_state.side_effect = lambda game: dict(worlds[game])
-
-        def console(game, line):
-            if "placeatme" in line:
-                worlds["host"][0xFF00083B] = book
-                worlds["guest"].update(dict.fromkeys(guest_books, book))
-                worlds["guest"][0xFF000DDD] = dict(base=42, flags=0)
-
-        self.ctx.console_on.side_effect = console
-
     def test_each_game_removes_only_its_new_book_even_if_reading_fails(self):
-        # 20261220-152829 left the guest's FF000DC5 on the floor after the host deleted FF00083B.
-        self.stage_book([0xFF000DC5])
+        self.ctx.place_object.return_value = dict(host=0xFF00083B, guest=0xFF000DC5)
         with patch.object(menus, "opened", return_value=nullcontext()), self.assertRaisesRegex(Failure, "clock stopped"):
             with menus.reading(self.ctx, "host"):
                 raise Failure("clock stopped")
         self.ctx.activate_on.assert_called_once_with("host", 0xFF00083B)
-        self.assertEqual(self.ctx.console_on.call_args_list[1:], [
+        self.assertEqual(self.ctx.console_on.call_args_list, [
             call("host", "FF00083B.disable"), call("host", "FF00083B.markfordelete"),
             call("guest", "FF000DC5.disable"), call("guest", "FF000DC5.markfordelete")])
         self.assertFalse(self.ctx.cleanup_errors)
-
-    def test_a_missing_or_duplicate_book_on_the_guest_fails_before_reading(self):
-        for refs in ([], [0xFF000DC5, 0xFF000DC6]):
-            with self.subTest(refs=refs), patch.object(menus, "opened", return_value=nullcontext()):
-                self.stage_book(refs)
-                with self.assertRaisesRegex(Failure, r"\[guest\].*expected one"), menus.reading(self.ctx, "host"):
-                    self.fail("the guest has no unique copy of the book")
-        self.ctx.activate_on.assert_not_called()
 
     def test_host_reads_stamina_and_time_in_one_status_per_poll(self):
         self.host.read_status.side_effect = [status(0, 23), status(5.1, 23), status(6, 0, 1)]
@@ -253,7 +226,7 @@ class Falling(unittest.TestCase):
     """The guest scenario's second round with scripted heights and one real menu stack a game."""
 
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.menus = {"host": ["HUD Menu"], "guest": ["HUD Menu"]}
         ctx.takes_input.return_value = True
         ctx.tap_key.side_effect = self.key
@@ -276,7 +249,7 @@ class Falling(unittest.TestCase):
         def observe(label, poll, seconds, *, explain=None):
             if "Amren" in label:
                 self.height = 100 + next(heights)
-            return wait(label, poll, seconds, explain=explain)
+            return polls(1)(label, poll, seconds, explain=explain)
 
         self.ctx.wait_for = observe
         guest_journal.both_read_while_amren_falls(self.ctx)
@@ -292,7 +265,6 @@ class Falling(unittest.TestCase):
     def test_an_npc_frozen_in_the_air_on_the_guest_fails(self):
         with self.assertRaisesRegex(Failure, "guest.*fall"):
             self.play(iter([400, 350, 20, 350]))
-        self.ctx.remove_host_npc.assert_called_once_with(41)
 
     def test_a_journal_closing_during_the_fall_fails_at_once(self):
         self.ctx.player_command.side_effect = lambda *args: self.menus.update(guest=["HUD Menu"])
@@ -308,7 +280,7 @@ class Falling(unittest.TestCase):
 
 class LostMerchant(unittest.TestCase):
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.open, self.closes = [], True
         ctx.spawn_host_npc.return_value = (41, 7, 51)
         ctx.client_on_host.return_value = 0x61
@@ -332,7 +304,6 @@ class LostMerchant(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "on its own"):
             target_goes.run(self.ctx)
         self.ctx.tap_key.assert_called_once_with("guest", TAB_KEY)
-        self.ctx.remove_host_npc.assert_called_once_with(41)
 
     def test_a_closed_shop_that_still_swallows_input_fails(self):
         self.ctx.takes_input.side_effect = None
@@ -349,7 +320,7 @@ class LostMerchant(unittest.TestCase):
 
 class LockedDoor(unittest.TestCase):
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.door = dict(open_state=locks.DOOR_CLOSED, has_lock=False, locked=False, lock_level=0)
         self.guest_door, self.open = None, []
         ctx.inner_door.return_value = 77
@@ -420,9 +391,26 @@ class LockedDoor(unittest.TestCase):
         self.assertEqual(visited, [*names, "lock"])
 
 
+class OpenedContainer(unittest.TestCase):
+    def test_it_is_closed_only_while_open_whatever_stopped_the_reading(self):
+        for open_now, presses in (({"ContainerMenu"}, 1), (set(), 0)):
+            ctx = Mock(failure=Failure, wait_for=polls(1), cleanup_errors=[])
+            ctx.menus.return_value = open_now
+            ctx.game.return_value.read_status.side_effect = [dict(menus=["ContainerMenu"]), dict(menus=[])]
+            with patch.object(menus, "chest_list", side_effect=Inconclusive("list state unreadable")), \
+                    self.assertRaisesRegex(Inconclusive, "list state"), menus.opened_container(ctx, "guest", 10):
+                self.fail("the lists never showed")
+            ctx.activate_on.assert_called_once_with("guest", 10)
+            self.assertEqual(ctx.tap_key.call_args_list, [call("guest", TAB_KEY)] * presses)
+
+
+def texts(*names):
+    return dict(ok=True, value=list(names))
+
+
 class ShopAndChest(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.host, self.guest = Mock(), Mock()
         self.ctx.game.side_effect = lambda game: self.guest if game in ("client", "guest") else self.host
 
@@ -475,39 +463,6 @@ class ShopAndChest(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             counter.expect_conversation_continues()
 
-    def test_a_purchase_records_why_without_changing_its_verdict(self):
-        self.host.read_status.return_value = dict(menus=["HUD Menu"])
-        self.guest.read_status.return_value = dict(menus=["BarterMenu"])
-        for paid, fails in ((93, False), (100, True)):
-            with self.subTest(paid=paid), patch.object(menus, "record_purchase", side_effect=self.record) as record:
-                self.recorded = []
-                self.ctx.tap_key.reset_mock()
-                self.ctx.hud_messages.return_value = ["old"]
-                self.ctx.menu_var.side_effect = [1.0, 2.0, 7.0] + [0.0] * 4
-                self.ctx.item_count.side_effect = [100] + [paid] * 4
-                if fails:
-                    with self.assertRaisesRegex(Failure, "the purse still holds 100"):
-                        menus.buy_first(self.ctx, "guest")
-                else:
-                    menus.buy_first(self.ctx, "guest")
-                record.assert_called_once_with(self.ctx, "guest", ["old"])
-                # Both presses are over before anything is recorded.
-                self.assertEqual(self.recorded, [[call("guest", MENU_RIGHT_KEY), call("guest", ACTIVATE_KEY)]])
-
-    def record(self, *_):
-        self.recorded.append(list(self.ctx.tap_key.call_args_list))
-
-    def test_an_unreadable_explanation_is_kept_as_such(self):
-        self.ctx.menu_flags.side_effect = Failure("busy")
-        self.ctx.menu_var.side_effect = ["Torch", 1.0, True]
-        self.ctx.hud_messages.side_effect = Inconclusive("no HUD message list")
-        with patch.object(menus, "sample") as kept:
-            menus.record_purchase(self.ctx, "guest", [])
-        row = kept.call_args.args[2]
-        self.assertEqual(row["entry"], dict(text="Torch", count=1.0, enabled=True))
-        self.assertEqual((row["menu_till"], row["messages"]), ("no reading: busy", "no reading: no HUD message list"))
-
-    @patch.object(menus, "record_purchase", new=Mock())
     def test_guest_purchase_press_and_quantity_confirmation_remain_separate(self):
         self.host.read_status.return_value = dict(menus=["HUD Menu"])
         self.guest.read_status.return_value = dict(menus=["BarterMenu"])
@@ -521,7 +476,6 @@ class ShopAndChest(unittest.TestCase):
             keys = [MENU_RIGHT_KEY, ACTIVATE_KEY] + ([ENTER_KEY] if prompt else [])
             self.assertEqual(self.ctx.tap_key.call_args_list, [call("guest", key) for key in keys])
 
-    @patch.object(menus, "record_purchase", new=Mock())
     def test_wrong_player_or_vanished_shop_fails_before_a_second_purchase(self):
         self.assertEqual(len(rules.purchase(dict(trader=[1, 2], other=[1, 3]), dict(trader=[1, 2], other=[1, 2]))), 2)
         self.host.read_status.return_value = dict(menus=[])
@@ -532,7 +486,6 @@ class ShopAndChest(unittest.TestCase):
         self.assertEqual(self.host.read_status.call_count, 1)
         self.assertEqual(self.guest.read_status.call_count, 1)
 
-    @patch.object(menus, "record_purchase", new=Mock())
     def test_missing_quantity_observation_cannot_dispatch_buy_again(self):
         self.host.read_status.return_value = dict(menus=["BarterMenu"])
         self.guest.read_status.return_value = dict(menus=[])
@@ -544,7 +497,7 @@ class ShopAndChest(unittest.TestCase):
         self.assertEqual(self.ctx.tap_key.call_args_list, [call("host", MENU_RIGHT_KEY), call("host", ACTIVATE_KEY)])
 
     def test_a_press_with_no_prompt_and_no_payment_fails_naming_purse_and_price(self):
-        # dialogue-guest-barter-return-accepts-choice, 2026-12-18 09:31: one read straight after the press got nothing.
+        # One read straight after the press got nothing.
         self.assertFalse(rules.purchase_step(dict(prompt=None, gold=129, before=140, price=11)))
         self.assertFalse(rules.purchase_step(dict(prompt=100.0, gold=140, before=140, price=11)))
         self.assertEqual(rules.purchase_step(dict(prompt=0.0, gold=140, before=140, price=271)),
@@ -554,7 +507,8 @@ class ShopAndChest(unittest.TestCase):
                 rules.purchase_step(dict(prompt=unread, gold=140, before=140, price=271))
 
     def test_highlight_must_move_to_the_named_row_before_the_next_input(self):
-        start = [2.0, "Gold", "$Sweet Roll (2)", 0.0, "Gold"]
+        self.guest.rpc.return_value = texts("Gold", "$Sweet Roll (2)")
+        start = [0.0, "Gold"]
         self.ctx.menu_var.side_effect = [*start, 1.0, "$Sweet Roll (2)"]
         DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
         self.ctx.tap_key.assert_called_once_with("client", DOWN_KEY)
@@ -563,58 +517,52 @@ class ShopAndChest(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
         self.ctx.tap_key.assert_called_once_with("client", DOWN_KEY)
-        self.ctx.menu_var.side_effect = [1, "Gold"]
+        self.guest.rpc.return_value = texts("Gold")
         with self.assertRaisesRegex(Failure, "absent"):
             DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
 
     def test_the_pockets_wait_once_for_the_shown_list_to_name_the_item(self):
-        # guest-pickpockets-lucan 20261219-170815: the copy's pockets listed before the host's sweet roll arrived.
-        def polling(label, poll, seconds, *, explain=None):
-            for _ in range(4):
-                if result := poll():
-                    return result
-            raise Failure(f"{label} ({explain() if explain else seconds})")
-
-        self.ctx.wait_for = polling
-        wait = lambda: DialogueActions.await_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll", "state", 5)
-        old, arrived = [2.0, 2.0, "Gold", "Iron Dagger"], [2.0, 3.0, "Gold", "Iron Dagger", "$Sweet Roll (2)"]
-        self.ctx.menu_var.side_effect = [1.0, *old, *arrived]  # opening, the copy's old list, then the host's
-        self.assertIn("$Sweet Roll (2)", wait()["names"])
-        self.ctx.menu_var.side_effect = old * 4  # readable to the end, never the roll: a failure
+        # The copy's pockets listed before the host's sweet roll arrived.
+        self.ctx.wait_for = polls(4)
+        wait = lambda: inventory.container_lists(self.ctx, "client", "sweet roll")
+        old = texts("Gold", "Iron Dagger")
+        self.ctx.menu_var.side_effect = [1.0, 2.0, 2.0]  # opening, the copy's old list, then the host's
+        self.guest.rpc.side_effect = [old, texts("Gold", "Iron Dagger", "$Sweet Roll (2)")]
+        wait()
+        self.ctx.menu_var.side_effect = None
+        self.ctx.menu_var.return_value = 2.0
+        self.guest.rpc.side_effect = [old] * 4  # readable to the end, never the roll: a failure
         with self.assertRaisesRegex(Failure, r"sweet roll is absent \(\['Gold', 'Iron Dagger'\]\)"):
             wait()
-        self.ctx.menu_var.side_effect = [2.0, 1.0, None] * 4  # an entry never readable: no verdict
-        with self.assertRaises(Inconclusive):
-            wait()
-        self.ctx.menu_var.side_effect = [None] * 4  # no list state
+        for unreadable in (texts("Gold", None), dict(ok=True, value=None), dict(ok=False, error="unknown command"), None):
+            self.guest.rpc.side_effect = [unreadable] * 4
+            with self.assertRaises(Inconclusive):
+                wait()
+        self.ctx.menu_var.return_value = None  # no list state
         with self.assertRaises(Inconclusive):
             wait()
         self.ctx.tap_key.assert_not_called()
 
     def test_a_take_is_measured_from_the_pockets_the_open_menu_shows(self):
-        # guest-pickpockets-lucan 20261219-1909..1910 x3: the copy held its own roll (fewer) before the menu opened; after
+        # The copy held its own roll (fewer) before the menu opened; after
         # the host's arrived and one was taken the sum was still larger, so the wait never ended. The guest had the roll.
         from .actions.play_verbs import PlayerVerbs
         own, filled, taken = {0xF: 5, 0x64B43: 1}, {0xF: 13, 0x64B3D: 2}, {0xF: 13, 0x64B3D: 1}
 
-        def polling(label, poll, seconds, *, explain=None):
-            for _ in range(3):
-                if poll():
-                    return True
-            raise Failure(f"{label} ({seconds})")
-
-        ctx = Mock(wait_for=polling)
+        ctx = Mock(wait_for=polls())
         ctx.verb_trace.return_value = nullcontext(Mock(entries=[], dir=Path("trace")))
         ctx.menus.return_value = set()
+        ctx.menu_var.return_value = 2
+        ctx.game.return_value.rpc.return_value = texts("Sweet Roll")
         ctx.container_items.side_effect = lambda *_: (taken if ctx.tap_key.called else filled if ctx.select_entry.called
                                                       else own)
         self.assertEqual(PlayerVerbs.pickpocket(ctx, "client", "lucan", "Sweet Roll")["took"], 1)
-        reads = [c for c in ctx.method_calls if c[0] in ("container_items", "select_entry", "tap_key", "await_entry")]
-        self.assertEqual([c[0] for c in reads][:4], ["await_entry", "select_entry", "container_items", "tap_key"])
+        reads = [c for c in ctx.method_calls if c[0] in ("container_items", "select_entry", "tap_key")]
+        self.assertEqual([c[0] for c in reads][:3], ["select_entry", "container_items", "tap_key"])
 
     def test_live_chest_distinguishes_empty_missing_text_and_closed_menu(self):
         self.host.read_status.return_value = dict(menus=["ContainerMenu"])
-        self.ctx.menu_var.side_effect = [1.0, "Sweet Roll (2)", 0, None, 1, None]
+        self.host.rpc.side_effect = [texts("Sweet Roll (2)"), texts(), dict(ok=True, value=None), texts(None)]
 
         def problems():
             return rules.listed_stacks(menus.item_list(self.ctx, "", "ContainerMenu"), "Sweet Roll", 1)

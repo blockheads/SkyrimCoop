@@ -6,9 +6,8 @@ from . import dialogue as talk, menus as shop, solo_save
 from .actors import spawn_session
 from .inventory import guest_record, wait_count, wait_menu
 from .journeys import PLAYER, carried, close_menu, expect_host_menu_closed, expect_kept, faded_in, restore_carried
-from .physics import place_before
 from .travel import starting_cell
-from ..checks import dialogue, inventory, join, menus, travel
+from ..checks import PLAYERS, dialogue, inventory, join, menus, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
 from ..common import GOLD, HOME_CELL, SWEETROLL, TAB_KEY
@@ -29,7 +28,7 @@ def town_visit(ctx):
     finally:
         close_menu(ctx, shop.BARTER)
         with cleanup(ctx):
-            if any(ctx.dialogue(who).get("speaker") for who in travel.PLAYERS):
+            if any(ctx.dialogue(who).get("speaker") for who in PLAYERS):
                 ctx.close_dialogues()
         restore_carried(ctx, bags)
         with cleanup(ctx):
@@ -61,13 +60,13 @@ class TownVisit:
         until(ctx, "[host] Belethor is loaded", lambda: (ctx.actor_state("host", BELETHOR).get("placement") or {}).get("has_3d"),
               lambda loaded: equals(loaded, True, "has 3D"), 15, setup=True)
         self.belethor = ctx.copy_of("guest", spawn_session(ctx, BELETHOR))
-        for who in travel.PLAYERS:
+        for who in PLAYERS:
             ctx.console_on(who, f"player.additem {GOLD:X} {SPENDING_MONEY}")
         until(ctx, "both players carry spending money", ctx.carried_gold,
               lambda row: travel.funded(row, SPENDING_MONEY), 10, setup=True)
 
     def guest_talks_to_belethor(self):
-        place_before(self.ctx, "guest", self.belethor, 110)
+        self.ctx.place_before("guest", self.belethor, 110)
         faded_in(self.ctx, self.belethor, "Belethor")
         self.ctx.activate_on("guest", self.belethor)
         talk.background(self.ctx, BELETHOR)
@@ -139,7 +138,7 @@ class TownVisit:
         """The guest receives and verifies the save while it plays."""
         ctx = self.ctx
         names = dict(host=ctx.player_record("host")["name"], guest=self.character["name"])
-        positions = {who: ctx.player_rests(who) for who in travel.PLAYERS}
+        positions = {who: ctx.player_rests(who) for who in PLAYERS}
         with ctx.guest_receives_save():
             name = solo_save.console_save(ctx, self.files, "host")
         return Saved(name, self.character["key"], self.character["level"], names, positions, self.sweet_rolls)
@@ -163,7 +162,7 @@ class TownVisit:
         ctx.party_restored(saved.level)
         check(ctx, "both characters and saved places are back",
               {who: dict(saved=dict(name=saved.names[who]), now=dict(name=ctx.player_record(who).get("name")),
-                         at=ctx.my_position(who), position=saved.positions[who]) for who in travel.PLAYERS},
+                         at=ctx.my_position(who), position=saved.positions[who]) for who in PLAYERS},
               join.restored_problems)
         until(ctx, "the guest has the saved sweet rolls",
               lambda: dict(guest=ctx.item_count("guest", PLAYER, SWEETROLL), record=guest_record(ctx, SWEETROLL)),

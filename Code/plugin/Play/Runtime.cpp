@@ -134,7 +134,7 @@ struct Adapters
     Native::PlayerTravel travel{actors};
     Native::Companions followers{actors};
     Native::Containers holders{actors};
-    Native::Dispatch scripts{actors, &ScriptInput, &PlayerSheet, &RelationshipLevel};
+    Native::Dispatch scripts{actors, &ScriptInput, &PlayerSheet};
     Native::PlayerScreen screen{actors, &ScriptInput, &WithoutDeath};
     Native::Conversations dialogue{
         actors, [] -> std::shared_ptr<DialogueCallbacks> { return Input(); },
@@ -445,19 +445,11 @@ bool SuppressLocalAction(const Actor* apActor)
 
 uint16_t ReadLevel(const Actor* apActor)
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::level);
     return s_live->actors.Level(apActor);
-}
-
-bool SuppressRegeneration(const Actor* apActor)
-{
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::regenerate);
-    return SuppressLocalAction(apActor);
 }
 
 void ValueChanged(const Actor* apActor, uint32_t aValue)
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::value);
     if (CanAct())
         s_live->actors.ValueChanged(apActor, aValue, &SharedValues);
 }
@@ -469,10 +461,7 @@ bool RefusePackage(const Actor* apActor, const ActorPackage* apSlot, const TESPa
         return false;
     const auto seen = s_live->actors.ReadSimulation(apActor);
     const auto step = DecideActorStep(ActorJob::ChoosePackage, seen.mode, Riding::Driving(apActor), seen.following);
-    if (TakesPackage(step, apPackage->packType == TESPackage::kDoNothing))
-        return false;
-    s_live->actors.LogRefusedPackage(*apActor, *apPackage);
-    return true;
+    return !TakesPackage(step, !apSlot->package, apPackage->packType == TESPackage::kDoNothing);
 }
 
 bool InterceptActorJob(Actor* apActor, ActorJob aJob)
@@ -599,7 +588,7 @@ void ConnectHooks()
                               TESPackage*& pkg) { return s_live->actors.CurrentPackage(actor, pkg); },
          .keepName = [](const ExtraTextDisplayData* text) { return s_live->actors.KeepName(text); },
          .combat = &SuppressCombat,
-         .regenerate = &SuppressRegeneration,
+         .regenerate = &SuppressLocalAction,
          .value = &ValueChanged,
          .resurrect =
              [](Actor* apActor, bool aReset, void (*apReal)(Actor*, bool)) {

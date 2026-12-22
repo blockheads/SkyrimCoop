@@ -2,8 +2,7 @@
 from contextlib import contextmanager
 
 from .native_tools import guest_chat_marker
-from .pickup import PLAYERS
-from ..checks import story
+from ..checks import PLAYERS, story
 from ..checks.story import expected, present
 from ..common import (
     ALL_CONTROLS, FADE_TO_BLACK_IMOD, GIVE_CONTROLS, MONK_INTRO_IMOD, MONK_LOOP_IMOD, MONK_OUTRO_IMOD, MONK_SCENE_QUEST,

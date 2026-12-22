@@ -1,6 +1,5 @@
 """Actions for the co-op harness."""
 import re
-import time
 from ..common import (
     TURN_SAMPLES,
     ACTIVATE_KEY,
@@ -11,6 +10,7 @@ from ..common import (
     TAB_KEY,
     UP_KEY,
 )
+from .inventory import list_texts
 from ..checks import Missing, dialogue as rules, menus
 from ..evidence import check, require_reading, sample, until
 from ..errors import Inconclusive, TestFailure
@@ -27,14 +27,6 @@ def takes_pick(state):
 
 def pair(ctx):
     return {who: ctx.dialogue(who) for who in ("host", "guest")}
-
-
-def frame(ctx, game):
-    status = ctx.game(game).read_status(live=True) or {}
-    value = (status.get("frames") or {}).get("frames")
-    if type(value) is not int:
-        raise Inconclusive(f"[{game or 'host'}] missing game frame")
-    return value
 
 
 def input_state(ctx, game, *, world=False):
@@ -147,19 +139,17 @@ def start_claw(ctx, quest):
 
 
 def highlight(ctx, instance, index, state=None):
-    """Each W/S press has to move the actual highlight before the next input."""
-    if state is None:
-        state = ctx.dialogue(instance)
-    try:
-        rules.cursor(state)
-    except Missing as error:
-        raise Inconclusive(f"initial highlight: {error}") from error
-    while (here := rules.cursor(state)) != index:
+    """Each W/S press has to move the actual highlight before the next input. W and S do nothing while a list slides in
+    (DialogueMenu.as), and one sent again (a player leaving) slides in anew."""
+    state = state or wait_list(ctx, instance)
+    with require_reading():
+        here = rules.cursor(state)
+    while here != index:
         ctx.tap_key(instance, DOWN_KEY if here < index else UP_KEY)
         state = until(ctx, f"[{instance or 'host'}] the key moves the highlight toward {index}",
-                      lambda: ctx.dialogue(instance),
-                      lambda r: [f"highlight stayed on {here}"] if rules.cursor(r) == here else [], 5)
-    return state
+                      lambda: ctx.dialogue(instance), lambda r: rules.movie(r, progress=False) + (
+                          [f"highlight stayed on {here}"] if rules.cursor(r) == here else []), 5)
+        here = rules.cursor(state)
 
 
 def skipped_line(ctx, instance):
@@ -272,20 +262,6 @@ class DialogueActions:
         """Every game's conversation ended: no speaker on either game and no dialogue menu open (a host conversation run
         without its menu holds its speaker until its engine ends it)."""
         until(ctx, "[both] the conversation is over", lambda: pair(ctx), rules.ended, seconds)
-
-    def watch_pick_lock(ctx, instance, seconds=8):
-        """That game's menu read for `seconds`: each change of its speaker voicing a line, the SWF's bAllowProgress and
-        eMenuState, with the game frame it was read on (dialogue.md, "A press after a line's end")."""
-        changes, last, end = [], None, time.monotonic() + seconds
-        while time.monotonic() < end:
-            state = ctx.dialogue(instance)
-            swf = state.get("swf") or {}
-            now = (state.get("speaker_talking"), swf.get("allow_progress"), swf.get("state"))
-            if now != last:
-                changes.append({"frame": state.get("frame"), "talking": now[0], "allow": now[1], "state": now[2]})
-                last = now
-        return changes
-
 
     def close_dialogues(ctx):
         """Every open conversation ends as its players leave it (Tab): a menu hidden from outside skips the SWF's close,
@@ -425,11 +401,6 @@ class DialogueActions:
         return actors[str(other)]["actual"] if other is not None else None
 
 
-    def subtitle_on_screen(ctx, instance):
-        """Whose subtitle that game's HUD shows now (SubtitleManager's current speaker), 0 for none."""
-        return (ctx.game(instance).read_status() or {}).get("subtitle_on_screen") or 0
-
-
     def follower_in_slot(ctx, slot=0):
         """The reference in the host's shared follower (0) or animal (1) slot (0: none)."""
         rows = ctx.player_command("", {"cmd": "quest", "quest": FOLLOWER_QUEST})["aliases"]
@@ -485,40 +456,16 @@ class DialogueActions:
         return read_quest(ctx, instance, quest_id)["current_stage"]
 
 
-    def await_entry(ctx, instance, menu, listing, wanted, state, seconds):
-        """Waits, in one deadline, until the menu's list is shown (`state`, its currentState) and lists `wanted`. An
-        unreadable list or entry is inconclusive; a list readable to the end that still lacks it fails."""
-        def read():
-            shown = ctx.menu_var(instance, menu, state)
-            if shown is None:
-                raise Missing(f"{menu} has no list state")
-            if shown != 2:
-                return dict(state=shown)
-            count = menus.list_length(ctx.menu_var(instance, menu, listing + ".entryList.length"))
-            names = [ctx.menu_var(instance, menu, f"{listing}.entryList.{i}.text") for i in range(count)]
-            for name in names:
-                menus.entry_matches(name, wanted)  # Missing for an unreadable entry
-            return dict(state=shown, names=names)
-
-        def problems(row):
-            if row["state"] != 2:
-                return [f"the list is not shown (state {row['state']})"]
-            return [] if any(menus.entry_matches(name, wanted) for name in row["names"]) else [
-                f"{wanted} is absent ({row['names']})"]
-
-        return until(ctx, f"[{instance or 'host'}] {menu} lists {wanted}", read, problems, seconds)
-
     def select_entry(ctx, instance, menu, listing, wanted):
         """Walk a menu's actual highlight; fail if a named entry is absent."""
         value = lambda suffix: ctx.menu_var(instance, menu, listing + suffix)
         try:
-            count = menus.list_length(value(".entryList.length"))
-            names = [value(f".entryList.{i}.text") for i in range(count)]
+            names = list_texts(ctx, instance, menu, listing)
             target = next((i for i, name in enumerate(names) if menus.entry_matches(name, wanted)), None)
             if target is None:
                 raise ctx.failure(f"{menu}: {wanted} is absent ({names})")
             selected = rules.number(value(".selectedIndex"), "highlight")
-            for _ in range(count + 1):
+            for _ in range(len(names) + 1):
                 text = value(".selectedEntry.text")
                 if selected >= 0 and menus.entry_matches(text, wanted):
                     return
@@ -532,12 +479,15 @@ class DialogueActions:
     def pick_with_keys(ctx, instance, topic, info=None):
         """That game's player moves the highlight to the topic (W, S) and picks it (E), once the menu takes a pick. With
         info: that line of the topic (a topic with a line per player lists each, shared-dialogue.md)."""
-        if instance in ("", "host"):
-            host = ready(ctx, instance)
+        who = instance or "host"
+        if who == "host":
+            host = until(ctx, f"[host] the dialogue menu takes a pick of topic {topic:X}", lambda: ctx.dialogue(instance),
+                         lambda row: rules.pick_ready(row) + rules.offered(row, topic, info=info), 15)
         else:
             # The host's engine rebuilds the list as its line ends, and a pick on the list before that is refused (R5).
-            host = until(ctx, f"[{instance}] the dialogue menu takes a pick from the host's final list",
-                         lambda: dict(host=ctx.dialogue(""), guest=ctx.dialogue(instance)), rules.final_list, 10)["host"]
+            host = until(ctx, f"[{who}] the dialogue menu takes a pick of topic {topic:X} from the host's final list",
+                         lambda: dict(host=ctx.dialogue(""), guest=ctx.dialogue(instance)),
+                         lambda rows: rules.final_list(rows) + rules.offered(rows["guest"], topic, info=info), 15)["host"]
         speaker = host.get("speaker")
         if not ctx.FAILING and speaker:
             problems = [p for p in ctx.check_desync(samples=TURN_SAMPLES) if f"[host {speaker:08X}," in p]
@@ -545,11 +495,15 @@ class DialogueActions:
                 sample(ctx, "speaker desync before pick", {"speaker": speaker}, problems)
                 raise ctx.failure("desync in the conversation: " + " | ".join(problems))
         # A desync watch spans several frames. Select from the list actually present afterwards.
-        state = check(ctx, f"[{instance or 'host'}] select topic {topic:X}", ctx.dialogue(instance),
+        state = check(ctx, f"[{who}] select topic {topic:X}", ctx.dialogue(instance),
                       lambda row: rules.offered(row, topic, info=info))
         target = next(i for i, o in enumerate(state["options"]) if o["topic"] == topic and info in (None, o["info"]))
-        log(f"[{instance or 'host'}] picks {topic:X}" + (f" ({info:X})" if info else ""))
-        ctx.pick_line_with_keys(instance, target, state=state)
+        log(f"[{who}] picks {topic:X}" + (f" ({info:X})" if info else ""))
+        highlight(ctx, instance, target, state)
+        # A menu rebuilding its list takes no pick for a moment (allow_progress 0): a player waits for it.
+        until(ctx, f"[{who}] confirms topic {topic:X}", lambda: ctx.dialogue(instance),
+              lambda row: rules.highlighted(row, topic, info), 3)
+        ctx.tap_key(instance, ACTIVATE_KEY)
 
     def pick_line_with_keys(ctx, instance, target, *, state=None):
         """Move the highlight with W/S and press E once."""

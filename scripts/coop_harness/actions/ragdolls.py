@@ -2,9 +2,9 @@
 from contextlib import contextmanager
 import math
 
+from .actors import host_npc
 from . import combat as play
-from .actors import discard_spawn
-from .physics import follow_fall, knock, place_before, record_bodies
+from .physics import follow_fall, knock, record_bodies
 from ..checks import Missing, bodies
 from ..checks.inventory import point
 from ..common import FIREBALL, FIREBOLT, INSTANCE, LYDIA, SPELL_GAP, WOLF
@@ -43,16 +43,12 @@ def bandit_on_slope(ctx, killer):
 @contextmanager
 def wounded_npc(ctx, base, what, killer, *, spot=None, bearing=None):
     """A host NPC one hit from death, with the killer's Fireball aimed at it."""
-    npc, _, copy = ctx.spawn_host_npc(base, restrained=True, goal=spot)
-    victim = Body(ctx, f"{killer} kills {what}", {"": npc, "client": copy}, owner="")
-    try:
+    with host_npc(ctx, base, restrained=True, goal=spot) as (npc, _, copy):
+        victim = Body(ctx, f"{killer} kills {what}", {"": npc, "client": copy}, owner="")
         health = play.measured(ctx.host_npc_health(npc), f"{what} health")
         ctx.console_on("", f"{npc:X}.damageav health {health - 3:.0f}")
         with victim.faced_by(killer, FIREBALL, BLAST_GAP, bearing):
             yield victim
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 @contextmanager
@@ -61,22 +57,19 @@ def other_player(ctx, killer):
     survivor, owner = INSTANCE[killer], "client" if killer == "host" else ""
     copy = play.player_copy(ctx, survivor)
     victim = Body(ctx, f"{killer} kills player", {owner: 0x14, survivor: copy}, owner=owner)
-    foe = ctx.hold_respawn(standing=survivor)
     try:
-        play.wound_player(ctx, owner)
-        play.copy_near_death(ctx, survivor, copy, 3.5, 5)
-        bearing = None
-        if killer == "guest":
-            # Thrown west, the host hits the hall's wall and can slide into the pit. East is open floor.
-            place_before(ctx, owner, play.player_copy(ctx, owner), SPELL_GAP, bearing=90)
-            bearing = 270
-        # A blast could also kill the wolf.
-        with victim.faced_by(killer, FIREBOLT, SPELL_GAP, bearing):
-            yield victim
+        with play.party_held_in_combat(ctx, survivor):
+            play.wound_player(ctx, owner)
+            play.copy_near_death(ctx, survivor, copy, 3.5, 5)
+            bearing = None
+            if killer == "guest":
+                # Thrown west, the host hits the hall's wall and can slide into the pit. East is open floor.
+                ctx.place_before(owner, play.player_copy(ctx, owner), SPELL_GAP, bearing=90)
+                bearing = 270
+            # A blast could also kill the wolf.
+            with victim.faced_by(killer, FIREBOLT, SPELL_GAP, bearing):
+                yield victim
     finally:
-        discard_spawn(ctx, foe)
-        with cleanup(ctx):
-            ctx.console_on("", "player.stopcombat")
         with cleanup(ctx):
             play.wait_down(ctx, owner, "the fallen player stands again", 30, False)
         for game in INSTANCE.values():
@@ -86,12 +79,8 @@ def other_player(ctx, killer):
 
 @contextmanager
 def lydia(ctx):
-    npc, _, copy = ctx.spawn_host_npc(LYDIA)
-    try:
+    with host_npc(ctx, LYDIA) as (npc, _, copy):
         yield Body(ctx, "Lydia knocked down", {"": npc, "client": copy}, owner="")
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 class Body:
@@ -110,7 +99,7 @@ class Body:
     def faced_by(self, killer, spell, gap, bearing=None):
         ctx, self.killer, self.spell = self.ctx, INSTANCE[killer], spell
         ctx.give_spell(self.killer, spell)
-        place_before(ctx, self.killer, self.forms[self.killer], gap, bearing=bearing)
+        ctx.place_before(self.killer, self.forms[self.killer], gap, bearing=bearing)
         ctx.draw(self.killer)
         try:
             yield
@@ -142,14 +131,14 @@ class Body:
         self.trace.take()
 
     def expect_lies_the_same(self):
-        """Both bodies at rest, bone by bone, with the visible skeleton on its body."""
+        """Both bodies at rest, bone by bone, with the visible bones near the owner's."""
         self.ctx.ragdoll_lies_as_owner(*self.pair, trace=self.trace)
 
     def turn_to_host(self, side):
         """The host and the guest stand clear, the NPC shows the host its front or its back."""
         ctx, (_, npc, _, copy) = self.ctx, self.pair
-        place_before(ctx, "", npc, 250, bearing=0)
-        place_before(ctx, "client", copy, 300, bearing=90)
+        ctx.place_before("", npc, 250, bearing=0)
+        ctx.place_before("client", copy, 300, bearing=90)
         with require_reading():
             yaw = point(ctx.local_player("").get("rotation"), "host facing")[2] + (math.pi if side == "front" else 0)
         ctx.console_on("", f"{npc:X}.setangle z {math.degrees(yaw) % 360:.3f}")

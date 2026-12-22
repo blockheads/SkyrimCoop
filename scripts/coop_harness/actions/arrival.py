@@ -1,25 +1,11 @@
 """Carry the guest's active character through an actual host save and Skyrim load."""
-from . import population
+from ..checks.population import CHICKEN
 from ..checks import Missing, visits
 from ..checks.session import field
 from ..errors import Inconclusive
 from ..evidence import check, until
 from ..game import player_loaded
 from ..utilities import log
-
-
-def initialized(record):
-    try:
-        return not visits.grants(record)
-    except Missing:
-        return False
-
-
-def same_player(before, after):
-    try:
-        return not visits.character_problems(before, after)
-    except Missing:
-        return False
 
 
 def run(ctx):
@@ -75,7 +61,7 @@ def healthy(ctx, seat=None, *, no_chicken=False):
             pair[who] = dict(seat=other, copies=copies)
             if no_chicken:
                 pair[who]["chickens"] = [field(a, "form", int) for a in actors
-                                         if field(a, "base", int) == population.CHICKEN and field(a, "model", bool)]
+                                         if field(a, "base", int) == CHICKEN and field(a, "model", bool)]
         return pair
 
     label = "both player models appear and start animating"

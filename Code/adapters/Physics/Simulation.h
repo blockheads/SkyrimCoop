@@ -1,4 +1,5 @@
 #pragma once
+#include <Functions/References.h>
 #include <Havok/BodyEvents.h>
 #include <WorkerView.h>
 #include <atomic>
@@ -32,9 +33,9 @@ class Simulation final : public BodyPort
     bool PlaceKeyframed(SubjectId aObject, const KeyframedPose& aPose) override;
     void Clear(bool aReplaced) override;
     void Detach();
-    void Change(const TESForm* apForm, uint32_t aFlags, char aAxis = {}, bool aFollowingNode = false) const;
-    // Around the engine copying a moved body's node to its reference (19826): how far the reference ends from it.
-    void FollowNode(const bhkNiCollisionObject* apObject, bool aBegin) const;
+    void Change(const TESForm* apForm, uint32_t aFlags, char aAxis = {}) const;
+    // Skyrim copies a moved body's node to its reference (19826). Notes how far the reference ends from the node.
+    void FollowNode(bhkNiCollisionObject* apObject, uint32_t aChanged, Engine::SignatureOf<19826>* apReal) const;
     void Motion(const SetMotionTypeFunctor* apFunctor) const;
     void Interaction(const void* apListener, const InteractionEvent* apEvent, InteractionResult* apResult) const;
     bool Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, const float* apImpulse) const;

@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from .errors import Inconclusive, TestFailure as Failure
+from .offline import Failed as Failure
+from .errors import TestFailure, Inconclusive
 from .session import Session
 from .test_lock_orders import status
 from .video import review
@@ -131,7 +132,7 @@ class Review(unittest.TestCase):
         args = argparse.Namespace(hold=0, names=["native-mounts"], tag=None, dry_run=True, review=True, repeat=1)
         self.ctx.command_scenario(args)
         args.tag = "inventory"
-        with self.assertRaisesRegex(Failure, "No scenarios selected"):
+        with self.assertRaisesRegex(TestFailure, "No scenarios selected"):
             self.ctx.command_scenario(args)
         self.start_video.assert_not_called()
 
@@ -165,7 +166,7 @@ class GameDisplay(unittest.TestCase):
 
     def test_missing_probe_is_reported_before_launch(self):
         self.which.return_value = None
-        with self.assertRaisesRegex(Failure, "xdpyinfo"):
+        with self.assertRaisesRegex(TestFailure, "xdpyinfo"):
             self.ctx.ensure_virtual_display(_game=self.ctx.host)
         self.launch.assert_not_called()
         self.ctx.allow_instance_user.assert_not_called()
@@ -174,7 +175,7 @@ class GameDisplay(unittest.TestCase):
         self.probe.return_value.returncode = 1
         self.launch.return_value.poll.return_value = 1
         with (patch("coop_harness.runtime.time.sleep") as wait,
-              self.assertRaisesRegex(Failure, "Off-screen X server")):
+              self.assertRaisesRegex(TestFailure, "Off-screen X server")):
             self.ctx.ensure_virtual_display(_game=self.ctx.host)
         wait.assert_not_called()
         self.ctx.allow_instance_user.assert_not_called()
@@ -183,6 +184,6 @@ class GameDisplay(unittest.TestCase):
         self.probe.side_effect = subprocess.TimeoutExpired("xdpyinfo", 2)
         self.launch.return_value.poll.return_value = None
         with (patch("coop_harness.runtime.time.monotonic", side_effect=[10, 21]),
-              self.assertRaisesRegex(Failure, "Off-screen X server")):
+              self.assertRaisesRegex(TestFailure, "Off-screen X server")):
             self.ctx.ensure_virtual_display(_game=self.ctx.guest)
         self.ctx.allow_instance_user.assert_not_called()

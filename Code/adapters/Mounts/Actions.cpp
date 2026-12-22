@@ -93,7 +93,7 @@ void Riding::Link(const MountNodes& aNodes, ActionId aAction)
     const RidePair pair(link->rider, link->horse);
     if (!pair.Matches(*link))
         return;
-    pair.rider.Get()->StopCapsuleCollision();
+    pair.rider.Get()->SetCapsuleCollision(false);
     if (pair.Matches(*link))
         ShareGroup(*pair.rider.Get(), *pair.horse.Get());
 }

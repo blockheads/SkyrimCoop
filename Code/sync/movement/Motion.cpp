@@ -375,25 +375,19 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump, border);
         if (!seen)
             continue;
-        auto placed = target;
+        const auto placed = PlaceFor(target, *seen);
         switch (step)
         {
         case TravelStep::Hold:
             break;
         case TravelStep::AirborneRide:
-            // The foot placement job still needs the driver's height between placements.
+            // Skyrim's own step still takes the horse off the ground, turns it to the slope below and lands it.
             targets.push_back({seen->key, target, true});
-            if (!track.jump && seen->place == target)
-                break;
             [[fallthrough]];
         case TravelStep::Place:
-        {
-            const bool ridden = track.state.driver != ActorLife{} && track.state.writer != aActors.here;
-            placed = PlaceHeight(target, ridden ? m_pPort->GroundUnder(seen->key, target) : std::nullopt);
             // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
             m_pPort->Place(seen->key, placed, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
             break;
-        }
         case TravelStep::Drive:
         {
             const bool ridden = track.state.driver != ActorLife{};

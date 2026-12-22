@@ -11,7 +11,6 @@ namespace Hooks
 enum class SaveCall : uint8_t
 {
     Manual,
-    Console,
     Journal,
     Autosave,
     Quicksave,
@@ -34,10 +33,11 @@ struct SaveInvocation
     [[nodiscard]] bool Run() const;
 };
 
+// A Journal save. It is asked for on a UI job and runs between frames.
 struct DeferredSave
 {
-    DeferredSave(uint64_t aWorld, SaveCall aCall, const SaveInvocation& aSave)
-        : world(aWorld), call(aCall), outputStats(aSave.outputStats), overwriteTime(aSave.overwriteTime)
+    DeferredSave(uint64_t aWorld, const SaveInvocation& aSave)
+        : world(aWorld), outputStats(aSave.outputStats), overwriteTime(aSave.overwriteTime)
     {
         if (aSave.name)
             name.emplace(aSave.name);
@@ -50,7 +50,6 @@ struct DeferredSave
     }
 
     uint64_t world;
-    SaveCall call;
     uint32_t outputStats;
     std::optional<std::string> name;
     std::optional<uint64_t> overwriteTime;

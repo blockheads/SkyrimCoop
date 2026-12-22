@@ -166,15 +166,6 @@ class WindowsRuntime(Runtime):
         times = psutil().Process(pid).cpu_times()
         return times.user + times.system
 
-    def report_game_memory(ctx):
-        sizes = []
-        for game in ctx.games:
-            if process := ctx.recorded_process(game):
-                with contextlib.suppress(psutil().Error):
-                    sizes.append(process.memory_info().rss // (1 << 20))
-        if sizes:
-            print("Game memory: " + ", ".join(f"{mb}MB" for mb in sorted(sizes)))
-
     def check_prerequisites(ctx):
         # Staging copies these, so name a missing one before it does (SKSE and Address Library come from Nexus).
         sources = [SKSE_DIR / "skse64_loader.exe", SKSE_DIR / SKSE_DLL_NAME, ADDRESS_LIBRARY / VERSIONLIB_NAME]

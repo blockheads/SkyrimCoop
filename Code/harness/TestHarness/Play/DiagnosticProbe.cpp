@@ -1,6 +1,5 @@
 #include <Actor.h>
 #include <BSCore/LockOrder.h>
-#include <CrashHandler.h>
 #include <Misc/GameVM.h>
 #include <Opcodes.h>
 #include <Play/Runtime.h>
@@ -8,7 +7,6 @@
 #include <SaveLoad.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/Exchanges.h>
-#include <TestHarness/Play/SettingsWatch.h>
 #include <adapters/Diagnostics/Outcomes.h>
 #include <algorithm>
 #include <array>
@@ -239,54 +237,6 @@ Json MemorySites(const Json& aRequest)
               {"update_overlaps", s_updates.overlaps.load()}}}};
 }
 
-struct Walk
-{
-    std::array<void*, 16> frames{};
-    int count{};
-};
-
-__declspec(noinline) void Capture(Walk* apWalk) noexcept
-{
-    apWalk->count = CrashHandler::CaptureStack(apWalk->frames.data(), static_cast<int>(apWalk->frames.size()));
-}
-
-// SKSE's camera stub has a frame but no unwind table (docs/re/systems/stack-walk.md).
-Json StackWalk()
-{
-    constexpr uint8_t cCode[] = {0x41, 0x54,             // push r12
-                                 0x41, 0x55,             // push r13
-                                 0x48, 0x83, 0xEC, 0x28, // sub rsp, 28h
-                                 0x48, 0x89, 0xC8,       // mov rax, rcx
-                                 0x48, 0x89, 0xD1,       // mov rcx, rdx
-                                 0xFF, 0xD0,             // call rax
-                                 0x48, 0x83, 0xC4, 0x28, // add rsp, 28h
-                                 0x41, 0x5D,             // pop r13
-                                 0x41, 0x5C,             // pop r12
-                                 0xC3};                  // ret
-    constexpr size_t cReturnOffset = 16;
-    const auto release = [](void* apPage) { VirtualFree(apPage, 0, MEM_RELEASE); };
-    const std::unique_ptr<void, decltype(release)> stub(
-        VirtualAlloc(nullptr, sizeof(cCode), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE), release);
-    if (!stub)
-        return Failure("could not allocate the stack fixture");
-    std::memcpy(stub.get(), cCode, sizeof(cCode));
-    DWORD previous{};
-    if (!VirtualProtect(stub.get(), sizeof(cCode), PAGE_EXECUTE_READ, &previous) ||
-        !FlushInstructionCache(GetCurrentProcess(), stub.get(), sizeof(cCode)))
-        return Failure("could not prepare the stack fixture");
-    Walk walk;
-    using Call = void (*)(void (*)(Walk*) noexcept, Walk*);
-    reinterpret_cast<Call>(stub.get())(&Capture, &walk);
-    const auto expected = reinterpret_cast<uintptr_t>(stub.get()) + cReturnOffset;
-    auto frames = Json::array();
-    for (int i = 0; i < walk.count; ++i)
-        frames.push_back(Address(walk.frames[static_cast<size_t>(i)]));
-    return {{"ok", true},
-            {"ends_at_stub", walk.count == 2 && reinterpret_cast<uintptr_t>(walk.frames[1]) == expected},
-            {"stub_return", std::format("{:#x}", expected)},
-            {"frames", std::move(frames)}};
-}
-
 // The guest's own menu can update one network turn before the host accepts the stack.
 Json GuestItemCount(const Json& aRequest)
 {
@@ -436,16 +386,12 @@ std::optional<Json> DiagnosticProbe(std::string_view aCommand, const Json& aRequ
         return Flush(aRequest);
     if ((aCommand == "counters" || aCommand == "memory_sites") && !s_updates.total.load())
         return Failure("between-frame session probe is not installed");
-    if (aCommand == "body_settings")
-        return BodySettings(aRequest);
     if (aCommand == "exchanges")
         return Exchanges(s_lookup ? s_lookup() : nullptr, aRequest.value("op", ""));
     if (aCommand == "counters")
         return Counters(aRequest.value("reset", false));
     if (aCommand == "memory_sites")
         return MemorySites(aRequest);
-    if (aCommand == "stack_walk_check")
-        return aRequest.value("ntdll", false) ? Failure("only the guarded stack walker is available") : StackWalk();
     return {};
 }
 } // namespace TestHarness

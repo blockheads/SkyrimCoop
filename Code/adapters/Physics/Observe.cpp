@@ -65,6 +65,16 @@ bool ReadPart(const bhkWorldObject* apPart, BodyRead& aRead)
     return true;
 }
 
+// Skyrim keeps a rotation's rows, glm its columns.
+glm::quat Rotation(const NiAVObject::Transform& aFrom)
+{
+    glm::mat3 columns;
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col)
+            columns[col][row] = aFrom.rotate[row][col];
+    return glm::quat_cast(columns);
+}
+
 bool Behind(const NiAVObject* apNode, const RigidPose& aPose)
 {
     if (!apNode)
@@ -72,12 +82,8 @@ bool Behind(const NiAVObject* apNode, const RigidPose& aPose)
     const auto& node = apNode->world;
     const glm::vec3 gap{node.translate.x - aPose.position.x, node.translate.y - aPose.position.y,
                         node.translate.z - aPose.position.z};
-    glm::mat3 rotation;
-    for (int row = 0; row < 3; ++row)
-        for (int col = 0; col < 3; ++col)
-            rotation[col][row] = node.rotate[row][col];
     const auto& r = aPose.rotation;
-    return glm::dot(gap, gap) > 0.25f || std::abs(glm::dot(glm::quat_cast(rotation), glm::quat(r.w, r.x, r.y, r.z))) < 0.99999f;
+    return glm::dot(gap, gap) > 0.25f || std::abs(glm::dot(Rotation(node), glm::quat(r.w, r.x, r.y, r.z))) < 0.99999f;
 }
 } // namespace
 
@@ -206,11 +212,7 @@ std::optional<KeyframedPose> Simulation::KeyframedPlace(SubjectId aObject) const
     for (const auto* node : PartNodes(*object))
     {
         const auto& local = node->local;
-        glm::mat3 rotation;
-        for (int row = 0; row < 3; ++row)
-            for (int col = 0; col < 3; ++col)
-                rotation[col][row] = local.rotate[row][col];
-        const auto q = glm::normalize(glm::quat_cast(rotation));
+        const auto q = glm::normalize(Rotation(local));
         pose.parts.push_back({{local.translate.x, local.translate.y, local.translate.z}, {q.x, q.y, q.z, q.w}});
     }
     return pose;

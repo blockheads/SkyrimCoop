@@ -1,5 +1,5 @@
 """Who a fight holds, what each player's screen shows of it and whether the party is out of it again."""
-from . import Missing, compare_each, difference
+from . import OTHER, compare_each, difference, Missing
 from .combat import elapsed, require
 from .inventory import equals, integer, menu_state, number
 
@@ -11,7 +11,6 @@ def in_combat(rows, active):
 
 # Each player's copy is on the other game (party_aggro.party's rows).
 COPY_OF = {"host": "the guest game's copy", "guest": "the host game's copy"}
-OTHER = {"host": "guest", "guest": "host"}
 
 
 def fight_with(rows, target, detection):
@@ -65,12 +64,10 @@ def refused(lines, before, reason):
     return [] if count > before else [f"no new line '{reason.strip()}' ({count} now, {before} before)"]
 
 
-def shown_since(reply, before, text):
-    """The harness's HUD lines (the last 32 and a running count): `text` among those shown after `before`."""
-    messages = require(reply.get("messages"), "HUD messages", list)
-    shown, before = integer(reply.get("shown"), "HUD lines shown"), integer(before, "HUD lines shown before")
-    new = messages[max(0, len(messages) - (shown - before)):] if shown > before else []
-    return [] if text in new else [f"no new HUD line '{text}' (new: {new})"]
+def travel_refused(row, before, cell, reason):
+    """Every game shows the refusal, and the player who tried is still in `cell`."""
+    problems = [f"[{game}] {problem}" for game in before for problem in refused(row[game], before[game], reason)]
+    return problems + ([] if row["cell"] == cell else [f"the traveller left cell {cell} for {row['cell']}"])
 
 
 def wait_answer(native, owner, in_combat):

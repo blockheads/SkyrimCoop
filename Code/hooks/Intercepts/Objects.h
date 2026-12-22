@@ -47,9 +47,8 @@ struct ReferenceCallbacks
     bool (*removeAlias)(ExtraDataList*, void*);
     void (*changed)(const TESForm*, uint32_t, bool);
     void (*removed)(uint32_t, uint32_t);
-    // aFollowingNode: the engine copying a moved body's node to its reference (19826), not a placement.
-    void (*moved)(TESObjectREFR*, char, bool aFollowingNode);
-    void (*followNode)(const bhkNiCollisionObject*, bool aBegin);
+    void (*moved)(TESObjectREFR*, char aAxis);
+    void (*followNode)(bhkNiCollisionObject*, uint32_t aChanged, Engine::SignatureOf<19826>* apReal);
     void (*created)(uint32_t, bool aExplosion);
     // An EXPL base given to 13723 outside an explosion's own child: its handle names nothing either way.
     void (*blast)(const TESForm* apBase, const NiPoint3* apPoint, const TESObjectCELL* apCell,

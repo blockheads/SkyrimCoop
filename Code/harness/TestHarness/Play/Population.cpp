@@ -13,7 +13,6 @@
 #include <adapters/Actors/Reference.h>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
-#include <core/Profile.h>
 #include <game/Game.h>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -63,23 +62,6 @@ Json CombatStatus(const Actor& aActor)
                 result["enemies"].push_back(id);
     }
     return result;
-}
-
-Json Timings()
-{
-#if COOP_PROFILER
-    using namespace Profile::ActorCalls;
-    const auto read = [](const Counter& aCounter) {
-        return Json{{"calls", aCounter.calls.load(std::memory_order_relaxed)},
-                    {"ns", aCounter.nanoseconds.load(std::memory_order_relaxed)}};
-    };
-    return {{"level", read(level)}, {"regeneration", read(regenerate)}, {"value", read(value)},
-            {"witnesses", read(witnesses)}, {"head_observation", read(headObservation)}, {"sight", read(sight)},
-            {"script_method", read(scriptMethod)}, {"scene_read", read(sceneRead)}, {"package_read", read(packageRead)},
-            {"npc_appearance", read(npcAppearance)}, {"height_correction", read(heightCorrection)}};
-#else
-    return Json::object();
-#endif
 }
 
 // A temporary form number can be reused a few frames after collection. Keep the original
@@ -325,7 +307,6 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
     const auto objects = Coop::LocalPlay::ReadObjects();
     return {{"ok", true},
             {"registered_private_bases", s_privateBases.size()},
-            {"leveled_picks", registry->LeveledPicks()},
             {"copy_waits",
              {{"count", waits.count},
               {"oldest_ms", waits.oldestMs},
@@ -356,7 +337,6 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
             {"frame_ms", aFrameMs},
             {"changed_models", changedModels},
             {"sent", Coop::LocalPlay::SentBytes()},
-            {"actor_calls", Timings()},
             {"pending_clips", Coop::Runtime::PendingClips().pending}};
 }
 } // namespace TestHarness

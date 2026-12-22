@@ -67,22 +67,22 @@ namespace TestHarness
         return engine();
 
     // ItemFixture::Store bypasses ContainerMenu both for a posted holder move and for direct RemoveItem.
-    if (oneOf(command, {"store", "give_item", "temper", "favorite", "clear_map_marker",
+    if (oneOf(command, {"store", "give_item", "favorite", "clear_map_marker",
                         "face", "place", "aim_swing", "first_person", "third_person", "lower_hands", "move_actor",
                         "put_package", "copy_do_nothing",
-                        "world_freeze", "step", "freeze", "wake", "body_velocity",
-                        "form_load", "lock", "door_open", "form_known", "quest_force_alias", "quest_allow_rerun",
+                        "world_freeze", "step", "freeze", "wake",
+                        "lock", "door_open", "form_known", "quest_force_alias", "quest_allow_rerun",
                         "promote_reference", "demote_reference"}))
         return fixture();
 
     // Positive list so a new command cannot silently pass as a read. Trace settings only affect observation.
     if (oneOf(command, {
-            "status", "perf", "sample", "sample_result", "heap", "log_trail", "console_result", "hud_messages",
-            "screen", "sky", "senses", "dialogue", "package_condition", "follower_status", "dialogue_trace",
-            "save_folder", "save_records", "character", "actor_timings", "retirement", "mount_status", "death_status",
+            "status", "perf", "sample", "sample_result", "heap", "log_trail", "hud_messages",
+            "screen", "sky", "dialogue", "package_condition", "follower_status", "dialogue_trace",
+            "save_folder", "save_records", "character", "retirement", "mount_status", "death_status",
             "quest_status", "pair_status", "population", "gait", "pickup_status", "carry_status", "holder_status",
-            "steam_status", "session_ui", "session_face", "current_character", "flush_log", "counters", "exchanges", "body_settings", "memory_sites",
-            "stack_walk_check", "clock", "scheduled", "input_state", "ui_element", "clipboard", "last_swing",
+            "steam_status", "session_ui", "session_face", "current_character", "flush_log", "counters", "exchanges", "memory_sites",
+            "clock", "scheduled", "input_state", "ui_element", "clipboard", "last_swing",
             "act_state", "activate_text", "swing_cast", "map_status", "menu_var", "menu_texts", "menu_flags", "activate_watch",
             "quest_fragments_reset", "quest_fragments", "story_trace", "change_log_reset", "change_log", "form", "quest",
             "actor", "actor_place", "commanded", "factions", "actor_pools", "npc_templates", "combat_targets", "sight",
@@ -91,9 +91,9 @@ namespace TestHarness
             "ragdoll", "skeleton", "ragdoll_contacts", "body_trace", "jitter", "ray", "surroundings", "terrain",
             "terrain_result", "global", "door_lock", "form_save", "world_state", "objects", "destruction", "ref_enabled",
             "question", "judged_line", "info_responses", "info_conditions", "kill_move_check", "anim_trace",
-            "clip_waits", "graph_stream", "graph_bool", "graph_bools", "graph_state", "graph_machines", "skill", "recipe", "knowledge",
+            "clip_waits", "graph_stream", "graph_bool", "graph_state", "graph_machines", "skill", "knowledge",
             "container_items", "item_count", "item_stacks", "stack_extras", "script_state", "papyrus_result",
-            "engine_events", "script_stacks", "global_natives"}))
+            "engine_events", "script_stacks"}))
         return read();
     return {{"route", "unclassified"}};
 }

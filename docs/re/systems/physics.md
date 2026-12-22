@@ -909,6 +909,11 @@ steered until it is on the rest. Jointed means dead, or a loose group with more 
 A living actor's ragdoll has many parts too, but a knocked-down copy is held where its owner lies until the owner
 rises: placing it asleep broke fus-ro-dah-guest-hits-host (1c104b1c9).
 
+Skyrim alone keeps the vision's corpses moving. Last motion in seconds after they appear (2026-12-18): 1019A9 and
+1019DE 37.2 to 38.4 in three boots of one game and 37.8 on the host in a session, the others 0.9 to 36.4. Their island
+woke at 38.9 s with no event on them, while Hakon and the dragon hit each other (MQ206 stage 35 at 29 s, 40 at 41 s, 42
+at 55 s). The end comparison still holds: in the runs of 2026-12-20 and 21 nothing that differed was awake at its end.
+
 A player sees the corpses snap to the host's rest during the vision's first seconds (the host's rests arrive over
 about 2.5 s while its ragdolls settle). That is the same as a dead actor's ragdoll rest today.
 

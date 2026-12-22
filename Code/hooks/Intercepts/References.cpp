@@ -97,7 +97,7 @@ struct Moved : Detour<56626>
     {
         Real(apRef, aTarget, apCell, apWorld, aPoint, aAngle);
         if (s_refs.moved)
-            s_refs.moved(apRef, {}, false);
+            s_refs.moved(apRef, {});
     }
 };
 
@@ -107,11 +107,9 @@ template <uint32_t Id> struct Axis : Detour<Id>
     {
         Detour<Id>::Real(apRef, aAxis, aValue);
         if (s_refs.moved)
-            s_refs.moved(apRef, aAxis, false);
+            s_refs.moved(apRef, aAxis);
     }
 };
-
-thread_local bool t_followingNode{};
 
 struct SetAngle : Detour<19786>
 {
@@ -120,7 +118,7 @@ struct SetAngle : Detour<19786>
     {
         Real(apRef, aAngle);
         if (s_refs.moved)
-            s_refs.moved(apRef, {}, t_followingNode);
+            s_refs.moved(apRef, {});
     }
 };
 
@@ -130,15 +128,10 @@ struct FollowNode : Detour<19826>
     static constexpr bool kRecorded = false;
     static void Hook(bhkNiCollisionObject* apObject, uint32_t aChanged)
     {
-        const auto follow = s_refs.followNode;
-        if (follow)
-            follow(apObject, true);
-        {
-            const ScopedSet scope(t_followingNode, true);
+        if (s_refs.followNode)
+            s_refs.followNode(apObject, aChanged, &Real);
+        else
             Real(apObject, aChanged);
-        }
-        if (follow)
-            follow(apObject, false);
     }
 };
 

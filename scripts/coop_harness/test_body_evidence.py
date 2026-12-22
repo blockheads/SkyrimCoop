@@ -1,5 +1,6 @@
 """Small, replayable samples of loose bodies, ragdolls and shared references."""
 import contextlib
+import io
 import json
 import math
 from pathlib import Path
@@ -12,23 +13,16 @@ from .checks import Missing, bodies
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import held_bucket, leveled_loot, native_physics, ragdolls, world_changes
 from .common import FIREBOLT, WORLD_CHANGES
-from .comparisons import collision_difference
+from .commands import Commands
+from .comparisons import Row, collision_difference, differing, world_rows
+from .offline import Failed, offline, polls
 from .scenarios.combat import ragdoll_lies_as_host
 from .scenarios.items import guest_loots_hosts_roll, world_changes_reach_guest
 from .scenarios.physics import guest_holds_into_npc, native_physics as native_physics_scenario
 
 
-def one_poll(label, read, seconds, *, explain=None):
-    if not read():
-        raise TestFailure(f"Timed out after {seconds}s: {label} {explain() if explain else ''}")
-
-
-def context():
-    return Mock(failure=TestFailure, wait_for=one_poll, cleanup_errors=[])
-
-
 def part(x=0, **changes):
-    return dict(dict(position=[x, 0, 0], rotation=[0, 0, 0, 1], bone=[x, 0, 0], awake=False, motion=2), **changes)
+    return dict(dict(position=[x, 0, 0], rotation=[0, 0, 0, 1], bone=[x, 0, 0], awake=False, motion=2, in_world=True), **changes)
 
 
 def tankard(**changes):
@@ -62,18 +56,18 @@ class LooseBodies(unittest.TestCase):
         self.assertFalse(bodies.displaced(part(5.01), [0, 0, 0], 5))
 
     def test_keyframed_hold_compares_both_bodies_once_and_always_releases_movement(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.clear_way.return_value = 180
         ctx.my_position.return_value = [0, -121, 0]
         ctx.body_of.side_effect = [part(20, group=8), part()]
-        with self.assertRaisesRegex(TestFailure, "position .*still simulated"):
+        with self.assertRaisesRegex(Failed, "position .*still simulated"):
             actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
         self.assertEqual(ctx.body_of.call_args_list, [call("", 10), call("client", 10)])
         ctx.release.assert_called_once_with("client", "back")
         ctx.tap.assert_not_called()
 
     def test_a_thrown_body_is_simulated_again_after_the_thrower_s_body_lies_still(self):
-        # native-physics-throw 20261220-121318: the guest's ladle fell 68 units and slept 2.04 s after the let-go; the
+        # The guest's ladle fell 68 units and slept 2.04 s after the let-go; the
         # host had its rest 0.98 s later, 3.03 s after the let-go, and until then steered it in the played group.
         held = part(motion=3, group=21, awake=True)
         steered = part(motion=3, group=bodies.PLAYED_GROUP, awake=True)
@@ -81,13 +75,13 @@ class LooseBodies(unittest.TestCase):
         for after, error in (([held], "lies still .*body awake"), ([still, steered], "simulated again .*steered"),
                              ([still, simulated], None)):
             with self.subTest(after=after):
-                ctx = context()
+                ctx = offline(1)
                 ctx.clear_way.return_value = 180
                 ctx.my_position.return_value = [0, -121, 0]
                 ctx.local_player.return_value = dict(grabbed=0)
                 ctx.body_of.side_effect = [steered, held, *after]
                 if error:
-                    with self.assertRaisesRegex(TestFailure, error):
+                    with self.assertRaisesRegex(Failed, error):
                         actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
                 else:
                     actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
@@ -98,7 +92,7 @@ class LooseBodies(unittest.TestCase):
                 self.assertLess(calls.index(call.release("client", "back")), reads[1])
 
     def test_a_held_copy_is_keyframed_or_steered_by_the_holder_s_game(self):
-        # native-physics-throw 20261220-064459: the host showed the guest's ladle 0.5 units from the hand, asleep,
+        # The host showed the guest's ladle 0.5 units from the hand, asleep,
         # motion 3 in the played group: steered there, as the rewrite holds another game's body.
         held = part(motion=3, group=21, awake=True)
         for shown, error in ((part(0.5, motion=3, group=bodies.PLAYED_GROUP), None), (part(0.5, motion=4, group=8), None),
@@ -114,7 +108,7 @@ class LooseBodies(unittest.TestCase):
         self.assertRaises(Missing, bodies.simulated, part(motion=3), {1, 2, 3, 6})
 
     def test_an_empty_put_back_reading_cannot_restore_an_object(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.world_state.return_value = {}
         with self.assertRaises(Inconclusive):
             actions.PhysicsActions.put_back(ctx, {2: ([0, 0, 0], [0, 0, 0])})
@@ -123,106 +117,74 @@ class LooseBodies(unittest.TestCase):
 
 class BucketChecks(unittest.TestCase):
     def test_a_set_down_bucket_keeps_a_fall_the_other_game_later_corrected(self):
-        ctx = context()
+        ctx = offline(1)
         bucket = native_physics.Bucket(ctx, {"": 5, "client": 6})
         ctx.body_of.side_effect = [part(), part(1)]
         bucket.expect_rests_on_both_games()
         self.assertEqual(bucket.rest, [0, 0, 0])
         fallen = part(position=[1, 0, -40])
-        for last, verdict in ((part(1), TestFailure), (None, Inconclusive)):
-            ctx.body_of.side_effect = [fallen if verdict is TestFailure else None, last, part()]
+        for last, verdict in ((part(1), Failed), (None, Inconclusive)):
+            ctx.body_of.side_effect = [fallen if verdict is Failed else None, last, part()]
             with (patch.object(native_physics.time, "monotonic", side_effect=[0, 0, 0, 5, 5, 11]),
                   patch.object(native_physics.time, "sleep"), self.assertRaises(verdict) as failure):
                 bucket.expect_stays_there()
             self.assertIs(type(failure.exception), verdict)
 
     def test_the_host_lets_go_of_the_bucket_it_carried(self):
-        # native-physics 20261221-194618: release() takes the held object since 5de1b5504.
-        ctx = context()
+        # release() takes the held object.
+        ctx = offline(1)
         bucket = native_physics.Bucket(ctx, {"": 5, "client": 6})
         with patch.object(native_physics, "grab"), patch.object(native_physics, "release") as release:
             bucket.host_sets_down()
         release.assert_called_once_with(ctx, "", 5)
 
     def test_a_thrown_ladle_is_judged_by_the_throwers_frames_and_rest(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.moves_and_watches.return_value = dict(object="1F", rest=[0, 0, 0], snaps=[])
         with native_physics.loose_ladle(ctx) as ladle:
             ladle.guest_throws_while_walking()
             ladle.expect_smooth_flight()
             ctx.body_of.side_effect = [part(1.9), part(2), None]
             ladle.expect_rests_on_both_games()
-            with self.assertRaisesRegex(TestFailure, "2.0 from the rest"):
+            with self.assertRaisesRegex(Failed, "2.0 from the rest"):
                 ladle.expect_rests_on_both_games()
             with self.assertRaises(Inconclusive):
                 ladle.expect_rests_on_both_games()
             ladle.snaps = [(0.4, 10.2)]
-            with self.assertRaisesRegex(TestFailure, "jumped"):
+            with self.assertRaisesRegex(Failed, "jumped"):
                 ladle.expect_smooth_flight()
         ctx.moves_and_watches.assert_called_once_with("client", how="throw", name="ladle")
         ctx.unstage.assert_called_once()
 
     def test_the_throw_round_stops_at_a_bad_flight_before_the_bucket(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.moves_and_watches.return_value = dict(object="1F", rest=[0, 0, 0], snaps=[(1, 9)])
-        with patch.object(native_physics, "shared_bucket") as bucket, self.assertRaisesRegex(TestFailure, "jumped"):
+        with patch.object(native_physics, "shared_bucket") as bucket, self.assertRaisesRegex(Failed, "jumped"):
             native_physics_scenario.throw_and_set_down(ctx)
         bucket.assert_not_called()
         ctx.unstage.assert_called_once()
 
-    def test_each_game_deletes_its_own_bucket_afterwards(self):
-        # 20261220-112518: the host's console line left the guest's twin FF000DBD lying where it fell.
-        bucket, deleted = held_bucket.BUCKET, held_bucket.FORM_DELETED
-        row = dict(base=bucket, flags=0, position=[0, 0, 0], collision=[part()])
-        worlds = {"": {1: dict(base=7, flags=0)}, "client": {2: dict(base=bucket, flags=deleted)}}
-        ctx = context()
-        ctx.world_state.side_effect = lambda game, refs=None: dict(worlds[game])
+    def test_the_bucket_rests_on_both_games_and_each_deletes_its_own(self):
+        host, guest = 0xFF000010, 0xFF000020
+        ctx = offline(1)
+        ctx.place_object.return_value = dict(host=host, guest=guest)
+        ctx.world_state.return_value = {host: dict(position=[0, 0, 0])}
         ctx.local_player.return_value = {"grabbed": 0}
         ctx.load_home.return_value, ctx.stage_spot.return_value = dict(position=[0, 0, 0]), [10, 0, 0]
         ctx.body_of.return_value = part()
-
-        def console(game, line):
-            if "placeatme" in line:
-                worlds[""][0xFF000010], worlds["client"][0xFF000020] = dict(row), dict(row)
-
-        ctx.console_on.side_effect = console
         with self.assertRaisesRegex(TestFailure, "the swing went wrong"), held_bucket.shared_bucket(ctx) as forms:
-            self.assertEqual(forms, {"": 0xFF000010, "client": 0xFF000020})
+            self.assertEqual(forms, {"": host, "client": guest})
             raise TestFailure("the swing went wrong")
-        self.assertEqual(ctx.console_on.call_args_list[1:], [
+        self.assertEqual(ctx.console_on.call_args_list, [
             call("", "FF000010.disable"), call("", "FF000010.markfordelete"),
             call("client", "FF000020.disable"), call("client", "FF000020.markfordelete")])
-
-    def test_a_bucket_asleep_in_the_air_is_woken_until_it_lies_on_the_floor(self):
-        # 20261221-225106: the host's second bucket slept 107 units up where its drop began, and the host grabbed air.
-        bucket = held_bucket.BUCKET
-        row = dict(base=bucket, flags=0, position=[0, 0, 0], collision=[part()])
-        worlds = {"": {}, "client": {}}
-        ctx = context()
-        ctx.wait_for = lambda description, ok, seconds, explain=None: next(
-            (True for _ in range(6) if ok()), None) or (_ for _ in ()).throw(TestFailure(explain()))
-        ctx.world_state.side_effect = lambda game, refs=None: dict(worlds[game])
-        ctx.local_player.return_value = {"grabbed": 0}
-        ctx.load_home.return_value, ctx.stage_spot.return_value = dict(position=[0, 0, 0]), [10, 0, 0]
-        hanging, lying = part(5, position=[5, 0, 106.8]), part(5, position=[5, 0, 7.0])
-        ctx.body_of.side_effect = [hanging, hanging, lying, lying]
-
-        def console(game, line):
-            if "placeatme" in line:
-                worlds[""][0xFF000010], worlds["client"][0xFF000020] = dict(row), dict(row)
-
-        ctx.console_on.side_effect = console
-        with patch.object(held_bucket.time, "monotonic", side_effect=[0, 2, 4, 6, 8, 10]), \
-                held_bucket.shared_bucket(ctx):
-            pass
-        self.assertIn(call("", {"cmd": "wake", "ref": 0xFF000010}), ctx.player_command.call_args_list)
 
     def test_both_players_swing_and_press_with_their_own_bucket(self):
         done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])
         hold = dict(status="done", frame=2, series=[[10, 30, 60, 90], [20, 30, 60, 90]])
-        for fault, verdict, text in ((None, None, ""), ([[10, 90], [20, 79]], TestFailure, "fell 1 times"),
+        for fault, verdict, text in ((None, None, ""), ([[10, 90], [20, 79]], Failed, "fell 1 times"),
                                      ([], Inconclusive, "no watch samples")):
-            ctx = context()
+            ctx = offline(1)
             ctx.spawn_host_npc.return_value = (1, 2, 3)
             ctx.my_position.return_value, ctx.body_of.return_value = [0, 0, 0], part(40)
             ctx.host_npc_state.return_value = dict(position=[0, 0, 0])
@@ -231,7 +193,7 @@ class BucketChecks(unittest.TestCase):
             shown = dict(status="done", frame=2, series=[[10, 90], [20, 90]] if fault is None else fault)
             ctx.act_both.side_effect = lambda specs, **kw: {
                 game: shown if "watches" in spec["name"] else hold for game, spec in specs.items()}
-            with (patch.object(held_bucket, "shared_bucket") as bucket, patch.object(held_bucket, "place_before"),
+            with (patch.object(held_bucket, "shared_bucket") as bucket,
                   patch.object(held_bucket.bodies, "stood", return_value=[])):
                 bucket.return_value.__enter__.return_value = {"": 5, "client": 6}
                 bucket.return_value.__exit__.return_value = False
@@ -282,16 +244,17 @@ class RagdollChecks(unittest.TestCase):
         rest = dict(dead=True, parts=[part()])
         self.assertFalse(bodies.ragdoll_rest(rest, {2}))
         self.assertEqual(len(bodies.ragdoll_rest(dict(rest, parts=[part(awake=True, motion=4)]), {2})), 2)
+        self.assertRegex(str(bodies.ragdoll_rest(dict(dead=False, parts=[part(in_world=False)]), {2})), "in the physics world")
         row = dict(rest=rest, copy=dict(dead=True, parts=[part(2, bone=[10, 0, 0])]))
-        self.assertEqual(bodies.lying(row, 15, 10), [])
+        self.assertEqual(bodies.lying(row, 10), [])
         row["copy"] = dict(dead=False, parts=[part(3, rotation=[1, 0, 0, 0], bone=[19, 0, 0])])
-        self.assertEqual(len(bodies.lying(row, 15, 10)), 5)
+        self.assertEqual(len(bodies.lying(row, 10)), 4)
         for parts in ([], [part(bone=None)], [part(rotation=[])], [part(position=None)]):
             with self.assertRaises(Missing):
-                bodies.lying(dict(rest=rest, copy=dict(dead=True, parts=parts)), 15, 10)
+                bodies.lying(dict(rest=rest, copy=dict(dead=True, parts=parts)), 10)
 
     def test_a_wedged_body_that_never_sleeps_rests_once_it_lies_still(self):
-        # guest-kills-player, 2026-12-20: awake for 30 s, its bones within 2 units, the same on both games.
+        # Awake for 30 s, its bones within 2 units, the same on both games.
         def rests(path):
             history = []
             for i, x in enumerate(path):
@@ -303,23 +266,23 @@ class RagdollChecks(unittest.TestCase):
         self.assertFalse(rests([i for i in range(12)]))
 
     def test_timeout_uses_the_same_driver_and_bones_without_another_rpc(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.resolve.side_effect = [1, 2]
         ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.game.return_value.rpc.side_effect = [dict(ok=True, bodies=[part()], driver=dict(powered=True)),
                                                   dict(ok=True, bodies=[part(40)], driver=dict(powered=False))]
-        with self.assertRaisesRegex(TestFailure, "bone 0"):
+        with self.assertRaisesRegex(Failed, "bone 0"):
             actions.PhysicsActions.ragdoll_lies_as_owner(ctx, "", 1, "client", 2)
         event = ctx.observe.call_args.kwargs
         self.assertTrue(event["row"]["rest"]["driver"]["powered"])
         self.assertFalse(event["row"]["copy"]["driver"]["powered"])
-        self.assertEqual(event["differences"], bodies.lying(event["row"], actions.BONE_ON_BODY, actions.BONE_APART))
+        self.assertEqual(event["differences"], bodies.lying(event["row"], actions.BONE_APART))
         self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
 
     @staticmethod
     def lies_after(owner, copy):
         """What each game's ragdoll reads in turn, the owner's first rest first. One copy a poll."""
-        ctx = context()
+        ctx = offline(1)
         ctx.resolve.side_effect = [1, 2]
         ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         reads = {1: iter(owner), 2: iter(copy)}
@@ -333,7 +296,7 @@ class RagdollChecks(unittest.TestCase):
         actions.PhysicsActions.ragdoll_lies_as_owner(ctx, "", 1, "client", 2)
 
     def test_the_copy_follows_an_owner_moved_after_its_first_rest(self):
-        # The drag's owner, 2026-12-07: moved again once at rest.
+        # The drag's owner: moved again once at rest.
         self.lies_after([[part()], [part(40)]], [[part(20)], [part(40)]])
 
     def test_a_copy_that_reaches_only_the_owners_first_rest_fails(self):
@@ -353,11 +316,11 @@ class RagdollChecks(unittest.TestCase):
         for delay in (0.05, 0.6):
             with self.assertRaises(Missing):
                 bodies.knockdown_pose(dict(owner=[part()], copy=[part()], age=delay))
-        for parts, expected in (([part(4)], None), ([part(5)], TestFailure), ([], Inconclusive)):
-            ctx = context()
+        for parts, expected in (([part(4)], None), ([part(5)], Failed), ([], Inconclusive)):
+            ctx = offline(1)
             ctx.actor_snapshot.side_effect = [dict(state=dict(knock=k)) for k in (1, 1, 1, 1, 0, 0)]
             ctx.ragdoll_of.side_effect = [[part()], parts, [part()], parts]
-            ctx.wait_for = lambda label, read, timeout, **kw: any(read() for _ in range(3))
+            ctx.wait_for = polls()
             with patch.object(actions.time, "monotonic", side_effect=[0, 0.12, 1.1]):
                 if expected:
                     with self.assertRaises(expected) as failure:
@@ -368,7 +331,7 @@ class RagdollChecks(unittest.TestCase):
                     self.assertEqual(ctx.actor_snapshot.call_count, 4)
 
     def test_every_killer_and_body_is_followed_and_lydia_goes_down_three_times(self):
-        ctx = context()
+        ctx = offline(1)
         rows, killers = [], []
 
         def wounded(kind):
@@ -395,25 +358,24 @@ class RagdollChecks(unittest.TestCase):
 
     def test_a_fallen_player_is_struck_once_and_gets_up_before_the_next_body(self):
         for killer, survivor, owner in (("host", "", "client"), ("guest", "client", "")):
-            ctx = context()
+            ctx = offline(1)
             ctx.other_player.return_value = 9
-            ctx.hold_respawn.return_value = 0x77
             with (patch.object(ragdolls.play, "wound_player") as wound, patch.object(ragdolls.play, "copy_near_death"),
-                  patch.object(ragdolls.play, "wait_down") as up, patch.object(ragdolls, "place_before")):
+                  patch.object(ragdolls.play, "wait_down") as up,
+                  patch.object(ragdolls.play, "party_held_in_combat") as fight):
                 with ragdolls.other_player(ctx, killer) as victim:
                     victim.trace = Mock()
                     self.assertEqual(victim.pair, (owner, 0x14, survivor, 9))
                     victim.struck_down()
                     up.assert_not_called()
-            ctx.hold_respawn.assert_called_once_with(standing=survivor)
+            fight.assert_called_once_with(ctx, survivor)
             wound.assert_called_once_with(ctx, owner)
             ctx.cast_spell.assert_called_once_with(survivor, 9, FIREBOLT)
             up.assert_called_once()
-            self.assertIn(call("", "00000077.markfordelete"), ctx.console_on.call_args_list)
 
     def test_long_waits_drain_the_trace_and_a_dropped_frame_is_a_gap(self):
         for dropped in (0, 5):
-            ctx = context()
+            ctx = offline(1)
             ctx.game.return_value.rpc.side_effect = lambda request, **kw: dict(
                 ok=True, entries=[], dropped=0 if "refs" in request or request.get("stop") else dropped)
             body = ragdolls.Body(ctx, "host kills wolf", {"": 1, "client": 2}, owner="")
@@ -435,14 +397,14 @@ class RagdollChecks(unittest.TestCase):
                               registration=4), **(changes if t == 3 else {})) for t in (1, 2, 3)]
 
         def judge(copy):
-            ctx = context()
+            ctx = offline(1)
             body = ragdolls.Body(ctx, "host kills wolf", {"": 1, "client": 2}, owner="")
             body.trace = Mock(samples={"": frames(1), "client": copy}, folder="trace")
             body.trace.report.return_value, body.trace.beyond_owner.return_value = "", None
             body.expect_fell_the_same()
 
         judge(frames(2))
-        with self.assertRaisesRegex(TestFailure, "copy changed registration") as failure:
+        with self.assertRaisesRegex(Failed, "copy changed registration") as failure:
             judge(frames(2, registration=5))
         self.assertNotIsInstance(failure.exception, Inconclusive)
         for gap in ([], frames(2)[:2], frames(2, bodies=None)):
@@ -471,29 +433,40 @@ class RagdollChecks(unittest.TestCase):
 
 class SharedWorld(unittest.TestCase):
     def test_known_fields_and_a_transient_difference_leave_only_the_persistent_one(self):
-        ctx = context()
+        ctx = offline(1)
         quick = {"1": dict(hidden="yes", base="a"), "2": dict(lock="closed")}
-        ctx.shared_world_differences.side_effect = [quick, quick, {"1": dict(hidden="no", base="b"), "2": dict(items="late")}]
+        self.readings(ctx, [(quick, {}), (quick, {}), ({"1": dict(hidden="no", base="b"), "2": dict(items="late")}, {})])
         with patch.object(actions.time, "monotonic", side_effect=[1, 2, 5]):
             result = actions.PhysicsActions.check_world(ctx, {("1", "hidden")})
         self.assertEqual(result, {"1": dict(base="b")})
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["persistent"], result)
-        ctx.shared_world_differences.side_effect = [{}]
+        self.readings(ctx, [({}, {})])
         self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
 
+    def test_world_diff_compares_only_the_cells_both_games_have_loaded(self):
+        ctx = offline(1)
+        near = dict(id=0x20, base=0x30, cell=1, type=34, flags=0, has_3d=True)
+        far = dict(near, id=0x21, cell=2)  # around the host's player only
+        ctx.sample_worlds.return_value = ({0x20: near, 0x21: far}, {0x20: dict(near)}, [], [])
+        ctx.game.return_value.read_status.return_value = {}
+        ctx.shared_world_rows = lambda: actions.PhysicsActions.shared_world_rows(ctx)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            Commands.command_world_diff(ctx, Mock(details=0))
+            ctx.shared_world_rows = lambda: [Row("chest", {}, loosened=["closed chest, other items"])]
+            Commands.command_world_diff(ctx, Mock(details=0))
+        self.assertEqual(output.getvalue().count("in sync"), 2)
+        self.assertIn("1 compared loosely: chest closed chest, other items", output.getvalue())
+
     def readings(self, ctx, rows):
-        """Each reading: (differences, {ref: (host awake, guest awake)}[, references compared loosely])."""
-        def read(idle_samples=None, awake=None, loosened=None):
+        """Each reading: (differences, {ref: (host awake, guest awake)}[, {ref: why it was compared loosely}])."""
+        def read(idle_samples=None):
             differences, state, *loose = rows.pop(0)
-            if awake is not None:
-                awake.update(state)
-            if loosened is not None and loose:
-                loosened.extend(loose[0])
-            return differences
-        ctx.shared_world_differences.side_effect = read
+            return [Row(ref, fields, state.get(ref, (False, False))) for ref, fields in differences.items()] + [
+                Row(ref, {}, loosened=reasons) for ref, reasons in (loose[0] if loose else {}).items()]
+        ctx.shared_world_rows.side_effect = read
 
     def test_a_falling_body_is_compared_once_it_sleeps_in_both_games(self):
-        ctx = context()
+        ctx = offline(1)
         fall = {"corpse": dict(collision="turned", pose="bent")}
         self.readings(ctx, [(fall, {"corpse": (True, True)}), (fall, {"corpse": (True, True)}),
                             (fall, {"corpse": (True, True)}), ({}, {})])
@@ -507,13 +480,13 @@ class SharedWorld(unittest.TestCase):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), {"corpse": dict(collision="turned")})
 
     def test_only_the_moving_references_body_rows_wait(self):
-        ctx = context()
+        ctx = offline(1)
         first = {"corpse": dict(collision="turned", flags="1 vs 2"), "door": dict(lock="closed")}
         later = {"corpse": dict(collision="turned", flags="1 vs 2"), "door": dict(lock="closed"), "cart": dict(flags="new")}
         self.readings(ctx, [(first, {"corpse": (True, True)}), (later, {"corpse": (True, True)}),
                             (later, {"corpse": (True, True)})])
         with patch.object(actions.time, "monotonic", side_effect=[0, 2, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15)
+            result = actions.PhysicsActions.check_world(ctx)
         self.assertEqual(result["door"], dict(lock="closed"))
         self.assertEqual(result["corpse"]["flags"], "1 vs 2")
         self.assertNotIn("cart", result)  # appeared after the first reading, as before
@@ -523,65 +496,37 @@ class SharedWorld(unittest.TestCase):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), {"door": dict(lock="closed")})
 
     def test_a_body_still_awake_at_the_deadline_fails_naming_the_awake_game(self):
-        ctx = context()
+        ctx = offline(1)
         fall = {"corpse": dict(collision="turned"), "pot": dict(collision="apart")}
         state = {"corpse": (True, True), "pot": (True, False)}
         state = dict(state, bucket=(True, True))
         fall = dict(fall, bucket=dict(pose="tipped"))
         self.readings(ctx, [(fall, state), (fall, state), (fall, dict(state, corpse=(False, True)))])
         with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15)
+            result = actions.PhysicsActions.check_world(ctx)
         self.assertRegex(result["corpse"]["collision"], r"^still moving after 15 s \(awake on the guest\): turned$")
         self.assertRegex(result["pot"]["collision"],
                          r"^still moving after 15 s \(awake on the host only, asleep on the guest, all the wait\): apart$")
         self.assertEqual(result["bucket"]["pose"], "still moving after 15 s (awake in both games): tipped")
 
-    def test_a_scene_skyrim_keeps_moving_lists_what_is_still_awake_on_the_host_without_comparing_it(self):
-        fall = {"corpse": dict(collision="turned", flags="1 vs 2"), "pot": dict(collision="apart"),
-                "bucket": dict(pose="tipped")}
-        state = {"corpse": (True, True), "pot": (False, True), "bucket": (True, False)}
-        rest = {"cup": dict(collision="moved")}
-        readings = [(dict(fall, **rest), dict(state, cup=(True, True))), (dict(fall, **rest), state),
-                    (dict(fall, **rest), state)]
-        # Off (every other scenario): awake anywhere at the deadline fails.
-        ctx = context()
-        self.readings(ctx, list(readings))
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15)
-        self.assertEqual(set(result), {"corpse", "pot", "bucket", "cup"})
-        self.assertEqual(ctx.not_compared, [])
-        # On: awake on the host at the deadline is listed, not failed; its other rows are still compared.
-        ctx = context()
-        self.readings(ctx, list(readings))
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15, host_moving=True)
-        self.assertEqual(ctx.not_compared, ["bucket", "corpse"])
-        self.assertEqual(result["corpse"], dict(flags="1 vs 2"))
-        self.assertNotIn("bucket", result)
-        self.assertRegex(result["pot"]["collision"], r"^still moving after 15 s \(awake on the guest only")
-        self.assertEqual(result["cup"], dict(collision="moved"))  # asleep in both and apart
-        self.assertEqual(ctx.observe.call_args.kwargs["row"]["not_compared"], ["bucket", "corpse"])
-
     def test_the_last_reading_names_what_it_compared_loosely(self):
         # An unmoved body (world_state's 'moved' False on both games) passes within UNMOVED_TOLERANCE: counted, not hidden.
-        ctx = context()
+        ctx = offline(1)
         door = {"door": dict(lock="closed")}
-        self.readings(ctx, [(door, {}, ["C9FE7 (FLOR 38B0C)", "CA00F (MISC 318F3)"]), (door, {}, ["C9FE7 (FLOR 38B0C)"])])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
-            self.assertEqual(actions.PhysicsActions.check_world(ctx), door)
-        self.assertEqual(ctx.loosened, ["C9FE7 (FLOR 38B0C)"])
-        self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 (FLOR 38B0C)"])
+        self.readings(ctx, [(door, {}, {"C9FE7": ["unmoved"], "CA00F": ["both asleep"]}), (door, {}, {"C9FE7": ["unmoved"]})])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 4]), patch.object(actions, "log"):
+            self.assertEqual(actions.PhysicsActions.check_world(ctx, notes=(notes := [])), door)
+        self.assertEqual(notes, ["1 compared loosely: C9FE7 unmoved"])
+        self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 unmoved"])
 
     def test_a_door_opening_is_compared_once_it_rests_on_both_games(self):
         # faendal-letter, copies_follow_owners_graphs_in_town: an NPC's door read mid-swing (open state 2 vs 3).
         def door(state, changes=None):
             return dict(id=0x13423, base=0x29CB0, cell=1, type=29, flags=0, position=[0, 0, 0], open_state=state,
                         changes=changes)
-        awake = {}
-        differences = actions.world_differences({0x13423: door(2, 0x800000)}, {0x13423: door(3)}, awake=awake)
-        self.assertEqual(list(awake.values()), [(True, False)])
-        self.assertEqual(set(next(iter(differences.values()))), {"open_state", "changes"})
-        ctx = context()
+        [row] = world_rows({0x13423: door(2, 0x800000)}, {0x13423: door(3)})
+        self.assertEqual((row.awake, set(row.fields)), ((True, False), {"open_state", "changes"}))
+        ctx = offline(1)
         swing = {"door": dict(open_state="2 vs 3", changes="0x800000 vs -")}
         self.readings(ctx, [(swing, {"door": (True, False)}), (swing, {"door": (True, False)}), ({}, {})])
         with patch.object(actions.time, "monotonic", side_effect=[0, 2, 5]):
@@ -594,7 +539,7 @@ class SharedWorld(unittest.TestCase):
         # Still opening at the deadline: fails by name.
         self.readings(ctx, [(swing, {"door": (True, False)})] * 3)
         with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15)
+            result = actions.PhysicsActions.check_world(ctx)
         self.assertRegex(result["door"]["open_state"], r"^still moving after 15 s \(awake on the host only")
 
     def test_world_differences_reports_which_game_has_the_reference_awake(self):
@@ -602,10 +547,8 @@ class SharedWorld(unittest.TestCase):
             return dict(id=0x1019A9, base=0xEBE06, cell=1, type=28, flags=0, position=[0, 0, 0],
                         collision=[dict(node="Bone01", in_world=True, motion=3, awake=awake, position=[x, 0, 0],
                                         rotation=[0, 0, 0, 1])])
-        awake = {}
-        differences = actions.world_differences({0x1019A9: ref(True, 0)}, {0x1019A9: ref(False, 40)}, awake=awake)
-        self.assertEqual(list(awake.values()), [(True, False)])
-        self.assertEqual(list(awake), list(differences))
+        [row] = world_rows({0x1019A9: ref(True, 0)}, {0x1019A9: ref(False, 40)})
+        self.assertEqual((row.awake, set(row.fields)), ((True, False), {"collision"}))
 
     def test_collision_reports_membership_in_both_games_even_when_only_the_positions_differ(self):
         host = part(5095, node="RopeL06", in_world=True)
@@ -616,7 +559,7 @@ class SharedWorld(unittest.TestCase):
         self.assertIn("in world vs out of world", collision_difference([host], [guest], places=False))
 
     def compare_wall(self, *, lookup=True, reverse=False, kind=34, **changes):
-        # 212027, two solo games. After loading the other game's plain save the wall was drawn
+        # Two solo games. After loading the other game's plain save the wall was drawn
         # in exactly the same place, but its parent was an unattached exterior cell at grid (0, 0).
         wall = dict(id=0x89F60, base=0x89FE9, cell=0x1A27F, type=kind, flags=0, position=[10, 20, 30],
                     rotation=[0, 0, 0], scale=1, has_3d=True, hidden=False, position_3d=[10, 20, 30])
@@ -626,13 +569,13 @@ class SharedWorld(unittest.TestCase):
             worlds.reverse()
         found = dict(wall, attached=False, cell=0xFF000A70, parent=dict(interior=False, grid=[0, 0]))
         found.update(changes)
-        ctx = context()
+        ctx = offline(1)
         ctx.sample_worlds.return_value = (*worlds, [], [])
         ctx.game.return_value.read_status.return_value = {}
         rpc = ctx.game.return_value.rpc
         rpc.return_value = dict(ok=True, references=[found] if lookup else [])
         ctx.world_state.side_effect = lambda *a, **kw: actions.PhysicsActions.world_state(ctx, *a, **kw)
-        result = actions.PhysicsActions.shared_world_differences(ctx)
+        result = differing(actions.PhysicsActions.shared_world_rows(ctx))
         return result, ctx
 
     def test_a_drawn_wall_under_the_persistent_cell_is_compared_by_id_on_either_game(self):
@@ -680,17 +623,17 @@ class SharedWorld(unittest.TestCase):
         ctx.world_state.assert_not_called()
 
     def test_an_empty_world_is_not_agreement_but_an_absent_requested_object_is_readable(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.game.return_value.rpc.return_value = dict(ok=True, references=[])
         with self.assertRaises(Inconclusive):
             actions.PhysicsActions.world_state(ctx, "")
         self.assertEqual(actions.PhysicsActions.world_state(ctx, "", [10]), {})
         ctx.sample_worlds.return_value = ({1: dict(cell=1)}, {2: dict(cell=2)}, [], [])
         with self.assertRaises(Inconclusive):
-            actions.PhysicsActions.shared_world_differences(ctx)
+            actions.PhysicsActions.shared_world_rows(ctx)
 
     def test_event_timeout_keeps_order_and_both_sides_without_rereading(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.object_events.side_effect = [["open", "close"], ["close", "open"]]
         differences = actions.change_events(ctx, {"": 2, "client": 3}, 12, "open")
         self.assertIn("events", differences)
@@ -708,14 +651,14 @@ class SharedWorld(unittest.TestCase):
         self.assertFalse(actions.host_change("disable", before, dict(moved, flags=actions.FORM_DISABLED)))
 
     def test_gold_added_to_a_full_closed_chest_is_a_change_and_left_gold_is_not_restored(self):
-        # world-changes-reach-guest 20261221-190855: closed chests compare only empty or not (a797baa42).
+        # Closed chests compare only empty or not.
         chest = dict(type=28, id=0x10DA00, flags=0, items={f"{0x1AFBF + i:X}": 1 for i in range(90)})
         richer = dict(chest, items={**chest["items"], "F": 7})
         self.assertEqual(actions.host_change("add items", chest, richer), {})
         self.assertIn("items", actions.restored_fields(chest, richer))
 
     def test_host_undo_with_a_stale_count_is_not_issued_twice(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.world_state.return_value = {10: dict(items={"F": 14})}
         ctx.guest_matches.return_value = {}
         fields = {}
@@ -727,8 +670,8 @@ class SharedWorld(unittest.TestCase):
     def test_bad_setup_is_inconclusive_and_a_real_difference_takes_priority(self):
         self.assertCountEqual(world_changes_reach_guest.CHANGES, [row[0] for row in WORLD_CHANGES])
         for fields, verdict in (({}, None), (dict(stage="blocked"), Inconclusive),
-                                (dict(gap="missing", lock="bad"), TestFailure)):
-            ctx = context()
+                                (dict(gap="missing", lock="bad"), Failed)):
+            ctx = offline(1)
             ctx.world_state.return_value = {1: dict(base=2)}
             ctx.sample_worlds.return_value = ({1: dict(id=1)}, {1: dict(id=1)}, [], [])
             ctx.world_change_reaches_guest.return_value = fields
@@ -747,10 +690,10 @@ class SharedWorld(unittest.TestCase):
             ctx.created_reaches_guest.assert_called_once()
 
     def test_the_guest_watches_the_coins_come_and_go_in_the_open_list(self):
-        # world-changes-reach-guest 20261219-191951: contents reach a guest only while it views the container
+        # Contents reach a guest only while it views the container
         # (HostHolders::Refresh), so the host's 7 coins never reached the closed dresser C2CE4 on the guest.
         def run(lists):
-            ctx = context()
+            ctx = offline(1)
             ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
             ctx.item_count.return_value = 14
             stage = iter(["ready", "before", "after the change", "put back"])
@@ -762,19 +705,18 @@ class SharedWorld(unittest.TestCase):
                 return [text for text, _ in lists[now["when"]]]
 
             def count_field(_, menu, path):
-                # entryList.N.count: the menu's own number; the entry text is the bare name (20261220-045743).
+                # entryList.N.count: the menu's own number; the entry text is the bare name.
                 return lists[now["when"]][int(path.split(".")[-2])][1]
 
             ctx.menu_var.side_effect = count_field
 
             ctx.container_items.side_effect = lambda *_: {0xF: counts[now["when"]]}
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
-            ctx.menus.side_effect = [{"ContainerMenu"}, set()]
             world = world_changes.SharedWorld(ctx)
-            with patch.object(world_changes, "chest_list"), patch.object(world_changes, "list_texts", read_list):
+            with patch.object(world_changes, "opened_container", return_value=contextlib.nullcontext()) as opened, \
+                    patch.object(world_changes, "list_texts", read_list):
                 world.expect_reaches_guest("add items")  # one read a stage: a stale list is never read again
-            ctx.activate_on.assert_called_once_with("client", 10)
-            ctx.tap_key.assert_called_once_with("client", world_changes.TAB_KEY)
+            opened.assert_called_once_with(ctx, "client", 10)
             self.assertEqual(ctx.world_change_reaches_guest.call_args.args[-1], {10: dict(base=2)})
             return world.problems
 
@@ -783,32 +725,28 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(run(shown), [])
         self.assertEqual(run(dict(shown, **{"after the change": [("Gold", 14.0)]})),
                          ["add items: menu after the change Gold stacks listed [14], expected [7, 14]"])
-        # 20261220-045743: both stacks listed, but at another count than their holders'.
+        # Both stacks listed, but at another count than their holders'.
         self.assertEqual(run(dict(shown, **{"after the change": [("Gold", 14.0), ("Gold", 1.0)]})),
                          ["add items: menu after the change Gold stacks listed [1, 14], expected [7, 14]"])
 
     def test_coins_go_into_the_small_chest_not_the_lowest_id(self):
-        # 20261220-0455: C2CE4, the lowest CONT, listed 2158 entries, more than menu_texts reads.
+        # C2CE4, the lowest CONT, listed 2158 entries, more than menu_texts reads.
         from .common import VIEWED_CHEST_BASE, WORLD_CHANGES
         from .actions.physics import PhysicsActions as Physics
         spec = next(change for change in WORLD_CHANGES if change[0] == "add items")[1]
         row = lambda base: dict(type=28, has_3d=True, flags=0, base=base)
         refs = {0xC2CE4: row(0xC2CDF), 0x10DA00: row(VIEWED_CHEST_BASE)}
-        self.assertEqual(Physics.pick_reference(context(), refs, *spec), 0x10DA00)
+        self.assertEqual(Physics.pick_reference(offline(1), refs, *spec), 0x10DA00)
         with self.assertRaises(Inconclusive):
-            Physics.pick_reference(context(), {0xC2CE4: row(0xC2CDF)}, *spec)
-        # 58ac7ad12 named this base SMALL_CHEST, which replaced the theft chest's reference (20261220-051800).
-        from . import common
-        self.assertEqual(common.SMALL_CHEST, 0xC2CE8)
+            Physics.pick_reference(offline(1), {0xC2CE4: row(0xC2CDF)}, *spec)
 
     def test_the_list_is_read_once_its_entries_can_be_read(self):
-        # 20261220-042804 and 044312: the list state read 2 a moment before its entries had a length.
+        # The list state read 2 a moment before its entries had a length.
         def run(replies):
-            ctx = context()
+            ctx = offline(1)
             ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
             ctx.item_count.return_value = 14
             ctx.container_items.return_value = {0xF: 0}
-            ctx.menus.side_effect = [{"ContainerMenu"}, set()]
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
             ctx.game.return_value.rpc.side_effect = replies
             ctx.menu_var.return_value = 14.0
@@ -823,7 +761,7 @@ class SharedWorld(unittest.TestCase):
 
             ctx.wait_for = wait_for
             world = world_changes.SharedWorld(ctx)
-            with patch.object(world_changes, "chest_list"):
+            with patch.object(world_changes, "opened_container", return_value=contextlib.nullcontext()):
                 world.expect_reaches_guest("add items")
             return world, polls
 
@@ -835,43 +773,18 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(len(world.gaps), 1)
         self.assertIn("entries can be read", world.gaps[0])
 
-    def test_the_dresser_s_menu_is_closed_only_when_open_whatever_stopped_the_reading(self):
-        for menus, presses in (([{"ContainerMenu"}, set()], 1), ([set()], 0)):
-            ctx = context()
-            ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
-            ctx.menus.side_effect = menus
-            world = world_changes.SharedWorld(ctx)
-            with patch.object(world_changes, "chest_list", side_effect=Inconclusive("list state unreadable")):
-                world.expect_reaches_guest("add items")
-            self.assertEqual(world.gaps, ["add items: list state unreadable"])
-            self.assertEqual(ctx.tap_key.call_count, presses)
-            ctx.world_change_reaches_guest.assert_not_called()
-
-    def test_the_list_is_read_in_one_request_and_an_unreadable_one_has_no_verdict(self):
-        ctx = context()
-        ctx.game.return_value.rpc.return_value = dict(ok=True, value=["Gold (7)", "Iron Dagger"])
-        self.assertEqual(world_changes.list_texts(ctx, "client", "ContainerMenu"), ["Gold (7)", "Iron Dagger"])
-        ctx.game.return_value.rpc.assert_called_once_with(
-            dict(cmd="menu_texts", menu="ContainerMenu", path=world_changes.ITEM_NAMES))
-        # The pickpocket verb's ContainerMenu list (menu_entries), which answers live.
-        self.assertEqual(world_changes.ITEM_NAMES, "_root.Menu_mc.InventoryLists_mc.ItemsList.entryList")
-        for reply in (dict(ok=True, value=None), dict(ok=False, error="unknown command"), None):
-            ctx.game.return_value.rpc.return_value = reply
-            with self.assertRaises(Missing):
-                world_changes.list_texts(ctx, "client", "ContainerMenu")
-
     def test_an_opened_door_must_show_open_then_close_on_both_games(self):
-        # 20261219-193827: a door still swinging read [] vs [], which passed.
+        # A door still swinging read [] vs [], which passed.
         def events(host, guest, expected):
-            ctx = context()
+            ctx = offline(1)
             ctx.object_events.side_effect = lambda game, since, ref: host if game == "" else guest
             with patch.object(actions, "change_result", lambda _, label, read, compare, **__: compare(read())):
                 return actions.change_events(ctx, {"": 0, "client": 0}, 7, "open", expected)
 
-        opened, restored = actions.CHANGE_EVENTS["open"]
+        opened, restored = actions.OPENED, actions.PUT_BACK
         self.assertEqual(events(["activate", "open"], ["open"], opened), {})
         self.assertEqual(events(["activate", "open", "activate", "close"], ["open", "close"], restored), {})
-        # 20261220-042804: the host's own opening re-sets the door's lock, unchanged, straight after its activation.
+        # The host's own opening re-sets the door's lock, unchanged, straight after its activation.
         self.assertEqual(events(["activate", "lock_changed", "open"], ["open"], opened), {})
         self.assertEqual(events(["activate", "lock_changed", "open", "activate", "lock_changed", "close"],
                                 ["open", "close"], restored), {})
@@ -890,7 +803,7 @@ class SharedWorld(unittest.TestCase):
 
     def test_the_list_shows_a_stack_for_each_holder_at_its_count(self):
         from .checks import menus as rules
-        # The menu's counts are numbers (menu_var), the entry text the bare name (20261220-045743).
+        # The menu's counts are numbers (menu_var), the entry text the bare name.
         row = dict(counts=[7.0, 14.0], held=dict(player=14, container=7))
         self.assertEqual(rules.stacks_shown(row, "Gold"), [])
         self.assertTrue(rules.stacks_shown(dict(row, held=dict(player=14, container=0)), "Gold"))
@@ -902,8 +815,8 @@ class SharedWorld(unittest.TestCase):
                 rules.stacks_shown(bad, "Gold")
 
     def test_a_door_is_opened_as_a_player_would_and_counts_once_it_stands_open(self):
-        # 20261219-191951: the console's SetOpenState re-set 200CAAC's lock (lock_changed on the host only).
-        # 20261219-193827: 402A1C2, picked instead for having no lock data, still swung, and "changed" accepted it.
+        # The console's SetOpenState re-set 200CAAC's lock (lock_changed on the host only).
+        # 402A1C2, picked instead for having no lock data, still swung, and "changed" accepted it.
         _, _, change, undo = dict((name, rest) for name, *rest in WORLD_CHANGES)["open"]
         self.assertEqual((change, undo), ("{r}.activate player", ["{r}.activate player"]))
         closed = dict(open_state=3)
@@ -912,12 +825,12 @@ class SharedWorld(unittest.TestCase):
             self.assertIn("test", actions.host_change("open", closed, dict(open_state=swinging)))
 
     def test_a_lasting_difference_after_restoration_fails_even_when_every_change_arrived(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.world_change_reaches_guest.return_value = ctx.created_reaches_guest.return_value = {}
         ctx.world_state.return_value, ctx.pick_reference.return_value = {1: dict(base=2)}, 1
         with (patch.object(world_changes, "compare_worlds", side_effect=[[], ["1 lock"]]),
               patch.object(world_changes.SharedWorld, "guest_views", lambda *_: contextlib.nullcontext(lambda _: {})),
-              self.assertRaisesRegex(TestFailure, "after putting everything back: 1 lock")):
+              self.assertRaisesRegex(Failed, "after putting everything back: 1 lock")):
             world_changes_reach_guest.run(ctx)
 
     def test_loot_goes_to_the_guest_and_its_record_and_never_to_the_host(self):
@@ -936,7 +849,7 @@ class SharedWorld(unittest.TestCase):
     def test_loot_path_opens_once_takes_once_and_ends_with_an_empty_container(self):
         model = dict(base=44, has_3d=True, hidden=False, pose={}, changes=128)
         for left, verdict in (({}, None), ({12: 1}, TestFailure)):
-            ctx = context()
+            ctx = offline(1)
             ctx.world_state.side_effect = [{1: dict(id=1, leveled=2, has_3d=True, flags=0, items={"C": 2})},
                                            {7: model}, {7: model}, {7: model}]
             ctx.container_items.side_effect = [{12: 2}, {12: 2}, left]
@@ -958,7 +871,7 @@ class SharedWorld(unittest.TestCase):
         pair = dict(host=model, guest=dict(model, base=55, hidden=True, nodes=["B"]))
         self.assertEqual(len(bodies.picked_bases({"1": pair, "2": dict(pair, guest=None)})), 4)
         self.assertFalse(bodies.picked_bases({"1": dict(host=model, guest=model)}))
-        ctx = context()
+        ctx = offline(1)
         ctx.world_state.side_effect = [{1: dict(changes=128)}, {}, {}]
         with self.assertRaises(Inconclusive):
             with leveled_loot.placed_leveled_items(ctx) as items:

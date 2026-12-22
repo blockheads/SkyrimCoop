@@ -28,9 +28,8 @@ read in IDA on the way, is not on that path: its frames were other samples'.)
 - `CommandServer` still runs each command on the main thread (the engine is only safe there) and answers it in the
   same frame. A command with a large reply gathers instead (`Command::Gather`, `world_state`): it copies the references
   out on the main thread and builds their JSON on a worker (`ReplyQueue`, std::async); replies go out in request order.
-- Replies are not all moved to the worker: `console_result` takes the line's output, and a reply held for the next
-  frame met the `coc` load frame (3.6 s) after it; Python's 3 s RPC timeout closed the connection, the reply was lost
-  and the scenario failed "console line never ran" (two runs of three, measured).
+- Replies are not all moved to the worker. A reply held for the next frame can meet a `coc`'s load frame (3.6 s), and
+  Python's 3 s RPC timeout then closes the connection (two runs of three, measured with a console line's output).
 - The status file is dumped and written on a worker; a write still running skips the next one.
 - A deferred reply whose JSON cannot be written (nlohmann throws on a non-UTF-8 name) answers as a refusal
   (`DumpReply`), as before. A client that closes while its reply is still being built leaves the queue to finish on

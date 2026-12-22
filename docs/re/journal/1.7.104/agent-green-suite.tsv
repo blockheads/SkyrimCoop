@@ -131,3 +131,62 @@ time	op	id	rva	item
 2026-12-22T16:21:54Z	comment	77850	0x104ab70	{"addr": "0x14104ab70", "comment": "77850: seconds is BSTimer +0x18, already scaled by the time multiplier. The step setting (389102 or 389144) is multiplied by it here, so a setting taken from these seconds would be scaled twice. Simulated = min(leftover + seconds, uMaxNumPhysicsStepsPerUpdate (3, complex 1) x step)."}
 2026-12-22T16:21:54Z	comment		0x659d9c	{"addr": "0x140659d9c", "comment": "Passes BSTimer +0x18 (scaled by the time multiplier) to 77850. +0x1C holds the unscaled frame."}
 2026-12-22T16:21:54Z	comment		0xce8470	{"addr": "0x140ce8470", "comment": "not on the path: a MemoryHeap constructor, opened by a wrong address while looking for BSTimer::Update (68244)"}
+2026-12-22T16:42:32Z	read	19826	0x2f4360	{"name": "TESObjectREFR__UpdateFromCollisionNode"}
+2026-12-22T16:50:06Z	read	47272	0x866260	{"name": "Actor::sub_47272"}
+2026-12-22T16:50:06Z	read	38608	0x6cc490	{"name": "Actor_GetTarget"}
+2026-12-22T16:50:07Z	read	47273	0x866600	{"name": "TESObjectREFR::sub_47273"}
+2026-12-22T16:50:07Z	read	38538	0x6c80b0	{"name": "Actor::GetAttackReach"}
+2026-12-22T16:58:00Z	read	79188	0x109a720	{"name": "bhkCharRigidBodyController::sub_79188"}
+2026-12-22T17:00:51Z	read	39187	0x6eac50	{"name": "AIProcess::RestorePackageFromExtra"}
+2026-12-22T17:01:04Z	read	37474	0x687080	{"name": "Actor::EndInterruptPackage"}
+2026-12-22T17:01:52Z	read		0x68f780	{"name": "Actor::EndDialogue"}
+2026-12-22T17:05:36Z	comment	39187	0x6eac50	{"addr": "0x1406eac50", "comment": "39187 AIProcess::RestorePackageFromExtra(process, actor), no return value used. With an ExtraPackage: puts it in the running slot (38959), then reads slot->package+0xD8 (0x1406EAD20) without a null check, restores the procedure index, clears both extras. Without one: empties the slot and picks a default package. Callers: EndInterruptPackage 37474 (an unloading actor, via 37622 and 37501), EndDialogue 37552, the AI update. SkyrimCoop: a copy refuses the stored package at 38959, so the slot stayed null and the guest crashed here when the copy's cell unloaded (2026-12-22, copy-unloads-with-stored-package)."}
+2026-12-22T17:05:36Z	comment	80138	0x10ca460	{"addr": "0x1410CA460", "comment": "80138 bhkQuadOrientationController, slot 8, called at the end of CharacterStep (78275) while calculatePitchTimer (+0x22C) runs: pitchAngle (+0x24C) and rollAngle (+0x250) towards the ground's slope (80142), by pitchMult (+0x254)."}
+2026-12-22T17:05:36Z	comment	80142	0x10ca620	{"addr": "0x1410CA620", "comment": "80142: the slope under two points (0 rear, 1 front for pitch; 2, 3 for roll): atan((z1 - z0) / (height (+0x294) - 2 * radius (+0x290))), clamped to dword_1420D1984 degrees. A point's ground is a ray 2.5 Havok units (175 game units) down (80143), or the contact's height when the step had one."}
+2026-12-22T17:05:36Z	comment	78292	0x1066290	{"addr": "0x141066290", "comment": "78292 bhkCharacterController::SetRotation(quaternion): heading, then pitch (flags 0x2000000 kCanPitch or 0x20000) and roll (0x4000000), then slot 0x13 turns the body. Called from CharacterStep, so a controller that is only placed keeps its old tilt."}
+2026-12-22T17:05:38Z	name	80138	0x10ca460	{"addr": "0x1410CA460", "name": "bhkQuadOrientationController::UpdateTilt"}
+2026-12-22T17:05:38Z	name	80142	0x10ca620	{"addr": "0x1410CA620", "name": "bhkQuadOrientationController::SlopeAngle"}
+2026-12-22T17:05:38Z	name	80143	0x10ca760	{"addr": "0x1410CA760", "name": "bhkQuadOrientationController::CastPoint"}
+2026-12-22T17:05:38Z	name	78292	0x1066290	{"addr": "0x141066290", "name": "bhkCharacterController::SetRotation"}
+2026-12-22T17:06:41Z	read	63997	0xbe9800	{"name": "AnimationFileManagerSingleton__RunLoadedCallbacks"}
+2026-12-22T17:06:42Z	read	63980	0xbe8460	{"name": "AnimationFileManagerSingleton__Update"}
+2026-12-22T17:09:59Z	read	442673	0x90a2d0	{"name": "Console::RunQueuedCommands"}
+2026-12-22T17:09:59Z	read	442672	0x909f90	{"name": "coop_executeCommand"}
+2026-12-22T17:21:51Z	read	39042	0x6e4e80	{"name": "Job_UI"}
+2026-12-22T17:21:57Z	read	52952	0x9928f0	{"name": "sub_1409928F0"}
+2026-12-22T17:21:57Z	read	52950	0x992740	{"name": "sub_140992740"}
+2026-12-22T17:22:13Z	read	51084	0x909e00	{"name": "sub_140909E00"}
+2026-12-22T17:22:14Z	read	52216	0x95f9d0	{"name": "sub_14095F9D0"}
+2026-12-22T17:22:14Z	read	442700	0x90df60	{"name": "sub_14090DF60"}
+2026-12-22T17:22:29Z	read	52951	0x9927c0	{"name": "sub_1409927C0"}
+2026-12-22T17:22:30Z	read	52954	0x992a70	{"name": "sub_140992A70"}
+2026-12-22T17:22:30Z	read	52956	0x992b80	{"name": "sub_140992B80"}
+2026-12-22T17:23:48Z	name	52950	0x992740	{"addr": "0x140992740", "name": "Console__TypedLines"}
+2026-12-22T17:23:48Z	name	52951	0x9927c0	{"addr": "0x1409927C0", "name": "Console__QueueTypedLine"}
+2026-12-22T17:23:48Z	name	52952	0x9928f0	{"addr": "0x1409928F0", "name": "Console__RunTypedLines"}
+2026-12-22T17:23:48Z	name	52954	0x992a70	{"addr": "0x140992A70", "name": "Console__TakeTypedLine"}
+2026-12-22T17:23:48Z	name	52956	0x992b80	{"addr": "0x140992B80", "name": "Console__ClearTypedLines"}
+2026-12-22T17:23:48Z	name	51084	0x909e00	{"addr": "0x140909E00", "name": "Console__OnEnter"}
+2026-12-22T17:23:48Z	name	442700	0x90df60	{"addr": "0x14090DF60", "name": "Console__RunKeyBoundLines"}
+2026-12-22T17:23:54Z	comment	52950	0x992740	{"addr": "0x140992740", "comment": "ID 52950. The queue of lines typed in the Console menu (0x143258BC8): +0 BSSpinLock, +8 list of {Script*, target ref, ScriptCompiler*}. Not ExecuteCommand's queue (442672, 0x143256070)."}
+2026-12-22T17:23:54Z	comment	52951	0x9927c0	{"addr": "0x1409927C0", "comment": "ID 52951. Adds a typed line's script to the queue, under its lock. Caller: the Console menu's Enter (51084)."}
+2026-12-22T17:23:54Z	comment	52952	0x9928f0	{"addr": "0x1409928F0", "comment": "ID 52952. Runs every typed line (Script::CompileAndRun_Impl 441582, compiler name 1). Callers: Main::Update 0x14065937F when the game is paused, after the frame's jobs; Job_UI (39042) on a job thread otherwise; the loading loop 0x1406E4CD9; 52216. SkyrimCoop runs it between frames (Intercepts/Frames.cpp)."}
+2026-12-22T17:23:54Z	comment	52954	0x992a70	{"addr": "0x140992A70", "comment": "ID 52954. Takes the oldest typed line off the queue, or 0."}
+2026-12-22T17:23:54Z	comment	52956	0x992b80	{"addr": "0x140992B80", "comment": "ID 52955. Drops every typed line without running it (exit)."}
+2026-12-22T17:23:54Z	comment	51084	0x909e00	{"addr": "0x140909E00", "comment": "ID 51084. The Console menu's Enter: makes a Script of the typed text and queues it with the picked reference (g_consoleHandle) on 52950. It does not use ExecuteCommand (442672)."}
+2026-12-22T17:23:54Z	comment	442700	0x90df60	{"addr": "0x14090DF60", "comment": "ID 442700. Input sink: a key bound to a console line runs it through ExecuteCommand (442672), only while nothing pauses the game."}
+2026-12-22T17:23:54Z	comment	52216	0x95f9d0	{"addr": "0x14095F9D0", "comment": "ID 52216. Runs UI messages, movies and typed console lines once, then opens the Journal (or sends its key). No code reference found: reached through a table or unused."}
+2026-12-22T17:23:54Z	comment	442673	0x90a2d0	{"addr": "0x14090A2D0", "comment": "ID 442673. Runs (Script::CompileAndRun_Impl) the lines ExecuteCommand (442672) queued: keys bound to a line, plugins, the test harness. Not the Console menu's typed lines (52952). Only caller: Main::Update 0x140659311, between StartFrameJobs (35408) and WaitFrameJobs (35409), so beside the frame's jobs unless the game is paused. SkyrimCoop runs it between frames (Intercepts/Frames.cpp, docs/re/systems/console.md)."}
+2026-12-22T17:23:54Z	comment		0x659311	{"addr": "0x140659311", "comment": "Runs beside the frame's jobs unless the game is paused. SkyrimCoop's detour makes this call empty and runs the queue at 36564's entry (console.md)."}
+2026-12-22T17:30:03Z	read	35672	0x61e9e0	{"name": "sub_14061E9E0"}
+2026-12-22T17:30:03Z	read	62447	0xb985e0	{"name": "hkpCharacterRigidBody::ctor"}
+2026-12-22T17:30:10Z	name	56605	0xa5a430	{"addr": "0x140A5A430", "name": "papyrus__CallNative_LatentTwoStrings"}
+2026-12-22T17:30:10Z	name	104853	0x14ba380	{"addr": "0x1414BA380", "name": "BSScript__Internal__VirtualMachine__ProcessCall"}
+2026-12-22T17:30:10Z	name	35672	0x61e9e0	{"addr": "0x14061E9E0", "name": "BGSSaveLoadGame__WriteSaveHeader"}
+2026-12-22T17:30:10Z	name	39912	0x7246a0	{"addr": "0x1407246A0", "name": "AIProcess__SetSitState"}
+2026-12-22T17:30:10Z	name	62447	0xb985e0	{"addr": "0x140B985E0", "name": "hkpCharacterRigidBody__ctor"}
+2026-12-22T18:04:17Z	comment		0x7dd711	{"addr": "0x1407DD711", "comment": "Tilts the capsule: the graph's foot IK rotation, as pitch and roll, into the controller's pitchAngle and rollAngle (+0x24C, +0x250). Only with the controller on the ground (state 0), in the raycast table (32741) and without kNoSim (0x20000). The other per-frame writer is CharacterStep's 80138. So a horse that is only placed through the air, never stepped, keeps state 0 and is bent to the ground it left."}
+2026-12-22T18:04:17Z	comment		0x67d142	{"addr": "0x14067D142", "comment": "The movement job's Actor::Move (37507). A step in the air (state 2) keeps the tilt, then turns the capsule to the ground once it is within 2.5 Havok units (175) of the capsule's ends (80143)."}
+2026-12-22T18:23:38Z	read	37864	0x6a77c0	{"name": "Character::sub_37864"}
+2026-12-22T18:23:39Z	read	37905	0x6abe40	{"name": "Actor::sub_37905"}
+2026-12-22T18:23:39Z	read	38706	0x6d3720	{"name": "Character::sub_38706"}

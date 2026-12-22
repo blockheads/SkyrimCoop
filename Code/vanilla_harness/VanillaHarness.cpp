@@ -15,6 +15,7 @@
 #include "../hotreload/Exports.h"
 
 #include <MinHook.h>
+#include <ScopedSet.h>
 
 #include <chrono>
 #include <cstddef>
@@ -24,8 +25,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
-#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -34,6 +33,7 @@ namespace
 {
 constexpr uint32_t cMainUpdate = 36564;
 constexpr uint32_t cExecuteCommand = 442672;
+constexpr uint32_t cRunQueuedCommands = 442673;
 constexpr uint32_t cUISingleton = 400327;
 constexpr uint32_t cIsMenuOpen = 82074;
 constexpr uint32_t cFixedString = 69161;
@@ -104,38 +104,45 @@ uint64_t s_frameHistogram[cFrameBuckets]{};
 using TMainUpdate = short(void*);
 TMainUpdate* s_realMainUpdate = nullptr;
 
-// What the console prints for a line, for a while after it (results can print in later frames). Any thread prints.
+// The line this thread runs: the reference it runs on, and what it prints.
+thread_local void* t_pTarget = nullptr;
+thread_local std::string* t_pPrinted = nullptr;
+
 using TVPrint = void(void*, const char*, va_list);
 TVPrint* s_realVPrint = nullptr;
-constexpr auto cCaptureTime = std::chrono::seconds(2);
-std::mutex s_printLock;
-std::chrono::steady_clock::time_point s_captureUntil{};
-bool s_printedChanged = false;
-std::string s_printed;
 
 __attribute__((format(printf, 2, 0))) void HookVPrint(void* apThis, const char* apFormat, va_list aArguments)
 {
-    if (apFormat)
+    if (t_pPrinted && apFormat)
     {
-        std::scoped_lock lock(s_printLock);
-        if (std::chrono::steady_clock::now() < s_captureUntil)
-        {
-            va_list copy = nullptr;
-            va_copy(copy, aArguments);
-            char line[1024];
-            std::vsnprintf(line, sizeof(line), apFormat, copy);
-            va_end(copy);
-            s_printed += line;
-            s_printed += '\n';
-            s_printedChanged = true;
-        }
+        va_list copy = nullptr;
+        va_copy(copy, aArguments);
+        char line[1024];
+        std::vsnprintf(line, sizeof(line), apFormat, copy);
+        va_end(copy);
+        *t_pPrinted += line;
+        *t_pPrinted += '\n';
     }
     s_realVPrint(apThis, apFormat, aArguments);
 }
 
-void ExecuteCommand(const char* apLine)
+using TCompileAndRun = void(void*, void*, uint32_t, void*);
+TCompileAndRun* s_realCompileAndRun = nullptr;
+
+void HookCompileAndRun(void* apScript, void* apCompiler, uint32_t aName, void* apTarget)
 {
+    s_realCompileAndRun(apScript, apCompiler, aName, t_pTarget ? t_pTarget : apTarget);
+}
+
+// Runs the line before Main::Update starts the frame's jobs, as the client's harness does (ConsoleOutput.cpp).
+std::string RunLine(const char* apLine, void* apTarget = nullptr)
+{
+    std::string printed;
     At<void (*)(const char*)>(cExecuteCommand)(apLine);
+    const ScopedSet target(t_pTarget, apTarget);
+    const ScopedSet<std::string*> print(t_pPrinted, &printed);
+    At<void (*)()>(cRunQueuedCommands)();
+    return printed;
 }
 
 BSFixedString Fixed(const char* apText)
@@ -169,23 +176,8 @@ bool InWorld()
     return pPlayer && pPlayer->parentCell;
 }
 
-// "<form id>.<command>" runs on that reference, as the client's harness target (ConsoleOutput.cpp).
-using TCompileAndRun = void(void*, void*, uint32_t, void*);
-TCompileAndRun* s_realCompileAndRun = nullptr;
-void* s_pTarget = nullptr; // for the next compile only, cleared by the next line and after cTargetTime
-constexpr auto cTargetTime = std::chrono::seconds(1);
-std::chrono::steady_clock::time_point s_targetUntil{};
-
-void HookCompileAndRun(void* apScript, void* apCompiler, uint32_t aName, void* apTarget)
-{
-    // The queued line runs in a later frame (Console::RunQueuedCommands 442673).
-    void* pTarget = s_pTarget && std::chrono::steady_clock::now() < s_targetUntil ? s_pTarget : apTarget;
-    s_pTarget = nullptr;
-    s_realCompileAndRun(apScript, apCompiler, aName, pTarget);
-}
-
-// "@node <form id> <name>": its local and world rotation (row-major) and flags, printed as the console's output.
-void PrintNode(const std::string& acArguments)
+// "@node <form id> <name>": its local and world rotation (row-major) and flags.
+std::string DescribeNode(const std::string& acArguments)
 {
     std::istringstream words(acArguments);
     std::string id, name;
@@ -213,46 +205,41 @@ void PrintNode(const std::string& acArguments)
             out << ' ' << cValue;
         out << "\nflags " << std::hex << pNode->flags << '\n';
     }
-    std::scoped_lock lock(s_printLock);
-    s_printed += out.str();
-    s_printedChanged = true;
+    return out.str();
 }
 
-void Run(const std::string& acLine)
+// Runs one request; what it prints. "<form id>.<command>" runs on that reference.
+std::string Run(const std::string& acLine)
 {
-    s_pTarget = nullptr; // a line that never compiled leaves no target behind
     if (acLine == "@quit")
     {
         At<void (*)()>(cQuitToMainMenu)();
-        return;
+        return {};
     }
     if (acLine.rfind("@node ", 0) == 0)
-    {
-        PrintNode(acLine.substr(6));
-        return;
-    }
+        return DescribeNode(acLine.substr(6));
     if (acLine.rfind("@show ", 0) == 0 || acLine.rfind("@hide ", 0) == 0)
     {
         SetMenuShown(acLine.c_str() + 6, acLine[1] == 's');
-        return;
+        return {};
     }
     const auto cDot = acLine.find('.');
     if (cDot != std::string::npos && cDot > 0 && cDot <= 8 &&
         acLine.find_first_not_of("0123456789abcdefABCDEF") == cDot)
     {
         const uint32_t cId = std::stoul(acLine.substr(0, cDot), nullptr, 16);
-        s_pTarget = At<void* (*)(uint32_t)>(cFormById)(cId);
-        s_targetUntil = std::chrono::steady_clock::now() + cTargetTime;
-        if (s_pTarget)
-            ExecuteCommand(acLine.c_str() + cDot + 1);
-        else
-        {
-            std::scoped_lock lock(s_printLock);
-            s_printed += "Reference not found (harness target): not run.\n";
-        }
-        return;
+        void* pTarget = At<void* (*)(uint32_t)>(cFormById)(cId);
+        return pTarget ? RunLine(acLine.c_str() + cDot + 1, pTarget) : "Reference not found (harness target): not run.\n";
     }
-    ExecuteCommand(acLine.c_str());
+    return RunLine(acLine.c_str());
+}
+
+// Replaces a control file whole.
+void WriteControl(const char* apName, const std::string& acText)
+{
+    const auto cTemporary = s_control / (std::string(apName) + ".tmp");
+    std::ofstream(cTemporary, std::ios::trunc) << acText;
+    MoveFileExW(cTemporary.c_str(), (s_control / apName).c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 
 void WriteStatus()
@@ -263,19 +250,16 @@ void WriteStatus()
     s_nextStatus = cNow + std::chrono::milliseconds(250);
     const auto cEpochMs =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    const auto cTemporary = s_control / "status.json.tmp";
-    {
-        std::ofstream file(cTemporary, std::ios::trunc);
-        file << "{\"vanilla\": true, \"heartbeat_ms\": " << cEpochMs << ", \"pid\": " << GetCurrentProcessId()
-             << ", \"console_id\": \"" << s_consoleId << "\", \"game\": {\"main_menu\": "
-             << (IsMenuOpen("Main Menu") ? "true" : "false") << "}, \"session\": {\"world_ready\": "
-             << (s_bootDone && InWorld() ? "true" : "false") << "}, \"frames\": {\"frames\": " << s_frames
-             << ", \"stalls\": " << s_stalls << ", \"longest_frame_ms\": " << s_longestFrameMs << ", \"histogram_ms\": [";
-        for (size_t i = 0; i < cFrameBuckets; ++i)
-            file << (i ? "," : "") << s_frameHistogram[i];
-        file << "]}}";
-    }
-    MoveFileExW(cTemporary.c_str(), (s_control / "status.json").c_str(), MOVEFILE_REPLACE_EXISTING);
+    std::ostringstream status;
+    status << "{\"vanilla\": true, \"heartbeat_ms\": " << cEpochMs << ", \"pid\": " << GetCurrentProcessId()
+           << ", \"console_id\": \"" << s_consoleId << "\", \"game\": {\"main_menu\": "
+           << (IsMenuOpen("Main Menu") ? "true" : "false") << "}, \"session\": {\"world_ready\": "
+           << (s_bootDone && InWorld() ? "true" : "false") << "}, \"frames\": {\"frames\": " << s_frames
+           << ", \"stalls\": " << s_stalls << ", \"longest_frame_ms\": " << s_longestFrameMs << ", \"histogram_ms\": [";
+    for (size_t i = 0; i < cFrameBuckets; ++i)
+        status << (i ? "," : "") << s_frameHistogram[i];
+    status << "]}}";
+    WriteControl("status.json", status.str());
     s_tracing = std::filesystem::exists(s_control / "player_trace.on");
     s_refs.clear();
     std::ifstream refs(s_control / "ref_trace.on");
@@ -333,7 +317,7 @@ void Poll()
             if (_strnicmp(s_bootCommand.c_str(), "coc ", 4) == 0)
                 At<bool (*)(void*, const char*, void*)>(cCenterOnCell)(*At<void**>(cPlayerSingleton), s_bootCommand.c_str() + 4, nullptr);
             else
-                ExecuteCommand(s_bootCommand.c_str());
+                RunLine(s_bootCommand.c_str());
             s_bootDone = true;
         }
     }
@@ -347,31 +331,11 @@ void Poll()
             if (cSeparator != std::string::npos && line.compare(0, cSeparator, s_consoleId) != 0)
             {
                 s_consoleId = line.substr(0, cSeparator);
-                {
-                    std::scoped_lock lock(s_printLock);
-                    s_printed.clear();
-                    s_captureUntil = std::chrono::steady_clock::now() + cCaptureTime;
-                    s_printedChanged = true;
-                }
-                Run(line.substr(cSeparator + 1));
+                // The status below tells the caller that the output is there.
+                WriteControl("console_out.txt", s_consoleId + '\n' + Run(line.substr(cSeparator + 1)));
                 s_nextStatus = {};
             }
         }
-    }
-    std::optional<std::string> printed;
-    {
-        std::scoped_lock lock(s_printLock);
-        if (std::exchange(s_printedChanged, false))
-            printed = s_printed;
-    }
-    if (printed)
-    {
-        const auto cTemporary = s_control / "console_out.txt.tmp";
-        {
-            std::ofstream out(cTemporary, std::ios::trunc);
-            out << s_consoleId << '\n' << *printed;
-        }
-        MoveFileExW(cTemporary.c_str(), (s_control / "console_out.txt").c_str(), MOVEFILE_REPLACE_EXISTING);
     }
     WriteStatus();
     TracePlayer();
@@ -430,7 +394,7 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* /*apSkse*/)
     const auto game = std::filesystem::path(path).parent_path().parent_path().parent_path().parent_path();
     if (!VersionDb::Get().Load(game, std::string(SkyrimRuntime::Name)))
         return false;
-    for (const uint32_t id : {cMainUpdate, cExecuteCommand, cUISingleton, cIsMenuOpen, cFixedString, cPlayerSingleton, cAddMessage, cMessageQueue, cConsoleVPrint, cCompileAndRun, cFormById, cCenterOnCell})
+    for (const uint32_t id : {cMainUpdate, cExecuteCommand, cRunQueuedCommands, cUISingleton, cIsMenuOpen, cFixedString, cPlayerSingleton, cAddMessage, cMessageQueue, cConsoleVPrint, cCompileAndRun, cFormById, cCenterOnCell})
         if (!VersionDb::Get().FindAddressById(id)) return false;
     const char* pInstance = std::getenv("SKYRIMCOOP_INSTANCE");
     s_control = std::filesystem::path(path).parent_path() /

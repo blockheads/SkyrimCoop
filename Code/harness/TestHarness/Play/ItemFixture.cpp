@@ -239,36 +239,6 @@ Json Store(PlayerCharacter& aPlayer, TESBoundObject& aBase, const Items::Selecti
     return {{"ok", true}, {"queued", false}};
 }
 
-Json Temper(const PlayerCharacter& aPlayer, TESBoundObject& aBase, const Json& aRequest, Coop::GameInput* apInput)
-{
-    const auto health = aRequest.value("health", 0.f);
-    if ((aBase.formType != FormType::Weapon && aBase.formType != FormType::Armor) || !std::isfinite(health) ||
-        health <= 1.f || aRequest.value("count", 1u) != 1)
-        return Failure("expected one weapon or armor piece and health above one");
-    auto* changes = aPlayer.GetContainerChanges();
-    auto pick = Items::Select(aPlayer, aBase, 1, aRequest.value("plain", false));
-    if (!pick && !aRequest.contains("plain"))
-        pick = Items::Select(aPlayer, aBase, 1, true);
-    if (!changes || !pick || pick->stack.item.health >= health)
-        return Failure("no matching stack to improve");
-    auto improved = pick->stack.item;
-    improved.health = health;
-    auto& inventory = Coop::Runtime::ItemPort();
-    const auto original = inventory.CountStack(pick->stack.item);
-    const auto before = inventory.CountStack(improved);
-    if (!original || *original < 1 || !before || *before >= INT16_MAX)
-        return Failure("cannot verify the original and improved stacks");
-    // 16145 splits a single item in place. Signal the same review as a crafting menu close.
-    ENGINE_FUNCTION(temper, 16145);
-    temper(changes, &aBase, pick->list, health);
-    if (apInput && apInput->CanAct())
-        apInput->reviewBag = true;
-    Native::SignalProgress();
-    if (inventory.CountStack(pick->stack.item) != *original - 1 || inventory.CountStack(improved) != *before + 1)
-        return Failure("the improved stack was not observed");
-    return {{"ok", true}, {"health", health}};
-}
-
 Json Change(std::string_view aCommand, const Json& aRequest)
 {
     const auto input = Coop::Runtime::ActionInput();
@@ -283,8 +253,6 @@ Json Change(std::string_view aCommand, const Json& aRequest)
         return Failure("expected a carried item type and a positive count");
     if (aCommand == "give_item")
         return Give(aRequest, *base, static_cast<int32_t>(count), input.get());
-    if (aCommand == "temper")
-        return Temper(*player, *base, aRequest, input.get());
     const auto pick = Items::Select(*player, *base, static_cast<int32_t>(count), aRequest.value("plain", false));
     if (!pick)
         return Failure("no matching unworn stack with that quantity");
@@ -298,10 +266,8 @@ std::optional<nlohmann::json> ItemFixture(std::string_view aCommand, const Json&
 {
     const bool inspect = aCommand == "item_count" || aCommand == "item_stacks" || aCommand == "stack_extras" ||
                          aCommand == "container_items";
-    const bool change = aCommand == "store" || aCommand == "drop" || aCommand == "give_item" ||
-                        aCommand == "temper" || aCommand == "strip";
-    if (!inspect && !change && aCommand != "recipe" && aCommand != "skill" && aCommand != "trainings" &&
-        aCommand != "knowledge")
+    const bool change = aCommand == "store" || aCommand == "drop" || aCommand == "give_item" || aCommand == "strip";
+    if (!inspect && !change && aCommand != "skill" && aCommand != "trainings" && aCommand != "knowledge")
         return {};
     if (!ValidFields(aRequest))
         return Failure("invalid item fields or unsigned numbers");
@@ -309,8 +275,6 @@ std::optional<nlohmann::json> ItemFixture(std::string_view aCommand, const Json&
         return Skill(aRequest);
     if (aCommand == "trainings")
         return Trainings(aRequest);
-    if (aCommand == "recipe")
-        return Items::Recipe(aRequest.value("form", 0u));
     // Inventory and Crafting can still be open. This reads only the form, never a borrowed stack.
     if (aCommand == "knowledge")
         return Knowledge(aRequest.value("form", 0u));

@@ -24,6 +24,7 @@ struct BSPathingLocation;
 struct BSPathingSolution;
 struct BSPortalGraphEntry;
 struct BSReadWriteLock;
+struct BSSpinLock;
 struct BSTimer;
 struct BSTempEffect;
 struct BSXAudio2GameSound;
@@ -70,11 +71,13 @@ struct TESTrapHitEvent;
 struct TESWorldSpace;
 struct TimeData;
 struct TintMask;
+struct TypedLines;
 struct hkEventContext;
 struct hkbBehaviorGraphInternalState;
 
 ENGINE_SIGNATURE(11436, TESForm*(uint32_t)); // BGSDefaultObjectManager::GetDefaultObject
 ENGINE_SIGNATURE(11572, void*(void*)); // ExtraDataList__Destroy
+ENGINE_SIGNATURE(13663, void(BSSpinLock*, uint32_t aPauseAttempts)); // BSSpinLock::Lock
 ENGINE_SIGNATURE(13894, DefaultObjectManager&()); // BGSDefaultObjectManager::GetSingleton
 ENGINE_SIGNATURE(14298, EventDispatcherManager*()); // ScriptEventSourceHolder::GetSingleton
 ENGINE_SIGNATURE(14617, TESForm*(uint32_t)); // LookupFormByID
@@ -88,7 +91,6 @@ ENGINE_SIGNATURE(16098, void(ExtraContainerChanges::Data*, ExtraContainerChanges
 ENGINE_SIGNATURE(16120, uintptr_t(ExtraContainerChanges::Data*, TESObjectREFR*, TESObjectREFR*, TESForm*, bool, bool));
 ENGINE_SIGNATURE(16128, void(ExtraContainerChanges::Data*, void*, uint32_t, BGSOutfit*)); // InventoryChanges::AddLeveledEntries
 ENGINE_SIGNATURE(16129, void*(ExtraContainerChanges::Data*)); // InventoryChanges::InitLeveledItems
-ENGINE_SIGNATURE(16145, void*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, float));
 ENGINE_SIGNATURE(19364, void(void*, void* apSink));
 ENGINE_SIGNATURE(19384, bool(const void* apFadeNode)); // BSFadeNode__IsFadedIn
 ENGINE_SIGNATURE(21743, bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)); // GameFunc::native::IsLastHostileActor
@@ -161,6 +163,8 @@ ENGINE_SIGNATURE(52857, void(bool aNewList));
 ENGINE_SIGNATURE(52858, void());
 ENGINE_SIGNATURE(52917, bool(void*, CharacterRows*)); // UISaveLoadManager__PushCharacterRows
 ENGINE_SIGNATURE(52933, void(const char* acpText, const char* acpSound, bool aQueue)); // SendHUDMessage::ShowHUDMessage
+ENGINE_SIGNATURE(52950, TypedLines*()); // the Console menu's queue
+ENGINE_SIGNATURE(52952, void(TypedLines*)); // runs it
 ENGINE_SIGNATURE(53999, uint32_t(void*, const TESTrapHitEvent*, void*)); // BSTEventSink_TESTrapHitEvent_::Handle
 ENGINE_SIGNATURE(54425, void(void*, void* apSink));
 ENGINE_SIGNATURE(54522, void(void*, void* apSink));

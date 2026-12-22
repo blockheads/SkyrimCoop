@@ -76,9 +76,8 @@ the crash handler and the stack sampler already used.
 The gate keeps every capture on it (`scripts/test_stack_walk.py`: no system walk in the plugin's code, the five tools call
 `CaptureStack`); the native tests cannot run a Windows unwinder.
 
-Checked by the harness's `stack_walk_check` (a stub of the same shape, `stack-walk-stops-at-stub`): the walk returns
-its caller and the stub's return address, nothing more. With `"ntdll": true` it runs the system's walk instead.
-Measured 2026-11-22 on the host, the same call both ways:
+Measured 2026-11-22 on the host with a stub of the same shape, the same call both ways: our walk returns its caller and
+the stub's return address, nothing more.
 
 ```text
 ours    0x6ffff8a71c19  0x1b0010 (the stub's return)

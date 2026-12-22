@@ -1,15 +1,17 @@
 """Companions recruited in fresh QASmoke games, through the same dialogue lines a player picks."""
 from contextlib import contextmanager
 
+from .physics import pressing
+from ..checks.population import one, representative
 from . import pickup, population
-from .inventory import chest_list, open_menus, wait_menu
-from .physics import place_before
-from ..checks import Missing, actors as bodies, followers, population as actors
+from .inventory import chest_list, open_menus
+from .menus import CONTAINER, opened
+from ..checks import actors as bodies, followers, population as actors
 from ..checks.combat import moved, together
-from ..checks.dialogue import cursor, pick_ready, talking
+from ..checks.dialogue import pick_ready, talking
 from ..checks.session import differences, field
-from ..common import ACTIVATE_KEY, CREATED_ID, DOWN_KEY, HOME_CELL, LYDIA, TAB_KEY, UP_KEY
-from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
+from ..common import CREATED_ID, HOME_CELL, LYDIA
+from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check as judge, observing, until
 
 RECRUIT, FOLLOW, WAIT, DISMISS, TRADE = 0xB0EE6, 0x75083, 0x75084, 0x5C80C, 0x60020
@@ -45,10 +47,12 @@ class Companion:
 
     def tell(self, who, topic):
         """The player starts a conversation and picks the line with the keys."""
-        choose(self.ctx, who, self.forms, topic)
+        self.ctx.close_dialogues()
+        self.activate(who)
+        self.ctx.pick_with_keys(who, topic)
 
     def end_conversation(self):
-        close(self.ctx)
+        self.ctx.close_dialogues()
 
     def expect_conversation_over(self):
         """Her goodbye ends it. Nobody presses Tab."""
@@ -69,7 +73,7 @@ class Companion:
 
     def guest_walks_away(self):
         """From in front of the companion: QASmoke's hall has no navmesh, so it finds no way to a player across it."""
-        place_before(self.ctx, "guest", self.forms["guest"], 110)
+        self.ctx.place_before("guest", self.forms["guest"], 110)
         self.start = judge(self.ctx, "the companion's place before the walk", self.position("host"),
                            bodies.positioned, setup=True)
         walk_away(self.ctx)
@@ -84,26 +88,21 @@ class Companion:
 
     def guest_returns_to_host(self):
         """Everyone is in talking distance again."""
-        place_before(self.ctx, "guest", self.ctx.player_copy("guest"), 110)
+        self.ctx.place_before("guest", self.ctx.player_copy("guest"), 110)
 
     def position(self, who):
         return (self.ctx.actor_state(who, self.forms[who]).get("placement") or {}).get("position")
 
     @contextmanager
     def guest_trades(self):
-        """The guest asks to see the pack. Tab closes it."""
+        """The guest asks to see the pack."""
         ctx = self.ctx
         self.tell("guest", TRADE)
-        try:
+        with opened(ctx, "guest", CONTAINER, seconds=12):
             until(ctx, "the guest opens this follower's pack", lambda: self.read()["guest"],
-                  lambda row: differences(row, dict(ready=True, trade=self.forms["guest"])), 12)
+                  lambda row: differences(row, dict(ready=True, trade=self.forms["guest"])), 5)
             chest_list(ctx, "guest")  # before its lists show, the menu ignores Tab
             yield
-        finally:
-            with cleanup(ctx):
-                if "ContainerMenu" in ctx.menus("guest", required=True):
-                    ctx.tap_key("guest", TAB_KEY)
-        wait_menu(ctx, "guest", "ContainerMenu", False, 8, description="the trade menu releases input")
         until(ctx, "the guest is back in the conversation", lambda: ctx.dialogue("guest"),
               lambda state: talking(state, self.forms["guest"]) + pick_ready(state), 8)
 
@@ -123,13 +122,9 @@ def walk_away(ctx):
     except TestFailure as error:
         raise Inconclusive(f"blocked guest walk: {error}") from error
     ctx.console_on("guest", f"player.setangle z {way}")
-    ctx.press("guest", "forward")
-    try:
+    with pressing(ctx, "guest", "forward"):
         until(ctx, "the followed guest walks away", lambda: ctx.my_position("guest"),
               lambda at: moved(at, start, 450), 15, setup=True)
-    finally:
-        with cleanup(ctx):
-            ctx.release("guest", "forward")
 
 
 def spawn(ctx, base):
@@ -138,16 +133,16 @@ def spawn(ctx, base):
     ctx.console_on("host", f"player.placeatme {base:X} 1")
 
     def added(actors):
-        return population.one([a for a in actors if a["form"] >= CREATED_ID and a["form"] not in before],
+        return one([a for a in actors if a["form"] >= CREATED_ID and a["form"] not in before],
                               "base", base)
 
     def problems(host, guest):
         actor = added(host)
-        return actors.tracking(actor, population.representative(host, guest, actor), f"{base:X}")
+        return actors.tracking(actor, representative(host, guest, actor), f"{base:X}")
 
     rows = population.census(ctx, f"{base:X} has one live guest copy", problems, timeout=20, setup=True)
     npc = added(rows["host"]["actors"])
-    copy = population.one(rows["guest"]["actors"], "subject", npc["subject"])
+    copy = one(rows["guest"]["actors"], "subject", npc["subject"])
     return {"host": npc["form"], "guest": copy["form"]}
 
 
@@ -170,41 +165,3 @@ def check(ctx, forms, slot, leader=None, **flags):
 
     until(ctx, f"{slot} follows {leader} {flags}", pair,
           lambda row: followers.agreement(row, forms, slot, leader, row["target"], **flags), 20)
-
-
-def close(ctx):
-    for who in pickup.PLAYERS:
-        if ctx.dialogue(who).get("menu") is True:
-            ctx.tap_key(who, TAB_KEY)
-    until(ctx, "both players leave the conversation",
-          lambda: {who: ctx.dialogue(who) for who in pickup.PLAYERS}, followers.closed, 12)
-
-
-def choose(ctx, who, forms, topic):
-    close(ctx)
-    ctx.activate_on(who, forms[who])
-    pick_line(ctx, who, forms[who], topic)
-
-
-def pick_line(ctx, who, speaker, topic, info=None):
-    """Select an actual row by its keyboard highlight. A quest may reuse a topic for different speakers."""
-    choices = until(ctx, f"[{who}] dialogue offers topic {topic:X} (INFO {info})", lambda: ctx.dialogue(who),
-                    lambda state: followers.offers(state, speaker, topic, info), 15)
-    index = followers.option_index(choices, topic, info)
-    state = ctx.dialogue(who)
-    for _ in range(len(choices["options"]) + 1):
-        try:
-            old = cursor(state)
-            selected = field(state["swf"], "cursor", int)
-        except Missing as error:
-            raise Inconclusive(f"[{who}] highlight unreadable: {error}") from error
-        if selected == topic and (info is None or old == index):
-            # A menu rebuilding its list takes no pick for a moment (allow_progress 0): a player waits for it.
-            until(ctx, f"[{who}] confirms topic {topic:X}", lambda: ctx.dialogue(who),
-                  lambda row: followers.highlighted(row, speaker, topic, info), 3)
-            ctx.tap_key(who, ACTIVATE_KEY)
-            return
-        ctx.tap_key(who, DOWN_KEY if old < index else UP_KEY)
-        state = until(ctx, "the highlight moves", lambda: ctx.dialogue(who),
-                      lambda row: [] if cursor(row) != old else [f"highlight stayed on row {old}"], 5)
-    raise ctx.failure(f"[{who}] the highlight never reached {topic:X}")

@@ -4,10 +4,9 @@ Lists each native's class, name, signature (its NativeFunctionN vftable: self ty
 C++ function, and the player's singletons its function, or a callee down to `depth` calls (tail jumps included),
 reads: the player (g_thePlayer 403521, gPlayerCharacter3 401069), its misc stats (g_MiscStatManager), and this
 game's screen (the menus' UIMessageQueue and UI, PlayerControls, ControlMap, MenuControls, PlayerCamera,
-ImageSpaceManager, BSInputDeviceManager, ScreenSplatter, the gamepad's rumble queues). It is IDA's reading of the rule the plugin applies at
-run time (Papyrus/NativeReach: a global native reaching one is the player's, docs/re/systems/papyrus-guest-scripts.md,
-"Natives on the player"); its output over the game, docs/re/papyrus_natives.tsv, is what the scenario
-natives-reach-matches-ida compares the plugin's reading with.
+ImageSpaceManager, BSInputDeviceManager, ScreenSplatter, the gamepad's rumble queues). A global native reaching one is
+the player's (docs/re/systems/papyrus-guest-scripts.md, "Natives on the player"). Its output over the game is
+docs/re/papyrus_natives.tsv.
 
 How natives are found: each registration builds a NativeFunctionN through NativeFunction::Impl_ctor (104653,
 `(this, name, class, isStatic, paramCount)`), either inline (the name and class are `lea rdx` / `lea r8` before the

@@ -2,6 +2,7 @@
 import copy
 import io
 import json
+import os
 from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,9 +10,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from .common import KILL_MOVES_VICTIMS
 from .errors import Inconclusive, TestFailure
 from .evidence import sample
 from .fixtures import Fixtures
+from .offline import own_history
 from .registry import Registry
 from .reporting import deployed_hashes
 from .session import Session
@@ -60,9 +63,9 @@ class Batch(unittest.TestCase):
         self.path.write_text(json.dumps(self.boot))
         ctx.game_process = Mock(side_effect={"": 12, "client": 24}.__getitem__)
         ctx.load_home = Mock(return_value={"cell_name": "QASmoke"})
-        ctx.history_path = Mock(return_value=root / "history.jsonl")
+        own_history(self)
         ctx.git_head = Mock(return_value="different-checkout")
-        for name, value in dict(upgrade_home=None, collect_logs=None, known_lock_patterns=set(), fold_local_history=None,
+        for name, value in dict(upgrade_home=None, collect_logs=None, known_lock_patterns=set(),
                                 load_order_file=None, head_track_one_sided_line="", settle_baseline=[], save_baseline=None,
                                 check_world={}, world_sync_problems=[], check_dialogue_trace=[], replay_refusals_line="",
                                 replay_refusals_mark={}, trail_marks={"host": 1}, failure_digest="what happened",
@@ -268,13 +271,16 @@ class Batch(unittest.TestCase):
         self.ctx._loaded_harness = None  # a new process
         self.run_case(shuffle=True)
         self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
+        with patch.dict(os.environ, {KILL_MOVES_VICTIMS: "wolf"}):  # a partial run
+            self.run_case(shuffle=True)
+        self.assertFalse(self.history()[-1]["gate_eligible"])
         self.ctx.checkout_dirty.return_value = True
         self.ctx._loaded_harness = None
         self.run_case(shuffle=True)
         self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
 
     def test_a_run_reports_the_harness_its_process_loaded_and_a_checkout_changed_since_is_not_eligible(self):
-        # Section B batch 12-19: loaded a272d718f clean at 17:05:55; a commit at 17:09 tagged its later runs.
+        # The process loaded a clean checkout; a commit made since must not tag its later runs.
         self.path.write_text(json.dumps(self.boot | dict(dirty=False)))
         self.ctx.checkout_dirty = Mock(return_value=False)
         loaded = self.boot["revision"]

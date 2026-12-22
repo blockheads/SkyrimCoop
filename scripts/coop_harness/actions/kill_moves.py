@@ -1,10 +1,9 @@
 """Every kill move a normal swing can pick (docs/re/systems/kill-moves.md), swung by either player."""
 import os
-from contextlib import contextmanager
 
 from ..checks import compare_each
 from ..checks.kill_moves import slowest
-from ..common import INSTANCE
+from ..common import INSTANCE, KILL_MOVES_VICTIMS
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample
 from ..objects import AnimTrace
@@ -16,21 +15,14 @@ TRIES = 6  # Swings per kill move. A row's swing picks one of its kill moves at 
 HEALTHY = ("draugr", "giant", "hagraven", "spriggan")
 
 
-@contextmanager
-def every_kill_move(ctx, attacker):
-    """The game's own table of kill moves by victim, weapon and side. Each victim is one blow from death."""
-    try:
-        yield KillMoves(ctx, attacker)
-    finally:
-        with cleanup(ctx):
-            ctx.unstage()
-
-
 class KillMoves:
+    """The game's own table of kill moves by victim, weapon and side, for one player. Each victim is one blow from
+    death."""
+
     def __init__(self, ctx, attacker):
         self.ctx, self.attacker = ctx, attacker
-        victims = {name.strip() for name in os.getenv("KILL_MOVES_VICTIMS", "").split(",") if name.strip()}
-        # The swing verb equips one hand. As in kill_move_table, exclude dual swords.
+        victims = {name.strip() for name in os.getenv(KILL_MOVES_VICTIMS, "").split(",") if name.strip()}
+        # The swing verb equips one hand. Exclude dual swords.
         rows = [row for row in KILL_MOVE_TABLE if row["weapon"] in KILL_MOVE_WEAPONS]
         if unknown := victims - {row["victim"] for row in rows}:
             raise Inconclusive(f"unknown kill move victims: {sorted(unknown)}")
@@ -41,21 +33,22 @@ class KillMoves:
 
     def play_all(self):
         """Swing at each row's victim until all its kill moves have played. The longest rows also cover others."""
-        attacker, played = self.attacker, set()
+        played = set()
         for row in sorted(self.rows, key=lambda row: -len(row["events"])):
             events = set(row["events"])
             swings, swing = 0, {}
             paired = bool(events & played)
             while not events <= played and swings < TRIES * len(events) and self._players_ready():
                 swings += 1
-                swing = self._swing(attacker, row)
+                swing = self._swing(row)
+                if swing.get("gap"):
+                    break
                 if swing["action"]:
                     paired = True
                     played.add(swing["action"])
-                elif swing["problems"] or swing.get("gap"):
+                elif swing["problems"]:
                     break  # A swing with no kill move is a miss of the game's pick: the next one may pair.
-            self.table["rows"].append(dict(attacker=attacker, row=describe(row), events=row["events"],
-                                           swings=swings, paired=paired,
+            self.table["rows"].append(dict(row=describe(row), events=row["events"], swings=swings, paired=paired,
                                            gap=bool(swing.get("gap") or self.table["halted"] and not events <= played)))
         self._players_ready(heal=False)
 
@@ -83,37 +76,36 @@ class KillMoves:
                 self.ctx.console_on(game, "player.restoreav health 10000")
         return True
 
-    def _swing(self, attacker, row):
+    def _swing(self, row):
         """One kill move, with both games' clocks recorded from before the swing until the attacker walks on."""
-        ctx, staged = self.ctx, True
-        swing = dict(attacker=attacker, row=describe(row), action=None, problems=[], slowest={})
+        ctx = self.ctx
+        swing = dict(row=describe(row), action=None, problems=[], slowest={})
         clocks = AnimTrace(ctx, "kill-move-clocks", {game: {0x14: "player"} for game in INSTANCE.values()}, video=False)
         try:
             with clocks:
-                report = ctx.kill_move_on(attacker=INSTANCE[attacker], base=row["base"], behind=row["behind"],
+                report = ctx.kill_move_on(attacker=INSTANCE[self.attacker], base=row["base"], behind=row["behind"],
                                           weapon=KILL_MOVE_WEAPONS[row["weapon"]], perks=row["perks"],
                                           healthy=row["victim"] in HEALTHY)
-            swing.update(action=report["action"], problems=report["problems"], apart=report.get("apart"),
-                         predicted=report.get("check"))
+            swing.update(action=report["action"], problems=report["problems"], gap=report.get("gap"),
+                         apart=report.get("apart"), predicted=report.get("check"))
             swing["slowest"] = {who: slowest(clocks.entries, game) for who, game in INSTANCE.items()}
         except GameCrash:
             raise
         except Inconclusive as error:
             swing["gap"] = str(error)
-            staged = getattr(error, "action", None) is not None
         except TestFailure as error:
             swing["problems"] = [str(error)]
-        if not swing["action"]:
+        if swing.get("gap") or not swing["action"]:
             with cleanup(ctx):
                 ctx.unstage()
-        sample(ctx, f"[{attacker}] kill move on {swing['row']}", swing, swing["problems"], gap=swing.get("gap"))
+        sample(ctx, f"[{self.attacker}] kill move on {swing['row']}", swing, swing["problems"], gap=swing.get("gap"))
         self.table["swings"].append(swing)
-        self.unstaged = 0 if staged else self.unstaged + 1
+        self.unstaged = self.unstaged + 1 if swing.get("gap") and not swing["action"] else 0
         return swing
 
     def expect(self, *rules):
-        """One verdict over both players' tables, naming everything that was wrong."""
-        check(self.ctx, "every kill move", self.table, lambda table: compare_each(rules, lambda rule: rule(table)))
+        """One verdict over the whole table, naming everything that was wrong."""
+        check(self.ctx, f"every kill move of the {self.attacker}", self.table, lambda table: compare_each(rules, lambda rule: rule(table)))
 
 
 def describe(row):

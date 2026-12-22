@@ -8,10 +8,20 @@ from coop_harness.checks import Missing
 from coop_harness.comparisons import actor_world
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
-from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, reference_differences, refused_replays, world_differences
+from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, reference_differences, refused_replays, world_differences, world_rows
 
 
 EXPL_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "EXPL")
+
+
+def compared(host, guest):
+    return [(row.label, row.fields, row.loosened) for row in world_rows({host["id"]: host}, {guest["id"]: guest})]
+
+
+def only_pair(host, guest):
+    """The fields apart in a world of this one reference."""
+    [fields] = world_differences({host["id"]: host}, {guest["id"]: guest}).values()
+    return fields
 
 
 class ContainerComparison(unittest.TestCase):
@@ -32,7 +42,7 @@ class ContainerComparison(unittest.TestCase):
         self.assertIn("changes", reference_differences({"changes": 0x40}, {"changes": 0x60}))
 
     def test_a_reference_deleted_on_both_games_may_differ_only_in_the_stamped_owner_and_disabled_bit(self):
-        # guest-theft-warned 20261219-162930: the bottle 33288 taken; the guest's game disabled it and stamped its owner.
+        # The bottle 33288 taken; the guest's game disabled it and stamped its owner.
         host = {"type": 46, "flags": 0x29, "owner": None, "has_3d": False, "collision": None}
         guest = {"type": 46, "flags": 0x829, "owner": 0x35D44, "has_3d": False, "collision": None}
         self.assertEqual(reference_differences(host, guest), {})
@@ -45,7 +55,7 @@ class ContainerComparison(unittest.TestCase):
         self.assertEqual(set(reference_differences(host, dict(guest, scale=2.0))), {"scale"})
 
     def test_a_reference_deleted_on_both_games_may_differ_in_the_stamped_owners_record_only(self):
-        # guest-theft-warned 20261219-165442 and -165723: the bottle 33288, changes 0x2 vs 0x402 (kItemExtraData on the guest).
+        # The bottle 33288, changes 0x2 vs 0x402 (kItemExtraData on the guest).
         host = {"type": 46, "flags": 0x29, "changes": 0x2, "items": {}}
         guest = {"type": 46, "flags": 0x29, "changes": 0x402, "items": {}}
         self.assertEqual(reference_differences(host, guest), {})
@@ -55,7 +65,7 @@ class ContainerComparison(unittest.TestCase):
         self.assertIn("changes", reference_differences(dict(host, flags=0x9), guest))
 
     def test_the_masked_record_bit_still_lets_a_one_sided_pose_be_compared(self):
-        # Review of be98b1905: masking 0x400 before the fields made 'changes' falsy, which skipped the pose.
+        # Only 0x400 in 'changes': masked to 0, it still says the pose is to be read.
         node = {"Bottle": {"position": [0, 0, 0], "rotate": [1, 0, 0, 0, 1, 0, 0, 0, 1]}}
         host = {"type": 46, "flags": 0x29, "changes": 0, "pose": {}}
         guest = {"type": 46, "flags": 0x29, "changes": 0x400, "pose": node}
@@ -68,7 +78,7 @@ class ContainerComparison(unittest.TestCase):
         self.assertEqual(reference_differences({"changes": 0x1000}, {"lock": lock}), {})
 
     def test_a_fade_free_enable_on_the_host_only_is_not_a_difference(self):
-        # two-players-race-for-horse 20261220-123923: rack activators ACD7F, ACD81, B6F6A (ACTI 8AF59) carry kDisableFade
+        # Rack activators ACD7F, ACD81, B6F6A (ACTI 8AF59) carry kDisableFade
         # (0x8000000) on the host only, which their script enabled without a fade.
         self.assertEqual(reference_differences({"flags": 0x8400809}, {"flags": 0x400809}), {})
         self.assertEqual(reference_differences({"flags": 0x8400009, "changes": 0x1}, {"flags": 0x400009}), {})
@@ -76,7 +86,7 @@ class ContainerComparison(unittest.TestCase):
         self.assertEqual(set(reference_differences({"flags": 0x8400809}, {"flags": 0x400009})), {"flags"})
 
     def test_bit_8_on_an_activator_reference_is_not_a_difference(self):
-        # two-players-race-for-horse 20261220-143511 and -144003: created ACTI E2FF9, flags 0x400808 vs 0x400908.
+        # Created ACTI E2FF9, flags 0x400808 vs 0x400908.
         acti = next(k for k, v in FORM_TYPE_NAMES.items() if v == "ACTI")
         self.assertEqual(reference_differences({"type": acti, "flags": 0x400808}, {"type": acti, "flags": 0x400908}), {})
         # Any other bit on an activator, and bit 8 on a door, static or light, still differ.
@@ -86,7 +96,7 @@ class ContainerComparison(unittest.TestCase):
             self.assertEqual(set(reference_differences({"type": kind, "flags": 0x400808}, {"type": kind, "flags": 0x400908})), {"flags"})
 
     def test_a_move_record_where_both_games_hold_the_reference_in_one_place_is_not_a_difference(self):
-        # two-players-race-for-horse 20261220-123923: 35516, 6201819, 620181A with changes 0x2 on the host only, no place apart.
+        # 35516, 6201819, 620181A with changes 0x2 on the host only, no place apart.
         place = {"position": [20990.0, -45200.0, 30.0], "rotation": [0.0, 0.0, 1.5]}
         self.assertEqual(reference_differences({**place, "changes": 0x2}, {**place, "changes": None}), {})
         turned = dict(place, rotation=[0.0, 0.0, 1.5 + 2 * math.pi])
@@ -122,25 +132,22 @@ class ClosedContainers(unittest.TestCase):
         return {"id": ref_id, "type": kind, "base": 0x845, "items": items, "changes": changes}
 
     def test_the_hosts_stock_in_a_closed_chest_passes_while_both_show_loot_and_is_counted(self):
-        # journey-dungeon-trip 20261220-060158: the host's cleanup refilled C2CE8; both copies still hold 434370.
-        loosened = []
+        # The host's cleanup refilled C2CE8; both copies still hold 434370.
         host, guest = self.chest({0x6A0C2: 1, 0x2E4E2: 1}, 0x8000020), self.chest({0x6A0C2: 1})
-        self.assertEqual(reference_differences(host, guest, loosened=loosened), {})
-        self.assertEqual(loosened, [True])
+        self.assertEqual(compare_reference(host, guest), ({}, ["closed chest, other items"]))
 
     def test_loot_on_one_game_and_an_empty_copy_on_the_other_is_still_a_difference(self):
-        # two-players-race-for-horse 20261219-192204: barrel 13092, 4 of 64B3F on the host; the guest's prompt said Empty.
+        # Barrel 13092, 4 of 64B3F on the host; the guest's prompt said Empty.
         host, guest = self.chest({0x64B3F: 4}, 0x8000000), self.chest({}, None)
         self.assertEqual(reference_differences(host, guest), {"items": "not empty vs empty"})
         self.assertEqual(reference_differences(guest, host), {"items": "empty vs not empty"})
         self.assertEqual(reference_differences(self.chest({0x64B3F: 0}), guest), {})
 
-    def test_bodies_created_chests_and_strict_readings_still_compare_items(self):
+    def test_bodies_and_created_or_open_chests_still_compare_items(self):
         host, guest = self.chest({15: 3}), self.chest({15: 2})
         for change in (dict(type=62), dict(id=0xFF000123)):
             with self.subTest(change=change):
                 self.assertIn("items", reference_differences(dict(host, **change), dict(guest, **change)))
-        self.assertIn("items", reference_differences(host, guest, strict=True))
         # While a guest has a chest open, every chest is compared item for item.
         self.assertIn("items", reference_differences(host, guest, chests_open=True))
         self.assertIn("items", world_differences({0x13092: host}, {0x13092: guest}, chests_open=True)["13092 (CONT 845)"])
@@ -150,7 +157,7 @@ class ClosedContainers(unittest.TestCase):
 
 
 class LooseClutter(unittest.TestCase):
-    """Where a placed physics object lies is each game's own (piece-f-plan.md, F2): bugs.md's ladles."""
+    """Where a placed physics object lies is each game's own (piece-f-plan.md, F2)."""
     LADLE = {"id": 0x32AFE, "base": 0x319E5, "type": 32, "cell": 0x32AE7, "flags": 0, "position": [2623.0, 1985.0, 7043.0],
              "rotation": [0.0, 0.0, 1.0],
              "collision": [{"node": "WoodenLadle01", "in_world": True, "motion": 2, "position": [2623.0, 1985.0, 7043.0],
@@ -187,7 +194,7 @@ class LooseClutter(unittest.TestCase):
 
 class Scenery(unittest.TestCase):
     """Critters, fish, their markers and plants' sway are each game's own (one-simulator.md, piece 10); state stays
-    compared. References from bugs.md's Riverwood, plains and rejoin runs."""
+    compared."""
     MOTH = {"id": 0xFF000A01, "base": 0xB97AF, "type": 24, "cell": 0x3C, "flags": 0, "position": [100.0, 200.0, 300.0],
             "scripts": ["Critter"], "on_path": True, "changes": 0x80000000}
     SALMON = {"id": 0x10C3BA, "base": 0x10C3BA, "type": 24, "cell": 0x9732, "flags": 0, "position": [10.0, 20.0, 30.0],
@@ -217,21 +224,53 @@ class Scenery(unittest.TestCase):
         self.assertEqual(world_differences({self.PHEASANT["id"]: self.PHEASANT}, {turned["id"]: turned}), {})
 
     def test_a_hanging_plants_bodies_swung_differently_are_not_a_difference(self):
-        # guest-rejoins-while-joined, 2026-11-21: Lucan's pheasants, b_Upper and b_Lower within a unit, turned.
+        # Lucan's pheasants, b_Upper and b_Lower within a unit, turned.
         body = {"node": "b_Upper", "in_world": True, "motion": 2, "position": [-340.0, -2.0, 167.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
         swung = {**body, "position": [-339.0, -2.0, 168.0], "rotation": [0.0, 0.3, 0.0, 0.95]}
         host, guest = {**self.PHEASANT, "collision": [body]}, {**self.PHEASANT, "collision": [swung]}
         self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}), {})
         moved = {**body, "position": [-300.0, -2.0, 167.0]}
-        self.assertIn("collision", next(iter(world_differences({host["id"]: host}, {guest["id"]: {**guest, "collision": [moved]}}).values())))
+        self.assertIn("collision", only_pair(host, {**guest, "collision": [moved]}))
 
-    # names-in-every-case, 2026-12-18 06:03: the Bannered Mare's hanging plant C9FE7, asleep on both games and moved by
+    def test_a_harvested_plant_is_still_a_difference(self):
+        picked = {**self.PHEASANT, "flags": 0x2000}
+        self.assertIn("flags", only_pair(self.PHEASANT, picked))
+
+    def test_a_moved_cabbage_is_still_a_difference(self):
+        moved = {**self.CABBAGE, "position": [40.0, 0.0, 0.0]}
+        self.assertIn("position", only_pair(self.CABBAGE, moved))
+
+    def test_a_created_item_on_one_game_is_reported_whatever_the_other_game_has_under_its_id(self):
+        # Created ids are each game's own: here a host moth has the guest item's id.
+        item = {"id": 0xFF000A01, "base": 0x64B3F, "type": 32, "cell": 0x3C, "flags": 0, "position": [1.0, 2.0, 3.0]}
+        self.assertEqual(list(world_differences({self.MOTH["id"]: self.MOTH}, {item["id"]: item}).values()), [{"present": "client only"}])
+
+    def test_an_explosions_debris_is_not_a_difference(self):
+        # A created explosion's AddOnNode43 pieces 100 units apart.
+        boom = {"id": 0xFF00089E, "base": 0x88109, "type": EXPL_TYPE, "cell": 0x3C, "flags": 0, "changes": 2, "position": [4928.0, 992.0, -224.0],
+                "pose": {"AddOnNode43": {"position": [4758.0, 879.0, -443.0], "rotate": [1.0] + [0.0] * 8}}}
+        flown = {**boom, "id": 0xFF000901, "pose": {"AddOnNode43": {"position": [4928.0, 992.0, -224.0], "rotate": [1.0] + [0.0] * 8}}}
+        # Its debris spheres' bodies apart too.
+        sphere = {"node": "cSphere01", "in_world": True, "motion": 2, "position": [4644.0, 1472.0, -495.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
+        boom["collision"] = [sphere]
+        flown["collision"] = [{**sphere, "position": [4608.0, 1460.0, -496.0], "rotation": [0.0, 0.3, 0.0, 0.95]}]
+        self.assertEqual(world_differences({boom["id"]: boom}, {flown["id"]: flown}), {})
+        elsewhere = {**flown, "position": [5928.0, 992.0, -224.0]}
+        self.assertNotEqual(world_differences({boom["id"]: boom}, {elsewhere["id"]: elsewhere}), {})
+
+    def test_a_cabbage_on_one_game_only_is_still_a_difference(self):
+        self.assertEqual(list(world_differences({self.CABBAGE["id"]: self.CABBAGE}, {}).values()), [{"present": "host only"}])
+
+
+class RestingBodies(unittest.TestCase):
+    """A body nobody moved, or asleep on both games, may lie a little apart. What was let pass is counted."""
+    # The Bannered Mare's hanging plant C9FE7, asleep on both games and moved by
     # neither, its b_Lower 2.2 units apart (each game settles the chain itself after a load: physics.md, "The plant").
-    # 20261220-104058 failed on it again 2.4 apart: the rule read only its first body, the fixed root.
+    # Its first body is the fixed root, so the rule reads them all.
     HANGING = {"id": 0xC9FE7, "base": 0x38B0C, "type": 39, "cell": 0x1605E, "flags": 0, "position": [-612.0, -353.0, 270.0],
                "rotation": [0.0, 0.0, 0.0], "moved": False,
                "pose": {"b_Lower": {"position": [-612.0, -353.0, 234.0], "rotate": [1.0] + [0.0] * 8}},
-               # Its bodies as world_state lists them (20261220-121356): the fixed root first, then the two links.
+               # Its bodies as world_state lists them: the fixed root first, then the two links.
                "collision": [{"node": "b_Neck", "in_world": True, "motion": 5, "awake": False,
                               "position": [-614.0, -353.0, 267.0], "rotation": [0.0, 0.0, 0.0, 1.0]},
                              {"node": "b_Upper", "in_world": True, "motion": 2, "awake": False,
@@ -246,9 +285,7 @@ class Scenery(unittest.TestCase):
 
     def test_an_unmoved_body_within_four_units_any_turn_agrees_and_is_counted(self):
         host, guest = {**self.HANGING, "changes": 0x400}, {**self.hanging(236.2, turn=0.6), "changes": 0x400}
-        loosened = []
-        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
-        self.assertEqual(loosened, ["C9FE7 (FLOR 38B0C)"])
+        self.assertEqual(compared(host, guest), [("C9FE7 (FLOR 38B0C)", {}, ["unmoved"])])
 
     def test_a_reference_with_only_fixed_bodies_is_never_compared_loosely(self):
         fixed = [{**body, "motion": 5} for body in self.HANGING["collision"]]
@@ -257,16 +294,14 @@ class Scenery(unittest.TestCase):
         self.assertIn("collision", reference_differences(host, guest))
 
     def test_an_unmoved_body_that_agrees_strictly_is_not_counted(self):
-        loosened = []
-        self.assertEqual(world_differences({0xC9FE7: self.HANGING}, {0xC9FE7: dict(self.HANGING)}, loosened=loosened), {})
-        self.assertEqual(loosened, [])
+        self.assertEqual(compared(self.HANGING, dict(self.HANGING)), [("C9FE7 (FLOR 38B0C)", {}, [])])
 
     def test_an_unmoved_body_beyond_four_units_is_still_a_difference(self):
         far = self.hanging(229.0)
         self.assertIn("collision", reference_differences(self.HANGING, far))
 
     def test_an_unmoved_reference_placed_elsewhere_is_still_a_difference(self):
-        # The Bannered Mare's coin bag D790C, 2026-12-17: (342, -407) on the host, (-59, -445) on the guest.
+        # The Bannered Mare's coin bag D790C: (342, -407) on the host, (-59, -445) on the guest.
         elsewhere = {**self.HANGING, "position": [-212.0, -353.0, 270.0]}
         self.assertIn("position", reference_differences(self.HANGING, elsewhere))
 
@@ -279,12 +314,11 @@ class Scenery(unittest.TestCase):
         for host_moved, guest_moved in ((True, False), (False, True), (True, True)):
             with self.subTest(host=host_moved, guest=guest_moved):
                 host, guest = {**self.HANGING, "moved": host_moved}, self.hanging(236.2, moved=guest_moved)
-                loosened = []
-                differences = world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened)
-                self.assertIn("collision", next(iter(differences.values())))
+                [(_, fields, loosened)] = compared(host, guest)
+                self.assertIn("collision", fields)
                 self.assertEqual(loosened, [])
 
-    # world-changes-reach-guest 20261220-045743 and 050021: a created ladle at rest in one place on both games, its
+    # A created ladle at rest in one place on both games, its
     # node turned 6.0 and 6.8 degrees apart.
     @staticmethod
     def ladle(ref_id, degrees=0.0, x=-314.0, awake=False):
@@ -299,23 +333,19 @@ class Scenery(unittest.TestCase):
 
     def test_a_body_asleep_on_both_games_may_turn_up_to_ten_degrees_and_is_counted(self):
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=7.0)
-        loosened = []
-        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
-        self.assertEqual(len(loosened), 1)
+        self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep"])])
 
     def test_a_body_asleep_on_both_games_may_lie_up_to_two_units_apart_and_is_counted(self):
-        # warehouse_traps_hurt_both 20261221-003752: a log trap's rock asleep 1.4 units apart, bodies and place alike.
+        # A log trap's rock asleep 1.4 units apart, bodies and place alike.
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, x=-312.6)
-        loosened = []
-        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
-        self.assertGreaterEqual(len(loosened), 1)
+        self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep"])])
         awake = self.ladle(0xFF000DBC, x=-312.6, awake=True)
-        fields = next(iter(world_differences({host["id"]: host}, {awake["id"]: awake}).values()))
+        fields = only_pair(host, awake)
         self.assertIn("position", fields)
 
     def test_a_body_asleep_on_both_games_turned_further_fails_with_its_angle_and_states(self):
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=12.0)
-        fields = next(iter(world_differences({host["id"]: host}, {guest["id"]: guest}).values()))
+        fields = only_pair(host, guest)
         self.assertIn("(12.0°)", fields["pose"])
         self.assertIn("(asleep vs asleep)", fields["pose"])
         self.assertIn("(asleep vs asleep)", fields["collision"])
@@ -325,43 +355,13 @@ class Scenery(unittest.TestCase):
         for guest, expected in ((self.ladle(0xFF000DBC, degrees=7.0, awake=True), ("pose", "(asleep vs awake)")),
                                 (self.ladle(0xFF000DBC, degrees=7.0, x=-311.0), ("present", "host only"))):
             with self.subTest(expected=expected):
-                host, loosened = self.ladle(0xFF00083F), []
-                fields = next(iter(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened).values()))
+                (_, fields, loosened), *_ = compared(self.ladle(0xFF00083F), guest)
                 self.assertIn(expected[1], fields[expected[0]])
-                self.assertEqual(loosened, [])
+                self.assertFalse(loosened)
 
     def test_a_row_without_the_moved_reading_is_compared_strictly(self):
         host = {key: value for key, value in self.HANGING.items() if key != "moved"}
         self.assertIn("collision", reference_differences(host, self.hanging(236.2)))
-
-    def test_a_harvested_plant_is_still_a_difference(self):
-        picked = {**self.PHEASANT, "flags": 0x2000}
-        self.assertIn("flags", next(iter(world_differences({self.PHEASANT["id"]: self.PHEASANT}, {picked["id"]: picked}).values())))
-
-    def test_a_moved_cabbage_is_still_a_difference(self):
-        moved = {**self.CABBAGE, "position": [40.0, 0.0, 0.0]}
-        self.assertIn("position", next(iter(world_differences({self.CABBAGE["id"]: self.CABBAGE}, {moved["id"]: moved}).values())))
-
-    def test_a_created_item_on_one_game_is_reported_whatever_the_other_game_has_under_its_id(self):
-        # Review of PR #91: created ids are each game's own; a host moth at the guest item's id hid it.
-        item = {"id": 0xFF000A01, "base": 0x64B3F, "type": 32, "cell": 0x3C, "flags": 0, "position": [1.0, 2.0, 3.0]}
-        self.assertEqual(list(world_differences({self.MOTH["id"]: self.MOTH}, {item["id"]: item}).values()), [{"present": "client only"}])
-
-    def test_an_explosions_debris_is_not_a_difference(self):
-        # spike_wall_hurts_both, 2026-11-23: a created explosion's AddOnNode43 pieces 100 units apart.
-        boom = {"id": 0xFF00089E, "base": 0x88109, "type": EXPL_TYPE, "cell": 0x3C, "flags": 0, "changes": 2, "position": [4928.0, 992.0, -224.0],
-                "pose": {"AddOnNode43": {"position": [4758.0, 879.0, -443.0], "rotate": [1.0] + [0.0] * 8}}}
-        flown = {**boom, "id": 0xFF000901, "pose": {"AddOnNode43": {"position": [4928.0, 992.0, -224.0], "rotate": [1.0] + [0.0] * 8}}}
-        # darts_hurt_puller, 2026-11-24: its debris spheres' bodies apart too.
-        sphere = {"node": "cSphere01", "in_world": True, "motion": 2, "position": [4644.0, 1472.0, -495.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
-        boom["collision"] = [sphere]
-        flown["collision"] = [{**sphere, "position": [4608.0, 1460.0, -496.0], "rotation": [0.0, 0.3, 0.0, 0.95]}]
-        self.assertEqual(world_differences({boom["id"]: boom}, {flown["id"]: flown}), {})
-        elsewhere = {**flown, "position": [5928.0, 992.0, -224.0]}
-        self.assertNotEqual(world_differences({boom["id"]: boom}, {elsewhere["id"]: elsewhere}), {})
-
-    def test_a_cabbage_on_one_game_only_is_still_a_difference(self):
-        self.assertEqual(list(world_differences({self.CABBAGE["id"]: self.CABBAGE}, {}).values()), [{"present": "host only"}])
 
 
 class HangingMace(unittest.TestCase):
@@ -376,12 +376,9 @@ class HangingMace(unittest.TestCase):
         return dict(id=0x2464D, base=0x1B3C0, type=24, moved=False, position=[0, 0, 0], collision=bodies)
 
     def test_two_solo_rest_angles_agree_after_the_swing_and_are_counted(self):
-        # 20261221-002158, greatest and least y of ten solo swings. Each player lost 32.08 health.
+        # Greatest and least y of ten solo swings. Each player lost 32.08 health.
         host, guest = self.mace(-5.64), self.mace(3.58)
-        counted = []
-        self.assertFalse(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=counted))
-        self.assertEqual(counted, ["2464D (ACTI 1B3C0)"])
-        self.assertIn("collision", reference_differences(host, guest, strict=True))
+        self.assertEqual(compared(host, guest), [("2464D (ACTI 1B3C0)", {}, ["unmoved"])])
 
     def test_only_a_complete_sleeping_mace_hanging_from_the_same_anchor(self):
         host = self.mace(-1.85)
@@ -401,7 +398,7 @@ class HangingMace(unittest.TestCase):
 
 
 class DeathDropSword(unittest.TestCase):
-    """A death drop and its twin, the same sword at rest (measured 2026-11-05 on the host's death, before players kept theirs)."""
+    """A death drop and its twin, the same sword at rest."""
     HOST = {"id": 0xFF00087D, "base": 0x12EB7, "type": 41, "cell": 0x32AE7, "flags": 0x100008, "owner": 7, "changes": 0x446,
             "position": [-183.0, 2022.0, 7049.0], "position_3d": [-183.0, 2022.0, 7049.0], "rotation": [1.81, -0.32, 1.97],
             "pose": {"Weapon  (00012EB7)": {"position": [-178.0, 2028.0, 6978.0], "rotate": [1.0] * 9}},
@@ -486,7 +483,7 @@ class DialogueDifferences(unittest.TestCase):
 
 
 class CurrentActorLinks(unittest.TestCase):
-    # Native-barter, run 20261214-055756. Keep Skyrim form numbers separate from network subjects.
+    # Keep Skyrim form numbers separate from network subjects.
     def setUp(self):
         def player(role, number):
             return {"player": True, "role": role, "identity": {"name": "Prisoner"},
@@ -502,7 +499,7 @@ class CurrentActorLinks(unittest.TestCase):
         self.assertEqual(self.problems(), "")
 
     def test_a_player_copy_s_noise_is_compared_on_the_host_only(self):
-        # compass-enemies-on-guest 2026-12-17: the host's player 50, the guest's copy of it 0, as designed (37711's
+        # The host's player 50, the guest's copy of it 0, as designed (37711's
         # hook refuses noise on a player's copy; on a guest the only read of it, 37774, is hidden).
         self.worlds["host"]["20"]["state"] = {"noise": 50}
         self.worlds["client"]["4278193590"] = self.worlds["client"].pop("4278192190") | {"state": {"noise": 0}}
@@ -513,7 +510,7 @@ class CurrentActorLinks(unittest.TestCase):
         self.worlds["client"]["20"]["state"] = {"noise": 0}
 
     def test_an_npc_copy_s_noise_is_its_own_timer_but_its_gaze_and_hostility_still_compare(self):
-        # guest-theft-charged 20261219-165442/-165723: Delphine 50 on the host, 10 on the guest's copy.
+        # Delphine 50 on the host, 10 on the guest's copy.
         npc = {"player": False, "identity": {"name": "Delphine"}, "mod": {"session_id": (1 << 63) + 9, "life": 1}}
         ai = {"head_track": [20], "combat": 0, "combat_target": 0, "in_combat": False}
         self.worlds["host"]["4278192196"] = npc | {"role": "own", "state": {"noise": 50}, "ai_state": ai}
@@ -531,9 +528,21 @@ class CurrentActorLinks(unittest.TestCase):
             self.worlds["client"]["4278193596"] = npc | {"role": "copy", "ai_state": {"combat": shown}}
             self.assertEqual("ai_state.combat" in self.problems(), reported)
 
+    def test_a_dead_body_may_keep_its_weapon_drawn_on_one_game(self):
+        for dead in (True, False):
+            npc = {"player": False, "identity": {"name": "Wolf"}, "mod": {"session_id": (1 << 63) + 9, "life": 2}}
+            for game, role, state, drawn in (("host", "own", 0, False), ("client", "copy", 3, True)):
+                self.worlds[game]["4278193624"] = npc | {
+                    "role": role, "state": {"dead": dead, "weapon_state": state, "weapon_drawn": drawn, "hands": state}}
+            with self.subTest(dead=dead):
+                problems = self.problems()
+                self.assertEqual("state.weapon_state" in problems, not dead)
+                self.assertEqual("state.weapon_drawn" in problems, not dead)
+                self.assertIn("state.hands", problems)  # the rest stays compared
+
     def test_a_regen_delay_is_compared_while_its_owner_s_regen_runs(self):
-        # save-load-gate 2026-12-17: a wolf dead in the loaded game, owner 1.97, copy 0. 38785 runs no regen for the dead.
-        # party-aggro-host-first 2026-12-17: a living wolf the harness froze (kProcessMe cleared), owner 2.64, copy 0.
+        # A wolf dead in the loaded game, owner 1.97, copy 0. 38785 runs no regen for the dead.
+        # A living wolf the harness froze (kProcessMe cleared), owner 2.64, copy 0.
         regen = lambda delay: {"stamina_regen": {"delay": delay, "damaged": True, "rate": 10.25}}
         for dead, processed, reported in ((True, True, False), (False, False, False), (False, True, True)):
             npc = {"player": False, "identity": {"name": "Wolf"},
@@ -547,7 +556,7 @@ class CurrentActorLinks(unittest.TestCase):
         self.assertIn("stamina_regen.damaged", self.problems())
 
     def test_an_ordinary_npc_copy_s_stamina_delay_is_its_own_but_a_player_s_or_a_mount_s_is_compared(self):
-        # guest-theft-charged 20261219-182058: Orgnar alive and updated in both games, owner 2.30, copy 0.0. Only
+        # Orgnar alive and updated in both games, owner 2.30, copy 0.0. Only
         # 38461 counts it down for 38459, which a copy never runs, and 42350 flashes it for the player's controlling actor.
         regen = lambda delay, health=0.0: {"stamina_regen": {"delay": delay, "damaged": True, "rate": 1.05},
                                            "health_regen": {"delay": health}}
@@ -646,7 +655,7 @@ class PoseVisibility(unittest.TestCase):
         self.assertEqual([key.rsplit(" ", 1)[-1] for key, _ in compare_actors(worlds)], ["animation.idle"])
 
     def test_a_players_copy_not_drawn_is_a_stale_observation(self):
-        # Skyrim (duo, teleport-keeps-copies, 2026-11-10): the guest's player's copy read head 81 for 3.7 s after a
+        # The guest's player's copy read head 81 for 3.7 s after a
         # landing, culled on the host, while its graph matched its owner's on every update (524 compared).
         self.assertEqual(compare_actors(self.worlds(copy_visible=False, player=True)), [])
 
@@ -657,7 +666,7 @@ class PoseVisibility(unittest.TestCase):
 
 
 class CopyOnOwnersTrail(unittest.TestCase):
-    """A walking copy trails its owner by its interpolation delay (follower-travels-with-anchor, 2026-12-05: Stump 45-55
+    """A walking copy trails its owner by its interpolation delay (Stump 45-55
     units behind, 1-8 units off a place his owner passed)."""
     def worlds(self, owner_at, copy_at):
         owner = {"role": "own", "player": False, "identity": {"name": "Stump"}, "placement": {"position": owner_at},
@@ -750,37 +759,23 @@ class NarrowAmbientFilters(unittest.TestCase):
     FURN_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "FURN")
     ACTI_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "ACTI")
 
-    def test_cairn_banner_pose_is_ignored_while_flags_and_presence_stay_checked(self):
-        banner = {
-            "id": 0x46F88, "base": 0xB6336, "type": self.MSTT_TYPE, "cell": 0x999, "flags": 0, "changes": 2,
-            "position": [1.0, 2.0, 3.0],
-            "pose": {"Banner4_Bot1_05": {"position": [10.0, 20.0, 30.0], "rotate": [1.0] + [0.0] * 8}},
-        }
-        swayed = {**banner, "pose": {"Banner4_Bot1_05": {"position": [25.0, 40.0, 60.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
-        self.assertEqual(world_differences({banner["id"]: banner}, {swayed["id"]: swayed}), {})
-        disabled = {**swayed, "flags": 0x800}
-        self.assertIn("flags", next(iter(world_differences({banner["id"]: banner}, {disabled["id"]: disabled}).values())))
-        self.assertEqual(list(world_differences({banner["id"]: banner}, {}).values()), [{"present": "host only"}])
-
     TREE_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "TREE")
 
     def frozen_apart(self, ref, node, other_rotate):
         """ref, and the same reference with its bone frozen at another phase (the elder-scroll and golden-claw runs)."""
         return {**ref, "pose": {node: {**ref["pose"][node], "rotate": other_rotate}}}
 
-    def test_a_cairn_banners_looping_bones_are_not_state_but_its_place_and_flags_are(self):
-        banner = {
-            "id": 0x9BBB7, "base": 0xB6337, "type": self.MSTT_TYPE, "cell": 0x9766, "flags": 9, "changes": 0x10000000,
-            "position": [61024.8, -55505.5, 29589.3], "rotation": [0.0, 0.0, 1.2],
-            "pose": {"Banner3_Bot1_05": {"position": [61116.0, -55517.0, 29521.0], "rotate": [1.0] + [0.0] * 8}},
-        }
-        frozen = {**self.frozen_apart(banner, "Banner3_Bot1_05", [0.0, 1.0] + [0.0] * 7),
-                  "pose": {"Banner3_Bot1_05": {"position": [61132.0, -55545.0, 29556.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
-        self.assertEqual(world_differences({banner["id"]: banner}, {frozen["id"]: frozen}), {})
-        moved = {**frozen, "position": [61224.8, -55505.5, 29589.3]}
-        self.assertIn("position", next(iter(world_differences({banner["id"]: banner}, {moved["id"]: moved}).values())))
-        disabled = {**frozen, "flags": 9 | 0x800}
-        self.assertIn("flags", next(iter(world_differences({banner["id"]: banner}, {disabled["id"]: disabled}).values())))
+    def test_a_cairn_banners_looping_bones_are_not_state_but_its_place_presence_and_flags_are(self):
+        for base, node in ((0xB6336, "Banner4_Bot1_05"), (0xB6337, "Banner3_Bot1_05")):
+            banner = {"id": 0x9BBB7, "base": base, "type": self.MSTT_TYPE, "cell": 0x9766, "flags": 9, "changes": 2,
+                      "position": [100.0, 200.0, 300.0], "rotation": [0.0, 0.0, 1.2],
+                      "pose": {node: {"position": [10.0, 20.0, 30.0], "rotate": [1.0] + [0.0] * 8}}}
+            swayed = {**banner, "pose": {node: {"position": [26.0, 48.0, 65.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
+            with self.subTest(node=node):
+                self.assertEqual(world_differences({banner["id"]: banner}, {swayed["id"]: swayed}), {})
+                self.assertIn("position", only_pair(banner, {**swayed, "position": [300.0, 200.0, 300.0]}))
+                self.assertIn("flags", only_pair(banner, {**swayed, "flags": 9 | 0x800}))
+                self.assertEqual(list(world_differences({banner["id"]: banner}, {}).values()), [{"present": "host only"}])
 
     def test_a_trees_swaying_branches_are_not_state_but_its_place_flags_and_bodies_are(self):
         body = {"node": "TreePineForest03", "in_world": True, "motion": 5, "position": [11919.0, -75655.0, 6422.0],
@@ -794,11 +789,11 @@ class NarrowAmbientFilters(unittest.TestCase):
         swayed = self.frozen_apart(tree, "BranchBoneLow01", [-0.85, -0.38, -0.37, 0.36, -0.92, 0.12, -0.39, -0.04, 0.92])
         self.assertEqual(world_differences({tree["id"]: tree}, {swayed["id"]: swayed}), {})
         moved = {**swayed, "position": [12119.0, -75655.0, 6422.0]}
-        self.assertIn("position", next(iter(world_differences({tree["id"]: tree}, {moved["id"]: moved}).values())))
+        self.assertIn("position", only_pair(tree, moved))
         disabled = {**swayed, "flags": 0x800}
-        self.assertIn("flags", next(iter(world_differences({tree["id"]: tree}, {disabled["id"]: disabled}).values())))
+        self.assertIn("flags", only_pair(tree, disabled))
         fallen = {**swayed, "collision": [{**body, "in_world": False}]}
-        self.assertIn("collision", next(iter(world_differences({tree["id"]: tree}, {fallen["id"]: fallen}).values())))
+        self.assertIn("collision", only_pair(tree, fallen))
 
     def test_sawmill_log_body_place_is_ignored_while_in_world_and_other_bodies_stay_checked(self):
         log_body = {"node": "MillLogLeft", "in_world": True, "motion": 4, "position": [19912.0, -43834.0, 119.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
@@ -808,12 +803,12 @@ class NarrowAmbientFilters(unittest.TestCase):
         shifted = {**sawmill, "collision": [{**log_body, "position": [20096.0, -43625.0, 120.0]}, other_body]}
         self.assertEqual(world_differences({sawmill["id"]: sawmill}, {shifted["id"]: shifted}), {})
         missing_in_world = {**sawmill, "collision": [{**log_body, "in_world": False}, other_body]}
-        self.assertIn("collision", next(iter(world_differences({sawmill["id"]: sawmill}, {missing_in_world["id"]: missing_in_world}).values())))
+        self.assertIn("collision", only_pair(sawmill, missing_in_world))
         moved_wheel = {**sawmill, "collision": [log_body, {**other_body, "position": [150.0, 200.0, 300.0]}]}
-        self.assertIn("collision", next(iter(world_differences({sawmill["id"]: sawmill}, {moved_wheel["id"]: moved_wheel}).values())))
+        self.assertIn("collision", only_pair(sawmill, moved_wheel))
 
     def test_each_moving_part_of_the_mill_cut_is_a_lag_apart(self):
-        # 20261221-191801 and -192433: MillLogRight 5.7 and SawSash 21 units apart mid-cut.
+        # MillLogRight 5.7 and SawSash 21 units apart mid-cut.
         parts = [{"node": node, "in_world": True, "motion": 4, "position": [19851.0, -43894.0, 119.0],
                   "rotation": [0.0, 0.0, 0.0, 1.0]} for node in ("MillLogRight", "SawSash")]
         sawmill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0,
@@ -828,11 +823,11 @@ class NarrowAmbientFilters(unittest.TestCase):
             "pose": {"CoverPlate01": {"position": [0.0, 0.0, 0.0], "rotate": [1.0] + [0.0] * 8}},
         }
         turned = {**plate, "pose": {"CoverPlate01": {"position": [0.0, 0.0, 0.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
-        self.assertIn("pose", next(iter(world_differences({plate["id"]: plate}, {turned["id"]: turned}).values())))
+        self.assertIn("pose", only_pair(plate, turned))
 
 class CellCornerActivators(unittest.TestCase):
     """Each game makes one activator at every loaded cell's corner, all on one base it creates itself: the two games'
-    ids differ (Riverwood 2026-12-20: host base FF000834, guest FF00095F)."""
+    ids differ (Riverwood: host base FF000834, guest FF00095F)."""
 
     @staticmethod
     def corner(ref_id, base, cell, x, y):
@@ -877,6 +872,61 @@ class CellCornerActivators(unittest.TestCase):
         refs = {a["id"]: a, CreatedKey(b): b}
         self.assertEqual(len(refs), 2)
         self.assertTrue(all(key >= 0xFF000000 for key in refs))
+
+
+class HeadTrackComparisonTests(unittest.TestCase):
+    """ai_state.head_track: compared only where the engine reads the slots (compare_field)."""
+
+    @staticmethod
+    def differs(owner, copy):
+        from coop_harness.comparisons import compare_field
+        return compare_field("ai_state.head_track", owner, copy, {"player": False, "identity": {}})
+
+    def test_unread_on_either_game_is_no_difference(self):
+        # Skyrim: a killed wolf's copy holds each game's own player in slot 0; the engine reads neither.
+        self.assertIsNone(self.differs("unread", ["session 2"]))
+        self.assertIsNone(self.differs(["session 1"], "unread"))
+        self.assertIsNone(self.differs("unread", "unread"))
+
+    def test_read_on_both_compares_the_target(self):
+        self.assertEqual(self.differs(["session 1"], ["session 2"]), "differs")
+        self.assertEqual(self.differs([], ["session 2"]), "differs")
+        self.assertIsNone(self.differs(["session 1"], ["session 1"]))
+
+    def test_alternation_is_each_games_own(self):
+        # Slot 2 alone on the game whose player is spoken to, slots 2 and 0 on the other.
+        self.assertIsNone(self.differs(["session 1"], ["session 1", "session 2"]))
+        # Ralof in Helgen's scene: the owner looked at its slot 0 under slot 2, and its copy showed that.
+        self.assertIsNone(self.differs(["session 1", "session 2"], ["session 2"]))
+        self.assertEqual(self.differs(["session 3"], ["session 1", "session 2"]), "differs")
+        self.assertEqual(self.differs(["session 1", "session 3"], ["session 1", "session 2"]), "differs")
+
+    def test_one_side_unread_is_named(self):
+        from coop_harness.comparisons import head_track_one_sided
+        actor = lambda role, shut: {"role": role, "mod": {"session_id": 1}, "ai": {"head_track_shut": shut}, "player": False, "identity": {}}
+        lines = head_track_one_sided({"host": {"7": actor("own", None)}, "client": {"8": actor("copy", "out of range")}})
+        self.assertEqual(len(lines), 1)
+        self.assertIn("unread on client (out of range)", lines[0])
+        self.assertEqual(head_track_one_sided({"host": {"7": actor("own", "knocked")}, "client": {"8": actor("copy", "race")}}), [])
+        # Session -1: a held copy and an unlinked own actor are no pair.
+        unlinked = lambda role, shut: {**actor(role, shut), "mod": {"session_id": -1}}
+        self.assertEqual(head_track_one_sided({"host": {"7": unlinked("own", None)}, "client": {"8": unlinked("copy", "race")}}), [])
+
+
+class UndrawnBodies(unittest.TestCase):
+    """A copy's skeleton is its last drawn pose while its 3D is culled: nobody sees it."""
+
+    LYING = {"player": True, "pose": {"floor_gap": 0.0, "pelvis": 9.0, "head": 16.0}, "state": {}, "placement": {}}
+
+    def test_a_drawn_body_lying_while_it_should_stand_is_a_problem(self):
+        from coop_harness.comparisons import body_problems
+        self.assertEqual(len(body_problems(self.LYING)), 1)
+
+    def test_an_undrawn_bodys_skeleton_is_not_judged_but_its_feet_are(self):
+        from coop_harness.comparisons import body_problems
+        self.assertEqual(body_problems(self.LYING, bones=False), [])
+        sunk = dict(self.LYING, pose={"floor_gap": -30.0, "pelvis": 41.0, "head": 94.0})
+        self.assertEqual(len(body_problems(sunk, bones=False)), 1)
 
 
 if __name__ == "__main__":

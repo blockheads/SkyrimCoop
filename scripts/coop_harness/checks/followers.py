@@ -1,10 +1,10 @@
 """Follower dialogue, native aliases, pathing and player positions."""
 import math
 
-from . import Missing, dialogue
+from . import Missing
 from .combat import moved
 from .inventory import menu_state, number, point
-from .population import one, rendered
+from .population import one
 from .session import differences, field
 
 
@@ -46,33 +46,6 @@ def closed(rows):
             for p in differences(field(rows.get(who), "shared", dict), dict(id=0), f"[{who}] conversation ")]
 
 
-def option_index(state, topic, info):
-    for index, option in enumerate(field(state, "options", list)):
-        if field(option, "topic", int) == topic and (info is None or field(option, "info", int) == info):
-            return index
-
-
-def offers(state, speaker, topic, info):
-    problems = dialogue.talking(state, speaker) + dialogue.pick_ready(state)
-    if dialogue.cursor(state) < 0:
-        problems.append("no highlighted option")
-    if option_index(state, topic, info) is None:
-        problems.append(f"no topic {topic:X} (INFO {info})")
-    return problems
-
-
-def highlighted(state, speaker, topic, info):
-    problems = offers(state, speaker, topic, info)
-    index = dialogue.cursor(state)
-    options = field(state, "options", list)
-    if not 0 <= index < len(options):
-        return problems + [f"highlight outside the list at {index}"]
-    expected = dict(topic=topic)
-    if info is not None:
-        expected["info"] = info
-    return problems + differences(options[index], expected, "highlighted ")
-
-
 def trade(row):
     problems = menu_state(row.get("menus"), "ContainerMenu", False)
     leader = field(row.get("host"), "player", int)
@@ -94,26 +67,6 @@ def catches_up(row):
     return problems
 
 
-def beside(actors, member, leader):
-    follower = one(actors, "subject", member)
-    player = one(actors, "subject", leader)
-    return (rendered(follower, "local") and rendered(player, "copy")
-            and math.dist(point(follower.get("position"), "follower"), point(player.get("position"), "leader")) < 350)
-
-
-def idle(row, first=None):
-    status = field(row, "status", dict)
-    if not field(status, "ready", bool):
-        return ["follower no longer ready"]
-    problems = differences(status, dict(member=True, teammate=True, waiting=False))
-    current = {key: field(status, key, int) for key in ("subject", "life", "leader", "restarts")}
-    if first:
-        problems += differences(current, {key: first["status"][key] for key in current})
-    if not current["subject"] or not current["leader"] or not beside(row["actors"], current["subject"], current["leader"]):
-        problems.append("live follower and guest copy not within 350 units")
-    return problems
-
-
 def alias(aliases, slot):
     entries = [a for a in aliases if field(a, "id", int) == slot]
     if len(entries) != 1:
@@ -126,23 +79,6 @@ def follow_target(row):
         return ["follower absent on host"]
     expected = field(row, "expected", int)
     return differences(row, dict(follow_target=expected)) if expected else ["requested player absent"]
-
-
-def restored(row, before, npc):
-    host, guest = field(row, "host", dict), field(row, "guest", dict)
-    problems = differences(guest, dict(online=True), "guest ")
-    world = field(host, "world", int)
-    if not world or world == before:
-        problems.append(f"host has not replaced world {before}")
-    problems += differences(guest, dict(world=world), "guest ")
-    for who, game in (("host", host), ("guest", guest)):
-        problems += [f"[{who}] {p}" for p in dialogue.input_problems(game)]
-        if not field(game, "others", list):
-            problems.append(f"[{who}] no visible player copy")
-    if field(guest, "hour", int, float) >= 13:
-        problems.append(f"guest hour {guest['hour']}, expected before 13")
-    problems += differences(row, dict(slot=npc, wait=0.0))
-    return problems
 
 
 def same_cell(row):

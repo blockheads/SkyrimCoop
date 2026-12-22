@@ -1,20 +1,20 @@
 """Menus that players open while the party plays on."""
 from contextlib import contextmanager
 
-from .inventory import open_menus, placed_refs, wait_menu
-from .physics import place_before
-from ..checks import Missing, dialogue, menus as rules, tools
+from .actors import host_npc
+from .inventory import chest_list, list_texts, open_menus, wait_menu
+from .physics import discard
+from ..checks import Missing, dialogue, menus as rules
 from ..checks.actors import positioned
 from ..checks.inventory import equals, menu_state, ready
-from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
+from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 from ..common import (
-    ACTIVATE_KEY, AMREN, COOKING_SPIT, ENTER_KEY, ESCAPE_KEY, GOLD, IN_FURNITURE, ITEM_LISTS, JOURNAL_QUESTS, MENU_RIGHT_KEY,
+    ACTIVATE_KEY, AMREN, COOKING_SPIT, ENTER_KEY, ESCAPE_KEY, GOLD, IN_FURNITURE, JOURNAL_QUESTS, MENU_RIGHT_KEY,
     QUANTITY_PROMPT, SPEECH_SKILL, TAB_KEY,
 )
 
-BARTER, JOURNAL = "BarterMenu", "Journal Menu"
-ITEM_NAMES = ITEM_LISTS + ".ItemsListHolder.List_mc.entryList"
+BARTER, CONTAINER, JOURNAL = "BarterMenu", "ContainerMenu", "Journal Menu"
 CARD = "_root.Menu_mc.ItemCard_mc."
 CATEGORY = "_root.Menu_mc.InventoryLists_mc.currentState"
 BOOK = 0x1ACD1
@@ -51,6 +51,7 @@ def damage_stamina(ctx, game):
 
 
 def close(ctx, game, menu):
+    """Tab with no menu open would open the journal."""
     if menu in ctx.menus(game, required=True):
         ctx.tap_key(game, TAB_KEY)
         wait_menu(ctx, game, menu, False, 10)
@@ -97,10 +98,9 @@ class Journal(OpenMenu):
         titles = until(self.ctx, f"[{self.player}] the journal lists quest {quest:X}", listed,
                        lambda rows: [] if quest in rows else [f"lists {rows}"], 10)
         self.ctx.select_entry(self.player, self.name, JOURNAL_QUESTS + "TitleList", titles[quest])
-        count = until(self.ctx, f"[{self.player}] its objectives are listed",
-                      lambda: value("ObjectiveList.entryList.length"),
-                      lambda n: [] if rules.list_length(n) else ["no objectives"], 5)
-        return [value(f"ObjectiveList.entryList.{i}.text") for i in range(rules.list_length(count))]
+        return until(self.ctx, f"[{self.player}] its objectives are listed",
+                     lambda: list_texts(self.ctx, self.player, self.name, JOURNAL_QUESTS + "ObjectiveList"),
+                     lambda rows: [] if rows else ["no objectives"], 5)
 
     def try_other_difficulty(self):
         """Keep the values in the reply to the change, before the next frame could correct them."""
@@ -125,6 +125,15 @@ def opened(ctx, player, name, kind=OpenMenu, *, seconds=10):
     finally:
         with cleanup(ctx):
             close(ctx, player, name)
+
+
+@contextmanager
+def opened_container(ctx, player, ref):
+    """The player opens it. Before its lists show, the menu drops keys."""
+    ctx.activate_on(player, ref)
+    with opened(ctx, player, CONTAINER) as menu:
+        chest_list(ctx, player)
+        yield menu
 
 
 @contextmanager
@@ -158,40 +167,23 @@ def guest_offline(ctx):
 @contextmanager
 def restrained_npc(ctx, base):
     """An NPC on the stage, by its form on each game."""
-    npc, _, copy = ctx.spawn_host_npc(base, restrained=True)
-    try:
+    with host_npc(ctx, base, restrained=True) as (npc, _, copy):
         yield {"host": npc, "guest": copy}
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 @contextmanager
 def reading(ctx, player):
     """The player opens a book lying in the world."""
-    before = {who: set(placed_refs(ctx, who, BOOK, enabled=False)) for who in ("host", "guest")}
-    made = {}
-
-    def added():
-        for who, old in before.items():
-            made[who] = placed_refs(ctx, who, BOOK, old)
-        return made
-
+    book = ctx.place_object(BOOK)
     try:
-        ctx.console_on("host", f"player.placeatme {BOOK:X} 1")
-        until(ctx, "both games show one new book", added, tools.one_each, 5)
-        ref, = made[player]
-        place_before(ctx, player, ref, 100)
+        ref = book[player]
+        ctx.place_before(player, ref, 100)
         ctx.activate_on(player, ref)
         with opened(ctx, player, "Book Menu") as menu:
             yield menu
     finally:
-        # Console deletion of a created item is local to the game that issued it.
-        for who, refs in made.items():
-            for ref in refs:
-                with cleanup(ctx):
-                    ctx.console_on(who, f"{ref:X}.disable")
-                    ctx.console_on(who, f"{ref:X}.markfordelete")
+        for who, ref in book.items():
+            discard(ctx, who, ref)
 
 
 @contextmanager
@@ -211,7 +203,7 @@ def trading(ctx, player):
 @contextmanager
 def cooking(ctx, player):
     try:
-        place_before(ctx, player, COOKING_SPIT, 100)
+        ctx.place_before(player, COOKING_SPIT, 100)
         ctx.activate_on(player, COOKING_SPIT)
         until(ctx, f"[{player}] reaches the spit", lambda: ctx.sit_state(player, 0x14),
               lambda value: equals(value, IN_FURNITURE, "sit state"), 15)
@@ -237,7 +229,7 @@ class Merchant:
 
     @contextmanager
     def shop(self, player):
-        place_before(self.ctx, player, self.forms[player], 110)
+        self.ctx.place_before(player, self.forms[player], 110)
         self.ctx.player_script_call(player, "Actor", "ShowBarterMenu", on=self.forms[player])
         with opened(self.ctx, player, BARTER) as menu:
             yield menu
@@ -311,33 +303,10 @@ def shop_open(ctx, game):
     return row
 
 
-def readable(value):
-    """Evidence only: an unreadable value is recorded as such and changes no verdict."""
-    try:
-        return value()
-    except GameCrash:
-        raise
-    except (Missing, Inconclusive, TestFailure) as error:
-        return f"no reading: {error}"
-
-
-def record_purchase(ctx, game, shown):
-    """What could explain a press that bought nothing, read after the outcome."""
-    entry = ITEM_LISTS + ".ItemsList.selectedEntry."
-    flags = readable(lambda: ctx.menu_flags(game, BARTER))
-    sample(ctx, "the purchase's selection, till and messages", dict(
-        entry={field: readable(lambda: ctx.menu_var(game, BARTER, entry + field)) for field in ("text", "count", "enabled")},
-        menu_till=flags.get("merchant_gold") if isinstance(flags, dict) else flags,
-        till=readable(lambda: ctx.game("host").rpc(
-            {"cmd": "item_count", "object": VENDOR, "item": GOLD, "vendor": True})),
-        messages_before=shown, messages=readable(lambda: ctx.hud_messages(game))))
-
-
 def buy_first(ctx, game):
     def movie(path):
         return dict(shop_open(ctx, game), value=ctx.menu_var(game, BARTER, path))
 
-    shown = readable(lambda: ctx.hud_messages(game))
     until(ctx, "the merchant's categories take input", lambda: movie(CATEGORY),
           lambda r: dialogue.expect("list state", r["value"], 1), 10)
     ctx.tap_key(game, MENU_RIGHT_KEY)
@@ -349,17 +318,10 @@ def buy_first(ctx, game):
     before = ctx.item_count(who, 0x14, GOLD)
     ctx.tap_key(game, ACTIVATE_KEY)
     # One press: a stack asks how many, a single item is paid at once. Neither, the press is never repeated.
-    try:
-        row = until(ctx, "the purchase asks how many or is paid",
-                    lambda: dict(prompt=ctx.menu_var(game, BARTER, QUANTITY_PROMPT),
-                                 gold=ctx.item_count(who, 0x14, GOLD), before=before, price=price),
-                    rules.purchase_step, 5)
-    except GameCrash:
-        raise
-    except (Inconclusive, TestFailure):
-        record_purchase(ctx, game, shown)
-        raise
-    record_purchase(ctx, game, shown)
+    row = until(ctx, "the purchase asks how many or is paid",
+                lambda: dict(prompt=ctx.menu_var(game, BARTER, QUANTITY_PROMPT),
+                             gold=ctx.item_count(who, 0x14, GOLD), before=before, price=price),
+                rules.purchase_step, 5)
     if row["gold"] >= before:
         ctx.tap_key(game, ENTER_KEY)
 
@@ -380,5 +342,4 @@ def item_list(ctx, game, menu):
     if problems := menu_state(menus, menu, True):
         sample(ctx, "item list closed", menus, problems)
         raise ctx.failure(f"{menu} closed during list refresh")
-    count = rules.list_length(ctx.menu_var(game, menu, ITEM_NAMES + ".length"))
-    return dict(menus=menus, entries=[ctx.menu_var(game, menu, f"{ITEM_NAMES}.{i}.text") for i in range(count)])
+    return dict(menus=menus, entries=list_texts(ctx, game, menu))

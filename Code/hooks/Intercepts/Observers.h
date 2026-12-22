@@ -18,6 +18,7 @@ using SwingObserver = void (*)(const void*, const float*, const float*, float, b
 using GraphObserver = void (*)(const BShkbAnimationGraph*, const BSFixedString*, bool);
 using HudObserver = void (*)(const char*);
 using InputObserver = void (*)(const InputEvent*, bool aReleasesOnly);
+using ConsoleObserver = void (*)(ConsoleLog*);
 
 struct QuestTrace
 {
@@ -27,17 +28,11 @@ struct QuestTrace
     void (*visit)(const BGSStoryEvent&, bool);
 };
 
-struct ConsoleTrace
-{
-    void (*printed)(ConsoleLog*);
-    void (*queue)(bool);
-};
-
 extern std::atomic<ChangeObserver> g_changeObserver;
 extern std::atomic<SwingObserver> g_swingObserver;
 extern std::atomic<GraphObserver> g_eventObserver;
 extern std::atomic<HudObserver> g_hudObserver;
 extern std::atomic<InputObserver> g_inputObserver;
 extern std::atomic<const QuestTrace*> g_questObserver;
-extern std::atomic<const ConsoleTrace*> g_consoleObserver;
+extern std::atomic<ConsoleObserver> g_consoleObserver;
 } // namespace Hooks

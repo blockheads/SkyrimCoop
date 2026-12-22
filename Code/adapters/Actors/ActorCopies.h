@@ -80,8 +80,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool (*passes)(const PlayerOverlaps&, uint32_t, uint32_t);
         bool (*landingChanged)(const PlayerOverlaps*, const PlayerOverlaps*, uint64_t);
     };
-    explicit ActorCopies(ChooseMode aChooseMode, OverlapRules aOverlaps = OverlapRules{nullptr, nullptr, nullptr})
-        : m_chooseMode(aChooseMode), m_chooseOverlaps(aOverlaps.choose), m_overlapRules(aOverlaps)
+    ActorCopies(ChooseMode aChooseMode, OverlapRules aOverlaps) : m_chooseMode(aChooseMode), m_overlapRules(aOverlaps)
     {
     }
     [[nodiscard]] uint16_t Level(const Actor* apActor) const;
@@ -109,10 +108,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override;
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override;
     void BeginGuest() override;
-    [[nodiscard]] uint64_t LeveledPicks() const
-    {
-        return m_leveledPicks;
-    }
     [[nodiscard]] std::vector<RegistrationChange> Changes() override;
     void Clear(CopyCleanup aCleanup) override;
     [[nodiscard]] bool Deleting() const override
@@ -166,7 +161,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] float FrameSeconds() const override;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
-    [[nodiscard]] std::optional<float> GroundUnder(const ActorKey& aKey, const Location& aAt) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
     [[nodiscard]] bool Holds(SubjectId aCell) const override;
@@ -198,7 +192,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     };
     [[nodiscard]] Simulation ReadSimulation(const Actor* apActor) const;
     void KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) const;
-    void LogRefusedPackage(const Actor& aActor, const TESPackage& aPackage) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
     [[nodiscard]] bool FootHeight(Actor* apActor, const NiPoint3& aPosition) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
@@ -251,8 +244,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::shared_ptr<std::atomic<bool>> changed = std::make_shared<std::atomic<bool>>();
         // Identity only. Only a matching live running slot can be ended.
         std::shared_ptr<std::atomic<const TESPackage*>> idle = std::make_shared<std::atomic<const TESPackage*>>();
-        // The last package refused, for the log alone.
-        std::shared_ptr<std::atomic<uint32_t>> refused = std::make_shared<std::atomic<uint32_t>>();
         [[nodiscard]] bool Matches(const Actor* apActor) const;
     };
     struct Spawn
@@ -342,7 +333,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         [[nodiscard]] const Body* MovementBody(const Actor* apActor) const;
     };
     ChooseMode m_chooseMode;
-    ChooseOverlaps m_chooseOverlaps;
     OverlapRules m_overlapRules;
     std::atomic<bool> m_sharing;
     std::atomic<std::shared_ptr<const PlayerOverlaps>> m_overlaps;
@@ -355,7 +345,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         Appearance looks;
     };
     [[nodiscard]] TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick);
-    uint64_t m_leveledPicks{};
     std::map<uint32_t, NpcFace> m_faces;
     bool m_guest{};
     WorkerView<JobView> m_jobs;

@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 import math
 
+from .physics import pressing
+from .magic import frame
 from . import combat, dialogue as talk, dialogue_mouse, native_followers, pickup, population
 from .talks import Speaker
 from ..checks import Missing, dialogue as rules
@@ -101,7 +103,7 @@ class Witnessed(Speaker):
 
     def expect_waits_for_guest(self):
         """The conversation stays at its step for 600 frames with the host out of talking range."""
-        start = talk.frame(self.ctx, "host")
+        start = frame(self.ctx, "host")
         until(self.ctx, "600 host frames beyond talk range", self.expect_host_free,
               lambda row: rules.elapsed_frames(row.get("frame"), start, 600), 30)
         self.expect_only_guest_talking()
@@ -127,13 +129,9 @@ class Witnessed(Speaker):
         until(self.ctx, "the guest is out of the conversation", read, rules.out_of_conversation, 12)
         start = check(self.ctx, "where the guest left the conversation", self.ctx.my_position("guest"),
                       rules.readable_position, setup=True)
-        self.ctx.press("guest", "back")
-        try:
+        with pressing(self.ctx, "guest", "back"):
             until(self.ctx, "the guest can walk again", lambda: self.ctx.my_position("guest"),
                   lambda end: rules.walked_after_exit(end, start), 5)
-        finally:
-            with cleanup(self.ctx):
-                self.ctx.release("guest", "back")
 
     def expect_over(self):
         self.ctx.expect_conversation_over(20)

@@ -1,11 +1,9 @@
 """Native saves, party archives and the two games after loading."""
 import math
 
-from . import Missing, findings, dialogue, join, population
+from . import PLAYERS, dialogue, findings, join, Missing, population
 from .session import differences, field
-from .visits import grants
 
-PLAYERS = ("host", "guest")
 REASONS = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure",
            "missing_record", "cleaning_up", "question", "interrupted")
 
@@ -152,9 +150,7 @@ def solo_refusals(row):
 
 
 def ready(row):
-    if "input" in row:
-        problems = differences(row, {"input": True})
-    elif field(row, "world_ready", bool):
+    if field(row, "world_ready", bool):
         problems = dialogue.input_problems(row)
     else:
         # The native status omits the player and kill camera during a load.
@@ -166,11 +162,6 @@ def ready(row):
 
 def restored(row):
     return differences(row, {"gold": row["expected"]}) + ready(row)
-
-
-def startup(row):
-    field(row, "gold", int)
-    return ready(row) + grants(row)
 
 
 def exterior(pair, expected=None):

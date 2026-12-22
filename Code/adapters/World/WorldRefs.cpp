@@ -6,6 +6,7 @@
 #include <Forms/TESObjectCELL.h>
 #include <Functions/Forms.h>
 #include <Functions/References.h>
+#include <Interface/Menus/LockpickingMenu.h>
 #include <SaveLoad.h>
 #include <ScopedSet.h>
 #include <TES.h>
@@ -215,8 +216,7 @@ bool WorldRefs::NeedsInspection(uint32_t aForm, ObjectScan aScan) const
 
 ObjectAddress WorldRefs::PickTarget()
 {
-    static const VersionDbPtr<TESObjectREFR*> target(406271);
-    auto* ref = target.Get() ? *target.Get() : nullptr;
+    auto* ref = LockpickingMenu::Target();
     if (!Physical(ref))
         return {};
     return {ref->formID, ref->GetHandle().handle.iBits};

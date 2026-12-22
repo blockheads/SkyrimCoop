@@ -118,21 +118,6 @@ def worn(equipment, item, removed=None):
     return problems
 
 
-def outfit(n):
-    return [] if integer(n, "worn pieces") >= 2 else [f"only {n} pieces worn, expected at least two"]
-
-
-def armor(row, hide, iron, original=None):
-    form = row.get("form")
-    if original is not None and form is None:
-        return [f"guest copy {original} disappeared"]
-    integer(form, "guest copy")
-    problems = [] if original is None else equals(form, original, "guest copy")
-    if problems and row.get("equipment") is None:
-        return problems
-    return problems + worn(row.get("equipment"), hide, iron)
-
-
 def through_snapshot(row, start):
     frame = integer(row.get("frame"), "frame")
     return [] if frame > start + 300 else [f"frame {frame}, waiting past {start + 300}"]
@@ -162,14 +147,6 @@ def drift(row):
     return problems
 
 
-def lock(row, locked):
-    problems = equals(row.get("locked"), locked, "door locked")
-    if locked:
-        problems += equals(row.get("has_lock"), True, "door has lock")
-        problems += equals(row.get("lock_level"), 50, "lock level")
-    return problems
-
-
 def lines_since(before, after):
     """Chat keeps the last 50 lines. The earlier lines may have scrolled away."""
     for kept in range(min(len(before), len(after)), -1, -1):
@@ -195,10 +172,6 @@ def raw_count(n, label):
     if integer(n, label) < 0:
         return [f"{label} is negative ({n})"]
     return []
-
-
-def gone(refs, ref):
-    return [f"{ref:X} still present"] if ref in refs else []
 
 
 def fewer_menus(count, before):

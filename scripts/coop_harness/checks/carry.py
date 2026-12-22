@@ -1,10 +1,10 @@
 """Physical grip, copy identity and motion during a keyboard carry."""
 import math
 
-from . import Missing, findings
+from . import PLAYERS, findings, Missing
 from .gait import walks
 from .inventory import counts, equals, integer, number, point
-from .pickup import PLAYERS, available_problems, taken_problems, view
+from .pickup import available_problems, taken_problems, view
 
 
 def separation(left, right, label):
@@ -150,3 +150,9 @@ def aim_points(row):
 
 def lasted(elapsed, seconds):
     return [] if elapsed >= seconds else [f"watched for {elapsed:.2f}s, expected {seconds}s"]
+
+
+def bucket_down(body, floor):
+    if (height := body["position"][2] - floor) > 30:  # its centre at rest; ctx.place drops it from 100 up
+        return [f"bucket {height:.1f} units over the floor"]
+    return []

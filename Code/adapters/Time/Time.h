@@ -75,10 +75,7 @@ class Time final : public TimePort
     static void Key(SleepWaitMenu& aMenu, UIMessage& aMessage);
     void Opening(UI& aUi, IMenu& aMenu);
     [[nodiscard]] bool MapOpen() const;
-    [[nodiscard]] bool FillingSliders() const
-    {
-        return m_fillingSliders;
-    }
+    [[nodiscard]] static bool FillingSliders();
     void PlayerModel(bool aHide);
 
   private:
@@ -116,7 +113,6 @@ class Time final : public TimePort
         uint32_t flags{};
     };
     bool m_restorePending{};
-    std::atomic<bool> m_fillingSliders;
     std::map<std::string, ChangedMenu, std::less<>> m_changed;
 };
 } // namespace Coop::Native

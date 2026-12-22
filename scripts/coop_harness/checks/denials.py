@@ -1,8 +1,6 @@
 """What a refused swing and a lost race leave on each player's screen."""
 from . import Missing, compare_each, mounts
-from .combat import nearly_dead
 from .exchanges import identity
-from .inventory import point
 from .session import differences, field
 
 
@@ -19,48 +17,6 @@ def target(actors):
     if problems:
         raise Missing(" | ".join(problems))
     return owner
-
-
-def frozen(rows, wolf):
-    guest = field(rows, "guest", dict)
-    copy = field(guest, "victim", dict)
-    attacker = field(guest, "attacker", dict)
-    problems = differences(guest, dict(should_attack_kill=True, attack_target=field(copy, "form", int)), "[guest] ")
-    problems += differences(attacker, dict(form=0x14, ground=True, attacking=False, equipping=False), "[guest] ")
-    for who in ("host", "guest"):
-        victim = field(rows.get(who), "victim", dict)
-        problems += differences(victim, dict(life=wolf["life"], dead=False, process=who == "guest"), f"[{who}] wolf ")
-        problems += [f"[{who}] {p}" for p in nearly_dead(victim.get("health"), 5, strict=True)]
-    dz = point(attacker.get("position"), "attacker")[2] - point(copy.get("position"), "wolf")[2]
-    if abs(dz) >= 10:
-        problems.append(f"[guest] attacker {dz:+.1f} above wolf, need less than 10 apart")
-    return problems
-
-
-def recovered(rows, before, weapon_state):
-    def game(who):
-        row = field(rows, who, dict)
-        start = before[who]
-        controls = {key: field(start, key, int) for key in ("controls", "camera", "target")}
-        problems = differences(row, dict(blocked=False, **controls), f"[{who}] ")
-        expected = dict(instance=0, replaced=False, kill_actor=0, dying=1, deaths=1, settled=True)
-        if who == "host":
-            expected["killer"] = field(start["attacker"], "form", int)
-        problems += differences(row.get("watch"), expected, f"[{who}] wolf ")
-        for part in ("attacker", "victim"):
-            initial = field(start, part, dict)
-            clear = dict(form=field(initial, "form", int), life=field(initial, "life", int),
-                         pair=False, flag=False, synced=False, queued=False, clip_death=False)
-            if part == "victim":
-                clear.update(dead=True, lying=True, deferred=0)
-            else:
-                clear.update(dead=False, deferred=field(initial, "deferred", int))
-                if who == "guest":
-                    clear.update(attacking=False, equipping=False, weapon_state=weapon_state)
-            problems += differences(row.get(part), clear, f"[{who}] {part} ")
-        return problems
-
-    return compare_each(("host", "guest"), game)
 
 
 def ready_to_race(rows):

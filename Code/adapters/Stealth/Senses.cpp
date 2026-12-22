@@ -8,7 +8,6 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Stealth/Senses.h>
 #include <cmath>
-#include <core/ProfileTypes.h>
 #include <limits>
 
 namespace Coop::Native
@@ -49,7 +48,6 @@ bool Senses::Changed(ActorLife aPlayer)
 std::optional<Detection> Senses::Inspect(ActorLife aTarget) const
 {
     const auto view = Active();
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::witnesses);
     const auto* lists = ProcessLists::Get();
     if (!view || !lists || (lists->highActorHandleArray.length && !lists->highActorHandleArray.data))
         return {};
@@ -81,10 +79,8 @@ std::optional<Detection> Senses::Inspect(ActorLife aTarget) const
                                          (actor->flags1 & Actor::kPlayerTeammate) != 0,
                                          actor->GetCommandingActor() == target, actor->formID});
     }
-    POINTER_SKYRIMSE(CombatManager*, manager, 405246);
-    ENGINE_FUNCTION(lowest, 46877);
-    if (*manager.Get())
-        reading.stealth = lowest(*manager.Get(), target);
+    if (auto* manager = CombatManager::Get())
+        reading.stealth = manager->GetLowestStealthPoints(target);
     return reading;
 }
 

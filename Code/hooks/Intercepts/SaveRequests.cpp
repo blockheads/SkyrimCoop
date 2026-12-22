@@ -8,14 +8,12 @@
 #include <SaveLoadManager.h>
 #include <VersionDb.h>
 #include <intrin.h>
-#include <spdlog/spdlog.h>
 
 namespace Hooks
 {
 namespace
 {
 SaveRequestCallbacks s_callbacks{};
-const void* s_consoleReturn{};
 const void* s_journalReturn{};
 constexpr int32_t kSynchronous = 2;
 
@@ -34,11 +32,7 @@ SaveCall Source(int32_t aDevice, const void* apCaller)
         return SaveCall::Manual;
     }
     // 52923 tail-jumps. Inside 35533 the return address is different and the result is synchronous.
-    if (!apCaller)
-        return SaveCall::Manual;
-    if (apCaller == s_journalReturn)
-        return SaveCall::Journal;
-    return apCaller == s_consoleReturn ? SaveCall::Console : SaveCall::Manual;
+    return s_journalReturn && apCaller == s_journalReturn ? SaveCall::Journal : SaveCall::Manual;
 }
 
 bool Forward(SaveCall aCall, const char* apName = nullptr)
@@ -140,11 +134,6 @@ struct QueueSaveLoad : Hooks::Detour<35769>
 };
 
 Initializer s_requests([] {
-    s_consoleReturn = Engine::CallReturn(22940, SkyrimRuntime::ConsoleSaveReturn, 35727);
-    if (!s_consoleReturn)
-        spdlog::warn("No verified console save site for Skyrim {}. Console saves will run synchronously.",
-                     SkyrimRuntime::Name);
-
     if constexpr (SkyrimRuntime::JournalSaveReturn != 0)
     {
         s_journalReturn = Engine::VirtualReturn(82641, SkyrimRuntime::JournalSaveReturn, SkyrimRuntime::JournalSaveCall);
@@ -176,6 +165,6 @@ bool SaveInvocation::Run() const
 void RunDeferredSave(const DeferredSave& aSave)
 {
     if (s_callbacks.save)
-        s_callbacks.save(aSave.call, aSave.Replay(BGSSaveLoadManager::Get()), aSave.world);
+        s_callbacks.save(SaveCall::Journal, aSave.Replay(BGSSaveLoadManager::Get()), aSave.world);
 }
 } // namespace Hooks

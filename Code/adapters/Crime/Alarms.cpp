@@ -2,6 +2,7 @@
 #include <Crime.h>
 #include <Forms/TESFaction.h>
 #include <Forms/TESPackage.h>
+#include <Interface/Menus/LockpickingMenu.h>
 #include <Memory.h>
 #include <ScopedSet.h>
 #include <TES.h>
@@ -19,12 +20,6 @@ thread_local Actor* s_doer{};
 thread_local Actor* s_warned{};
 thread_local bool s_missingThief{};
 thread_local Actor* s_seen{};
-
-TESObjectREFR*& LockTarget()
-{
-    static const VersionDbPtr<TESObjectREFR*> target(406271);
-    return *target.Get();
-}
 
 int32_t StealValue(TESObjectREFR* apRef, const Quantity& aStack)
 {
@@ -226,7 +221,7 @@ bool Justice::LockCrime(void* apMenu, Engine::SignatureOf<51981>* apReal) const
         static_cast<CrimeEngine::LockpickMenu*>(apMenu)->Reported = true;
         return true;
     }
-    if (auto* target = LockTarget(); target && !target->IsTemporary())
+    if (auto* target = LockpickingMenu::Target(); target && !target->IsTemporary())
         world->input->Alarm({.player = Body(player, true), .lock = target->formID, .opening = opening});
     return false;
 }
@@ -244,7 +239,7 @@ bool Justice::TryLock(ActorLife aPlayer, uint32_t aLock)
         !ProcessLists::Get())
         return false;
     const ScopedSet scope(s_doer, thief.Get());
-    const ScopedSet active(LockTarget(), target);
+    const ScopedSet active(LockpickingMenu::Target(), target);
     CrimeEngine::LockpickMenu menu;
     ENGINE_FUNCTION(check, 51981);
     return check(&menu);

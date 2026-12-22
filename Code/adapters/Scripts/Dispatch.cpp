@@ -27,7 +27,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <core/ProfileTypes.h>
 #include <new>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -179,7 +178,7 @@ bool Dispatch::Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<st
     cause.quiet = aQuiet;
     const Invocation native{calls.get(), cause};
     const ScopedSet<const Invocation*> scope(s_active, &native);
-    return QueueReward(aReward, aQuiet, m_level, std::move(aCompleted));
+    return QueueReward(aReward, aQuiet, std::move(aCompleted));
 }
 
 bool Dispatch::RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> aResult)
@@ -419,7 +418,6 @@ MethodKind ClassifyMethod(BSScript::IFunction& aFunction, const BSScript::Object
 bool RunHere(ScriptCallbacks& aCalls, BSScript::IFunction& aFunction, BSScript::StackFrame& aTop,
              BSScript::Stack& aStack, BSScript::IVirtualMachine& aVm)
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::scriptMethod);
     const auto* object = aTop.self.GetObject();
     const auto kind = ClassifyMethod(aFunction, object ? object->pType : nullptr);
     if (!aTop.pPrevious)

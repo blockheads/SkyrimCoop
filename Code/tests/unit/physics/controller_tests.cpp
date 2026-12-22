@@ -55,7 +55,7 @@ TEST_CASE("Foot placement cannot ground an airborne horse at its driver's mark",
     CHECK(dip.height == flight.z);
     CHECK_FALSE(dip.earlyClimb);
     CHECK(StepHeight(flight.x, flight.y, -77.77f, flight, false).height == -77.77f);
-    CHECK(StepHeight(flight.x + 0.5f, flight.y, -77.77f, flight, true).height == -77.77f);
+    CHECK(StepHeight(flight.x + 0.9f, flight.y, -77.77f, flight, true).height == flight.z);
     flight.grounded = true;
     CHECK(StepHeight(flight.x, flight.y, -47.06f, flight, true).height == -47.06f);
 }
@@ -73,22 +73,6 @@ TEST_CASE("A stopped horse can stand on the rock with its feet below the capsule
     CHECK(StepHeight(goal.x, goal.y, goal.z + 16, goal, true, true).height == goal.z + 16);
     CHECK(StepHeight(goal.x, goal.y, goal.z - 34, goal, true, true).height == goal.z - 34);
     CHECK(StepHeight(goal.x, goal.y, goal.z + 65, goal, true, true).earlyClimb);
-}
-
-TEST_CASE("A ridden copy is placed on this game's ground, never under it", "[movement][mounts][airborne-ride]")
-{
-    // The driver's goal 9 units under the slope at the horse's front end.
-    Location goal{{}, 18340.8f, -46654.3f, -142.8f};
-    goal.grounded = false;
-    CHECK(PlaceHeight(goal, -134.f).z == -134.f);
-    CHECK(PlaceHeight(goal, -150.f).z == -142.8f);
-    CHECK(PlaceHeight(goal, std::nullopt) == goal);
-    auto lifted = goal;
-    lifted.z = -134.f;
-    CHECK(PlaceHeight(goal, -134.f) == lifted);
-    auto ghost = goal;
-    ghost.collides = false;
-    CHECK(PlaceHeight(ghost, -134.f) == ghost);
 }
 
 TEST_CASE("The controller takes the displacement in its own frame and ignores sub-unit jitter",

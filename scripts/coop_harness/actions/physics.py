@@ -9,10 +9,8 @@ import time
 from ..common import (
     BODY_TURN_TOLERANCE,
     BONE_APART,
-    BONE_ON_BODY,
     CREATED_ID,
     DOOR_CLOSING,
-    DOOR_OPEN,
     DOOR_OPENING,
     DYNAMIC_MOTIONS,
     FORM_DELETED,
@@ -34,11 +32,15 @@ from ..evidence import check, observing, require_reading, sample, until
 from ..comparisons import (
     CreatedKey,
     describe_world_differences,
+    differing,
     first_body,
     near,
     persistent_static,
+    host_change,
     reference_differences,
+    restored_fields,
     world_differences,
+    world_rows,
 )
 from ..utilities import log
 from ..objects import FlightTrace
@@ -58,43 +60,13 @@ def pressing(ctx, game, button):
             ctx.release(game, button)
 
 
-def engine_history(ctx, game, since):
-    try:
-        events, end = ctx.engine_events(game, since)
-    except GameCrash:
-        raise
-    except (TestFailure, KeyError, TypeError, ValueError) as error:
-        raise Inconclusive(f"[{game or 'host'}] engine events unavailable: {error}") from error
-    if type(end) is not int or not isinstance(events, list):
-        raise Inconclusive(f"[{game or 'host'}] unreadable engine event cursor")
-    return events, end
-
-
 def event_cursors(ctx):
-    return {game: engine_history(ctx, game, 0)[1] for game in GAMES}
-
-
-def events_since(ctx, game, since):
-    # ScriptEvents keeps consecutive sequence numbers even when it evicts old entries.
-    events, end = engine_history(ctx, game, since)
-    if (type(since) is not int or len(events) != end - since
-            or any(not isinstance(e, dict) or not e.get("kind") for e in events)):
-        raise Inconclusive(f"[{game or 'host'}] incomplete engine events from {since} to {end}")
-    return events
+    return {game: ctx.engine_events(game)[1] for game in GAMES}
 
 
 def player_position(ctx, game):
     with require_reading():
         return point(ctx.my_position(game), f"[{game or 'host'}] player position")
-
-
-def place_before(ctx, game, target, gap, **options):
-    try:
-        return ctx.place_before(game, target, gap, **options)
-    except GameCrash:
-        raise
-    except TestFailure as error:
-        raise Inconclusive(f"[{game or 'host'}] blocked approach to {target}: {error}") from error
 
 
 @contextlib.contextmanager
@@ -222,39 +194,16 @@ def describe_fields(fields):
     return "; ".join(f"{field} {text}" for field, text in fields.items())
 
 
-# What a change must show on both games after it and after the undo, and how many times the host's player activated
+# What opening a door must show on both games after it and after the undo, and how many times the host's player activated
 # it there: that activation is the host's own input, which the guest's door never runs.
-CHANGE_EVENTS = {"open": ((("open",), 1), (("open", "close"), 2))}
-
-
-def own_activation_left_out(events):
-    """The host's events less its own activations, each with the lock_changed straight after it: opening a door
-    with lock data re-sets the lock, unchanged (form-state.md; 20261220-042804: activate, lock_changed, open)."""
-    shared, after = [], False
-    for kind in events:
-        if kind != "activate" and not (after and kind == "lock_changed"):
-            shared.append(kind)
-        after = kind == "activate"
-    return shared
+OPENED, PUT_BACK = (("open",), 1), (("open", "close"), 2)
 
 
 def change_events(ctx, since, ref, name, expected=None):
     def read():
         return dict(host=ctx.object_events("", since[""], ref), guest=ctx.object_events("client", since["client"], ref))
 
-    def compare(row):
-        host, guest = row["host"], row["guest"]
-        if expected is None:
-            return {} if host == guest else {"events": f"{host} vs {guest}"}
-        (kinds, activations), shared = expected, own_activation_left_out(host)
-        problems = [] if shared == guest else [f"{shared} vs {guest}"]
-        if guest != list(kinds):
-            problems.append(f"guest {guest}, expected {list(kinds)}")
-        if host.count("activate") != activations:
-            problems.append(f"host activated {host.count('activate')} times, expected {activations}")
-        return {"events": "; ".join(problems)} if problems else {}
-
-    return change_result(ctx, f"[both] {ref:X} {name} events match", read, compare)
+    return change_result(ctx, f"[both] {ref:X} {name} events match", read, lambda row: bodies.changed_alike(row, expected))
 
 
 def undo_change(ctx, ref, before, undo, values, differences):
@@ -270,24 +219,6 @@ def undo_change(ctx, ref, before, undo, values, differences):
         differences["put back"] = describe_fields(left)
         for line in undo:
             ctx.console_on("client", line.format(**values))
-
-
-def host_change(name, before, now):
-    # An unrelated change flag or idle animation cannot prove the console action worked.
-    field = {"disable": "flags", "enable": "flags", "move": "position", "rotate": "rotation",
-             "open": "open_state", "add items": "items", "own": "owner"}.get(name, name)
-    if name in ("disable", "enable"):
-        changed = bool((before["flags"] ^ now["flags"]) & FORM_DISABLED)
-    elif name == "open":
-        changed = now.get("open_state") == DOOR_OPEN  # not while it still swings
-    else:
-        changed = field in reference_differences(before, now, chests_open=True)
-    return {} if changed else {"test": f"host {field} unchanged at {now.get(field)}"}
-
-
-def restored_fields(before, row):
-    # The host's own chest before and after: every item counts, open or not.
-    return {k: v for k, v in reference_differences(before, row, chests_open=True).items() if k != "changes"}
 
 
 def compare_worlds(ctx, label):
@@ -366,6 +297,28 @@ def knock(ctx, game, actor):
     return (ctx.actor_snapshot(game, actor).get("state") or {}).get("knock")
 
 
+def discard(ctx, game, ref):
+    """Takes a created reference out of that game. The console deletes it in the game that typed the line alone."""
+    for operation in ("disable", "markfordelete"):
+        with cleanup(ctx):
+            ctx.console_on(game, f"{ref:08X}.{operation}")
+
+
+def dropping(ctx, ref, in_air):
+    """Reads a dropped object on the host, waking it each second it sleeps `in_air`: a wake before its last setpos
+    landed does nothing."""
+    woken = time.monotonic()
+
+    def read():
+        nonlocal woken
+        body = ctx.body_of("", ref)
+        if body and body.get("awake") is False and in_air(body) and time.monotonic() > woken + 1:
+            ctx.player_command("", {"cmd": "wake", "ref": ref})
+            woken = time.monotonic()
+        return body
+    return read
+
+
 def dead_flag(ctx, game, actor):
     """True, False or None when that game cannot say."""
     return (ctx.actor_snapshot(game, actor).get("state") or {}).get("dead")
@@ -413,7 +366,7 @@ def follow_fall(ctx, owner, actor, other, copy):
 
 
 def persistent_statics(ctx, game, world, other):
-    """A plain save load can leave drawn walls under the world's persistent cell (Whiterun, 20261220-212027)."""
+    """A plain save load can leave drawn walls under the world's persistent cell (Whiterun)."""
     missing = [i for i, ref in other.items() if i < CREATED_ID and i not in world and ref.get("has_3d")
                and FORM_TYPE_NAMES.get(ref["type"]) == "STAT"]
     if not missing:
@@ -465,8 +418,8 @@ class PhysicsActions:
             return host, guest, host_again, guest_again
 
 
-    def shared_world_differences(ctx, idle_samples=IDLE_SAMPLES, awake=None, loosened=None):
-        """world_differences over the cells both games have loaded (the exterior grids around two players differ)."""
+    def shared_world_rows(ctx, idle_samples=IDLE_SAMPLES):
+        """world_rows over the cells both games have loaded (the exterior grids around two players differ)."""
         worlds = ctx.sample_worlds(idle_samples)
         cells = {r["cell"] for r in worlds[0].values()} & {r["cell"] for r in worlds[1].values()}
         if not cells:
@@ -483,34 +436,35 @@ class PhysicsActions:
         guest.update(persistent_statics(ctx, "client", worlds[1], host))
         # A chest the guest has open is compared item for item (it cannot say which, so all are).
         chests_open = "ContainerMenu" in ((ctx.game("client").read_status() or {}).get("menus") or [])
-        return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], awake=awake,
-                                 loosened=loosened, chests_open=chests_open)
+        return world_rows(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], chests_open)
 
 
-    def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE, host_moving=False):
+    def check_world(ctx, known=frozenset(), notes=None):
         """Compare shared cells. Ignore known fields and keep only differences lasting the full window. A body or node
         pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
-        in both games, then is compared the same way. One still awake after `settle` seconds fails as still moving.
-        host_moving (a scene Skyrim itself keeps in motion, asked for by the scenario): one still awake on the host
-        then is listed in ctx.not_compared instead; awake on the guest only, or asleep and apart, still fails.
-        ctx.loosened: the references the last reading let pass only because no game moved them."""
+        in both games, then is compared the same way. One still awake after WORLD_SETTLE seconds fails as still moving.
+        notes: takes what the last reading compared loosely, each with the reason."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
-        ctx.not_compared, ctx.loosened = [], []
+        loosened = []
+
+        def read(**options):
+            rows = ctx.shared_world_rows(**options)
+            loosened[:] = bodies.loosened(rows)
+            return differing(rows), {row.label: row.awake for row in rows}
+
         try:
-            awake = {}
-            quick = ctx.shared_world_differences(idle_samples=0, awake=awake, loosened=ctx.loosened)
+            quick, awake = read(idle_samples=0)
             start = time.monotonic()
             streaks, held = bodies.settling(quick, known, awake, {}, start, first=True)
             while streaks or held:
                 for ref in held:
                     seen[ref].append(awake.get(ref, (False, False)))
-                awake, ctx.loosened = {}, []
-                current = ctx.shared_world_differences(awake=awake, loosened=ctx.loosened)
+                current, awake = read()
                 readings.append(current)
                 now = time.monotonic()
                 streaks, held = bodies.settling(current, known, awake, streaks, now, was_held=held)
-                lasting = {key: text for key, (since, text) in streaks.items() if now > since + window}
-                if held and now <= start + settle:
+                lasting = {key: text for key, (since, text) in streaks.items() if now > since + WORLD_WINDOW}
+                if held and now <= start + WORLD_SETTLE:
                     continue
                 if held or len(lasting) == len(streaks):
                     for ref in held:
@@ -518,10 +472,7 @@ class PhysicsActions:
                     persistent = collections.defaultdict(dict)
                     for (ref, field), (_, text) in streaks.items():
                         persistent[ref][field] = text
-                    if host_moving:
-                        ctx.not_compared = bodies.host_moving(held, seen)
-                    moving = {ref: fields for ref, fields in held.items() if ref not in ctx.not_compared}
-                    for ref, fields in bodies.still_moving(moving, seen, settle).items():
+                    for ref, fields in bodies.still_moving(held, seen, WORLD_SETTLE).items():
                         persistent[ref].update(fields)
                     persistent = dict(persistent)
                     return persistent
@@ -530,10 +481,13 @@ class PhysicsActions:
         finally:
             sample(ctx, "lasting shared world differences",
                    dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
-                        not_compared=ctx.not_compared, loosened=ctx.loosened,
+                        loosened=loosened,
                         held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
                    describe_world_differences(persistent or {}))
-
+            if notes is not None:
+                for note in bodies.comparison_notes(loosened):
+                    log(note)
+                    notes.append(note)
 
     def pick_reference(ctx, refs, type_name, nth=0, where=lambda r: True):
         """The nth reference of that base type the host shows (enabled, with 3D), lowest ids first."""
@@ -587,7 +541,7 @@ class PhysicsActions:
 
     def object_events(ctx, instance, since, ref):
         """The object events since that number, by kind in order."""
-        events = events_since(ctx, instance, since)
+        events, _ = ctx.engine_events(instance, since, strict=True)
         return [e["kind"] for e in events if (e["kind"] in OBJECT_EVENTS and e.get("object") == ref)
                 or (e["kind"] == "container_changed" and ref in (e.get("from"), e.get("to")))]
 
@@ -633,7 +587,7 @@ class PhysicsActions:
                     differences.update(left)
                 else:
                     differences.update(ctx.guest_matches(ref))
-                    differences.update(change_events(ctx, since, ref, name, CHANGE_EVENTS.get(name, (None, None))[0]))
+                    differences.update(change_events(ctx, since, ref, name, OPENED if name == "open" else None))
                     if during:
                         differences.update(during())
             except Inconclusive as error:
@@ -644,7 +598,7 @@ class PhysicsActions:
                         undo_change(ctx, ref, before, undo, values, differences)
                 # Keep the undo's events in this window so they cannot enter the next change.
                 with cleanup(ctx):
-                    left = change_events(ctx, since, ref, "after restoration", CHANGE_EVENTS.get(name, (None, None))[1])
+                    left = change_events(ctx, since, ref, "after restoration", PUT_BACK if name == "open" else None)
                     if left:
                         differences["restore events"] = left["events"]
             return differences
@@ -707,8 +661,7 @@ class PhysicsActions:
             for game in GAMES:
                 with cleanup(ctx):
                     for ref in set(ctx.world_state(game)) - before[game]:
-                        ctx.console_on(game, f"{ref:X}.disable")
-                        ctx.console_on(game, f"{ref:X}.markfordelete")
+                        discard(ctx, game, ref)
 
 
     def body_of(ctx, instance, ref):
@@ -783,7 +736,7 @@ class PhysicsActions:
         else:
             target = ctx.resolve(target, instance)
         ctx.staged().append(("put_back", ctx.where_now([target])))
-        place_before(ctx, instance, target, 90 if how == "throw" else 140)
+        ctx.place_before(instance, target, 90 if how == "throw" else 140)
         ctx.face(instance, target)
         ctx.wait_until_settled(target, instance, timeout=15)
         me = player_position(ctx, instance)
@@ -886,7 +839,7 @@ class PhysicsActions:
         owners = chain([rest], iter(lies, None))
         until(ctx, f"[{other or 'host'}] copy {copy:X} lies as the owner's body",
               lambda: dict(rest=next(owners), copy=read(other, copy)),
-              lambda row: bodies.lying_now(row, len(rest["parts"]), DYNAMIC_MOTIONS, BONE_ON_BODY, BONE_APART), 10)
+              lambda row: bodies.lying_now(row, len(rest["parts"]), DYNAMIC_MOTIONS, BONE_APART), 10)
 
 
     def ragdoll_apart(ctx, host, guest, units=2.0, turn=0.05):

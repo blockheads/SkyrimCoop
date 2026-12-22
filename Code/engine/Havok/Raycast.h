@@ -18,6 +18,8 @@ struct RayHit
     uint32_t Layer{};     // the hit collision's layer (COL_LAYER)
     bool Simulated{};     // its body moves under physics: a loose item, debris
 };
+// The ray stopped at an actor's body, living or dead.
+[[nodiscard]] bool ActorHit(const RayHit& acHit) noexcept;
 // No value when the physics world or pick is unavailable. Passes through the player's own collision.
 std::optional<RayHit> CastRay(const float acFrom[3], const float acTo[3], uint32_t aLayer = 30, uint32_t aThrough = 0,
                             TESObjectCELL* apCell = nullptr) noexcept;

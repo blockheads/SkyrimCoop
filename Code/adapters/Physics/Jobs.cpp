@@ -2,15 +2,23 @@
 #include <NetImmerse/NiAVObject.h>
 #include <TESObjectREFR.h>
 #include <Functions/Graphics.h>
+#include <Functions/References.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 #include <PlayerCharacter.h>
+#include <ScopedSet.h>
 #include <adapters/Physics/Simulation.h>
 #include <algorithm>
 #include <cmath>
 
 namespace Coop::Native
 {
+namespace
+{
+// Skyrim is copying a moved body's node to its reference (19826). What it writes is no placement.
+thread_local bool t_followingNode{};
+} // namespace
+
 WorkerView<Simulation::Jobs>::Snapshot Simulation::Active() const
 {
     if (!m_enabled.load(std::memory_order_relaxed))
@@ -41,7 +49,7 @@ Simulation::Batch Simulation::Events::Take()
     return std::exchange(batch, {});
 }
 
-void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis, bool aFollowingNode) const
+void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis) const
 {
     const bool placed = (aFlags & TESObjectREFR::CHANGE_REFR_MOVE) != 0;
     if ((!placed && !(aFlags & TESObjectREFR::CHANGE_REFR_HAVOK_MOVE)) || !apForm ||
@@ -53,31 +61,30 @@ void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis, bool
         auto& event = jobs->events->batch.changed[apForm->formID];
         if (placed)
         {
-            event.followed = (event.placed ? event.followed : true) && aFollowingNode;
+            event.followed = (event.placed ? event.followed : true) && t_followingNode;
             event.placed = true;
             event.axis = aAxis;
         }
     }
 }
 
-void Simulation::FollowNode(const bhkNiCollisionObject* apObject, bool aBegin) const
+void Simulation::FollowNode(bhkNiCollisionObject* apObject, uint32_t aChanged, Engine::SignatureOf<19826>* apReal) const
 {
-    thread_local NiPoint3 t_node{};
-    auto* node = apObject ? apObject->sceneObject : nullptr;
+    auto* node = apObject->sceneObject;
+    const NiPoint3 from = node ? node->world.translate : NiPoint3{};
+    {
+        const ScopedSet following(t_followingNode, true);
+        apReal(apObject, aChanged);
+    }
     if (!node)
         return;
-    if (aBegin)
-    {
-        t_node = node->world.translate;
-        return;
-    }
     // The reference is written from the node. Only the fall rescue inside 19826 leaves it elsewhere.
     ENGINE_FUNCTION(referenceFor3D, 19750);
     const auto* object = referenceFor3D(node);
     if (!object || object->formType != FormType::Reference)
         return;
     const auto& at = object->position;
-    const float apart = std::hypot(at.x - t_node.x, at.y - t_node.y, at.z - t_node.z);
+    const float apart = std::hypot(at.x - from.x, at.y - from.y, at.z - from.z);
     if (apart <= 0.f)
         return;
     if (const auto jobs = Active())

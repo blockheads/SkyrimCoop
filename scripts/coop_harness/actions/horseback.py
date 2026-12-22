@@ -4,46 +4,30 @@ The host keeps each horse's NPC registration. The driver's game moves it."""
 import math
 from contextlib import contextmanager
 
-from .actors import discard_spawn, spawn_actor, spawn_session
-from .mounts import FLANK_GAP, body, fade, forward, player_copy, position, screen, world
-from .physics import place_before
+from .actors import spawn_actor, spawn_session
+from .mounts import FLANK_GAP, body, fade, player_copy, screen, world
+from .physics import discard
 from .travel import starting_cell
 from ..checks import rides
 from ..checks.inventory import equals, point
 from ..checks.session import field
-from ..common import ACTIVATE_KEY, HOME_CELL, HORSE, INN_DOOR_OUTSIDE, INSTANCE, OUTDOOR_CELL
-from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
+from ..common import ACTIVATE_KEY, HOME_CELL, HORSE, INN_DOOR_OUTSIDE, INSTANCE
+from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 
-RIVERWOOD = (OUTDOOR_CELL,)
 PLAINS = ("Whiterun plains", "cow Tamriel 0 -4")
 ARRIVAL_GAP = 500  # Actor::FastTravel 40445 puts the horse beside its rider's destination
 
 
 @contextmanager
-def horse_for(ctx, rider, *, at=PLAINS):
+def horse_for(ctx, rider):
     """A free horse beside the host for one player to ride. Afterwards it is gone and the party is home."""
-    ctx.both_go(*at)
+    ctx.both_go(*PLAINS)
     ride = RoundTrip(ctx, INSTANCE[rider])
     try:
         yield ride
     finally:
         ride.restore()
-
-
-def roundtrip(ctx, riding_game="client", *, cross_border=False, leave=False, follow=False):
-    """One whole ride for the interactive mount_roundtrip verb."""
-    with horse_for(ctx, screen(riding_game), at=PLAINS if cross_border or follow else RIVERWOOD) as ride:
-        ride.board()
-        if follow:
-            ride.host_fast_travels()
-            ride.expect_horse_beside_rider()
-        if cross_border:
-            ride.cross_border()
-        if leave:
-            ride.disconnect()
-        else:
-            ride.dismount()
 
 
 @contextmanager
@@ -73,7 +57,7 @@ class PartyHorse:
         ctx, game = self.ctx, INSTANCE[who]
         with observing(f"[{who}] horse's heading"):
             yaw = math.degrees(point(self.seen_by(who)["rotation"], "horse rotation")[2])
-        place_before(ctx, game, "horse", FLANK_GAP, bearing=(yaw + (90 if who == "host" else -90)) % 360)
+        ctx.place_before(game, "horse", FLANK_GAP, bearing=(yaw + (90 if who == "host" else -90)) % 360)
         ctx.use(game, "horse")
         ctx.wait_seated(game)
         ctx.passenger_seated(game, "horse")
@@ -99,7 +83,6 @@ class RoundTrip:
         self.horse = self.subject = None
         self.pressed = False
         self.travelled = False
-        self.left = False
 
     def board(self):
         ctx = self.ctx
@@ -162,38 +145,6 @@ class RoundTrip:
         until(self.ctx, "rider and horse agree with their copies after the trip", self.ctx.check_desync,
               lambda issues: rides.while_riding(issues, self.subject, self.driver), 10)
 
-    def cross_border(self):
-        ctx, game = self.ctx, self.game
-        for reach, direction in rides.border_routes(position(ctx, game)):
-            try:
-                bearing = ctx.clear_way(game, [direction], reach)
-                break
-            except GameCrash:
-                raise
-            except TestFailure:
-                continue
-        else:
-            raise Inconclusive("no clear mounted route across the cell border")
-        form = self.copy if self.driver == "guest" else self.horse
-        ctx.console_on(game, f"{form:08X}.setangle z {bearing}")
-        ctx.console_on(game, f"player.setangle z {bearing}")
-        start = forward(ctx, game, bearing, "the mounted player rides across an exterior cell border",
-                        rides.crossed, 30)
-
-        def locations():
-            horse = self.mount(self.observer, writer=False)["horse"]
-            return dict(horse=horse, rider=position(ctx, game), start=start)
-
-        stopped = until(ctx, "observer's horse follows the rider across the border", locations, rides.followed, 10)
-        check(ctx, "rode at least 100 units", stopped,
-              lambda row: rides.distance_ridden(row["rider"], row["start"], 100))
-
-    def disconnect(self):
-        self.left = True
-        self.ctx.disconnect_client()
-        until(self.ctx, "disconnected rider's horse returns to the host", lambda: self.mount("host"),
-              lambda row: rides.handed_back(row, "host"), 10)
-
     def dismount(self):
         ctx = self.ctx
         player = check(ctx, "before dismount", body(world(ctx, self.game), 0x14), rides.riding)
@@ -208,22 +159,13 @@ class RoundTrip:
 
     def restore(self):
         ctx, game = self.ctx, self.game
-        departed = False
         with cleanup(ctx):
-            # A departing guest can already be back at the main menu.
-            if self.left:
-                with observing("guest connection"):
-                    departed = not field(ctx.game_state("client"), "online", bool)
-            if not departed:
-                player = check(ctx, "rider before cleanup", body(world(ctx, game), 0x14), rides.riding)
-                if player["riding"]:
-                    if not self.pressed:
-                        ctx.tap_key(game, ACTIVATE_KEY)
-                    until(ctx, f"[{self.driver}] player off for cleanup", lambda: body(world(ctx, game), 0x14),
-                          lambda row: equals(row.get("riding"), False, "riding"), 15, setup=True)
-        if departed:
-            with cleanup(ctx):
-                ctx.rejoin_client()
+            player = check(ctx, "rider before cleanup", body(world(ctx, game), 0x14), rides.riding)
+            if player["riding"]:
+                if not self.pressed:
+                    ctx.tap_key(game, ACTIVATE_KEY)
+                until(ctx, f"[{self.driver}] player off for cleanup", lambda: body(world(ctx, game), 0x14),
+                      lambda row: equals(row.get("riding"), False, "riding"), 15, setup=True)
         if self.horse is not None:
             # A reused form number is not ours to disable.
             expected = dict(role="own", ridden=False)
@@ -232,7 +174,7 @@ class RoundTrip:
             with cleanup(ctx):
                 until(ctx, "[host] horse returned for cleanup", lambda: body(world(ctx, ""), self.horse),
                       lambda row: rides.actor_problems(row, "horse", **expected), 10, setup=True)
-                discard_spawn(ctx, self.horse)
+                discard(ctx, "", self.horse)
         with cleanup(ctx):
             ctx.both_go(HOME_CELL)
             saved = ctx.save_game("", "PartyMountCleanup")

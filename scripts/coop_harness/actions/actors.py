@@ -2,18 +2,18 @@
 import math
 import os
 import time
+from contextlib import contextmanager
 
 from ..checks import Missing, actors
 from ..checks.inventory import equals
 from ..checks.visits import status_view
-from ..common import CREATED_ID, STAGE_DEPTH
+from ..common import CREATED_ID, INSTANCE, STAGE_DEPTH
 from ..comparisons import distance
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from ..game import between_visits
 from .magic import reading
-
-PLACE_AGAIN = 2.0  # seconds off the stage before a spawn is placed there again
+from .physics import discard
 
 
 def copy_reading(ctx, game, form, key, **details):
@@ -162,10 +162,25 @@ def copy_on_stage(ctx, session_id, goal):
     return copy
 
 
-def discard_spawn(ctx, npc):
-    for operation in ("disable", "markfordelete"):
-        with cleanup(ctx):
-            ctx.console_on("", f"{npc:08X}.{operation}")
+def stack_extras(ctx, game, holder, item):
+    """The extra data types of each of the holder's stacks of that item."""
+    reply = ctx.game(game).rpc({"cmd": "stack_extras", "object": holder, "item": item}, timeout=10) or {}
+    if reply.get("ok") is not True or not isinstance(reply.get("stacks"), list):
+        raise Missing(reply.get("error", "no stack_extras reply"))
+    return [stack.get("types") if isinstance(stack, dict) else None for stack in reply["stacks"]]
+
+
+@contextmanager
+def host_npc(ctx, base, **options):
+    """One host NPC on the stage: its form on the host, session id and guest form. Every copy must match its owner before
+    it goes, unless the run has already failed."""
+    npc, session, copy = ctx.spawn_host_npc(base, **options)
+    try:
+        yield npc, session, copy
+    except BaseException:
+        discard(ctx, "", npc)
+        raise
+    ctx.remove_host_npc(npc)
 
 
 class ActorsActions:
@@ -180,17 +195,8 @@ class ActorsActions:
 
     def copy_of(ctx, instance, session_id, timeout=15):
         """The loaded copy in this game of the given session actor."""
-        def matches():
-            status = ctx.game(instance).read_status(live=True) or {}
-            copies = status.get("actors")
-            if not isinstance(copies, dict) or not isinstance(status.get("player"), dict):
-                raise Missing("no loaded player or copy list")
-            if any(not isinstance(row, dict) or type(row.get("session_id")) is not int for row in copies.values()):
-                raise Missing("missing copy session id")
-            return {form: row.get("has_3d") for form, row in copies.items() if row["session_id"] == session_id}
-
-        found = until(ctx, f"[{instance or 'host'}] shows actor {session_id:X}", matches, actors.loaded_copy, timeout)
-        return int(next(iter(found)))
+        return until(ctx, f"[{instance or 'host'}] shows actor {session_id:X}",
+                     lambda: session_copy_reading(ctx, instance, session_id, "has_3d"), lambda row: row["problems"], timeout)["form"]
 
     def stage_spot(ctx):
         """Where scenarios put their NPC: the middle of the hall behind the host (the two home spots are
@@ -204,34 +210,23 @@ class ActorsActions:
 
 
     def spawn_host_npc(ctx, base, restrained=False, goal=None):
-        """Spawn on the stage and return host form, session id and guest form."""
+        """Spawn on the stage and return host form, session id and guest form. Its own AI cannot walk it off meanwhile."""
         npc = spawn_actor(ctx, base)
         try:
             session_id = spawn_session(ctx, npc)
-            if restrained:
-                ctx.console_on("", f"{npc:08X}.setrestrained 1")
+            ctx.console_on("", f"{npc:08X}.setrestrained 1")
             goal = goal or ctx.stage_spot()
             start = check(ctx, f"[host] position of {npc:X}", ctx.host_npc_state(npc).get("position"),
                           actors.positioned, setup=True)
             ctx.place("", f"{npc:08X}", goal, start)
-            placed = [time.monotonic()]
-
-            def position():
-                # Its own AI can walk it off the stage at once (an unrestrained wolf runs at its target): place again.
-                at = ctx.host_npc_state(npc).get("position")
-                try:
-                    off = actors.staged(at, goal, vertical=True)
-                except Missing:
-                    return at
-                if off and time.monotonic() > placed[0] + PLACE_AGAIN:
-                    ctx.place("", f"{npc:08X}", goal, at)
-                    placed[0] = time.monotonic()
-                return at
-
-            until(ctx, "[host] NPC on the stage", position, lambda at: actors.staged(at, goal, vertical=True), 10, setup=True)
-            return npc, session_id, copy_on_stage(ctx, session_id, goal)
+            until(ctx, "[host] NPC on the stage", lambda: ctx.host_npc_state(npc).get("position"),
+                  lambda at: actors.staged(at, goal, vertical=True), 10, setup=True)
+            copy = copy_on_stage(ctx, session_id, goal)
+            if not restrained:
+                ctx.console_on("", f"{npc:08X}.setrestrained 0")
+            return npc, session_id, copy
         except BaseException:
-            discard_spawn(ctx, npc)
+            discard(ctx, "", npc)
             raise
 
     def spawn_beside_host(ctx, base):
@@ -241,7 +236,7 @@ class ActorsActions:
             ctx.copy_of("client", spawn_session(ctx, npc))
             return npc
         except BaseException:
-            discard_spawn(ctx, npc)
+            discard(ctx, "", npc)
             raise
 
     def freeze(ctx, instance, actor, frozen=True):
@@ -304,8 +299,7 @@ class ActorsActions:
         if not ctx.FAILING and (problems := ctx.check_desync()):
             raise ctx.failure(f"desync before removing {npc:08X}: " + " | ".join(problems))
         ctx.dismiss_follower(npc)
-        ctx.console_on("", f"{npc:08X}.disable")
-        ctx.console_on("", f"{npc:08X}.markfordelete")
+        discard(ctx, "", npc)
 
 
     def hold_clip_loads(ctx, instance, held=True):
@@ -352,15 +346,9 @@ class ActorsActions:
         """Some stack of `item` on `holder` in that game holds extra data of type `extra` (harness stack_extras; 22
         worn, 61 cannot wear, 142 outfit item), within `timeout`; with `beside`, another stack holds exactly
         those types (its twin once un-worn). Its stacks' types."""
-        def held():
-            reply = ctx.game(instance).rpc({"cmd": "stack_extras", "object": holder, "item": item}, timeout=10) or {}
-            if reply.get("ok") is not True or not isinstance(reply.get("stacks"), list):
-                raise Missing(reply.get("error", "no stack_extras reply"))
-            return [stack.get("types") if isinstance(stack, dict) else None for stack in reply["stacks"]]
-
         what = f" beside one of {beside}" if beside is not None else ""
         return until(ctx, f"[{instance or 'host'}] {holder:X}'s {item:X} has a stack with extra {extra}{what}",
-                     held, lambda stacks: actors.stack_extra(stacks, extra, beside), timeout)
+                     lambda: stack_extras(ctx, instance, holder, item), lambda stacks: actors.stack_extra(stacks, extra, beside), timeout)
 
     def expect_no_double_free(ctx, instance):
         """Check the engine's history since boot, including the recording precondition."""
@@ -378,14 +366,6 @@ class ActorsActions:
             raise ctx.failure(f"[{instance or 'host'}] animation file job resumed during the observation")
         return reply["loads"]
 
-
-    def wait_clip_load(ctx, instance, kind=47, timeout=30, more_than=0):
-        """Waits for more than `more_than` live clip loads of that set kind queued in that game (hold_clip_loads
-        first); returns them."""
-        return until(ctx, f"[{instance or 'host'}] a new queued clip load into set {kind}",
-                     lambda: actors.live_loads(ctx.queued_clip_loads(instance), kind),
-                     lambda loads: [] if len(loads) > more_than else [f"{len(loads)} live, expected over {more_than}"],
-                     timeout)
 
     def copy_goes_while_turn_loads(ctx, base="000A2C8E"):
         """The host's NPC turns to walk and goes the moment the guest's copy queued that turn's clips through our held
@@ -506,10 +486,9 @@ class ActorsActions:
     def party_names(ctx):
         """Every name a player sees, on both games: each character's own, its copy on the other game, the rosters, the
         party panels, and each NPC copy against its owner (docs/re/systems/names.md)."""
-        games = {"host": "", "guest": "client"}
-        status = {label: ctx.game(instance).read_status(live=True) or {} for label, instance in games.items()}
+        status = {label: ctx.game(instance).read_status(live=True) or {} for label, instance in INSTANCE.items()}
         names = {}
-        for label, instance in games.items():
+        for label, instance in INSTANCE.items():
             actors = status[label].get("actors")
             if not isinstance(actors, dict) or not isinstance((status[label].get("game") or {}).get("players"), list):
                 raise Inconclusive(f"[{label}] missing copy list or roster")
@@ -531,18 +510,6 @@ class ActorsActions:
         names["npcs"] = npcs
         return names
 
-
-    def party_names_wrong(ctx, names, *, panels=("host", "guest")):
-        return actors.names_wrong(names, panels=panels)
-
-    def expect_names_agree(ctx, seconds=5.0, *, panels=("host", "guest")):
-        """Every visible row must agree even on a quiet HUD."""
-        def problems(names):
-            return actors.names_wrong(names, panels=panels)
-
-        if seconds <= 0:
-            return check(ctx, "names disagree", ctx.party_names(), problems)
-        return until(ctx, "party names agree", ctx.party_names, problems, seconds)
 
     def disconnect_client(ctx):
         """The client leaves the session like a player quitting."""

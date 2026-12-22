@@ -2,11 +2,12 @@
 import unittest
 from unittest.mock import call, patch
 
+from .offline import Failed as Failure
 from .actions import corpses as dead, magic as play, party_aggro as foes, shouts, spells as story, vampire_lord as lord
 from .actions.combat import CombatActions
 from .checks import Missing, corpses, fights, magic
-from .common import FIREBOLT, FLAMES, STORM_CALL, STORM_CALL_BOLT
-from .errors import Inconclusive, TestFailure as Failure
+from .common import FIREBOLT, FLAMES, STORM_CALL, STORM_CALL_BOLT, TAB_KEY
+from .errors import Inconclusive
 from .scenarios.combat import (
     client_beast_form_stays_client, compass_enemies_on_guest, flames_client_hits_host_npc, guest_angers_ally_party_enemy,
     guest_drags_dead_host, guest_eye_is_hosts, guest_loot_menu_follows_corpse, guest_trips_platform_guard, host_dies_guest_still_fought,
@@ -52,7 +53,6 @@ class Visuals(unittest.TestCase):
             with self.subTest(guest=guest), self.assertRaisesRegex(Failure, error):
                 flames_client_hits_host_npc.run(ctx)
             ctx.stop_casting.assert_called_once_with("guest")
-            ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_missing_visuals_cannot_prove_the_fire_went_out(self):
         for host, guest in (([[7], []], [None]), ([[7], None], [[7], []]), ([[7], []], [[7], None])):
@@ -84,26 +84,19 @@ class BeastForm(unittest.TestCase):
 
     def test_event_kind_spell_and_caster_are_checked_on_the_same_event(self):
         fields = dict(caster=20, spell=33)
-        first = dict(seq=1, kind="spell_cast", caster=21, spell=33)
-        second = dict(seq=2, kind="spell_cast", caster=20, spell=34)
-        row = dict(since=1, next=4, events=[first, second], truncated=False)
-        self.assertTrue(magic.event_problems(row, "spell_cast", fields))
-        with self.assertRaises(Missing):
-            magic.event_problems(dict(row, truncated=True), "spell_cast", fields)
-        row["events"].append(dict(seq=3, kind="spell_cast", **fields))
-        self.assertFalse(magic.event_problems(row, "spell_cast", fields))
-        with self.assertRaises(Missing):
-            magic.event_problems(dict(row, since=4), "spell_cast", fields)
+        others = [dict(caster=21, spell=33), dict(caster=20, spell=34)]
+        self.assertTrue(magic.event_problems(others, "spell_cast", fields))
+        self.assertFalse(magic.event_problems([*others, fields], "spell_cast", fields))
 
     def test_quest_sequence_retains_the_prepress_cursor_including_zero(self):
         ctx = context()
         events = [dict(seq=0, kind="magic_effect_apply", effect=story.WEREWOLF_CHANGE_EFFECT, target=20),
                   dict(seq=1, kind="quest_start", quest=story.PLAYER_WEREWOLF_QUEST),
                   dict(seq=2, kind="magic_effect_apply", effect=story.WEREWOLF_TRANSFORM_VISUAL, target=20)]
-        rpc = ctx.game.return_value.rpc
-        rpc.side_effect = [dict(ok=True, events=events, next=3, truncated=False)] * 3 + [dict(ok=True, current_stage=1)]
+        ctx.engine_events.return_value = events, 3
+        ctx.game.return_value.rpc.return_value = dict(ok=True, current_stage=1)
         story.watch_change(ctx, "client", 0)
-        self.assertEqual(rpc.call_args_list[:3], [call(dict(cmd="engine_events", since=0))] * 3)
+        self.assertEqual(ctx.engine_events.call_args_list, [call("client", 0, strict=True)] * 3)
 
     def test_copy_replacement_is_resolved_in_one_snapshot(self):
         ctx = context(2)
@@ -125,9 +118,10 @@ class BeastForm(unittest.TestCase):
         for who, game, other in (("guest", "client", ""), ("host", "", "client")):
             ctx = context()
             ctx.race_of.return_value = 2
+            ctx.engine_events.return_value = [], 5
             ranks = {game: 0, other: 0}
             with self.subTest(who=who), patch.object(story, "prepare_change"), patch.object(story, "selected"), \
-                    patch.object(story, "event_mark", return_value=5), patch.object(story, "watch_change") as watch, \
+                    patch.object(story, "watch_change") as watch, \
                     patch.object(story, "wait_for_race") as race, patch.object(story, "advance"), \
                     patch.object(story, "quest_running", return_value=False), \
                     patch.object(story, "werewolf_rank", side_effect=lambda ctx, g: ranks[g]), \
@@ -244,7 +238,8 @@ class Shouts(unittest.TestCase):
 
     def test_full_charge_releases_on_missing_frames(self):
         ctx = context()
-        with patch.object(play, "event_mark", return_value=1), patch.object(play, "frame", side_effect=[1, 100]), \
+        ctx.engine_events.return_value = [], 1
+        with patch.object(play, "frame", side_effect=[1, 100]), \
                 self.assertRaisesRegex(Failure, "120"):
             play.three_words(ctx, "client", 35, "cast")
         ctx.press.assert_called_once_with("client", "shout")
@@ -254,10 +249,9 @@ class Shouts(unittest.TestCase):
         ctx = context()
         game = ctx.game.return_value
         game.read_status.side_effect = [dict(frames=dict(frames=frame)) for frame in (88, 208)]
-        game.rpc.side_effect = [dict(ok=True, next=7), dict(ok=True, next=8, truncated=False, events=[
-            dict(kind="spell_cast", seq=7, caster=20, spell=35)])]
+        ctx.engine_events.side_effect = [([], 7), ([dict(kind="spell_cast", seq=7, caster=20, spell=35)], 8)]
         play.three_words(ctx, "client", 35, "cast")
-        self.assertEqual(game.rpc.call_args_list, [call(dict(cmd="engine_events", since=v)) for v in (0, 7)])
+        self.assertEqual(ctx.engine_events.call_args_list, [call("client"), call("client", 7, strict=True)])
         ctx.press.assert_called_once_with("client", "shout")
         ctx.release.assert_called_once_with("client", "shout")
 
@@ -307,7 +301,7 @@ class PartyFights(unittest.TestCase):
             return {"host": dict(in_combat=target), "the guest game's copy": dict(in_combat=copy),
                     "guest": dict(in_combat=bystander), "the host game's copy": dict(in_combat=its_copy)}
 
-        # party-aggro-host-first 2026-12-17: the wolf after the host has not detected the guest (level -7).
+        # The wolf after the host has not detected the guest (level -7).
         self.assertFalse(fights.fight_with(rows(True, True, False, False), "host", -7))
         self.assertFalse(fights.fight_with(rows(True, True, True, True), "host", -7))
         self.assertEqual(fights.fight_with(rows(True, True, False, False), "host", 58),
@@ -324,7 +318,7 @@ class PartyFights(unittest.TestCase):
 
     def test_the_bystander_s_wait_meets_skyrim_s_gate_beside_an_owner_or_its_fight_and_the_party_s_otherwise(self):
         native, party = foes.NATIVE_WAIT_REFUSAL, foes.WAIT_REFUSAL
-        # party-aggro-host-first 2026-12-17: the undetected host met 40443's refusal beside the owner wolf; the
+        # The undetected host met 40443's refusal beside the owner wolf; the
         # undetected guest got the menu beside its copy, the detected guest the refusal.
         for who, listed, menu, error in (("host", False, None, None), ("guest", True, None, None),
                                          ("guest", False, 1, None),
@@ -347,13 +341,12 @@ class PartyFights(unittest.TestCase):
                 opened.assert_called_once_with(ctx, game, False)
                 self.assertEqual(pick.call_args_list, [call(ctx, game, 1)] if menu and not error else [])
 
-    def test_a_new_hud_line_is_one_shown_after_the_cursor(self):
-        line = foes.NATIVE_WAIT_REFUSAL
-        self.assertFalse(fights.shown_since(dict(messages=["a", line], shown=9), 8, line))
-        self.assertTrue(fights.shown_since(dict(messages=[line, "a"], shown=9), 8, line))
-        self.assertTrue(fights.shown_since(dict(messages=[line], shown=9), 9, line))
-        with self.assertRaises(Missing):
-            fights.shown_since(dict(messages=None, shown=9), 8, line)
+    def test_a_lost_hud_line_is_no_proof_that_skyrim_let_the_guest_wait(self):
+        ctx = context()
+        ctx.player_command.side_effect = [dict(messages=[], shown=3)] + [dict(messages=["later"] * 32, shown=40)] * 3
+        with patch.object(foes, "open_rest"), patch.object(foes, "menu_hours", return_value=1), \
+                self.assertRaisesRegex(Inconclusive, "HUD history lost"):
+            foes.bystander_cannot_wait(ctx, "guest")
         with self.assertRaises(Missing):
             fights.wait_answer(True, False, None)
 
@@ -426,7 +419,6 @@ class PartyFights(unittest.TestCase):
             self.assertEqual([c.args[2] for c in shown.call_args_list], [body[first][0], body[stronger][0]])
             holds.assert_called_once_with(ctx, 11, forms[stronger])
             self.assertEqual((regen.call_count, fighting.call_count, peace.call_count), (2, 1, 1))
-            self.assertIn(call("", "0000000B.markfordelete"), ctx.console_on.call_args_list)
 
     def test_the_party_reading_resolves_each_games_own_copy(self):
         def body(active, rate):
@@ -539,9 +531,10 @@ class Bodies(unittest.TestCase):
     def test_clothes_go_to_the_guest_alone_and_the_menu_is_closed_after(self):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
-        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"12": dict(dead=True)}
         ctx.menus.return_value = {"ContainerMenu"}
+        ctx.game.return_value.read_status.return_value = dict(menus=[])
         ctx.item_count.return_value = 3
         before = dict(corpse=1, copy=1, guest=0, record=0, host=0)
         after = dict(corpse=0, copy=0, guest=1, record=1, host=0)
@@ -551,13 +544,13 @@ class Bodies(unittest.TestCase):
             ctx.menu_entries.return_value = listed["entries"]
             guest_loot_menu_follows_corpse.run(ctx)
         ctx.loot.assert_called_once_with("client", 12, "Clothes")
-        ctx.tap_key.assert_called_once_with("client", dead.TAB_KEY)
+        ctx.tap_key.assert_called_once_with("client", TAB_KEY)
         with patch.object(dead.Loot, "clothes", side_effect=[before, dict(after, host=1, copy=1)]), \
                 self.assertRaisesRegex(Failure, "copy 1, expected 0.*host 1, expected 0"):
             guest_loot_menu_follows_corpse.run(ctx)
 
     def test_the_raised_zombie_is_read_through_the_one_copy_its_session_has_now(self):
-        # reanimated-npc-stands-on-copies 20261219-170624, -191849: the raise retires the dead body's copy (DBC) and the
+        # The raise retires the dead body's copy (DBC) and the
         # guest shows a new one (DBD); copy_of right after the raise still found DBC, so every later read was of DBC.
         session, old, new = 0x80000000FF00082A, 0xFF000DBC, 0xFF000DBD
         up = dict(state=dict(dead=False), mod=dict(runtime=dict(life_state=corpses.REANIMATED)), placement={})
@@ -565,16 +558,15 @@ class Bodies(unittest.TestCase):
         host = dict(world={"17": up})
         loaded = dict(session_id=session, has_3d=True)
         guests = [dict(actors={str(old): loaded, str(new): loaded}, world={str(old): lying, str(new): up}),
-                  dict(actors={str(new): dict(session_id=session)}, world={str(new): up}),
                   dict(actors={str(new): dict(loaded, has_3d=False)}, world={str(new): up}),
                   dict(actors={str(new): loaded, "20": dict(session_id=1, has_3d=True)}, world={str(new): up}),
                   dict(actors={}, world={})]
         zombie = dead.Zombie(context(), 17, session, old)
         for guest, problems, copy in (
-                (guests[0], ["guest shows 2 copies of the zombie, expected 1"], old),
-                (guests[1], ["guest copy FF000DBD of the zombie not loaded (has_3d None)"], old),
-                (guests[2], ["guest copy FF000DBD of the zombie not loaded (has_3d False)"], old),
-                (guests[3], [], new), (guests[4], ["guest shows 0 copies of the zombie, expected 1"], new)):
+                (guests[0], [f"guest zombie: multiple copies: ['{old}', '{new}']"], old),
+                (guests[1], ["guest zombie: FF000DBD has no model"], old),
+                (guests[2], [], new), (guests[3], ["guest zombie: no copy with this session id"], new)):
+            zombie.ctx.actors_on.return_value = guest["actors"]
             with patch.object(dead, "status", side_effect=lambda _, game: guest if game else host):
                 rows = zombie.bodies()
             self.assertEqual(corpses.raised(rows), problems)
@@ -601,13 +593,13 @@ class Bodies(unittest.TestCase):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
         ctx.copy_of.return_value = 44
-        ctx.host_npc_state.return_value = dict(dead=True)
-        ctx.actors_on.return_value = {"12": dict(dead=True), "44": dict(dead=True)}
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+        ctx.actors_on.return_value = {"44": dict(session_id=2, has_3d=True)}
         body = dict(state=dict(dead=False), mod=dict(runtime=dict(life_state=4)), placement=dict(position=[0, 0, 0]))
         world = {form: body for form in ("20", "11", "44")}
         # 12 is the dead body's copy, which the guest retires (pair-2 09:24: FF000DBD stayed dead, FF000DBE rose).
         world["12"] = dict(body, state=dict(dead=True), mod=dict(runtime=dict(life_state=2)))
-        ctx.game.return_value.read_status.return_value = dict(world=world, actors={"44": dict(session_id=2, has_3d=True)})
+        ctx.game.return_value.read_status.return_value = dict(world=world)
         with patch.object(dead, "player_copy", return_value=91):
             reanimated_npc_stands_on_copies.run(ctx)
         ctx.reanimate.assert_called_once_with(11)
@@ -626,7 +618,7 @@ class Bodies(unittest.TestCase):
     def test_the_wolf_is_let_go_when_the_hold_breaks(self):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
-        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"12": dict(dead=True)}
         ctx.carry.side_effect = Failure("holding broke")
         with patch.object(dead, "pelvis", return_value=[0, 0, 0]), self.assertRaisesRegex(Failure, "holding broke"):
@@ -638,14 +630,15 @@ class Bodies(unittest.TestCase):
     def test_each_player_drags_the_other_and_the_victim_comes_back(self):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
-        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"12": dict(dead=True)}
-        ctx.hold_respawn.return_value = 31
         ctx.kill_player.side_effect = [91, 92]
         ctx.death_state.return_value = dict(down=True)
-        with patch.object(dead, "pelvis", side_effect=[[0, 0, 0], [80, 0, 0]]), patch.object(dead, "wait_down") as back:
+        with patch.object(dead, "pelvis", side_effect=[[0, 0, 0], [80, 0, 0]]), patch.object(dead, "wait_down") as back, \
+                patch.object(dead, "party_held_in_combat") as fight:
             guest_drags_dead_host.run(ctx)
-        self.assertEqual([c.kwargs for c in ctx.kill_player.call_args_list], [dict(attacker="client", behind=31), dict(attacker="", behind=31)])
+        self.assertEqual([c.kwargs for c in ctx.kill_player.call_args_list], [dict(attacker="client"), dict(attacker="")])
+        self.assertEqual(fight.call_args_list, [call(ctx, "client"), call(ctx, "")])
         self.assertEqual(ctx.drags_dead_player.call_args_list, [call("client"), call("")])
         self.assertEqual([(c.args[1], c.args[4]) for c in back.call_args_list], [("", False), ("client", False)])
         # The wolf's only: drags_dead_player compares the players' bodies itself.

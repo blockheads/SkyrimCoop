@@ -5,7 +5,8 @@ import subprocess
 import time
 from contextlib import contextmanager
 
-from ..errors import Inconclusive
+from .magic import frame
+from ..errors import GameCrash, Inconclusive, TestFailure
 from ..objects import AnimTrace
 from ..common import (
     CASTER_CHARGED,
@@ -18,7 +19,6 @@ from ..common import (
     WEAPON_DRAWN,
     WEAPON_SHEATHED,
 )
-from ..comparisons import distance
 from ..game import player_loaded
 from ..utilities import log
 
@@ -124,18 +124,6 @@ class InputActions:
         return set(ctx.shown_copy_subjects(actors))
 
 
-    def comes_to_rest(ctx, read, still=0.5, within=2.0):
-        """A wait_for predicate: the position `read()` returns, once it has moved less than `within`
-        units for `still` seconds."""
-        seen = {"since": time.monotonic(), "at": None}
-        def rested():
-            at = read()
-            if seen["at"] is None or distance(at, seen["at"]) > within:
-                seen.update(since=time.monotonic(), at=at)
-            return time.monotonic() - seen["since"] >= still and at
-        return rested
-
-
     def show(ctx, observer, observed):
         """With --hold, turns the observer's camera toward the actor under test."""
         if ctx.HOLD and (target := observed(ctx.actors_on(observer))) is not None:
@@ -213,7 +201,7 @@ class InputActions:
 
     def ready_weapon_riding(ctx, instance, state, what):
         """Ready Weapon on a mount: the rider's graph sets no IsEquipping, takes no attack until its draw's clip sends
-        attackStop (measured 2026-11-28: weaponDraw, then attackStop 0.9 s later; a click between is not taken), and
+        attackStop (weaponDraw, then attackStop 0.9 s later; a click between is not taken), and
         no Ready Weapon until its sheathe's sends Unequip_Out. Read in a trace of its own player, nested in any open."""
         with AnimTrace(ctx, "ready-weapon-riding", {instance: {0x14: "me"}}, video=False) as trace:
             pressed = time.time()
@@ -293,14 +281,13 @@ class InputActions:
 
 
     def game_frame(ctx, instance):
-        _game = ctx.game(instance)
-        return ((_game.read_status() or {}).get("frames") or {}).get("frames", 0)
+        return frame(ctx, instance)
 
 
-    def place_before(ctx, instance, target, gap, bearing=None, position=None):
+    def place_before(ctx, instance, target, gap, bearing=None, position=None, rise=None):
         """The player stands `gap` units from `target`, facing it (yaw and pitch, in the same frame), on a spot the plugin
         checked with rays: a floor under it, headroom, nothing between it and the target. A blocked bearing gives way to
-        the nearest clear one (logged); none clear fails, naming what blocked each. Returns the plugin's answer (its
+        the nearest clear one (logged); none clear is inconclusive, naming what blocked each. Returns the plugin's answer (its
         `bearing` is where the player stands) once it stands on the ground
         and has landed: the move leaves its character controller in
         the air for a moment, and a draw or a cast started then, or during the landing animation the
@@ -310,14 +297,21 @@ class InputActions:
         request = {"cmd": "place", "target": ctx.resolve(target, instance), "distance": gap}  # a handle replays, a form id may not
         if bearing is not None:
             request["bearing"] = bearing  # its side of the target (0 north, 90 east): two players apart
+        if rise is not None:
+            request["rise"] = rise  # the most its floor may be above the target
         if position is not None:
             request = {"cmd": "place", "target": request["target"], "position": list(position)}  # a spot the caller checked
-        placed = ctx.player_command(instance, request)
-        if bearing is not None and abs((placed.get("bearing", bearing) - bearing + 180) % 360 - 180) > 1:
-            log(f"[{instance or 'host'}] bearing {bearing:.0f} from {target:X} is blocked: stands at {placed['bearing']:.0f} instead")
-        ctx.wait_for(f"[{instance or 'host'}] stands on the ground", lambda: ctx.game_frame(instance) >= moved + 3
-                 and ctx.local_player(instance).get("character_state") == ON_GROUND
-                 and not ctx.graph_bools(instance, "bInJumpState")["bInJumpState"], 5)
+        try:
+            placed = ctx.player_command(instance, request)
+            if bearing is not None and abs((placed.get("bearing", bearing) - bearing + 180) % 360 - 180) > 1:
+                log(f"[{instance or 'host'}] bearing {bearing:.0f} from {request['target']:X} is blocked: stands at {placed['bearing']:.0f} instead")
+            ctx.wait_for(f"[{instance or 'host'}] stands on the ground", lambda: ctx.game_frame(instance) >= moved + 3
+                     and ctx.local_player(instance).get("character_state") == ON_GROUND
+                     and not ctx.graph_bools(instance, "bInJumpState")["bInJumpState"], 5)
+        except GameCrash:
+            raise
+        except TestFailure as error:
+            raise Inconclusive(f"[{instance or 'host'}] blocked approach to {request['target']:X}: {error}") from error
         return placed
 
 
@@ -392,16 +386,6 @@ class InputActions:
         return bool((ctx.player_snapshot(instance).get("state") or {}).get("sneaking"))
 
 
-    def copy_sneaking(ctx, observer):
-        """The observer's copy of the other player: its sneaking flag (what detection reads), or None."""
-        _game = ctx.game(observer)
-        status = _game.read_status() or {}
-        target = ctx.other_player(status.get("actors", {}))
-        if target is None:
-            return None
-        return bool((((status.get("world") or {}).get(str(target)) or {}).get("state") or {}).get("sneaking"))
-
-
     def sneak(ctx, instance, down):
         """The player presses Sneak (a toggle) until it is sneaking (`down`) or standing."""
         if ctx.sneaking(instance) != down:
@@ -413,13 +397,6 @@ class InputActions:
         _game = ctx.game(instance)
         world = (_game.read_status() or {}).get("world") or {}
         return (((world.get(str(form_id)) or {}).get("state")) or {}).get("sit_sleep")
-
-
-    def copy_casting(ctx, spell, expected):
-        def check(actors):
-            target = ctx.other_player(actors)
-            return target is not None and (actors[str(target)]["casting"][RIGHT_HAND] == spell) == expected
-        return check
 
 
     def game_window(ctx, instance):

@@ -2,12 +2,13 @@
 from contextlib import contextmanager
 from time import monotonic
 
-from .actors import discard_spawn
+from .actors import host_npc
 from .combat import npc_health, player_copy, wait_down
+from .crime import hud
 from .magic import frame, reading, status
-from .population import DELPHINE, ORGNAR
+from ..checks.population import DELPHINE, ORGNAR
 from .world import menu_hours, open_rest, pick_hours
-from ..checks import crime, fights
+from ..checks import OTHER, crime, fights
 from ..checks.combat import expected, frames
 from ..common import FIREBOLT, HOME_CELL, INN, INN_DOOR_OUTSIDE, INSTANCE, LYDIA, SPELL_GAP, WOLF
 from ..errors import Inconclusive, cleanup
@@ -75,15 +76,10 @@ class Foe:
         until(self.ctx, f"the NPC is the {who}'s enemy",
               lambda: self.ctx.crime_command("", "reaction", actor=self.npc, target=player), crime.enemy, 10)
 
-    def expect_same_on_both(self):
-        """Every body the two games share, once the NPC stands still."""
-        if problems := self.ctx.check_desync():
-            raise self.ctx.failure("after the fight: " + " | ".join(problems))
-
     def expect_fight_with(self, target):
         """The player it is after is in the fight on both games. The other one's native flag agrees with its copy's and
         is set once the NPC detects that player, as Skyrim sets it; R7 for that player is the party's gates."""
-        bystander = fights.OTHER[target]
+        bystander = OTHER[target]
 
         def read():
             rows = party(self.ctx)
@@ -109,11 +105,8 @@ class Foe:
 
 @contextmanager
 def foe(ctx, base, **options):
-    npc, _, copy = ctx.spawn_host_npc(base, **options)
-    try:
+    with host_npc(ctx, base, **options) as (npc, _, copy):
         yield Foe(ctx, npc, copy)
-    finally:
-        discard_spawn(ctx, npc)
 
 
 @contextmanager
@@ -290,14 +283,11 @@ def bystander_cannot_wait(ctx, who):
     the guest, its own flag. Otherwise the menu opens, it confirms an hour and the party's gate (Rest.cpp) refuses it."""
     game = INSTANCE[who]
 
-    def hud():
-        return ctx.player_command(game, {"cmd": "hud_messages"})
-
-    shown = hud().get("shown")
+    shown = hud(ctx, game).get("shown")
     open_rest(ctx, game, False)
 
     def answer():
-        return dict(native=not fights.shown_since(hud(), shown, NATIVE_WAIT_REFUSAL),
+        return dict(native=NATIVE_WAIT_REFUSAL in crime.new_lines(hud(ctx, game), shown),
                     menu=menu_hours(ctx, game) is not None)
 
     row = until(ctx, f"[{who}] Wait answers", answer,
@@ -329,12 +319,8 @@ def bystander_cannot_fast_travel(ctx, who):
     def read():
         return {other: ctx.system_chat(INSTANCE[other]) for other in INSTANCE} | dict(cell=ctx.player_cell(game))
 
-    def refused(row):
-        problems = [f"[{other}] {problem}" for other in INSTANCE
-                    for problem in fights.refused(row[other], before[other], TRAVEL_REFUSAL)]
-        return problems + ([] if row["cell"] == cell else [f"the {who} left cell {cell} for {row['cell']}"])
-
-    until(ctx, f"both games refuse the {who}'s fast travel", read, refused, 5)
+    until(ctx, f"both games refuse the {who}'s fast travel", read,
+          lambda row: fights.travel_refused(row, before, cell, TRAVEL_REFUSAL), 5)
 
 
 def expect_party_at_peace(ctx):

@@ -2,11 +2,11 @@
 game frees the list behind them twice, which once crashed the guest."""
 from ...actions.held_copies import (
     expect_nothing_freed_twice,
-    expect_wilhelm_wears_one_of_two,
     heap_watched,
     host_loads_the_party,
     party_leaves_him_behind,
     party_visits_vilemyr_inn,
+    wilhelm_is_forced_into_his_outfit,
 )
 
 
@@ -21,7 +21,7 @@ TESTS = ("test_v1_evidence",)
 def run(ctx):
     with heap_watched(ctx):
         party_visits_vilemyr_inn(ctx)
-        expect_wilhelm_wears_one_of_two(ctx)
+        wilhelm_is_forced_into_his_outfit(ctx)
         party_leaves_him_behind(ctx)
         host_loads_the_party(ctx)
         expect_nothing_freed_twice(ctx)

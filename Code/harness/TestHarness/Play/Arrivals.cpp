@@ -1,9 +1,9 @@
 #include <Forms/TESObjectCELL.h>
+#include <Interface/UI.h>
 #include <NetImmerse/NiAVObject.h>
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <TestHarness/Play/Arrivals.h>
-#include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <chrono>
 #include <copy/CopyTypes.h>
@@ -50,7 +50,7 @@ void ObserveArrivals()
 {
     // Arrived: in a new cell, with its 3D, and its loading screen gone.
     if (auto* player = PlayerCharacter::Get();
-        player && player->parentCell && player->GetNiNode() && !EngineCalls::IsMenuOpen("Loading Menu"))
+        player && player->parentCell && player->GetNiNode() && !UI::Get()->GetMenuOpen("Loading Menu"))
         if (const auto cell = player->parentCell->formID; cell != s_cell)
         {
             s_cell = cell;

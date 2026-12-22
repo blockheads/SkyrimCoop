@@ -3,7 +3,6 @@ import time
 from contextlib import contextmanager, nullcontext
 
 from ..checks import Missing, dialogue, interface, markers, menus
-from ..checks.interface import spoken
 from ..checks.session import differences
 from ..common import (
     ENTER_KEY,
@@ -16,9 +15,9 @@ from ..common import (
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
-from .dialogue import frame, input_state
+from .dialogue import input_state
 from .inventory import open_menus, wait_menu
-from .magic import reading
+from .magic import frame, reading
 
 
 @contextmanager
@@ -102,14 +101,8 @@ class InterfaceActions:
         ctx.tap_key(instance, ENTER_KEY)
         wait_chat(ctx, instance, open=False)
 
-    def chat_has(ctx, instance, name, text):
-        return spoken(ctx.chat(instance)["lines"], name, text)
-
     def map_status(ctx, instance):
         return reading(ctx, instance, "map_status")
-
-    def map_marker(ctx, instance):
-        return ctx.map_status(instance).get("pin")
 
     def map_trip(ctx, cell):
         """Wait for the new cell and both installed copies before opening a map."""
@@ -121,12 +114,6 @@ class InterfaceActions:
             until(ctx, f"[{game or 'host'}] arrived in {cell} with the party",
                   lambda: dict(ctx.map_status(game), input=input_state(ctx, game)),
                   lambda row: markers.arrived(row, old), 60, setup=True)
-
-    def map_takes_input(ctx, instance):
-        try:
-            return not menus.world_map(_map_view(ctx, instance))
-        except Missing:
-            return False
 
     def open_world_map(ctx, instance):
         """M opens the remembered view. Return from a remembered local view with L."""
@@ -198,9 +185,6 @@ class InterfaceActions:
         until(ctx, f"[{instance or 'host'}] the map takes input", lambda: _map_view(ctx, instance), menus.world_map, 5)
         _close_map(ctx, instance)
 
-    def same_marker(ctx, marker, placed):
-        return bool(marker and placed) and not markers.pin({"pin": marker}, True, placed)
-
     def compass_enemies(ctx, instance="client"):
         """Count CompassMarkerEnemy movie frames, or None while the HUD is unreadable."""
         root = "_root.HUDMovieBaseInstance"
@@ -213,7 +197,3 @@ class InterfaceActions:
         if any(type(f) not in (int, float) for f in [enemy, *frames]):
             return None
         return {"enemies": frames.count(enemy), "markers": int(count)}
-
-    def expect_compass_enemies(ctx, count=1, instance="client", seconds=10.0):
-        return until(ctx, f"[{instance or 'host'}] the compass shows {count} enemies",
-                     lambda: ctx.compass_enemies(instance), lambda row: markers.enemy_count(row, count), seconds)

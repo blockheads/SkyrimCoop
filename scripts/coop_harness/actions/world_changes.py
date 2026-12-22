@@ -1,16 +1,15 @@
 """Every kind of change the host can make to a reference in the cell, compared on both games and put back."""
 from contextlib import contextmanager
 
-from .inventory import chest_list
+from .inventory import list_texts
+from .menus import opened_container
 from .physics import compare_worlds, describe_fields
 from ..checks import Missing, menus as rules
-from ..common import GOLD, ITEM_LISTS, TAB_KEY, WORLD_CHANGES
-from ..errors import Inconclusive, cleanup
+from ..common import GOLD, ITEM_LISTS, WORLD_CHANGES
+from ..errors import Inconclusive
 from ..evidence import until, sample
 
 CHANGES = {name: row for name, *row in WORLD_CHANGES}
-# A container's contents reach a guest who has it open (HostHolders::Refresh): the guest watches the coins come and go.
-VIEWED = {"add items": (GOLD, "Gold")}
 
 
 @contextmanager
@@ -19,19 +18,6 @@ def shared_world(ctx):
     world = SharedWorld(ctx)
     yield world
     world.report()
-
-
-# The pickpocket verb's ContainerMenu list path (ItemsListHolder.List_mc answers the same, 20261220-0449).
-ITEM_NAMES = ITEM_LISTS + ".ItemsList.entryList"
-
-
-def list_texts(ctx, game, menu):
-    """An open menu's entry texts in one request (harness menu_texts): one request an entry, the player's own
-    inventory too, outlasted the check's 3 s (20261219-193827)."""
-    reply = ctx.game(game).rpc({"cmd": "menu_texts", "menu": menu, "path": ITEM_NAMES}) or {}
-    if reply.get("ok") is not True or not isinstance(reply.get("value"), list):
-        raise Missing(f"[{game or 'host'}] {menu} entries unreadable ({reply.get('error', reply.get('value'))!r})")
-    return reply["value"]
 
 
 class SharedWorld:
@@ -52,10 +38,11 @@ class SharedWorld:
         try:
             # As the cell is now: a door an earlier change locked has lock data since.
             refs = self.ctx.world_state("")
-            if change not in VIEWED:
+            if change != "add items":
                 fields = self.ctx.world_change_reaches_guest(change, *CHANGES[change], refs)
             else:
-                with self.guest_views(self.ctx.pick_reference(refs, *CHANGES[change][0]), *VIEWED[change]) as shown:
+                # A container's contents reach a guest who has it open (HostHolders::Refresh).
+                with self.guest_views(self.ctx.pick_reference(refs, *CHANGES[change][0]), GOLD, "Gold") as shown:
                     fields = shown("before")
                     fields.update(self.ctx.world_change_reaches_guest(change, *CHANGES[change], refs,
                                                                       during=lambda: shown("after the change")))
@@ -83,7 +70,7 @@ class SharedWorld:
                 # The text is the bare name: each stack's count is its own field, read for these entries only.
                 named = [i for i, text in enumerate(entries) if rules.entry_matches(text, name)]
                 row = dict(named=named,
-                           counts=[ctx.menu_var("client", "ContainerMenu", f"{ITEM_NAMES}.{i}.count") for i in named],
+                           counts=[ctx.menu_var("client", "ContainerMenu", f"{ITEM_LISTS}.ItemsList.entryList.{i}.count") for i in named],
                            held=dict(player=ctx.item_count("client", 0x14, item),
                                      container=ctx.container_items("client", ref).get(item, 0)))
                 problems = rules.stacks_shown(row, name)
@@ -92,21 +79,12 @@ class SharedWorld:
             sample(ctx, label, row, problems)
             return {f"menu {when}": "; ".join(problems)} if problems else {}
 
-        try:
-            ctx.activate_on("client", ref)
-            chest_list(ctx, "client")
-            # The list state reads 2 before its entries can be read (20261220-042804, 044312: no length 0.1 s
-            # later). Wait for a readable list, not for any contents; each comparison is still one reading.
+        with opened_container(ctx, "client", ref):
+            # The list state reads 2 before its entries can be read (no length for
+            # 0.1 s). Wait for a readable list, not for any contents; each comparison is still one reading.
             until(ctx, "[guest] the chest's entries can be read", lambda: list_texts(ctx, "client", "ContainerMenu"),
                   lambda entries: [], 5)
             yield shown
-        finally:
-            with cleanup(ctx):
-                # Only an open ContainerMenu: Tab with none open would open the journal.
-                if "ContainerMenu" in ctx.menus("client"):
-                    ctx.tap_key("client", TAB_KEY)
-                    until(ctx, "[guest] the container's menu closes",
-                          lambda: "ContainerMenu" not in ctx.menus("client"), lambda shut: [] if shut else ["still open"], 5)
 
     def expect_new_object_reaches_guest(self):
         try:

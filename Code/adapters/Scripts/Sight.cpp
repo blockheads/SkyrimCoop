@@ -5,7 +5,6 @@
 #include <adapters/Scripts/CallScope.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Players.h>
-#include <core/ProfileTypes.h>
 
 namespace Coop::Native
 {
@@ -28,7 +27,6 @@ bool Visible(Actor* apViewer, TESObjectREFR* apTarget)
 
 std::optional<bool> Dispatch::See(SightTarget aTarget, const std::optional<ActorKey>& aCopy)
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::sight);
     auto* player = PlayerCharacter::Get();
     if (!Active() || !player)
         return {};

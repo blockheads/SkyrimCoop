@@ -177,7 +177,7 @@ All five now call `Real` directly from `Hook` on pass-through paths, using stack
 slots on `Hook`'s stack (keeping the existing intrusive `thread_local` pointers with zero heap
 allocation), or returning `std::nullopt` from `CheckItem`'s callback so `&Real` is only invoked
 when our callback actually rewrites the condition (where the callback frame intentionally keeps the
-stack `[ours]`). `test_coop_harness.py` (`LockOrderPassThroughTests`) enforces this invariant.
+stack `[ours]`). `test_lock_orders.py` (`LockOrderPassThroughTests`) enforces this invariant.
 
 Lock audit — none of our locks can be held when `Real` runs in any of the five changed hooks or the
 four newly-listed pass-through hooks:
@@ -308,20 +308,20 @@ Read in IDA 1.7.104. `Main::Update` (36564) runs a frame in three steps. Most re
 a job's, and these steps decide whether the two can meet:
 
 1. **Before the jobs:**
-   - our main loop hook's tasks, at 36564's entry: `BetweenFrames`, the harness's boot `coc`, `MainLoopTasks`;
+   - our main loop hook's tasks, at 36564's entry: `BetweenFrames`, the harness's boot `coc`, `MainLoopTasks`, the
+     console's lines;
    - then the frame's events, at 0x14065890a (`ProcessEvents_Internal`), where a save load runs (442580 > 35600).
 2. **Jobs released:** `JobListManager::StartFrameJobs` (35408, called at 0x140658b0f) sets job mode 1 and wakes
    the job threads, and only when the game is unpaused. From here, AI updates, `Job_Post_process`, the cell
-   animations and `bhkWorld::Step` run on job threads. The main thread meanwhile runs, among other things,
-   `Console::RunQueuedCommands` at 0x140659311.
+   animations and `bhkWorld::Step` run on job threads, beside the rest of the main thread's frame.
 3. **Jobs joined:** `JobListManager::WaitFrameJobs` (35409, called at 0x14065932f) waits on the jobs' event with no
    timeout before the frame ends.
 
 A main-thread side from step 1 against a job side cannot overlap. Such a report is history, not a wait. The
 checker's overlap counts confirm it ("N asks, 0 contended, 0 live"), and a real overlap is reported "live".
 
-Only a main-thread side from step 2 can meet a job. Of those, the console is the one the harness drives, which is
-why a cell change from the console runs paused (`EngineCalls::RunConsoleCommand`).
+Only a main-thread side from step 2 can meet a job. Skyrim runs console lines there. We run them in step 1
+([console.md](console.md#lines-run-between-frames)).
 
 Example: `guest-joins-elsewhere`, 2026-12-18, the guest. Seven reports came from one actor's list lock against its
 alias array lock:

@@ -25,7 +25,7 @@ enum class ActorStep : uint8_t
 };
 [[nodiscard]] ActorStep DecideActorStep(ActorJob aJob, ActorMode aMode, bool aDriving, bool aFollowing);
 // A package put in an actor's running slot (38959), past the package pick: a scene's package action (24244).
-[[nodiscard]] bool TakesPackage(ActorStep aChoose, bool aIdle);
+[[nodiscard]] bool TakesPackage(ActorStep aChoose, bool aEmptySlot, bool aIdle);
 
 [[nodiscard]] bool ReadDeparture(const ActorSource& aSource, bool aReplaced);
 [[nodiscard]] NpcDeparture LastKnownPlace(ActorLife aBody, const NpcDeparture& aDeparture);

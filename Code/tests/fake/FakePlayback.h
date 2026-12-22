@@ -75,17 +75,13 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::map<SubjectId, LocalStep> controllerSteps;
     std::set<SubjectId> sliding;
     std::map<SubjectId, float> floor;
-    // This game's highest ground under a body's footprint (GroundUnder); a grounded step stands on it unless `floor`
-    // says otherwise. A body placed under it is pushed out at the 50 m/s cap (79188) in the next physics step.
+    // A body that overlaps the world is pushed out at the 50 m/s cap (79188).
     static constexpr float kThrowSpeed = 3500.f;
-    std::map<SubjectId, float> ground;
-    std::map<SubjectId, float> sunk;
     std::vector<float> throws;
-    [[nodiscard]] std::optional<float> GroundUnder(const ActorKey& aKey, const Location&) const override
-    {
-        const auto it = ground.find(aKey.body.actor);
-        return it != ground.end() && Resolve(aKey.body.actor) == aKey ? std::optional{it->second} : std::nullopt;
-    }
+    // Horses over sloping ground. One carried through the air by placement alone keeps the tilt its feet had on the
+    // ground (43690), and its long capsule comes down with an end in the slope (native-mounts-bank, 2026-12-22).
+    std::set<SubjectId> slopes;
+    std::set<SubjectId> bent;
     std::map<SubjectId, float> footPlacement;
     std::map<SubjectId, ActorKey> earlyClimbs;
     std::vector<TravelStep> moves;
@@ -119,6 +115,15 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::map<SubjectId, GraphPoint> graphs;
     std::vector<GraphPoint> restores;
     std::map<SubjectId, std::vector<GraphProp>> props;
+    // The type of the package in an actor's running slot, which 38959 fills.
+    static constexpr uint8_t kDoNothing = 27, kScenePackage = 18;
+    std::map<SubjectId, uint8_t> running;
+    void PutPackage(SubjectId aActor, uint8_t aType);
+    // The package an interruption put aside in the actor's extra data. A save carries it.
+    std::map<SubjectId, uint8_t> stored;
+    bool crashed{};
+    // An unloading actor's interrupt ends (37474). 39187 puts the stored package back and reads the slot unchecked.
+    void EndInterrupt(SubjectId aActor);
     std::vector<GraphOperation> operations;
     std::vector<std::pair<uint16_t, GraphVariables>> events;
     std::vector<float> steps;
@@ -165,7 +170,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         if (exits.Write(aActor, Sit(id), aReplayed, !distant.contains(id), Cell(id)))
             sits[id] = aReplayed;
     }
-    // 39912 with 0 and no furniture: its leave branch needs a nonzero sit, and puts the bones back.
+    // 39912 with 0 and no furniture: its leave branch needs a nonzero sit, and puts the bones and the collision back.
     void LeaveSeat(SubjectId aActor)
     {
         if (Sit(aActor) == 0)
@@ -173,6 +178,8 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         ++seatLeaves;
         sits[aActor] = 0;
         saddleBones.erase(aActor);
+        if (const auto at = positions.find(aActor); at != positions.end())
+            at->second.collides = true;
     }
     // An exit clip's end (42835): near, 39912 while the sit is 1-4; offscreen only a plain 0.
     void ExitClipEnds(SubjectId aActor)

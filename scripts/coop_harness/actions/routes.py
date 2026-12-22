@@ -6,17 +6,15 @@ from .exchanges import exchanges
 from .followers import follows, recruited, wait_destination, watch_arrival
 from .travel import arrival, arrival_view, arrivals_cursor, arrivals_since, fade, starting_cell, walk_back, walk_off_stack
 from .world import calendars
-from ..checks import Missing, travel, world
+from ..checks import OTHER, PLAYERS, Missing, travel, world
 from ..checks.exchanges import door_events, guest_door
 from ..checks.inventory import equals
 from ..checks.session import differences
-from ..checks.travel import PLAYERS
 from ..common import HOME_CELL, INN, INN_DOOR_INSIDE, INN_DOOR_OUTSIDE
 from ..errors import cleanup
 from ..evidence import check, until
 from .magic import status
 
-OTHER = {"host": "guest", "guest": "host"}
 ARRIVAL_GAP = 500.0  # both players from the door that a script names
 
 
@@ -45,6 +43,10 @@ class PartyTrip:
 
     def go_to(self, cell, command=None):
         self.ctx.both_go(cell, command)
+
+    def go_where_fast_travel_works(self):
+        """No predator lives at this farm: the map refuses the whole party's trip while one player fights."""
+        self.go_to("Chillfurrow Farm", "cow Tamriel 6 -3")
 
     def look_apart(self):
         self.ctx.look_apart()

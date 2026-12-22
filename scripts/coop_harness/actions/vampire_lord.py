@@ -5,9 +5,9 @@ from contextlib import contextmanager
 
 from . import arrival, native_pairs, native_save, pickup, population
 from .magic import reading, script_frames, selected, status
-from ..checks import magic as spells, visits
+from ..checks import PLAYERS, magic as spells, visits
 from ..checks.combat import expected
-from ..checks.magic import GARMENT as GARMENT, GROUND, HOVER, LORD, OBSERVER, STAGE
+from ..checks.magic import GROUND, HOVER, LORD, OBSERVER, STAGE
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 from ..common import HOME_CELL, SKYRIM_VERSION, WINDOWS
@@ -107,7 +107,7 @@ class VampireLord:
     def read(self, last, state):
         ctx, world = self.ctx, self.world
         last.clear()
-        games = {who: status(ctx, who) for who in pickup.PLAYERS}
+        games = {who: status(ctx, who) for who in PLAYERS}
         last["worlds"] = {who: (game.get("session") or {}).get("world") for who, game in games.items()}
         if any(value and value != world for value in last["worlds"].values()):
             check(ctx, "Vampire Lord world changed", last["worlds"],
@@ -159,12 +159,12 @@ def prepare_stage(ctx):
         person = reading(ctx, who, "character")
         return dict(perks=person.get("perks"), spells=person.get("spells"))
 
-    for who in pickup.PLAYERS:
+    for who in PLAYERS:
         until(ctx, f"[{who}] Dawnguard startup", lambda: grants(who), visits.grants, 30, setup=True)
     pickup.connect(ctx)
     world = native_save.wait_world(ctx)
     arrival.healthy(ctx)
-    people = {who: reading(ctx, who, "character") for who in pickup.PLAYERS}
+    people = {who: reading(ctx, who, "character") for who in PLAYERS}
     original = {who: person.get("race") for who, person in people.items()}
     check(ctx, "fresh characters without Vampire Lord powers",
           dict(races=original, spells=people["guest"].get("spells")),

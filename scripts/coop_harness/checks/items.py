@@ -1,9 +1,8 @@
 """Whose an item is: the party's, a player's own, or the merchant's it was sold to."""
-from . import Missing, compare_each, difference
+from . import PLAYERS, compare_each, difference, Missing
 from .inventory import balances, counts, has_ref, integer, number, raw_count
 from .menus import price
 
-PLAYERS = ("host", "guest")
 MARK = "[Q] "
 
 

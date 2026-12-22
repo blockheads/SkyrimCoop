@@ -1,29 +1,22 @@
 """The guest operates scripted objects in the host's world."""
 from contextlib import contextmanager
 
-from .physics import place_before
+from .physics import pressing
+from .world import script_state
 from .inventory import count_now, guest_record
-from ..checks import Missing, ownership as objects, world
+from ..checks import PLAYERS, ownership as objects, world
 from ..checks.actors import guest_copy
 from ..checks.inventory import counts, equals
 from ..checks.session import field
 from ..common import (
     CLAW_RINGS, DOOR_CLOSED, DOOR_OPEN, HALLDIR_STAFF, HOME_CELL, REBELS_CAIRN_CELL, RED_EAGLE_SWORD, SECRET_DOOR,
-    SOLJUND_CELL, SOLJUND_FIRE, SOLJUND_FIRE_DAMAGE, SOLJUND_SCRIPT, SOLJUND_TRIGGER, SWORD_BOX, SWORD_IN_STONE,
+    SOLJUND_CELL, SOLJUND_FIRE, FIRE_DAMAGE, SOLJUND_SCRIPT, SOLJUND_TRIGGER, SWORD_BOX, SWORD_IN_STONE,
 )
 from ..comparisons import pose_difference, reference_differences
 from ..errors import cleanup
 from ..evidence import check, observing, sample, until
 
-PLAYERS = ("host", "guest")
 RING_SCRIPT = "HallofStoriesDiskScript"
-
-
-def script_state(ctx, game, ref, script):
-    # An empty state on a bound script is meaningful. An unanswered command is not a state.
-    reply = ctx.game(game).rpc({"cmd": "script_state", "object": ref, "script": script}) or {}
-    state = reply.get("state")
-    return state.lower() if reply.get("ok") is True and isinstance(state, str) else None
 
 
 @contextmanager
@@ -33,7 +26,7 @@ def sword_door(ctx):
     try:
         ctx.both_go(REBELS_CAIRN_CELL)
         for who in PLAYERS:
-            place_before(ctx, who, SECRET_DOOR, 400)
+            ctx.place_before(who, SECRET_DOOR, 400)
         door = SwordDoor(ctx)
         check(ctx, "the secret door starts closed and nobody has the sword", door.read_start(),
               lambda row: objects.starting_door(row, DOOR_CLOSED), setup=True)
@@ -143,7 +136,7 @@ def fire_statue(ctx):
     try:
         ctx.both_go(SOLJUND_CELL)
         statue = FireStatue(ctx)
-        place_before(ctx, "guest", SOLJUND_TRIGGER, 200)
+        ctx.place_before("guest", SOLJUND_TRIGGER, 200)
         yield statue
     finally:
         for who in PLAYERS:
@@ -161,14 +154,10 @@ class FireStatue:
 
     def guest_walks_into_trigger(self):
         ctx = self.ctx
-        ctx.press("guest", "forward")
-        try:
+        with pressing(ctx, "guest", "forward"):
             until(ctx, "[host] the trigger is polling",
                   lambda: script_state(ctx, "host", SOLJUND_TRIGGER, SOLJUND_SCRIPT),
                   lambda state: equals(state, "polling", "trigger"), 10)
-        finally:
-            with cleanup(ctx):
-                ctx.release("guest", "forward")
 
     def expect_only_the_guest_hit(self):
         watch_statue(self.ctx, self.events_from["host"], self.copy)
@@ -182,7 +171,7 @@ class FireStatue:
               lambda: [dict(target=e.get("target"), effect=e.get("effect"))
                        for e in self.ctx.engine_events("guest", self.events_from["guest"], strict=True)[0]
                        if e.get("kind") == "magic_effect_apply"],
-              lambda row: objects.burns(row, SOLJUND_FIRE_DAMAGE), 5)
+              lambda row: objects.burns(row, FIRE_DAMAGE), 5)
         # A hit on the host can follow the first one on the guest. Prove absence through the burn.
         events, _ = self.ctx.engine_events("host", self.events_from["host"], strict=True)
         check(self.ctx, "only the guest was hit through the burn", events,
@@ -270,17 +259,10 @@ class Ring:
 
     def expect_guest_script_as_hosts(self):
         """After a rejoin both games' ring scripts hold the last host turn's state: the guest's from the host's save
-        image (20261217-142600: position03, turned while it was away). Equal but wrong states fail too."""
-        def turned_to(states):
-            problems = []
-            for who, state in states.items():
-                if state is None:
-                    raise Missing(f"{who} ring script state unreadable")
-                problems += equals(state, self.position, f"{who} ring script state")
-            return problems
-
+        image (position03, turned while it was away). Equal but wrong states fail too."""
         check(self.ctx, "[guest] the ring's script holds the host's last turn after the rejoin",
-              {who: self._state(who) for who in PLAYERS}, turned_to)
+              {who: self._state(who) for who in PLAYERS},
+              lambda states: world.ring_scripts(states, self.position))
 
     def turn_back(self):
         self.position = self._settled_position()

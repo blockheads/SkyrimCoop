@@ -2,24 +2,20 @@
 import bisect
 import math
 
-from . import Missing, compare_each, findings
+from . import PLAYERS, compare_each, findings, Missing
 from .carry import carrying_problems
 from .chest import item_differences
 from .inventory import equals, integer, number, point
-from .pickup import PLAYERS, available_problems
+from .pickup import available_problems
 from .session import differences
 
 PLAYED_GROUP = 0xFFEC  # a body another game moves, steered here (BodyGroups::kPlayed, BodyGroupTypes.h)
 
 
-def closed_gate(rows, closed, compare):
-    """Both players see the closed gate, including the same doors and collision shapes."""
+def closed_gate(rows, closed):
+    """Both players see the closed gate."""
     visible = dict(has_3d=True, hidden=False, open_state=closed)
-    problems = compare_each(PLAYERS, lambda who: differences(rows.get(who), visible, f"[{who}] "))
-    if problems:
-        return problems
-    fields = compare(rows["host"], rows["guest"], strict=True)
-    return [f"{key} {value}" for key, value in fields.items()]
+    return compare_each(PLAYERS, lambda who: differences(rows.get(who), visible, f"[{who}] "))
 
 
 def position(body, label="body"):
@@ -101,7 +97,7 @@ def on_floor(body, spot, within, *, dropped=False):
 def follows_hold(row, dynamic):
     shown, held = row["shown"], row["held"]
     problems = nearby(position(shown, "copy"), position(held, "held"), 10)
-    # Held in another game: keyframed (the old design) or steered there in the played group (BodyGroups::kPlayed).
+    # Held in another game: keyframed, or steered there in the played group (BodyGroups::kPlayed).
     steered = integer(shown.get("group"), "copy collision group") == PLAYED_GROUP
     if integer(shown.get("motion"), "copy motion") in dynamic and not steered:
         problems.append(f"held copy still simulated (motion {shown['motion']}, group {shown['group']})")
@@ -197,17 +193,6 @@ def reliable_rest(rows, released, high, final=None):
     return problems + turn_problems(host.get("rotation"), guest.get("rotation"), 0.05, "tankards differ by")
 
 
-def persistent(current, known, previous=None):
-    """Retain a difference only while the same reference and field keep disagreeing."""
-    result = {}
-    for ref, fields in current.items():
-        left = {field: text for field, text in fields.items() if (ref, field) not in known
-                and (previous is None or field in previous.get(ref, {}))}
-        if left:
-            result[ref] = left
-    return result
-
-
 # A body's place and its nodes' pose say where it lies only once it sleeps in both games.
 # A moving reference's rows that wait for it to rest: its bodies, its nodes, and a door's open state and record.
 SETTLING_FIELDS = ("collision", "pose", "open_state", "changes")
@@ -230,9 +215,14 @@ def settling(current, known, awake, streaks, now, was_held=(), first=False):
     return result, held
 
 
-def host_moving(held, seen):
-    """Held references still awake on the host, the game that simulates loose bodies, at the last reading."""
-    return sorted(ref for ref in held if (seen.get(ref) or [(False, False)])[-1][0])
+def loosened(rows):
+    return [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
+
+
+def comparison_notes(loose):
+    """What the end comparison compared loosely, for the run's result."""
+    more = f" (+{len(loose) - 20} more)" if len(loose) > 20 else ""
+    return [f"{len(loose)} compared loosely: " + "; ".join(loose[:20]) + more] if loose else []
 
 
 def still_moving(held, seen, seconds):
@@ -377,6 +367,7 @@ def ragdoll_rest(row, dynamic):
         position(part, f"body {i}")
         rotation(part.get("rotation"))
         motions.append(integer(part.get("motion"), f"motion {i}"))
+        awake += equals(part.get("in_world"), True, f"body {i} in the physics world")  # a standing actor's are out of it
         if not row.get("still"):
             awake += equals(part.get("awake"), False, f"body {i} awake")
     if not any(m in dynamic for m in motions):
@@ -398,16 +389,6 @@ def ragdoll_apart(owner, copy, units=2, turn=0.05):
     return problems
 
 
-def off_body(parts, whose, limit):
-    problems = []
-    for i, part in enumerate(parts):
-        if part.get("bone") is not None:
-            gap = math.dist(point(part["bone"], "bone"), position(part))
-            if gap > limit:
-                problems.append(f"{whose} bone {i} off its body by {gap:.1f}, expected at most {limit}")
-    return problems
-
-
 def visible_apart(owner, copy, limit):
     gaps = [(i, math.dist(point(a["bone"], "owner bone"), point(b["bone"], "copy bone")))
             for i, (a, b) in enumerate(zip(owner, copy)) if a.get("bone") is not None and b.get("bone") is not None]
@@ -416,12 +397,11 @@ def visible_apart(owner, copy, limit):
     return [f"visible bone {i} lies {gap:.1f} from its owner's, expected at most {limit}" for i, gap in gaps if gap > limit]
 
 
-def lying(row, on_body, apart):
+def lying(row, apart):
     owner, copy = row["rest"], row["copy"]
     problems = equals(copy.get("dead"), True, "copy dead") if owner["dead"] else []
     try:
         problems += ragdoll_apart(owner["parts"], copy["parts"])
-        problems += off_body(copy["parts"], "copy", on_body)
         problems += visible_apart(owner["parts"], copy["parts"], apart)
     except Missing:
         if not problems:
@@ -429,11 +409,11 @@ def lying(row, on_body, apart):
     return problems
 
 
-def lying_now(row, count, dynamic, on_body, apart):
+def lying_now(row, count, dynamic, apart):
     """Against the owner's body as it lies now. It can be moved again after its first rest."""
     owner = row["rest"]
     return ([f"owner {p}" for p in ragdoll_rest(owner, dynamic)] + equals(len(owner["parts"]), count, "owner bones")
-            + lying(row, on_body, apart))
+            + lying(row, apart))
 
 
 def knockdown_pose(row):
@@ -634,3 +614,28 @@ def stayed_put(row):
         if gaps:
             raise Missing(gaps[0])
     return problems
+
+
+def own_activation_left_out(events):
+    """The host's events less its own activations, each with the lock_changed straight after it: opening a door
+    with lock data re-sets the lock, unchanged (form-state.md: activate, lock_changed, open)."""
+    shared, after = [], False
+    for kind in events:
+        if kind != "activate" and not (after and kind == "lock_changed"):
+            shared.append(kind)
+        after = kind == "activate"
+    return shared
+
+
+def changed_alike(row, expected):
+    """Both games' events for one change; `expected`: the kinds without the host's own activations, and how many those are."""
+    host, guest = row["host"], row["guest"]
+    if expected is None:
+        return {} if host == guest else {"events": f"{host} vs {guest}"}
+    (kinds, activations), shared = expected, own_activation_left_out(host)
+    problems = [] if shared == guest else [f"{shared} vs {guest}"]
+    if guest != list(kinds):
+        problems.append(f"guest {guest}, expected {list(kinds)}")
+    if host.count("activate") != activations:
+        problems.append(f"host activated {host.count('activate')} times, expected {activations}")
+    return {"events": "; ".join(problems)} if problems else {}

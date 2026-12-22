@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 from coop_harness.evidence import until
 from coop_harness.fixtures import Fixtures
+from .offline import polls
 
 
 def party(host, guest):
@@ -20,7 +21,7 @@ class WorldClockTests(unittest.TestCase):
             self.assertEqual(Fixtures.world_sync_problems(party(rate, rate)), [])
 
     def test_a_game_running_at_its_own_rate(self):
-        # Measured 2026-12-18: the host after a guest's death slow down ended.
+        # The host after a guest's death slow down ended.
         self.assertEqual(Fixtures.world_sync_problems(party(20.263519287109375, 1.0)),
                          ["clock rate differs: host 20.26, guest 1.00"])
 
@@ -28,7 +29,7 @@ class WorldClockTests(unittest.TestCase):
         # A kill cam slows its own game first. The end checks read again until the other follows.
         ctx = party(1.0, 1.0)
         ctx.clock_speed.side_effect = [1.0, 0.25, 0.25, 0.25]
-        ctx.wait_for = lambda label, read, timeout, **_: any(read() for _ in range(5))
+        ctx.wait_for = polls(5)
         row = until(ctx, "the guest follows the host", lambda: Fixtures.world_sync_problems(ctx), list, 5)
         self.assertEqual((row, ctx.clock_speed.call_count), ([], 4))
 

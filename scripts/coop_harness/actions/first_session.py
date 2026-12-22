@@ -4,10 +4,10 @@ from contextlib import contextmanager
 
 from .journeys import PLAYER, Bags, actor_copy, close_menu, expect_kept
 from .join import face_view
-from .physics import place_before, player_position
+from .physics import player_position
 from .session import host_alone
 from .visits import poses_end_as_hosts
-from ..checks import Missing, join, travel
+from ..checks import PLAYERS, join, Missing, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
 from ..common import ACTIVATE_KEY, ITEM_LISTS, KHAJIIT_RACE, NEW_CHARACTER_NAME, NPC_FACE, SMALL_CHEST, SWEETROLL
@@ -89,7 +89,7 @@ class NewFriend:
         ctx = self.ctx
         spots = [ctx.stage_spot(), ctx.load_home("host")["position"]]
         away = max(spots, key=lambda spot: math.dist(spot, self.left_at))
-        place_before(ctx, "host", SMALL_CHEST, None, position=away)
+        ctx.place_before("host", SMALL_CHEST, None, position=away)
         check(ctx, "the host stands clear of the guest's departure point",
               dict(player=player_position(ctx, "host"), other=self.left_at), lambda row: travel.clear(row, 200), setup=True)
 
@@ -155,7 +155,7 @@ class NewFriend:
 
     def expect_on_hosts_spot(self):
         ctx = self.ctx
-        check(ctx, "the guest is in the host's cell", {who: ctx.player_cell(who) for who in travel.PLAYERS},
+        check(ctx, "the guest is in the host's cell", {who: ctx.player_cell(who) for who in PLAYERS},
               lambda row: equals(travel.cell(row["guest"]), travel.cell(row["host"]), "guest cell"))
         check(ctx, "the guest arrives on the host's spot",
               dict(position=ctx.my_position("guest"), target=ctx.my_position("host")), lambda row: travel.nearby(row, SPOT))
@@ -166,7 +166,7 @@ class NewFriend:
     # The sweet roll
 
     def stands_at_chest(self):
-        place_before(self.ctx, "guest", SMALL_CHEST, 100)
+        self.ctx.place_before("guest", SMALL_CHEST, 100)
 
     def takes_one_sweet_roll(self):
         """Select the entry in the open chest and press Take once."""

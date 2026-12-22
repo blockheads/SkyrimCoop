@@ -1,6 +1,7 @@
 """What a character wears and draws on its own game, and what its copy shows on the other."""
 from contextlib import contextmanager
 
+from .actors import host_npc
 from .inventory import open_menus, wait_menu
 from .keyboard import press_r
 from ..checks import Missing, chest, equipment as rules, inventory, join
@@ -29,12 +30,8 @@ def player_character(ctx, who):
 @contextmanager
 def lydia_on_stage(ctx):
     """The host's Lydia, restrained where both players see her. She leaves at the end."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    try:
+    with host_npc(ctx, LYDIA, restrained=True) as (npc, _, copy):
         yield Character(ctx, "host", npc, lambda copies: copy if str(copy) in copies else None)
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 @contextmanager

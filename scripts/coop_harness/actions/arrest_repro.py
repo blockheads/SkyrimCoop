@@ -9,8 +9,7 @@ from . import dialogue, dialogue_mouse as mouse, theft as crime
 from .crime import setup
 from .expectations import GAMES
 from .inventory import count_now
-from .magic import status
-from .physics import place_before
+from .magic import frame, status
 from ..checks import Missing, actors, arrest, crime as rules, dialogue as talk
 from ..checks.inventory import equals, ready
 from ..common import TEST_HOME, WINDOWS
@@ -84,7 +83,7 @@ def stage_guard(ctx):
     crime.restore(ctx, {})
     ctx.set_party_gold(max(ctx.party_gold(), 100))
     ctx.console_on("", "player.setav invisibility 1")
-    place_before(ctx, "client", GOLD, 90)
+    ctx.place_before("client", GOLD, 90)
     guest = crime.guest_body(ctx)
     ctx.console_on("", f"{GUARD:X}.enable")
     ctx.console_on("", f"{GUARD:X}.moveto {guest:X}")
@@ -109,7 +108,7 @@ def steal_until_arrest(ctx, folder, guest):
         with setup("checking for a bounty before the next theft"):
             if not rules.charged(ctx.crime_command("", "read"), RIFT):
                 break
-        place_before(ctx, "client", ref, 90)
+        ctx.place_before("client", ref, 90)
         watch_guest(ctx, guest, ref, f"the guard sees the guest at {ref:X}")
         count = count_now(ctx, "client", 0x14, item)
         ctx.activate_on("client", ref)
@@ -139,7 +138,7 @@ def pick_mouse(ctx, topic, folder, rapid=False):
 
 
 def frame_counts(ctx):
-    return {who: dialogue.frame(ctx, game) for who, game in GAMES}
+    return {who: frame(ctx, game) for who, game in GAMES}
 
 
 @contextlib.contextmanager

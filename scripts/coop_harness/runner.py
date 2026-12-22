@@ -4,28 +4,28 @@ from .source_tags import all_tags
 import argparse
 import contextlib
 import json
+import os
 import random
-import re
 import subprocess
 import sys
 import time
 import uuid
 from .common import (
     BASELINE_SAVE,
-    PREFIX_STEM,
     BOOT_FILE,
     BOOT_OPTIONS,
     CLIENT_USER,
     HISTORY_FILE,
+    KILL_MOVES_VICTIMS,
     ROOT,
     TEST_HOME,
     TEST_ITEMS,
-    UNMOVED_TOLERANCE,
 )
-from .checks import population
+from .duo_lock import home_of
+from .checks import reveals as late_checks
 from .errors import Inconclusive, TestFailure
 from .loaded import run_loaded
-from .observations import check_lock_orders
+from .observations import check_lock_orders, clip_waits, finished_loads, late_copies
 from .registry import ScenarioPlan
 from .reporting import FlowResult as FlowResult
 from .attempt import Attempt, launch_record, validate_fixture, validate_games
@@ -144,8 +144,7 @@ class Runner:
 
     def history_path(ctx):
         """The main checkout's, where every worktree's runs land (beside the duo lock)."""
-        from .actions.repro import duo_home
-        return duo_home() / HISTORY_FILE
+        return home_of(ROOT, TEST_HOME) / HISTORY_FILE
 
     def fold_local_history(ctx):
         """This checkout's runs from before the history was shared (its own build/coop-test), into the shared file;
@@ -176,7 +175,7 @@ class Runner:
         directory = directory or result.directory
         flow = ctx.registry.get(result.name)
         partial = flow and flow.rounds and not result.rounds
-        complete = flow and (not flow.rounds or [r["name"] for r in result.rounds] ==
+        complete = flow and not os.getenv(KILL_MOVES_VICTIMS) and (not flow.rounds or [r["name"] for r in result.rounds] ==
                              [part.name for part in ctx.registry.required_launches(flow)])
         entry = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -228,7 +227,7 @@ class Runner:
 
     def reports_folder(ctx, name):
         """Where that game writes its bug report parts (Diagnostics::Folders::Reports)."""
-        return TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SkyrimCoop/reports"
+        return ctx.game(name).my_games / "SkyrimCoop/reports"
 
     def capture_failure(ctx, name, result, error):
         """A failed scenario as a player's /bug from the host: each game still up writes its part (log, messages,
@@ -250,13 +249,10 @@ class Runner:
         coop_report.main([str(ctx.reports_folder("")), str(ctx.reports_folder("client")), "--id", folder.name, "--since", "30"])
         return folder.name
 
-    def check_copy_waits(ctx, samples=None):
-        """A forced reveal can briefly show an undressed or unposed actor. Catch it even after a reload. A copy shown
-        late waiting for a place after a load or a deliberately stopped host is noted in ctx.copy_notes."""
-        if samples is None:
-            samples = {game.name: game.read_status() for game in ctx.games}
+    def check_copy_waits(ctx, samples, notes):
+        """A forced reveal can briefly show an undressed or unposed actor. Catch it even after a reload. `notes` takes
+        the copies shown late for a reason that is not ours."""
         failures, gaps = [], []
-        ctx.copy_notes = []
         for instance, status in samples.items():
             name = instance or "host"
             if not status:
@@ -274,31 +270,15 @@ class Runner:
                 gaps.append(f"{name} missing final copy counters")
             elif count:
                 stop = getattr(ctx, "host_stop", None) if ctx.game(instance) is ctx.guest else None
-                reveals, waits = _reveals(ctx, instance), _clip_waits(ctx, instance)
-                excused, stopped, indoors, in_line, late = population.late_reveals(
-                    count, reveals, _loads(ctx, samples), host_stop=stop, waits=waits)
-                for line in population.describe_waits(reveals[-count:], waits):
+                game = ctx.game(instance)
+                reveals, waits = late_copies(game), clip_waits(game)
+                loads = [when for other in samples for when in finished_loads(ctx.game(other))]
+                excused, late = late_checks.late_reveals(name, count, reveals, loads, host_stop=stop, waits=waits)
+                for line in late_checks.describe_waits(reveals[-count:], waits):
                     log(f"{name} {line}")
-                for when, copy, reason in stopped:
-                    note = (f"guest showed the stopped host's copy {copy} waiting for {reason} at {when} "
-                            f"({when - stop[1]:+d} ms from resume, stop {stop[0]} to {stop[1]})")
+                for note in excused:
                     log(note)
-                    ctx.copy_notes.append(note)
-                if excused:
-                    note = (f"{name} showed {len(excused)} copies after a load before their place came: "
-                            + ", ".join(copy for _, copy, _ in excused))
-                    log(note)
-                    ctx.copy_notes.append(note)
-                if indoors:
-                    note = (f"{name}'s player had gone inside before {len(indoors)} outdoor NPCs could be shown unposed: "
-                            + ", ".join(copy for _, copy, _ in indoors))
-                    log(note)
-                    ctx.copy_notes.append(note)
-                if in_line:
-                    note = (f"{name} had {len(in_line)} late copies ready within a second of their own time, after waiting in "
-                            "Skyrim's file line: " + ", ".join(f"{copy} {waited} ms" for _, copy, waited in in_line))
-                    log(note)
-                    ctx.copy_notes.append(note)
+                notes.extend(excused)
                 if late:
                     failures.append(f"{name} revealed {len(late)} late (one-second copy deadline): " + ", ".join(late))
         if failures:
@@ -306,23 +286,21 @@ class Runner:
         if gaps:
             raise Inconclusive("native checks: " + " | ".join(gaps))
 
-    def comparison_checks(ctx, known_world, own_checks=False, host_moving=False):
+    def comparison_checks(ctx, known_world, notes, own_checks=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
-        rest of a live place (walking animals, what each game created) is logged, not failed. host_moving (the tag
-        `host-moving-bodies`, a scene Skyrim keeps in motion): a body still awake on the host at the deadline is
-        listed in ctx.not_compared instead of failing (check_world)."""
+        rest of a live place (walking animals, what each game created) is listed in `notes`, not failed."""
         until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
                 raise ctx.failure("desync afterwards: " + " | ".join(problems))
-            log("desync afterwards, outside this flow's own checks: " + " | ".join(problems))
+            notes.append("desync afterwards, outside this flow's own checks: " + " | ".join(problems))
         if dialogue := ctx.check_dialogue_trace():
             raise ctx.failure("the menus differ in a conversation: " + " | ".join(dialogue[:6]))
-        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), host_moving=host_moving):
+        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), notes=notes):
             described = f"world differs afterwards ({len(world)} references): " + " | ".join(describe_world_differences(world, 20))
             if not own_checks:
                 raise ctx.failure(described)
-            log(described + " (outside this flow's own checks)")
+            notes.append(described + " (outside this flow's own checks)")
 
     def keep_failure(ctx, name, error, *, directory=None):
         """Persist original evidence before the runner restores the fixture."""
@@ -382,20 +360,7 @@ class Runner:
             if one_sided := ctx.head_track_one_sided_line():
                 log(f"head targets read on one game only: {one_sided}")
                 sample(ctx, "head targets read on one game only", one_sided)
-            ctx.not_compared, ctx.loosened = [], []
-            try:
-                ctx.comparison_checks(known_world, own_checks="own-checks" in flow.tags,
-                                      host_moving="host-moving-bodies" in flow.tags)
-            finally:
-                if not_compared := list(getattr(ctx, "not_compared", None) or []):
-                    note = f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared)
-                    log(note)
-                    run.result.notes.append(note)
-                if loosened := list(getattr(ctx, "loosened", None) or []):
-                    note = (f"{len(loosened)} compared loosely, no game moved them (within {UNMOVED_TOLERANCE:g} units, any turn): "
-                            + ", ".join(loosened[:20]) + (f" (+{len(loosened) - 20} more)" if len(loosened) > 20 else ""))
-                    log(note)
-                    run.result.notes.append(note)
+            ctx.comparison_checks(known_world, run.result.notes, own_checks="own-checks" in flow.tags)
 
         def restore():
             if leftovers := ctx.settle_baseline():
@@ -666,38 +631,9 @@ class Runner:
                 print(f"{name:28s} {sum(passed(r) for r in mine)}/{len(mine)} passed")
         if restarts:
             print(f"{'baseline broken by':28s} {', '.join(restarts)}")
-        if deaths := getattr(ctx, "launch_deaths", []):
+        if deaths := ctx.launch_deaths:
             print(f"{'launch deaths (relaunched)':28s} {len(deaths)}: "
                   + ", ".join(f"{d['time']} {d['game']} ({d['signature']})" for d in deaths))
         print(f"{'total':28s} {time.monotonic() - suite_start:5.1f}s")
         if not all(passed(r) for _, _, r in runs):
             raise SystemExit(1)
-
-
-REVEALED = re.compile(r"Showing copy ([0-9A-F]+) after 1 s waiting for (\w+)(?: (\(.*\)))?$")
-LOADED = re.compile(r"Named \d+ of the image's \d+ created references")
-
-
-def _trail(ctx, instance):
-    reply = ctx.game(instance).rpc({"cmd": "log_trail", "since": 0}) or {}
-    lines = reply.get("lines") if reply.get("ok") else None
-    return [line for line in lines if isinstance(line, dict)] if isinstance(lines, list) else []
-
-
-def _reveals(ctx, instance):
-    """That game's late reveals in its plugin log: [(time_ms, copy, reason, details)], oldest first (ActorCopies::Reveal)."""
-    return [(line.get("time_ms", 0), match[1], match[2], match[3] or "") for line in _trail(ctx, instance)
-            if (match := REVEALED.search(str(line.get("text", ""))))]
-
-
-def _clip_waits(ctx, instance):
-    """Each copy's wait for its clip files, as that game's harness saw Skyrim's file line (ClipLine.h)."""
-    reply = ctx.game(instance).rpc({"cmd": "clip_waits"}) or {}
-    waits = reply.get("waits") if reply.get("ok") else None
-    return waits if isinstance(waits, list) else []
-
-
-def _loads(ctx, samples):
-    """When each game finished a load (Drops' image naming runs once a load), in the log's wall-clock ms."""
-    return [line.get("time_ms", 0) for instance in samples for line in _trail(ctx, instance)
-            if LOADED.search(str(line.get("text", "")))]

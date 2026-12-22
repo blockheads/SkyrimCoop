@@ -47,6 +47,12 @@ def choose(pair, locks):
           + (f". {PAIR_ENV}={os.environ[PAIR_ENV]} is set here and overrides it" if os.environ.get(PAIR_ENV) else ""))
 
 
+def ready():
+    """Answers DuoLock.park, then sends this process's prints and its stop command's to the keeper's log."""
+    print("ready", flush=True)
+    os.dup2(2, 1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -91,12 +97,7 @@ def main():
         print(f"dropped {DuoLock.describe(matches[0])}")
         return
     if args.command == "keep":
-        sys.stdout.reconfigure(line_buffering=True)
-
-        def ready():
-            print("ready")
-            sys.stdout.close()
-            print(f"{time.strftime('%H:%M:%S')} keeping {args.hold} for {lock.worktree}", file=sys.stderr)
+        print(f"{time.strftime('%H:%M:%S')} keeping {args.hold} for {lock.worktree}", file=sys.stderr)
         sys.exit(0 if lock.keep(args.hold, session.duo_games_running, ready=ready) else 1)
 
     argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv

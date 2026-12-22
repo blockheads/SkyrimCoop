@@ -1,8 +1,8 @@
 """A bear trap on the path of the guest's horse. The host's game owns the horse and takes the hit, and the guest's copy shows it."""
 import math
 
-from .mounts import clear_bearing, forward
-from .physics import event_cursors, events_since
+from .mounts import forward, way_blocked
+from .physics import event_cursors
 from .traps import horse_health
 from ..checks import rides, traps
 from ..common import INSTANCE
@@ -19,9 +19,9 @@ def host_lays_bear_trap_ahead(horse):
     ctx = horse.ctx
     with observing("the horse's path"):
         feet = rides.position(horse.seen_by("guest"), "horse")
-    bearing = clear_bearing(ctx, "client", feet, LEVEL_HEADING, AHEAD + PAST)
-    if bearing != LEVEL_HEADING:  # a ridden horse curves back to the camera's view, past a trap anywhere else
-        raise Inconclusive(f"the level way {LEVEL_HEADING} is blocked, only {bearing} is clear")
+    bearing = LEVEL_HEADING  # a ridden horse curves back to the camera's view, past a trap anywhere else
+    if blocked := way_blocked(ctx, "client", feet, bearing, AHEAD + PAST):
+        raise Inconclusive(f"the level way is blocked: {blocked}")
     horse.turn("guest", bearing)
     north, east = math.cos(math.radians(bearing)), math.sin(math.radians(bearing))
     spot = [feet[0] + AHEAD * east, feet[1] + AHEAD * north, feet[2]]
@@ -34,7 +34,7 @@ def host_lays_bear_trap_ahead(horse):
     with observing("the laid trap"):
         laid = dict(spot=spot, trap={who: (ctx.world_state(game, [refs[who]]).get(refs[who]) or {}).get("position")
                                      for who, game in INSTANCE.items()},
-                    host_hits=list(traps.hits(events_since(ctx, "", before[""]), (0x14,))))
+                    host_hits=list(traps.hits(ctx.engine_events("", before[""], strict=True)[0], (0x14,))))
     check(ctx, "the bear trap waits on the horse's path in both games", laid,
           lambda row: rides.trap_laid(row, 60), setup=True)
     return BearTrap(ctx, refs, bearing)
@@ -66,7 +66,7 @@ class BearTrap:
         check(self.ctx, "the horse took one hit in all", final, traps.horse_hit)
 
     def hits(self):
-        seen = {who: events_since(self.ctx, game, self.since[game]) for who, game in INSTANCE.items()}
+        seen = {who: self.ctx.engine_events(game, self.since[game], strict=True)[0] for who, game in INSTANCE.items()}
         return dict(before=self.before, health=horse_health(self.ctx, "", self.owner), trap=self.refs,
                     causes=traps.causes(seen["host"], self.owner) + traps.causes(seen["guest"], self.copy),
                     contacts={who: traps.contacts(events, 6, names=True) for who, events in seen.items()})

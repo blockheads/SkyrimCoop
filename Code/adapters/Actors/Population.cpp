@@ -16,7 +16,6 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <copy/CopyTypes.h>
-#include <core/ProfileTypes.h>
 #include <string_view>
 #include <utility>
 
@@ -55,8 +54,7 @@ void AppendHandles(std::vector<uint32_t>& aHandles, const GameArray<uint32_t>& a
 bool IsQueuedLoad(uint32_t aHandle)
 {
     // Finish (13022) can leave the queued byte set. Use QueueReference's duplicate check.
-    POINTER_SKYRIMSE(TESQueuedHandles*, queuedHandles, 400332);
-    auto* queue = queuedHandles.Get() ? *queuedHandles.Get() : nullptr;
+    auto* queue = TESQueuedHandles::Get();
     if (!queue)
         return false;
     ENGINE_FUNCTION(crc, 68220);
@@ -95,7 +93,6 @@ TESNPC* ActorCopies::MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
     auto* built = TESNPC::BuildLeveled(original, pick);
     if (!built || !built->IsTemporary())
         return nullptr;
-    ++m_leveledPicks;
     extra->templateBase = pick;
     aActor.SetBaseForm(built);
     if (aActor.baseForm != built)
@@ -192,10 +189,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
         if (found != m_faces.end() && found->second.base == npc && found->second.model == model)
             face = std::move(found->second);
         else
-        {
-            const Profile::ActorCalls::Measure timer(Profile::ActorCalls::npcAppearance);
             face = {npc, model, NpcLooks(*npc)};
-        }
         if (!face.looks.base || face.looks.base >= 0xff000000 || !face.looks.race)
         {
             faces.erase(handle);
@@ -417,11 +411,10 @@ void ActorCopies::UpdateModel(Actor& aActor)
     ENGINE_FUNCTION(loaded, 13308);
     ENGINE_FUNCTION(priority, 13321);
     ENGINE_FUNCTION(queue, 13057);
-    POINTER_SKYRIMSE(void*, queuedHandles, 400332);
     auto* tes = TES::Get();
     auto* cell = aActor.parentCell;
     if (tes && cell && !aActor.IsDeleted() && !aActor.IsDisabled() && loaded(tes, cell, false))
-        queue(*queuedHandles.Get(), &aActor, priority(tes, cell, false), false);
+        queue(TESQueuedHandles::Get(), &aActor, priority(tes, cell, false), false);
 }
 
 void ActorCopies::ServiceModels(std::vector<RegistrationChange>& aChanges)
@@ -449,7 +442,6 @@ void ActorCopies::ServiceModels(std::vector<RegistrationChange>& aChanges)
 void ActorCopies::ReleaseGuest(bool aReplaced)
 {
     m_faces.clear();
-    m_leveledPicks = 0;
     m_guest = false;
     Publish();
     m_missing.clear();

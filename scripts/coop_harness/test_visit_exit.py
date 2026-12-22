@@ -2,16 +2,18 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
+from .checks.population import CHICKEN
 from .common import ENTER_KEY, INN
 from .checks import Missing, visits
 from .errors import Inconclusive
 from .actions import visit_exit
+from .offline import Failed, polls
 from .scenarios.session import visit_exit as scenario
 
 
 class VisitExit(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=AssertionError)
+        self.ctx = Mock(failure=Failed)
         self.ready = dict(request="first join 2468", state="ready", port=2468, world=17, world_ready=True, transfer=True)
         actor = dict(has_3d=True, position=[18, 20, 24])
         self.live = dict(player_id=2, player=actor, session=self.ready, line=dict(online=True, sent=398, received=412),
@@ -100,11 +102,11 @@ class VisitExit(unittest.TestCase):
                     skills="local", perks=[], spells=[], globals=3, worn=2, favorites=0)
         for change in (dict(installed=True), dict(gold=60), dict(level=12), dict(base="host"), dict(skills="prior")):
             self.ctx.player_command.return_value = solo | change
-            with self.subTest(change=change), self.assertRaises(AssertionError):
+            with self.subTest(change=change), self.assertRaises(Failed):
                 visit_exit.same_character(self.ctx, "guest", solo, installed=False)
         for records in (dict(player=717, characters=[]), dict(player=0, characters=[dict(id=717)])):
             self.ctx.player_command.return_value = records
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(Failed):
                 visit_exit.solo_records(self.ctx, "guest")
 
     def test_guest_submits_leave_once_and_host_uses_the_native_menu(self):
@@ -126,15 +128,15 @@ class VisitExit(unittest.TestCase):
 
 
 ID = 2**60 + 17
-CHICKEN = 0xFF000003
+BIRD = 0xFF000003
 
 
 class InnVisits(unittest.TestCase):
     """Two visits over a small model of both games: what each one plays, and what the host has recorded."""
 
     def setUp(self):
-        ctx = self.ctx = Mock(failure=AssertionError, cleanup_errors=[])
-        ctx.wait_for.side_effect = self.observe
+        ctx = self.ctx = Mock(failure=Failed, cleanup_errors=[])
+        ctx.wait_for.side_effect = polls()
         sheet = dict(name="Ana", level=1, gold=0, worn=2, favorites=0, globals=3, race=1, base="own", base_bytes=40,
                      skills="own", perks=[[0x0200D83A, 1]], spells=[0x02012CCC], installed=False)
         self.sheets = dict(host=dict(sheet, name="Prisoner"), guest=sheet)
@@ -155,13 +157,6 @@ class InnVisits(unittest.TestCase):
             patched = patch.object(target, name)
             patched.start()
             self.addCleanup(patched.stop)
-
-    @staticmethod
-    def observe(label, predicate, timeout, *, explain=None, **kwargs):
-        for _ in range(3):
-            if result := predicate():
-                return result
-        raise AssertionError(f"{label}: {explain() if explain else ''}")
 
     def console(self, who, command):
         words = command.split()
@@ -196,7 +191,7 @@ class InnVisits(unittest.TestCase):
             inn = [dict(form=visit_exit.population.ORGNAR, base=1, model=True, mode="local", dead=False, root=[1, 2, 3])]
             placed = any("placeatme" in c.args[1] for c in self.ctx.console_on.call_args_list)
             if who == "guest" and placed:
-                inn.append(dict(form=CHICKEN, base=visit_exit.population.CHICKEN, model=True, mode="local", dead=False,
+                inn.append(dict(form=BIRD, base=CHICKEN, model=True, mode="local", dead=False,
                                 root=[1, 2, 3]))
             return dict(actors=[dict(a, subject=0) for a in inn])
         return dict(session=dict(self.host, request="join", transfer=True))
@@ -217,7 +212,7 @@ class InnVisits(unittest.TestCase):
             self.sheets["guest"] = dict(self.sheets["guest"], installed=False)
 
         self.leave_calls.side_effect = leave
-        with self.assertRaisesRegex(AssertionError, "installed=False.*gold was 60"):
+        with self.assertRaisesRegex(Failed, "installed=False.*gold was 60"):
             scenario.run(self.ctx)
 
     def test_the_host_must_keep_the_visitor_under_the_same_full_id(self):
@@ -226,14 +221,14 @@ class InnVisits(unittest.TestCase):
         guest.joins_with_solo_character()
         self.assertEqual(guest.identity, ID)
         self.records_id = 17
-        with self.assertRaisesRegex(AssertionError, "found .17."):
+        with self.assertRaisesRegex(Failed, "found .17."):
             guest.earns(23)
 
     def test_another_chicken_or_a_leftover_copy_is_not_the_own_inn(self):
         guest = visit_exit.inn_guest(self.ctx)
-        bird = dict(form=CHICKEN + 1, base=visit_exit.population.CHICKEN, model=True, mode="local", dead=False,
+        bird = dict(form=BIRD + 1, base=CHICKEN, model=True, mode="local", dead=False,
                     root=[1, 2, 3])
-        for actors in ([bird], [dict(bird, form=CHICKEN), dict(bird, form=5, base=7, mode="copy")]):
+        for actors in ([bird], [dict(bird, form=BIRD), dict(bird, form=5, base=7, mode="copy")]):
             with self.subTest(actors=actors), patch.object(visit_exit, "_actors", return_value=actors), \
-                    self.assertRaisesRegex(AssertionError, "returns without copies"):
+                    self.assertRaisesRegex(Failed, "returns without copies"):
                 guest._local_chicken()
