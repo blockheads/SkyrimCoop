@@ -6,6 +6,7 @@ import json
 import math
 import time
 
+from . import dialogue
 from .inventory import container_lists, list_texts, quantity_asked
 from .magic import wait_frames
 from .menus import CONTAINER, close
@@ -618,16 +619,16 @@ class PlayerVerbs:
 
     def pick(ctx, instance, line):
         """Picks a line in that game's open conversation: its index, or (a string) the first whose text contains it."""
+        dialogue.final_list(ctx, instance)
         options = ctx.dialogue(instance).get("options") or []
         if isinstance(line, str):
-            index = next((i for i, option in enumerate(options) if line.lower() in option.get("text", "").lower()), None)
-            if index is None:
-                raise verb_failure(ctx, "no_line", f"[{instance or 'host'}] no line like {line!r}: {[o.get('text') for o in options]}",
-                                   options=[o.get("text") for o in options])
+            option = next((option for option in options if line.lower() in option["text"].lower()), None)
         else:
-            index = line
-        ctx.wait_for(f"[{instance or 'host'}] the menu takes a pick", lambda: ctx.menu_takes_pick(instance), 15)
-        ctx.pick_line_with_keys(instance, index)
+            option = options[line] if 0 <= line < len(options) else None
+        if option is None:
+            raise verb_failure(ctx, "no_line", f"[{instance or 'host'}] no line like {line!r}: {[o['text'] for o in options]}",
+                               options=[o["text"] for o in options])
+        ctx.pick_with_keys(instance, option["topic"], option["info"])
         before = [option.get("text") for option in options]
         speaking = {"seen": False}
         services = ("BarterMenu", "GiftMenu", "TrainingMenu", "ContainerMenu")  # a line whose result opens one
@@ -642,9 +643,9 @@ class PlayerVerbs:
             after = [option.get("text") for option in shown.get("options") or []]
             done = after and (after != before or (speaking["seen"] and not shown.get("current_info")))
             return done and {"options": after}
-        said = ctx.wait_for(f"[{instance or 'host'}] the response to {before[index] if index < len(before) else index!r}",
+        said = ctx.wait_for(f"[{instance or 'host'}] the response to {option['text']}",
                             answered, 60)
-        return {"picked": before[index] if index < len(before) else index, **said}
+        return {"picked": option["text"], **said}
 
     def menu(ctx, instance, name, show=True):
         """Use player input once and wait for the native menu stack to confirm the transition."""

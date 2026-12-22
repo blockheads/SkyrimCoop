@@ -138,10 +138,22 @@ def start_claw(ctx, quest):
     until(ctx, "[host] MS13 runs", lambda: read_quest(ctx, "", quest), lambda r: rules.quest(r, True), 10, setup=True)
 
 
-def highlight(ctx, instance, index, state=None):
+def final_list(ctx, instance, what="", problems=lambda row: []):
+    """That game's menu takes a pick, from the list the conversation keeps; the host's reading of it."""
+    who = instance or "host"
+    if who == "host":
+        return until(ctx, f"[host] the dialogue menu takes a pick{what}", lambda: ctx.dialogue(instance),
+                     lambda row: rules.pick_ready(row) + problems(row), 15)
+    # The host's engine rebuilds the list as its line ends, and a pick on the list before that is refused (R5).
+    return until(ctx, f"[{who}] the dialogue menu takes a pick{what} from the host's final list",
+                 lambda: dict(host=ctx.dialogue(""), guest=ctx.dialogue(instance)),
+                 lambda rows: rules.final_list(rows) + problems(rows["guest"]), 15)["host"]
+
+
+def highlight(ctx, instance, index):
     """Each W/S press has to move the actual highlight before the next input. W and S do nothing while a list slides in
     (DialogueMenu.as), and one sent again (a player leaving) slides in anew."""
-    state = state or wait_list(ctx, instance)
+    state = wait_list(ctx, instance)
     with require_reading():
         here = rules.cursor(state)
     while here != index:
@@ -480,14 +492,7 @@ class DialogueActions:
         """That game's player moves the highlight to the topic (W, S) and picks it (E), once the menu takes a pick. With
         info: that line of the topic (a topic with a line per player lists each, shared-dialogue.md)."""
         who = instance or "host"
-        if who == "host":
-            host = until(ctx, f"[host] the dialogue menu takes a pick of topic {topic:X}", lambda: ctx.dialogue(instance),
-                         lambda row: rules.pick_ready(row) + rules.offered(row, topic, info=info), 15)
-        else:
-            # The host's engine rebuilds the list as its line ends, and a pick on the list before that is refused (R5).
-            host = until(ctx, f"[{who}] the dialogue menu takes a pick of topic {topic:X} from the host's final list",
-                         lambda: dict(host=ctx.dialogue(""), guest=ctx.dialogue(instance)),
-                         lambda rows: rules.final_list(rows) + rules.offered(rows["guest"], topic, info=info), 15)["host"]
+        host = final_list(ctx, instance, f" of topic {topic:X}", lambda row: rules.offered(row, topic, info=info))
         speaker = host.get("speaker")
         if not ctx.FAILING and speaker:
             problems = [p for p in ctx.check_desync(samples=TURN_SAMPLES) if f"[host {speaker:08X}," in p]
@@ -499,15 +504,10 @@ class DialogueActions:
                       lambda row: rules.offered(row, topic, info=info))
         target = next(i for i, o in enumerate(state["options"]) if o["topic"] == topic and info in (None, o["info"]))
         log(f"[{who}] picks {topic:X}" + (f" ({info:X})" if info else ""))
-        highlight(ctx, instance, target, state)
+        highlight(ctx, instance, target)
         # A menu rebuilding its list takes no pick for a moment (allow_progress 0): a player waits for it.
         until(ctx, f"[{who}] confirms topic {topic:X}", lambda: ctx.dialogue(instance),
               lambda row: rules.highlighted(row, topic, info), 3)
-        ctx.tap_key(instance, ACTIVATE_KEY)
-
-    def pick_line_with_keys(ctx, instance, target, *, state=None):
-        """Move the highlight with W/S and press E once."""
-        highlight(ctx, instance, target, state)
         ctx.tap_key(instance, ACTIVATE_KEY)
 
     def skill(ctx, instance, index):
