@@ -35,6 +35,8 @@ class Inventory
     void Appeared(WorldId aWorld, SubjectId aObject);
     // This game picked a placed leveled item's base (PickLeveledBase 20232 marks CHANGE_REFR_BASEOBJECT).
     void PlacedPicked(SubjectId aObject);
+    // TESCellFullyLoadedEvent (19146): unscripted placed items never raise TESObjectLoadedEvent (19731).
+    void CellLoaded();
     void ReadersFinished();
 
     void LetGo(const Pose& aRest);
@@ -82,7 +84,7 @@ class Inventory
     void PresentObjects();
     FollowUp Present(SubjectId aObject, ObjectStep& aStep);
     void Refused(const Unavailable& aRefusal);
-    void WakeObjects(bool aReadersFinished, std::span<const SubjectId> aAppeared);
+    void WakeObjects(bool aReadersFinished, bool aCellLoaded, std::span<const SubjectId> aAppeared);
     bool Collecting(ItemId aBase) const;
     void RefreshStacks();
     void ObserveChanges(ItemId aBase, const Bag& aCurrent);
@@ -138,7 +140,8 @@ class Inventory
     bool m_review{};
     bool m_presenting{};
     bool m_dirty{};
-    std::atomic<bool> m_readersFinished;
+    std::atomic<bool> m_readersFinished{};
+    std::atomic<bool> m_cellLoaded{};
     Posted<SubjectId> m_appeared;
     Posted<Pose> m_moved;
 };

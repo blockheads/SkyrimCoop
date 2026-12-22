@@ -127,8 +127,11 @@ FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
     return AfterClear(step, DecideClear(aObject, after, current, refused));
 }
 
-void Inventory::WakeObjects(bool aReadersFinished, std::span<const SubjectId> aAppeared)
+void Inventory::WakeObjects(bool aReadersFinished, bool aCellLoaded, std::span<const SubjectId> aAppeared)
 {
+    if (aCellLoaded)
+        for (auto& [id, work] : m_objects)
+            work = AfterCellLoad(work);
     for (const auto id : aAppeared)
     {
         const auto* item = Find(m_view.objects, id);

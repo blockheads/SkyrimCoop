@@ -135,6 +135,8 @@ struct PairGame
         const bool alive = !actor.dead;
         if (owned && actor.key == target && !aHeld && aJob.allowed && Input()->Permitted(aJob.task))
         {
+            native.deathBranch[actor.key.body.actor] =
+                actor.instance ? FakeKillMoves::DeathBranch::Ragdoll : FakeKillMoves::DeathBranch::DeathAnimation;
             actor.dead = true;
             if (alive)
                 native.events[actor.key.body.actor].Begin();

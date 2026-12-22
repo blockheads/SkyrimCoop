@@ -31,4 +31,6 @@ struct ObjectUpdate
                                     std::optional<NativeGrip> aRefused = {});
 [[nodiscard]] FollowUp AfterClear(ClearStep aAttempted, ClearStep aNext);
 [[nodiscard]] Placement AfterPlacement(BodyAccess aResult);
+// Unscripted placed items never raise TESObjectLoadedEvent (19731), so cell-bound waits wake on TESCellFullyLoadedEvent.
+[[nodiscard]] ObjectWork AfterCellLoad(ObjectWork aWork);
 } // namespace Coop

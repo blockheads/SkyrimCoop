@@ -1544,3 +1544,25 @@ The graph lock alone gives no world write protection. No additional plugin lock 
 - **Fix:** `DeactivateIsland` passes `pOther->motionType` to `StillToSleep` (`Code/sync/physics/rules/Playback.cpp`),
   which now accepts a still `kCharacter` (`7`) body under the same speed and turn limits while still refusing
   `kKeyframed` (`4`), `kFixed` (`5`) and any moving body.
+
+## A host body jittering on a dropped rest (2026-12-21)
+
+- **Measured (`carry_into_pile`, `20261221-161239`, host island 13, 13 objects):** with zero mod writes on the pile
+  and the nearest player `75.8` units away (`t = 24.15..24.55 s`), object 0's Havok sleep counter climbed `0 -> 6`
+  over ~20 frames (~0.35 s), slept the 13-body island for 1 frame, then re-activated all 13 bodies on the next frame
+  with `0.2..3.96 u/s` and `0.02..0.34 rad/s` while every body stayed within `0.225` units and `0.009` rad of its rest.
+  Milder repeats in `20261221-045632` (`d <= 0.051 u, ang <= 0.004 rad`) and `20261221-072048` (`d <= 0.040 u, ang <= 0.011 rad`).
+- **Two paths that turned jitter into tracks after `DropRest`:**
+  1. `PlanBody` switched `moved` from `!SamePose(aAnchor, sample, 1.f, 0.05f)` (while `resting`) to
+     `InMotion(sample) || !SamePose(aAnchor, sample)` (`2 u/s` or `0.1 rad/s`) once `apTrack` was null, opening 91
+     bogus `Wake` flights across 7 objects in `161239` (and claiming the kettle at `0.021 u` in `155838` `11343` before
+     the guest's bucket reached it).
+  2. When island 13 blinked asleep (`aw=0`), `19826` (`followNode`) synced `0.01..0.02 u` of jitter to the reference
+     (`read.changed = read.placed = read.followed = true`), hitting `ObserveBody`'s `newObject && changed && !awake`
+     branch (`24990`, `25642`, `26100`, `26361`) and restarting 2 s sleep-write loops on both games.
+- **Latency check (61 genuine `>= 5 u` moves across 12 `push_mixed` and `carry_into_pile` traces):** median gap
+  between `InMotion` and crossing `1.0 u` or `0.05 rad` is `32.9 ms` (1-2 frames); player pushes (`Touch`) bypass
+  `moved` when not settling, and untracked `Spread` contacts with a body this game actively moves keep `InMotion`.
+- **Fix:** `PlanBody` requires `!SamePose(aAnchor, sample, 1.f, 0.05f)` for `Wake` even without a track, passes
+  `fresh = body.anchor.id != id` (`DropRest` refreshes `body.anchor.tick = aNow`), and `ObserveBody` requires
+  `!aRead.followed` on the new-asleep `Place` branch. `GameTests "[woken-still]"`, `UnitTests "[woken-still]"`.

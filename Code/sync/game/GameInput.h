@@ -50,6 +50,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     Posted<uint32_t> holderChanges;
     Posted<uint32_t> holderRolls; // The host's rolls of placed containers (PublishRoll).
     std::atomic<bool> readersFinished;
+    std::atomic<bool> cellLoaded{};
     std::atomic<bool> reviewBag;
     std::atomic<std::shared_ptr<RideInputs>> rides;
     Posted<std::optional<RestChoice>> rest; // no choice means Cancel

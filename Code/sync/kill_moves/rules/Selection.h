@@ -30,7 +30,8 @@ namespace Coop
 [[nodiscard]] bool StillPaired(const NativeInstance& aInstance, const PairObservation& aSeen);
 [[nodiscard]] bool CanRestore(const PairActor& aBefore, const std::optional<PairActor>& aCurrent);
 [[nodiscard]] PairExit DecidePairExit(const NativeInstance& aInstance, const PairObservation& aSeen);
-// A game that follows the starter lets its own victim half reach its clip's blow, unless the pair ended without a blow.
-[[nodiscard]] bool HoldsForClip(const NativeInstance& aInstance, const PairObservation& aSeen, bool aRetired,
-                                bool aBlowLanded);
+// A game that follows the starter keeps its synchronized instance until its victim clip reaches its blow,
+// and kills a confirmed victim while IsInInstance is still set (GetPairedAnimation cond 313) before restoring.
+[[nodiscard]] PairFinish DecidePairFinish(const NativeInstance& aInstance, const PairObservation& aSeen, bool aRetired,
+                                          bool aBlowLanded, bool aDeathPending);
 } // namespace Coop

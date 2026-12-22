@@ -123,4 +123,13 @@ Placement AfterPlacement(BodyAccess aResult)
         return Placement::Unloaded;
     return Placement::None;
 }
+
+ObjectWork AfterCellLoad(ObjectWork aWork)
+{
+    if (std::holds_alternative<HostPick>(aWork.step) || std::holds_alternative<RemoveReference>(aWork.step))
+        aWork.waiting = false;
+    if (aWork.placement == Placement::Unloaded)
+        aWork.placement = Placement::Pending;
+    return aWork;
+}
 } // namespace Coop

@@ -380,6 +380,8 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
         .loaded = [](const TESObjectCELL* apCell) {
             if (const auto input = Input(); input && apCell->IsInterior())
                 input->Loaded(apCell->formID);
+            if (const auto queue = ActionInput())
+                queue->cellLoaded.store(true);
         },
     });
     static const auto& bodies = aBodies;

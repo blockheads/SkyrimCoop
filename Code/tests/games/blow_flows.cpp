@@ -797,6 +797,81 @@ TEST_CASE_METHOD(PairGames, "A wolf dies at its own clip's blow in every game, n
     CHECK_FALSE(own.At(second).killFlag);
 }
 
+TEST_CASE_METHOD(PairGames, "A non-attacking game kills a giant while its synchronized instance is still live",
+                 "[combat][kill-move][giant-ragdoll][req:features/kill-moves:E6]")
+{
+    // A giant's victim clip raises KillMoveEnd + KillActor while its synchronized instance stays live;
+    // ActionDeath (5DD59) reads GetPairedAnimation (cond 313 -> IsInInstance) and picks Ragdoll (D3D5A)
+    // only while the instance is still live, otherwise DeathAnimation (C8690, refused by GiantProject).
+    const bool guestAttacks = GENERATE(true, false);
+    auto& starter = guestAttacks ? guest : home;
+    auto& follower = guestAttacks ? home : guest;
+    const auto active = Begin(starter, Swing(starter.body, guard));
+    auto& own = follower.native;
+    REQUIRE(own.At(guard).instance);
+
+    SECTION("The starter's blow arrives before the other game's clip reaches KillActor")
+    {
+        const auto job = starter.Queue(active);
+        starter.Execute(job);
+        starter.Input()->Ended(active);
+        Frame(8);
+        REQUIRE(Dead(guard));
+        REQUIRE(starter.native.deathBranch.at(guard.actor) == FakeKillMoves::DeathBranch::Ragdoll);
+        CHECK(own.deaths.empty());
+        // The giant's clip clears killFlag (KillMoveEnd) and strikes (KillActor) without ending the instance.
+        own.EndKillMove(guard);
+        own.Strike(guard);
+        Frame(4);
+        REQUIRE(own.deaths.size() == 1);
+        CHECK(own.deathBranch.at(guard.actor) == FakeKillMoves::DeathBranch::Ragdoll);
+        CHECK(own.cutByDeath == 0);
+        CHECK(own.At(guard).dead);
+        CHECK_FALSE(own.At(guard).instance);
+        CHECK_FALSE(own.At(starter.body).instance);
+        CHECK_FALSE(own.At(starter.body).killFlag);
+        CHECK(follower.game.Kills().Settled());
+    }
+    SECTION("The other game's clip strikes before the starter's finishing blow arrives")
+    {
+        own.EndKillMove(guard);
+        own.Strike(guard);
+        const auto job = starter.Queue(active);
+        starter.Input()->Ended(active);
+        Frame(3);
+        // Starter has entered Finishing while its queued kill is still in flight: keep the instance live.
+        REQUIRE(own.At(guard).instance);
+        CHECK(own.deaths.empty());
+        starter.Execute(job);
+        Frame(6);
+        REQUIRE(Dead(guard));
+        REQUIRE(own.deaths.size() == 1);
+        CHECK(own.deathBranch.at(guard.actor) == FakeKillMoves::DeathBranch::Ragdoll);
+        CHECK(own.cutByDeath == 0);
+        CHECK(own.At(guard).dead);
+        CHECK_FALSE(own.At(guard).instance);
+        CHECK_FALSE(own.At(starter.body).instance);
+        CHECK_FALSE(own.At(starter.body).killFlag);
+        CHECK(follower.game.Kills().Settled());
+    }
+    SECTION("The other game's clip strikes, then the starter's queued kill is cancelled")
+    {
+        own.EndKillMove(guard);
+        own.Strike(guard);
+        const auto job = starter.Queue(active);
+        starter.Input()->Ended(active);
+        Frame(3);
+        starter.Input()->Cancelled({world, job.task.task});
+        Frame(8);
+        CHECK_FALSE(Dead(guard));
+        CHECK(own.deaths.empty());
+        CHECK_FALSE(own.At(guard).instance);
+        CHECK_FALSE(own.At(starter.body).instance);
+        CHECK_FALSE(own.At(starter.body).killFlag);
+        CHECK(follower.game.Kills().Settled());
+    }
+}
+
 TEST_CASE_METHOD(PairGames, "A pair cut short without a blow ends on every game at once",
                  "[combat][kill-move][friendly-fire][req:features/kill-moves:R2]")
 {

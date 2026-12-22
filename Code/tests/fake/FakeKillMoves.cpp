@@ -206,15 +206,24 @@ bool FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredi
         return false;
     deaths.push_back(aVictim);
     credits.push_back(aCredit);
-    // KillImpl 37896's death action ends a victim's pair mid-clip: its KillActor never comes.
-    if (actor->killFlag && actor->instance)
+    if (!holdDeath)
     {
-        cutByDeath += !actor->struck;
-        actor->killFlag = false;
-        const auto current = *actor->instance;
-        for (auto& [id, other] : actors)
-            if (other.instance == current)
-                other.instance.reset();
+        // ActionDeath (5DD59) reads BGSSynchronizedAnimationManager::IsInInstance (GetPairedAnimation, cond 313)
+        // before deactivating the synchronized instance.
+        deathBranch[aVictim.body.actor] = actor->instance ? DeathBranch::Ragdoll : DeathBranch::DeathAnimation;
+        if (actor->instance)
+        {
+            // KillImpl 37896's death action ends a victim's pair; before KillActor, the clip is cut short.
+            if (actor->killFlag)
+            {
+                cutByDeath += !actor->struck;
+                actor->killFlag = false;
+            }
+            const auto current = *actor->instance;
+            for (auto& [id, other] : actors)
+                if (other.instance == current)
+                    other.instance.reset();
+        }
     }
     actor->dead = !holdDeath;
     if (actor->dead)

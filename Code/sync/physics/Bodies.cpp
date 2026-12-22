@@ -298,7 +298,8 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     if (loose && (!track || track->resting))
         sample.action = std::max(m_lastRest, apItem ? apItem->pose.action : ActionId{});
     sample.tick = aNow;
-    if (body.anchor.id != id)
+    const bool fresh = body.anchor.id != id;
+    if (fresh)
         body.anchor = sample;
     if (body.play && track)
         body.play->reached = ReachedRead(body.play->reached, aRead, *track);
@@ -306,7 +307,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     const BodyFrameFacts frame{aActors.here, aActors.host == aActors.here, !loose && Owner(aActors, aMotion, sample),
                                aNow, body.play ? body.play->model : 0,
                                loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{},
-                               body.play ? body.play->repairs : uint8_t{}, reached};
+                               body.play ? body.play->repairs : uint8_t{}, reached, fresh};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
     // A wake recovered on the rest it was put exactly on stays in that rest's window and count (CorrectRest).
     const bool sameRest = body.play && body.play->final && track && track->latest.action == body.play->finalAction;
@@ -555,6 +556,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             {
                 // No new activation is guaranteed while an island is awake.
                 body.anchor = track.latest;
+                body.anchor.tick = aNow;
                 body.play.reset();
                 body.watch = {};
                 m_clock.Retire(id.subject);

@@ -133,6 +133,8 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         aGame.Holders().Rolled(form);
     if (readersFinished.exchange(false))
         aGame.Items().ReadersFinished();
+    if (cellLoaded.exchange(false))
+        aGame.Items().CellLoaded();
     for (const auto& lesson : tuition.Drain())
         if (aReady && CanAct())
             aGame.Trained(lesson);

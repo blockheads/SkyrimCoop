@@ -380,3 +380,47 @@ TEST_CASE_METHOD(BodyView, "A settling rest accepts a push off it only once this
     ++read.model;
     CHECK(Plan({BodyStage::Placed}).task == BodyTask::Present);
 }
+
+TEST_CASE_METHOD(BodyView, "A host body woken without moving off its anchor does not claim Wake or phantom Place",
+                 "[physics][woken-still][req:features/physics:E2]")
+{
+    frame.host = true;
+    frame.here = PlayerId{1};
+    frame.fresh = false;
+    read.awake = true;
+    read.changed = true;
+    read.sample.parts.front().position.x += 0.2f;
+    read.sample.parts.front().linear.x = 5.f;
+    read.sample.parts.front().angular.y = 0.35f;
+    // Jitter within 1 u and 0.05 rad opens no Wake after DropRest or in a waking pile.
+    CHECK(Plan({}, false).task == BodyTask::Wait);
+
+    // A 1-frame follow-node sleep on a watched body (or any follow-node sleep) opens no phantom Place.
+    read.awake = false;
+    read.placed = read.followed = true;
+    CHECK(Plan({}, false).task == BodyTask::Wait);
+    frame.fresh = true;
+    CHECK(Plan({}, false).task == BodyTask::Wait);
+
+    // A genuinely new asleep changed object still places.
+    read.placed = read.followed = false;
+    CHECK(Plan({}, false).change == BodyChange::Place);
+
+    // A real displacement off the anchor (>= 1 u or >= 0.05 rad) claims Wake on the host.
+    frame.fresh = false;
+    read.awake = true;
+    read.sample = track.latest;
+    read.sample.parts.front().position.x += 1.2f;
+    CHECK(Plan({}, false).change == BodyChange::Wake);
+    read.sample = track.latest;
+    read.sample.parts.front().rotation = {std::sin(0.06f / 2), 0, 0, std::cos(0.06f / 2)};
+    CHECK(Plan({}, false).change == BodyChange::Wake);
+
+    // Untracked Spread from a contact this game moves still uses InMotion for zero-latency knocks.
+    frame.host = false;
+    frame.here = PlayerId{2};
+    read.sample = track.latest;
+    read.sample.parts.front().linear.x = 4.f;
+    frame.contact = {{SubjectId{88}}, ActionId{5}};
+    CHECK(Plan({}, false).change == BodyChange::Spread);
+}

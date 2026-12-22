@@ -247,6 +247,27 @@ TEST_CASE("The host's pick writes only a loaded, free, leveled item that shows a
     CHECK(DecideHostPick(id, host, missing) == RollStep::Reject);
 }
 
+TEST_CASE("A cell finishing load wakes waiting host picks, removals and unloaded placements alone", "[physics]")
+{
+    const ObjectWork pick{HostPick{ItemId{5}}, {}, true, Placement::None};
+    CHECK_FALSE(AfterCellLoad(pick).waiting);
+
+    const ObjectWork remove{RemoveReference{}, {}, true, Placement::None};
+    CHECK_FALSE(AfterCellLoad(remove).waiting);
+
+    const ObjectWork unloaded{{}, {}, false, Placement::Unloaded};
+    CHECK(AfterCellLoad(unloaded).placement == Placement::Pending);
+
+    // Menu/tap/grip steps do not wake on an unrelated cell load.
+    const ObjectWork collect{CollectStack{}, {}, true, Placement::None};
+    CHECK(AfterCellLoad(collect).waiting);
+    const ObjectWork awaitRef{AwaitReference{}, {}, true, Placement::None};
+    CHECK(AfterCellLoad(awaitRef).waiting);
+    const ObjectWork release{ReleaseHand{}, {}, true, Placement::Free};
+    CHECK(AfterCellLoad(release).waiting);
+    CHECK(AfterCellLoad(release).placement == Placement::Free);
+}
+
 TEST_CASE("A held pose's tick is the writer's frame time, still after the last of its grip",
           "[physics][held][req:features/physics:R1]")
 {
