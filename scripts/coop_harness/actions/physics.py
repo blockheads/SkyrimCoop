@@ -488,19 +488,19 @@ class PhysicsActions:
         return world_rows(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], chests_open)
 
 
-    def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE, host_moving=False):
+    def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE, host_moving=False, notes=None):
         """Compare shared cells. Ignore known fields and keep only differences lasting the full window. A body or node
         pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
         in both games, then is compared the same way. One still awake after `settle` seconds fails as still moving.
         host_moving (a scene Skyrim itself keeps in motion, asked for by the scenario): one still awake on the host
-        then is listed in ctx.not_compared instead; awake on the guest only, or asleep and apart, still fails.
-        ctx.loosened: the references the last reading compared loosely, each with the reason."""
+        then is noted instead; awake on the guest only, or asleep and apart, still fails.
+        notes: takes what was left out and what the last reading compared loosely, each with the reason."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
-        ctx.not_compared, ctx.loosened = [], []
+        not_compared, loosened = [], []
 
         def read(**options):
             rows = ctx.shared_world_rows(**options)
-            ctx.loosened = [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
+            loosened[:] = [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
             return differing(rows), {row.label: row.awake for row in rows}
 
         try:
@@ -524,8 +524,8 @@ class PhysicsActions:
                     for (ref, field), (_, text) in streaks.items():
                         persistent[ref][field] = text
                     if host_moving:
-                        ctx.not_compared = bodies.host_moving(held, seen)
-                    moving = {ref: fields for ref, fields in held.items() if ref not in ctx.not_compared}
+                        not_compared = bodies.host_moving(held, seen)
+                    moving = {ref: fields for ref, fields in held.items() if ref not in not_compared}
                     for ref, fields in bodies.still_moving(moving, seen, settle).items():
                         persistent[ref].update(fields)
                     persistent = dict(persistent)
@@ -535,10 +535,13 @@ class PhysicsActions:
         finally:
             sample(ctx, "lasting shared world differences",
                    dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
-                        not_compared=ctx.not_compared, loosened=ctx.loosened,
+                        not_compared=not_compared, loosened=loosened,
                         held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
                    describe_world_differences(persistent or {}))
-
+            if notes is not None:
+                for note in bodies.comparison_notes(not_compared, loosened):
+                    log(note)
+                    notes.append(note)
 
     def pick_reference(ctx, refs, type_name, nth=0, where=lambda r: True):
         """The nth reference of that base type the host shows (enabled, with 3D), lowest ids first."""

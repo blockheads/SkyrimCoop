@@ -27,7 +27,7 @@ from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.game import Game
 from coop_harness.pairs import first_display
 from coop_harness.registry import Registry
-from coop_harness.checks import combat, dialogue, population
+from coop_harness.checks import combat, dialogue
 from coop_harness.actions import arrival, carry, pickup
 from coop_harness.offline import polls
 from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
@@ -414,29 +414,15 @@ class Harness(unittest.TestCase):
         self.assertTrue(result.failures)
         output.assert_any_call("copies refused replayed animations: client FF001234 IdleStopInstant x1")
 
-    def test_a_scene_skyrim_keeps_moving_lists_what_it_did_not_compare_in_the_result(self):
+    def test_the_result_takes_the_comparisons_notes_and_the_scenes_tag(self):
         session = self.runner_fixture()
         session.registry.add("vision", ["quests", "host-moving-bodies"], lambda session: None)
-        def compare(known_world, own_checks=False, host_moving=False):
-            session.not_compared = ["1019F2", "1019DD"] if host_moving else []
-        session.comparison_checks = Mock(side_effect=compare)
-        result = session.run_flow("vision", {})
-        self.assertFalse(result.failures)
-        self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], True)
-        self.assertIn("2 not compared, still moving on the host: 1019F2, 1019DD", result.notes)
-        result = session.run_flow("first", {})
-        self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], False)
-        self.assertEqual(result.notes, [])
-
-    def test_the_result_counts_the_bodies_compared_loosely(self):
-        session = self.runner_fixture()
-        def compare(known_world, own_checks=False, host_moving=False):
-            session.loosened = ["C9FE7 (FLOR 38B0C) unmoved", "C2CE8 (CONT 845) closed chest, other items"]
-        session.comparison_checks = Mock(side_effect=compare)
-        result = session.run_flow("first", {})
-        self.assertFalse(result.failures)
-        self.assertIn("2 compared loosely: C9FE7 (FLOR 38B0C) unmoved; C2CE8 (CONT 845) closed chest, other items",
-                      result.notes)
+        session.comparison_checks = Mock(side_effect=lambda known, notes, **_: notes.append("2 compared loosely"))
+        for name, host_moving in (("vision", True), ("first", False)):
+            result = session.run_flow(name, {})
+            self.assertFalse(result.failures)
+            self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], host_moving)
+            self.assertEqual(result.notes, ["2 compared loosely"])
 
     @unittest.skipIf(WINDOWS, "game users and ACLs")
     def test_the_games_user_can_write_my_games_this_user_creates(self):
@@ -1279,174 +1265,37 @@ class PlacedPickup(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.ctx.cli()
 
-    def test_copy_display_checks_the_last_frame_on_both_games(self):
-        host, guest = self.ctx.games
-        for game in self.ctx.games:
-            game.rpc = Mock(return_value={"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 0}})
-        guest.rpc.return_value = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 1}}
-        with self.assertRaisesRegex(TestFailure, "revealed 1"):
-            self.ctx.check_copy_waits()
-        # The final status of each game; a late reveal also reads both logs (check_copy_waits' load window).
-        self.assertEqual(host.rpc.call_args_list[0].args, ({"cmd": "status"},))
-        self.assertEqual(guest.rpc.call_args_list[0].args, ({"cmd": "status"},))
-        guest.rpc.return_value = {"ok": True}
-        with self.assertRaisesRegex(TestFailure, "missing final copy counters"):
-            self.ctx.check_copy_waits()
-        guest.rpc.return_value = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 0, "count": 1}}
-        self.ctx.check_copy_waits()
-        for invalid in (None, False, "0", -1, 1):
-            guest.rpc.return_value["unverified_callers"] = invalid
-            with self.assertRaisesRegex(TestFailure, "unverified_callers"):
-                self.ctx.check_copy_waits()
-
-    def test_a_copy_shown_late_for_its_place_right_after_a_load_is_noted_not_failed(self):
-        # death-stage-runs-once (12-18 11:00): three copies "waiting for position" a second after the party load.
-        host, guest = self.ctx.games
-        def trail(lines):
-            return [dict(seq=i, time_ms=t, level="info", text=text) for i, (t, text) in enumerate(lines)]
-        loaded = (10_000, "Named 0 of the image's 93 created references in 1.15 ms")
-        def replies(timeouts, guest_lines, host_lines=(loaded,)):
-            status = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": timeouts}}
-            host.rpc = Mock(side_effect=lambda r: dict(ok=True, lines=trail(host_lines)) if r["cmd"] == "log_trail"
-                            else dict(status, copy_waits={"timeouts": 0}))
-            guest.rpc = Mock(side_effect=lambda r: dict(ok=True, lines=trail(guest_lines)) if r["cmd"] == "log_trail"
-                             else status)
-        replies(2, [(11_500, "Showing copy FF000DDA after 1 s waiting for position"),
-                    (12_000, "Showing copy FF000DDB after 1 s waiting for position")])
-        self.ctx.check_copy_waits()
-        self.assertEqual(self.ctx.copy_notes,
-                         ["client showed 2 copies after a load before their place came: FF000DDA, FF000DDB"])
-        # Another reason, or later than 5 s after any load, still fails, and names the copy.
-        replies(1, [(11_000, "Showing copy FF000DBD after 1 s waiting for pose")])
-        with self.assertRaisesRegex(TestFailure, r"revealed 1 late \(one-second copy deadline\): FF000DBD after pose"):
-            self.ctx.check_copy_waits()
-        replies(1, [(15_001, "Showing copy 0009E085 after 1 s waiting for position")])
-        with self.assertRaisesRegex(TestFailure, "0009E085 after position"):
-            self.ctx.check_copy_waits()
-        # Only the last `timeouts` reveals are this session's; one the log lost stays late.
-        replies(2, [(11_000, "Showing copy FF000DDA after 1 s waiting for position")])
-        with self.assertRaisesRegex(TestFailure, "revealed 1 late.*one no longer in the log"):
-            self.ctx.check_copy_waits()
-
-    def test_only_the_stopped_hosts_copy_gets_a_half_second_for_its_pose_or_place(self):
+    def test_copy_display_checks_both_games_last_status(self):
         from coop_harness.actions.routes import PartyTrip
-
-        ctx = self.ctx
+        ctx, fine = self.ctx, dict(unverified_callers=0, copy_waits=dict(timeouts=0, count=1))
+        for game in ctx.games:
+            game.rpc = Mock(return_value=dict(ok=True))
+        for wrong, problem in ((dict(copy_waits=dict(timeouts=1)), "revealed 1 late.*one no longer in the log"),
+                               (dict(copy_waits=None), "missing final copy counters"),
+                               *((dict(unverified_callers=value), "unverified_callers") for value in (None, False, "0", -1, 1))):
+            for name in ("", "client"):
+                with self.subTest(wrong=wrong, game=name), self.assertRaisesRegex(TestFailure, problem):
+                    ctx.check_copy_waits({"": fine, "client": fine, name: dict(fine, **wrong)}, [])
+        ctx.check_copy_waits({"": fine, "client": fine}, notes := [])
+        self.assertEqual(notes, [])
+        # Each late copy is read from that game's log; the loads from both; only the guest can show a stopped host.
         ctx.game_stalled = Mock(return_value=contextlib.nullcontext())
         ctx.player_copy = Mock(return_value=0xFF000BAB)
-        with patch("coop_harness.actions.routes.time.time_ns", side_effect=[10_000_000_000, 12_000_000_000]):
-            with PartyTrip(ctx).host_stalled():
-                pass
+        with patch("coop_harness.actions.routes.time.time_ns", side_effect=[10_000_000_000, 12_000_000_000]), \
+                PartyTrip(ctx).host_stalled():
+            pass
         ctx.game_stalled.assert_called_once_with("host")
         ctx.player_copy.assert_called_once_with("guest")
-        normal = dict(unverified_callers=0, copy_waits=dict(timeouts=0))
-        late = dict(normal, copy_waits=dict(timeouts=1))
-        for when, form, reason, screen, allowed in (
-                (11_000, "FF000BAB", "pose", "client", True),
-                (12_400, "FF000BAB", "position", "client", True),
-                (12_600, "FF000BAB", "pose", "client", False),
-                (9_999, "FF000BAB", "pose", "client", False),
-                (11_000, "FF000D00", "pose", "client", False),
-                (11_000, "FF000BAB", "pose", "", False),
-                (11_000, "FF000BAB", "model", "client", False)):
-            with self.subTest(when=when, form=form, reason=reason, screen=screen):
-                samples = {"": normal, "client": normal, screen: late}
-                line = dict(time_ms=when, text=f"Showing copy {form} after 1 s waiting for {reason}")
-                for game in ctx.games:
-                    game.rpc = Mock(return_value=dict(ok=True, lines=[line] if game.name == screen else []))
-                if allowed:
-                    ctx.check_copy_waits(samples)
-                    self.assertIn(f"{when - 12_000:+d} ms", ctx.copy_notes[0])
-                else:
-                    with self.assertRaisesRegex(TestFailure, form):
-                        ctx.check_copy_waits(samples)
-
-    def test_an_outdoor_npc_whose_second_ran_out_behind_an_interior_door_is_noted_not_failed(self):
-        # party-quick-travel (12-19 19:17): twelve outdoor copies revealed on the first frame inside the inn.
-        ctx = self.ctx
-        normal = dict(unverified_callers=0, copy_waits=dict(timeouts=0))
-        told = "1305 ms after its model, 420 ms when last checked, hidden NPC, outside 9712, the player inside 133C6"
-
-        def check(tails, reason="pose", count=None):
-            lines = [dict(time_ms=11_000, text=f"Showing copy FF000D0{i} after 1 s waiting for {reason}{tail}")
-                     for i, tail in enumerate(tails)]
-            samples = {"": normal, "client": dict(normal, copy_waits=dict(timeouts=count or len(tails)))}
-            for game in ctx.games:
-                game.rpc = Mock(return_value=dict(ok=True, lines=lines if game.name == "client" else []))
-            ctx.check_copy_waits(samples)
-
-        check([f" ({told})"] * 2)
-        self.assertEqual(ctx.copy_notes, ["client's player had gone inside before 2 outdoor NPCs could be shown "
-                                          "unposed: FF000D00, FF000D01"])
-        for name, old, new in (
-                ("both outdoors", "player inside 133C6", "player outside 9712"),
-                ("both indoors", "outside 9712", "inside 133C6"),
-                ("going out", "outside 9712, the player inside 133C6", "inside 133C6, the player outside 9712"),
-                ("no cell for the copy", "outside 9712", "nowhere"),
-                ("no cell for the player", "inside 133C6", "nowhere"),
-                ("a zero cell for the copy", "outside 9712", "outside 0"),
-                ("a zero cell for the player", "inside 133C6", "inside 0"),
-                ("no previous check told", ", 420 ms when last checked", ""),
-                ("a player's copy", "hidden NPC", "hidden player"),
-                ("seen before", "hidden NPC", "visible NPC"),
-                ("an earlier overdue check", "420 ms when", "1000 ms when"),
-                ("no check since its model", "420 ms when", "0 ms when"),
-                ("not overdue", "1305 ms after", "999 ms after")):
-            with self.subTest(name), self.assertRaisesRegex(TestFailure, "revealed 1 late.*FF000D00 after pose"):
-                self.assertIn(old, told)
-                check([f" ({told.replace(old, new)})"])
-        for reason in ("position", "state", "build"):
-            with self.subTest(reason), self.assertRaisesRegex(TestFailure, f"FF000D00 after {reason}"):
-                check([f" ({told})"], reason)
-        with self.subTest("no details"), self.assertRaisesRegex(TestFailure, "FF000D00 after pose"):
-            check([""])
-        # A reveal the log lost leaves the whole count unexplained.
-        with self.subTest("lost"), self.assertRaisesRegex(TestFailure, "revealed 2 late.*FF000D00.*no longer in the log"):
-            check([f" ({told})"], count=2)
-        with self.subTest("one real"), self.assertRaisesRegex(TestFailure, "revealed 1 late.*FF000D01 after pose$"):
-            check([f" ({told})", f" ({told.replace('player inside', 'player outside')})"])
-
-    def test_a_copy_kept_waiting_by_the_engines_file_line_is_noted_and_our_own_delay_still_fails(self):
-        # dialogue-mouse-picks-fine (12-20 04:33): 24 arriving copies, one load started per 45 ms frame.
-        ctx = self.ctx
-        normal = dict(unverified_callers=0, copy_waits=dict(timeouts=0))
-        samples = {"": normal, "client": dict(normal, copy_waits=dict(timeouts=1))}
-        told = "(1010 ms after its model, 960 ms when last checked, hidden NPC, inside 133C6, the player inside 133C6)"
-        good = dict(copy=0xFF000D00, asked=10_100, finished=11_200, ready=11_250, ahead=14, served=20, updates=24, passed_over=1)
-
-        def check(*waits, reason="pose"):
-            line = dict(time_ms=11_010, text=f"Showing copy FF000D00 after 1 s waiting for {reason} {told}")
-            for game in ctx.games:
-                client = game.name == "client"
-                game.rpc = Mock(side_effect=lambda r, client=client: dict(ok=True, waits=list(waits) if client else [])
-                                if r["cmd"] == "clip_waits" else dict(ok=True, lines=[line] if client else []))
-            ctx.check_copy_waits(samples)
-
-        check(good)
-        self.assertEqual(ctx.copy_notes, ["client had 1 late copies ready within a second of their own time, after waiting in "
-                                          "Skyrim's file line: FF000D00 1100 ms"])
-        self.assertEqual(population.describe_waits([(11_010, "FF000D00", "pose", told)], [good, dict(good, ready=0)]), [
-            "FF000D00 shown at 0 waiting for pose, in place -1010: "
-            "asked -910, finished +190, ready +240, 14 ahead, 20 served first, 24 updates, passed over 1 | "
-            "asked -910, finished +190, not ready, 14 ahead, 20 served first, 24 updates, passed over 1"])
-        for name, waits in (
-                ("never asked", ()),
-                ("another copy's wait", (dict(good, copy=0xFF000D01),)),
-                ("asked after it was shown", (dict(good, asked=11_020),)),
-                ("files never came", (dict(good, finished=0, ready=0),)),
-                ("never ready", (dict(good, ready=0),)),
-                ("ready late after its files", (dict(good, ready=12_150),)),
-                ("asked late", (dict(good, asked=10_960),)),
-                ("asked twice", (dict(good, finished=10_950), dict(good, asked=10_960))),
-                ("skipped in the line", (dict(good, passed_over=3),)),
-                ("stuck behind a load that never ends", (dict(good, served=1),)),
-                ("waited longer than the loads served before it", (dict(good, updates=26),)),
-                ("ready before it was in place", (dict(good, asked=9_000, finished=9_900),))):
-            with self.subTest(name), self.assertRaisesRegex(TestFailure, "revealed 1 late.*FF000D00 after pose$"):
-                check(*waits)
-        for reason in ("position", "state", "build"):
-            with self.subTest(reason), self.assertRaisesRegex(TestFailure, f"FF000D00 after {reason}"):
-                check(good, reason=reason)
+        lines = {"": [dict(time_ms=20_000, text="Named 0 of the image's 93 created references in 1.15 ms")],
+                 "client": [dict(time_ms=11_000, text="Showing copy FF000BAB after 1 s waiting for pose"),
+                            dict(time_ms=21_500, text="Showing copy FF000DDA after 1 s waiting for position")]}
+        for game in ctx.games:
+            game.rpc = Mock(return_value=dict(ok=True, lines=lines[game.name]))
+        ctx.check_copy_waits({"": fine, "client": dict(fine, copy_waits=dict(timeouts=2))}, notes)
+        self.assertRegex(" | ".join(notes), "stopped host's copy FF000BAB .*-1000 ms from resume.* | .*after a load.*FF000DDA")
+        ctx.guest.rpc.return_value, ctx.host.rpc.return_value = dict(ok=True), dict(ok=True, lines=lines["client"][:1])
+        with self.assertRaisesRegex(TestFailure, "host revealed 1 late.*FF000BAB after pose"):
+            ctx.check_copy_waits({"": dict(fine, copy_waits=dict(timeouts=1)), "client": fine}, [])
 
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games

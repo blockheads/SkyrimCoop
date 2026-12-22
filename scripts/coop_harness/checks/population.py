@@ -360,22 +360,29 @@ def describe_waits(reveals, waits):
     return lines
 
 
-def late_reveals(count, reveals, loads, window_ms=LOAD_WINDOW_MS, *, host_stop=None, waits=()):
-    """Separate late copies at a load, a deliberate host stop or in the file line from failures. Only the last count
-    belong to this run."""
+def late_reveals(who, count, reveals, loads, *, host_stop=None, waits=()):
+    """What this run's late copies (the last `count`) say: notes on those late at a load, a deliberate host stop,
+    behind a door or in the file line, and the copies that are plainly late."""
     counted = reveals[-count:] if count else []
-    after_load, stopped, indoors, in_line, late = [], [], [], [], []
+    notes, after_load, indoors, in_line, late = [], [], [], [], []
     for when, copy, reason, told in counted:
         if (host_stop and copy == host_stop[2] and reason in ("pose", "position")
                 and host_stop[0] <= when <= host_stop[1] + STOPPED_REPORT_MS):
-            stopped.append((when, copy, reason))
-        elif reason == "position" and any(0 <= when - load <= window_ms for load in loads):
-            after_load.append((when, copy, reason))
+            notes.append(f"guest showed the stopped host's copy {copy} waiting for {reason} at {when} "
+                         f"({when - host_stop[1]:+d} ms from resume, stop {host_stop[0]} to {host_stop[1]})")
+        elif reason == "position" and any(0 <= when - load <= LOAD_WINDOW_MS for load in loads):
+            after_load.append(copy)
         elif len(counted) == count and behind_a_door(reason, told):
-            indoors.append((when, copy, reason))
+            indoors.append(copy)
         elif (waited := in_the_file_line(when, copy, reason, told, waits)) is not None:
-            in_line.append((when, copy, waited))
+            in_line.append(f"{copy} {waited} ms")
         else:
             late.append(f"{copy} after {reason}")
     late += ["one no longer in the log"] * (count - len(counted))
-    return after_load, stopped, indoors, in_line, late
+    for copies, text in ((after_load, f"{who} showed {len(after_load)} copies after a load before their place came: "),
+                         (indoors, f"{who}'s player had gone inside before {len(indoors)} outdoor NPCs could be shown unposed: "),
+                         (in_line, f"{who} had {len(in_line)} late copies ready within a second of their own time, after "
+                                   "waiting in Skyrim's file line: ")):
+        if copies:
+            notes.append(text + ", ".join(copies))
+    return notes, late

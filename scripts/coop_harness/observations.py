@@ -2,6 +2,7 @@
 import copy
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -584,3 +585,32 @@ class Observations:
                     and not 0x140000000 <= value < 0x150000000:
                 registers[match.group(1)] = value
         return registers
+
+
+REVEALED = re.compile(r"Showing copy ([0-9A-F]+) after 1 s waiting for (\w+)(?: (\(.*\)))?$")
+LOADED = re.compile(r"Named \d+ of the image's \d+ created references")
+
+
+def _trail(game):
+    reply = game.rpc({"cmd": "log_trail", "since": 0}) or {}
+    lines = reply.get("lines") if reply.get("ok") else None
+    return [line for line in lines if isinstance(line, dict)] if isinstance(lines, list) else []
+
+
+def late_copies(game):
+    """That game's late reveals in its plugin log: [(time_ms, copy, reason, details)], oldest first (ActorCopies::Reveal)."""
+    return [(line.get("time_ms", 0), match[1], match[2], match[3] or "") for line in _trail(game)
+            if (match := REVEALED.search(str(line.get("text", ""))))]
+
+
+def clip_waits(game):
+    """Each copy's wait for its clip files, as that game's harness saw Skyrim's file line (ClipLine.h)."""
+    reply = game.rpc({"cmd": "clip_waits"}) or {}
+    waits = reply.get("waits") if reply.get("ok") else None
+    return waits if isinstance(waits, list) else []
+
+
+def finished_loads(game):
+    """When that game finished a load (Drops' image naming runs once a load), in the log's wall-clock ms."""
+    return [line.get("time_ms", 0) for line in _trail(game)
+            if LOADED.search(str(line.get("text", "")))]

@@ -546,16 +546,16 @@ class SharedWorld(unittest.TestCase):
         # Off (every other scenario): awake anywhere at the deadline fails.
         ctx = offline(1)
         self.readings(ctx, list(readings))
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15)
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]), patch.object(actions, "log"):
+            result = actions.PhysicsActions.check_world(ctx, settle=15, notes=(notes := []))
         self.assertEqual(set(result), {"corpse", "pot", "bucket", "cup"})
-        self.assertEqual(ctx.not_compared, [])
+        self.assertEqual(notes, [])
         # On: awake on the host at the deadline is listed, not failed; its other rows are still compared.
         ctx = offline(1)
         self.readings(ctx, list(readings))
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15, host_moving=True)
-        self.assertEqual(ctx.not_compared, ["bucket", "corpse"])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]), patch.object(actions, "log"):
+            result = actions.PhysicsActions.check_world(ctx, settle=15, host_moving=True, notes=notes)
+        self.assertEqual(notes, ["2 not compared, still moving on the host: bucket, corpse"])
         self.assertEqual(result["corpse"], dict(flags="1 vs 2"))
         self.assertNotIn("bucket", result)
         self.assertRegex(result["pot"]["collision"], r"^still moving after 15 s \(awake on the guest only")
@@ -567,9 +567,9 @@ class SharedWorld(unittest.TestCase):
         ctx = offline(1)
         door = {"door": dict(lock="closed")}
         self.readings(ctx, [(door, {}, {"C9FE7": ["unmoved"], "CA00F": ["both asleep"]}), (door, {}, {"C9FE7": ["unmoved"]})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
-            self.assertEqual(actions.PhysicsActions.check_world(ctx), door)
-        self.assertEqual(ctx.loosened, ["C9FE7 unmoved"])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 4]), patch.object(actions, "log"):
+            self.assertEqual(actions.PhysicsActions.check_world(ctx, notes=(notes := [])), door)
+        self.assertEqual(notes, ["1 compared loosely: C9FE7 unmoved"])
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 unmoved"])
 
     def test_a_door_opening_is_compared_once_it_rests_on_both_games(self):

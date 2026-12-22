@@ -5,7 +5,7 @@ import unittest
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 from .common import ACTIVATE_KEY, ESCAPE_KEY
 from .errors import TestFailure
@@ -181,9 +181,9 @@ class VisitQuit(unittest.TestCase):
         args = SimpleNamespace(names=["guest-brings-character-into-hosts-world"], tag=None, hold=0, repeat=1, quit_to_desktop="guest")
         with patch.object(visit_quit, "run", steps.quit):
             ctx.command_scenario(args)
-            self.assertEqual(steps.method_calls, [call.enter(ctx), call.counters({"": status(), "client": status()}),
+            self.assertEqual(steps.method_calls, [call.enter(ctx), call.counters({"": status(), "client": status()}, ANY),
                                                  call.quit(ctx, "guest", steps.enter.return_value),
-                                                 call.counters({"": status()}),
+                                                 call.counters({"": status()}, ANY),
                                                  call.logs(ctx.host.my_games, _game=ctx.host),
                                                  call.logs(ctx.host.my_games, _game=ctx.guest)])
             steps.reset_mock()

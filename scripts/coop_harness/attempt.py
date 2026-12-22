@@ -157,9 +157,7 @@ class Attempt:
         samples = {game.name: self.step("status", final_status, ctx, game) for game in games}
         live = {instance: row for instance, row in samples.items() if row}
         if live:
-            ctx.copy_notes = []
-            self.step("copies", ctx.check_copy_waits, live)
-            self.result.notes.extend(getattr(ctx, "copy_notes", None) or [])
+            self.step("copies", ctx.check_copy_waits, live, self.result.notes)
         for instance, row in live.items():
             self.step("locks", self.locks, instance, row)
         self.step("crashes", self.crashes)

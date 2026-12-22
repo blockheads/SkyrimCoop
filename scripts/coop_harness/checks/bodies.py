@@ -235,6 +235,17 @@ def host_moving(held, seen):
     return sorted(ref for ref in held if (seen.get(ref) or [(False, False)])[-1][0])
 
 
+def comparison_notes(not_compared, loosened):
+    """What the end comparison left out or compared loosely, for the run's result."""
+    notes = []
+    if not_compared:
+        notes.append(f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared))
+    if loosened:
+        more = f" (+{len(loosened) - 20} more)" if len(loosened) > 20 else ""
+        notes.append(f"{len(loosened)} compared loosely: " + "; ".join(loosened[:20]) + more)
+    return notes
+
+
 def still_moving(held, seen, seconds):
     """A held difference at the deadline, with the game its reference was awake in: on one game only for the whole
     wait, or as last read."""
