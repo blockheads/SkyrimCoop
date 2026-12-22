@@ -216,7 +216,7 @@ def slain_player(ctx, *, victim, killer):
     """The killer's sword fells the other player. A frozen wolf keeps the party fighting, so nobody comes back."""
     wolf = ctx.hold_respawn(standing=INSTANCE[killer])
     try:
-        ctx.kill_player(attacker=INSTANCE[killer])
+        ctx.kill_player(attacker=INSTANCE[killer], behind=wolf)
         yield DeadPlayer(ctx, victim=victim, dragger=killer)
     finally:
         discard_spawn(ctx, wolf)

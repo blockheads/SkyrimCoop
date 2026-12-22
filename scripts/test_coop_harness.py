@@ -5358,6 +5358,24 @@ class TestAuditScenarioFixes(unittest.TestCase):
         CombatActions.hold_respawn(ctx, standing="")
         self.assertFalse(any("invisibility" in c.args[1] for c in ctx.console_on.call_args_list))
 
+    def test_kill_player_keeps_the_frozen_wolf_behind_the_copy(self):
+        # 20261222-000634: the wolf ran at the host before it froze and took the blow meant for the guest's copy.
+        from coop_harness.actions import combat as combat_actions
+        ctx = Mock()
+        ctx.stage_spot.return_value = [0.0, 0.0, 0.0]
+        ctx.open_spot.return_value = [100.0, 0.0, 0.0]
+        ctx.actor_place.return_value = {"position": [100.0, 0.0, 0.0]}
+        ctx.host_npc_state.return_value = {"position": [100.0, 300.0, 0.0]}  # north of the copy
+        ctx.wait_for.side_effect = lambda _what, fn, _timeout, explain=None, **_kw: fn()
+        with patch.object(combat_actions, "player_copy", return_value=0xC0), \
+                patch.object(combat_actions, "wound_player"), patch.object(combat_actions, "copy_near_death"), \
+                patch.object(combat_actions, "actor_dead"):
+            CombatActions.kill_player(ctx, "", behind=0xAAA)
+            ctx.place_before.assert_called_once_with("", 0xC0, combat_actions.MELEE_GAP, bearing=180.0)
+            ctx.place_before.reset_mock()
+            CombatActions.kill_player(ctx, "client")
+            ctx.place_before.assert_called_once_with("client", 0xC0, combat_actions.MELEE_GAP)
+
     def test_hold_respawn_waits_for_standing_player_combat_before_freezing(self):
         # guest-drags-dead-host 20261221-204213: wolf.combat_target flipped to 0x14 before the host
         # entered combat; freezing immediately left HostDeaths with fighting=False so the 10 s timer fired.
@@ -5390,16 +5408,9 @@ class TestAuditScenarioFixes(unittest.TestCase):
 
                 ctx.host_world.side_effect = host_world
                 ctx.wait_for.side_effect = wait_for
-                ctx.stage_spot.return_value = [-813.0, 2033.0, 6976.0]
                 CombatActions.hold_respawn(ctx, standing=standing)
                 self.assertEqual(polls, 3)
                 ctx.freeze.assert_called_once_with("", 0xAAA)
-                # 20261222-000634: frozen where its run stopped, the wolf took the host's blow meant for the copy.
-                moved = [c for c in ctx.player_command.call_args_list if c.args[1].get("cmd") == "move_actor"]
-                self.assertEqual([c.args for c in moved],
-                                 [("", {"cmd": "move_actor", "actor": 0xAAA, "position": [-813.0, 2033.0, 6976.0]})])
-                order = [c[0] for c in ctx.method_calls]
-                self.assertLess(order.index("freeze"), len(order) - 1 - order[::-1].index("player_command"))
 
         # If the standing player never enters combat, hold_respawn fails setup and cleans up the wolf.
         ctx = Mock()

@@ -420,8 +420,9 @@ class CombatActions:
         return (ctx.player_snapshot(instance).get("values") or {}).get("health")
 
 
-    def kill_player(ctx, attacker):
-        """Stage an open floor for the subsequent drag. Both bodies must die."""
+    def kill_player(ctx, attacker, behind=None):
+        """Stage an open floor for the subsequent drag. Both bodies must die. `behind`: a host NPC (hold_respawn's
+        frozen wolf, which still takes hits) kept behind the copy, which is nearer the swing."""
         victim = "client" if attacker == "" else ""
         copy = player_copy(ctx, attacker)
         stage = ctx.stage_spot()
@@ -434,7 +435,13 @@ class CombatActions:
         ctx.give_sword(attacker)
         wound_player(ctx, victim)
         copy_near_death(ctx, attacker, copy, 3.5, 5)
-        ctx.place_before(attacker, copy, MELEE_GAP)
+        bearing = None
+        if behind is not None:
+            # 20261222-000634: the wolf ran at the host before it froze, and took the blow meant for the copy.
+            foe, at = ctx.host_npc_state(behind).get("position"), (ctx.actor_place(attacker, copy) or {}).get("position")
+            if foe and at:
+                bearing = math.degrees(math.atan2(at[0] - foe[0], at[1] - foe[1])) % 360
+        ctx.place_before(attacker, copy, MELEE_GAP, **({} if bearing is None else {"bearing": bearing}))
         ctx.draw(attacker)
         ctx.attack(attacker)
         actor_dead(ctx, victim, 0x14, f"[{victim or 'host'}] the blow kills the victim", 5)
@@ -468,8 +475,6 @@ class CombatActions:
             until(ctx, "the wolf fights the standing player", engagement,
                   lambda row: combat.respawn_hold(row, target), 5, setup=True)
             ctx.freeze("", npc)
-            # It ran at its target: back on the stage, off the line of a blow at a player (it still takes hits).
-            ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": ctx.stage_spot()})
             return npc
 
         except BaseException:
