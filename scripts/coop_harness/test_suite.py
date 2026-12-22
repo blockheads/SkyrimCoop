@@ -329,9 +329,11 @@ class Suite(unittest.TestCase):
 
     def test_queue_time_is_not_the_first_scenarios(self):
         self.share("a", "b")
-        self.ctx.hold_duo_for.side_effect = lambda *_: time.sleep(0.3)  # waiting in the duo's queue
-        self.execute("run", "a", "b")
-        self.assertLess(self.history()[0]["seconds"], 0.3)
+        now = [0.0]
+        self.ctx.hold_duo_for.side_effect = lambda *_: now.__setitem__(0, now[0] + 600)  # waiting in the duo's queue
+        with patch.object(suite.time, "monotonic", side_effect=lambda: now[0]):
+            self.execute("run", "a", "b")
+        self.assertLess(self.history()[0]["seconds"], 600)
 
     def keeping(self):
         """A lock whose keeper takes a parked pair, the running games' boot record and fixed sources."""

@@ -467,16 +467,20 @@ class Harness(unittest.TestCase):
                         with patch.object(session, "ensure_client_netns"), patch.object(session, "user_bus", return_value="bus"):
                             command = session.as_instance_user(["proton"], env, _game=game)
                         self.assertIn("WINEDEBUG=err+all,fixme-all,+process,SkyrimSE.exe:-process", command)
-                        # sudo logs its command line: a secret of the launching shell never rides in it.
-                        secrets = {"DASHSCOPE_API_KEY": "sk-1", "CLAUDE_CODE_MESSAGING_TOKEN": "t", "GH_TOKEN": "g",
-                                   "ANTHROPIC_BASE_URL": "u", "DB_PASSWORD": "p", "aws_secret_access_key": "a"}
-                        with patch.object(session, "ensure_client_netns"), patch.object(session, "user_bus", return_value="bus"):
-                            command = session.as_instance_user(["proton"], {**env, **secrets, "STEAM_COMPAT_DATA_PATH": "/p"},
-                                                               _game=game)
-                        self.assertFalse([part for part in command if part.split("=")[0] in secrets], command)
-                        self.assertIn("STEAM_COMPAT_DATA_PATH=/p", command)
         with patch.dict("os.environ", {"WINEDEBUG": "+loaddll"}), patch.object(session, "shown", return_value=True):
             self.assertEqual(session.game_env(_game=session.host)["WINEDEBUG"], "+loaddll")
+
+    @unittest.skipIf(WINDOWS, "sudo")
+    def test_no_secret_reaches_sudos_logged_command_line(self):
+        session = self.session
+        secrets = {"DASHSCOPE_API_KEY": "sk-1", "CLAUDE_CODE_MESSAGING_TOKEN": "t", "GH_TOKEN": "g",
+                   "ANTHROPIC_BASE_URL": "u", "DB_PASSWORD": "p", "aws_secret_access_key": "a"}
+        with patch.object(session, "instance_user", return_value="coop2"), patch.object(session, "ensure_client_netns"), \
+             patch.object(session, "user_bus", return_value="bus"):
+            for game in (session.host, session.guest):
+                command = session.as_instance_user(["proton"], {**secrets, "STEAM_COMPAT_DATA_PATH": "/p"}, _game=game)
+                self.assertFalse([part for part in command if part.split("=")[0] in secrets], command)
+                self.assertIn("STEAM_COMPAT_DATA_PATH=/p", command)
 
     @unittest.skipIf(WINDOWS, "Wine audio drivers")
     def test_games_run_as_this_user_keep_their_audio(self):
@@ -3525,12 +3529,11 @@ class DuoPairTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "no duo pair '3'"):
                 checkout_pair(self.home)
 
-    def test_the_second_pair_refuses_a_pack_and_two_accounts(self):
-        for extra in ({"COOP_CLIENT_USER": "someone"},):
-            done = subprocess.run([sys.executable, "-c", "import coop_harness.common"], cwd=self.SCRIPTS, capture_output=True,
-                                  text=True, env={**os.environ, "COOP_DUO_PAIR": "2", **extra})
-            self.assertIn("use pair 1", done.stderr)
-            self.assertNotEqual(done.returncode, 0)
+    def test_the_second_pair_refuses_two_accounts(self):
+        done = subprocess.run([sys.executable, "-c", "import coop_harness.common"], cwd=self.SCRIPTS, capture_output=True,
+                              text=True, env={**os.environ, "COOP_DUO_PAIR": "2", "COOP_CLIENT_USER": "someone"})
+        self.assertIn("use pair 1", done.stderr)
+        self.assertNotEqual(done.returncode, 0)
 
     def test_the_reminder_and_the_nudge_know_both_pairs(self):
         from coop_harness.duo_lock import DuoBusy

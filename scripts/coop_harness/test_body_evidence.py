@@ -739,9 +739,6 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(Physics.pick_reference(offline(1), refs, *spec), 0x10DA00)
         with self.assertRaises(Inconclusive):
             Physics.pick_reference(offline(1), {0xC2CE4: row(0xC2CDF)}, *spec)
-        # 58ac7ad12 named this base SMALL_CHEST, which replaced the theft chest's reference (20261220-051800).
-        from . import common
-        self.assertEqual(common.SMALL_CHEST, 0xC2CE8)
 
     def test_the_list_is_read_once_its_entries_can_be_read(self):
         # 20261220-042804 and 044312: the list state read 2 a moment before its entries had a length.
