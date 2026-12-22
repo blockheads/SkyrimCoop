@@ -581,6 +581,6 @@ def untouched_files(row):
             for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)]
 
 
-def loaded_character(row, character, *, modded):
+def loaded_character(row, character):
     """Skyrim writes the next save under this id and flag (442580)."""
-    return differences(row, dict(character=character, modded=modded, game_modded=True))
+    return differences(row, dict(character=character, modded=True, game_modded=True))

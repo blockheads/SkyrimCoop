@@ -88,7 +88,7 @@ class HostPlaythrough:
         with observing("host playthrough after the unflagged load"):
             row = self.ctx.current_character("")
         self.character = check(self.ctx, f"Unsafe save character after loading {self.save.name}", row,
-                               lambda r: join.loaded_character(r, CHARACTER, modded=True))
+                               lambda r: join.loaded_character(r, CHARACTER))
 
     def quicksaves(self):
         self.quick = self.ctx.make_host_quicksave()
@@ -169,7 +169,7 @@ class GuestPlaythrough:
 
     def expect_solo_game_loaded(self):
         check(self.ctx, "unflagged solo load in a modded game", self.ctx.current_character("guest"),
-              lambda row: join.loaded_character(row, CHARACTER, modded=True))  # 442580: the name's flag or the game's
+              lambda row: join.loaded_character(row, CHARACTER))  # 442580: the name's flag or the game's
         self.solo = check(self.ctx, "solo gold after loading", self._items(),
                           lambda items: differences(items, self.gold))
 
@@ -194,7 +194,7 @@ class GuestPlaythrough:
     def expect_safe_character(self):
         self.character = check(self.ctx, "Unsafe save character after the guest's return",
                                self.ctx.current_character("guest"),
-                               lambda row: join.loaded_character(row, CHARACTER, modded=True))
+                               lambda row: join.loaded_character(row, CHARACTER))
 
     def quicksaves(self):
         self.quick = self.ctx.make_quicksave("guest")

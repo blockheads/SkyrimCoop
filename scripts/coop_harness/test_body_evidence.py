@@ -806,7 +806,7 @@ class SharedWorld(unittest.TestCase):
             with patch.object(actions, "change_result", lambda _, label, read, compare, **__: compare(read())):
                 return actions.change_events(ctx, {"": 0, "client": 0}, 7, "open", expected)
 
-        opened, restored = actions.CHANGE_EVENTS["open"]
+        opened, restored = actions.OPENED, actions.PUT_BACK
         self.assertEqual(events(["activate", "open"], ["open"], opened), {})
         self.assertEqual(events(["activate", "open", "activate", "close"], ["open", "close"], restored), {})
         # 20261220-042804: the host's own opening re-sets the door's lock, unchanged, straight after its activation.

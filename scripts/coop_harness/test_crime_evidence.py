@@ -487,6 +487,8 @@ class Arrests(Story):
             choices = [(t, 241070 if t == story.TOPICS["fine"] else 1, "choice") for t in story.TOPICS.values()]
             with patch.object(story, "spawn_npc", return_value=12), \
                     patch.object(story, "npc_copy", return_value=13), \
+                    patch.object(assault, "spawn_npc", return_value=12), \
+                    patch.object(assault, "npc_copy", return_value=13), \
                     patch.object(story, "guard_dialogue", return_value=choices) as talk, \
                     patch.object(story, "follow_host") as travel:
                 party.guest_pays_fine()

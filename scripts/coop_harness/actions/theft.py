@@ -35,10 +35,10 @@ PURSE = 500  # each player can pay its share of any fine here
 class PartyCrime:
     """A crime the guest commits: who sees it, the bounty it brings and the fine that ends it."""
 
-    def __init__(self, ctx, witness, guest, spawned=None):
+    def __init__(self, ctx, witness, guest, spawned=()):
         self.ctx, self.witness, self.guest = ctx, witness, guest
         self.charged, self.hold = {}, WHITERUN
-        self.spawned = spawned if spawned is not None else []
+        self.spawned = spawned
 
     def snapshot_purses(self):
         return self.ctx.player_golds()
@@ -60,18 +60,11 @@ class PartyCrime:
         watch(self.ctx, "nobody charges the party", self.ctx.party_bounty,
               lambda rows: rules.both(rows, rules.uncharged), 2)
 
-    def guest_pays_fine(self, *, away_from_fight=False):
+    def guest_pays_fine(self):
         """The guest selects the guard's fine. The host runs the topic script."""
         ctx = self.ctx
         home = ctx.player_cell("")
-        if away_from_fight:
-            ctx.put_player("", ctx.stage_spot())
-        guard = spawn_npc(ctx, GUARD, self.spawned)
-        copy = npc_copy(ctx, guard)
-        if away_from_fight:
-            ctx.place_before("", guard, 120, bearing=20)
-        else:
-            ctx.place_before("client", copy, 120, bearing=20)
+        guard, copy = self.meets_guard()
         ctx.console_on("", f"{guard:X}.setangle z 0")
         # This guard arrived after the crime and received no witness alarm (40076).
         check(ctx, "the guard greets the party", ctx.force_greet("", guard),
@@ -88,6 +81,13 @@ class PartyCrime:
             ctx.both_go(HOME_CELL)
             self.guest = guest_body(ctx)
 
+    def meets_guard(self):
+        """A new guard, and the guest before it."""
+        guard = spawn_npc(self.ctx, GUARD, self.spawned)
+        copy = npc_copy(self.ctx, guard)
+        self.ctx.place_before("client", copy, 120, bearing=20)
+        return guard, copy
+
     def expect_fine_split(self, purses, fine):
         check(self.ctx, "the fine is large enough to split", fine, lambda n: rules.at_least(n, 2, "fine"), setup=True)
         paid = after_payment(purses, fine)
@@ -102,7 +102,7 @@ class PartyCrime:
 class WatchedChest(PartyCrime):
     """The test room's chest, its owner's goods and the guest helping itself."""
 
-    def __init__(self, ctx, witness, guest, owner, rolls, spawned=None):
+    def __init__(self, ctx, witness, guest, owner, rolls, spawned=()):
         super().__init__(ctx, witness, guest, spawned)
         self.owner, self.rolls = owner, rolls
 

@@ -1,7 +1,7 @@
 """A bear trap on the path of the guest's horse. The host's game owns the horse and takes the hit, and the guest's copy shows it."""
 import math
 
-from .mounts import clear_bearing, forward
+from .mounts import forward, way_blocked
 from .physics import event_cursors
 from .traps import horse_health
 from ..checks import rides, traps
@@ -19,9 +19,9 @@ def host_lays_bear_trap_ahead(horse):
     ctx = horse.ctx
     with observing("the horse's path"):
         feet = rides.position(horse.seen_by("guest"), "horse")
-    bearing = clear_bearing(ctx, "client", feet, LEVEL_HEADING, AHEAD + PAST)
-    if bearing != LEVEL_HEADING:  # a ridden horse curves back to the camera's view, past a trap anywhere else
-        raise Inconclusive(f"the level way {LEVEL_HEADING} is blocked, only {bearing} is clear")
+    bearing = LEVEL_HEADING  # a ridden horse curves back to the camera's view, past a trap anywhere else
+    if blocked := way_blocked(ctx, "client", feet, bearing, AHEAD + PAST):
+        raise Inconclusive(f"the level way is blocked: {blocked}")
     horse.turn("guest", bearing)
     north, east = math.cos(math.radians(bearing)), math.sin(math.radians(bearing))
     spot = [feet[0] + AHEAD * east, feet[1] + AHEAD * north, feet[2]]

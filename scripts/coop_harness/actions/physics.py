@@ -193,9 +193,9 @@ def describe_fields(fields):
     return "; ".join(f"{field} {text}" for field, text in fields.items())
 
 
-# What a change must show on both games after it and after the undo, and how many times the host's player activated
+# What opening a door must show on both games after it and after the undo, and how many times the host's player activated
 # it there: that activation is the host's own input, which the guest's door never runs.
-CHANGE_EVENTS = {"open": ((("open",), 1), (("open", "close"), 2))}
+OPENED, PUT_BACK = (("open",), 1), (("open", "close"), 2)
 
 
 def own_activation_left_out(events):
@@ -632,7 +632,7 @@ class PhysicsActions:
                     differences.update(left)
                 else:
                     differences.update(ctx.guest_matches(ref))
-                    differences.update(change_events(ctx, since, ref, name, CHANGE_EVENTS.get(name, (None, None))[0]))
+                    differences.update(change_events(ctx, since, ref, name, OPENED if name == "open" else None))
                     if during:
                         differences.update(during())
             except Inconclusive as error:
@@ -643,7 +643,7 @@ class PhysicsActions:
                         undo_change(ctx, ref, before, undo, values, differences)
                 # Keep the undo's events in this window so they cannot enter the next change.
                 with cleanup(ctx):
-                    left = change_events(ctx, since, ref, "after restoration", CHANGE_EVENTS.get(name, (None, None))[1])
+                    left = change_events(ctx, since, ref, "after restoration", PUT_BACK if name == "open" else None)
                     if left:
                         differences["restore events"] = left["events"]
             return differences

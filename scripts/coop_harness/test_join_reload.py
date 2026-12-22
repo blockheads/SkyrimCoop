@@ -433,4 +433,4 @@ class UnflaggedSaves(unittest.TestCase):
         for stem in ("Quicksave0_0000002A_1_QASmoke", "Quicksave0_0BADF00D_0_QASmoke", "Autosave1_0BADF00D_1_QASmoke"):
             self.assertTrue(checks.quicksave_problems(dict(row, stem=stem)))
         with self.assertRaises(Missing):
-            checks.loaded_character({}, "0BADF00D", modded=True)
+            checks.loaded_character({}, "0BADF00D")

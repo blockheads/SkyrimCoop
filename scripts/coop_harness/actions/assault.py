@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from .crime import setup, targets
 from .expectations import GAMES
 from .theft import (
-    ORGNAR, WHITERUN, PartyCrime, crime_scene, detection, guest_body, npc_copy, spawn_npc, unhurt_party, watch,
+    GUARD, ORGNAR, WHITERUN, PartyCrime, crime_scene, detection, guest_body, npc_copy, spawn_npc, unhurt_party, watch,
 )
 from ..checks import compare_each, crime as rules
 from ..checks.inventory import counts, equals
@@ -95,9 +95,13 @@ class Assault(PartyCrime):
         check(self.ctx, "the bounty is the party's, not any copy's", self._owes("", self.stranger),
               lambda value: equals(value, 0, "stranger's bounty"))
 
-    def guest_pays_fine(self):
-        # The guest stays in combat with the stranger while the host meets the guard.
-        super().guest_pays_fine(away_from_fight=True)
+    def meets_guard(self):
+        """The host meets the guard on the stage. The guest stays in combat with the stranger."""
+        self.ctx.put_player("", self.ctx.stage_spot())
+        guard = spawn_npc(self.ctx, GUARD, self.spawned)
+        copy = npc_copy(self.ctx, guard)
+        self.ctx.place_before("", guard, 120, bearing=20)
+        return guard, copy
 
     def expect_stranger_calms_down(self):
         until(self.ctx, "the stranger stops fighting", lambda: targets(self.ctx, self.stranger, copy=self.guest),

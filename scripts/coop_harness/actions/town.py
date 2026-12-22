@@ -91,7 +91,8 @@ class Market:
                 ctx.place_before("guest", door, gap, bearing=(bearing - 15) % 360)
                 until(ctx, f"both players see the same closed Whiterun door {door:X}",
                       lambda: {who: ctx.world_state(who, [door]).get(door) for who in market},
-                      lambda rows: bodies.closed_gate(rows, DOOR_CLOSED, field_differences), 5)
+                      lambda rows: bodies.closed_gate(rows, DOOR_CLOSED) or [
+                          f"{field} {text}" for field, text in field_differences(rows["host"], rows["guest"]).items()], 5)
         finally:
             for who, at in market.items():
                 with cleanup(ctx):

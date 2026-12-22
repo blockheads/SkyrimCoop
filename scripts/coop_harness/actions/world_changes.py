@@ -10,8 +10,6 @@ from ..errors import Inconclusive
 from ..evidence import until, sample
 
 CHANGES = {name: row for name, *row in WORLD_CHANGES}
-# A container's contents reach a guest who has it open (HostHolders::Refresh): the guest watches the coins come and go.
-VIEWED = {"add items": (GOLD, "Gold")}
 
 
 @contextmanager
@@ -40,10 +38,11 @@ class SharedWorld:
         try:
             # As the cell is now: a door an earlier change locked has lock data since.
             refs = self.ctx.world_state("")
-            if change not in VIEWED:
+            if change != "add items":
                 fields = self.ctx.world_change_reaches_guest(change, *CHANGES[change], refs)
             else:
-                with self.guest_views(self.ctx.pick_reference(refs, *CHANGES[change][0]), *VIEWED[change]) as shown:
+                # A container's contents reach a guest who has it open (HostHolders::Refresh).
+                with self.guest_views(self.ctx.pick_reference(refs, *CHANGES[change][0]), GOLD, "Gold") as shown:
                     fields = shown("before")
                     fields.update(self.ctx.world_change_reaches_guest(change, *CHANGES[change], refs,
                                                                       during=lambda: shown("after the change")))
