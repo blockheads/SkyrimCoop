@@ -237,16 +237,6 @@ class DialogueActions:
         return not ctx.dialogue(instance).get("menu")
 
 
-    def list_shown(ctx, instance):
-        """That game's dialogue menu shows its list: the arrow keys move the highlight (eMenuState TOPIC_LIST_SHOWN)."""
-        return (ctx.dialogue(instance).get("swf") or {}).get("state") == 1
-
-
-    def cursor(ctx, instance):
-        """The topic highlighted in that game's dialogue menu (0: none)."""
-        return (ctx.dialogue(instance).get("swf") or {}).get("cursor") or 0
-
-
     def cursor_index(ctx, instance):
         """The highlighted option's place in that game's menu list (-1: none)."""
         return (ctx.dialogue(instance).get("swf") or {}).get("cursor_index", -1)
