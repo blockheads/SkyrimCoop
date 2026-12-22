@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <map>
 #include <core/rules/NpcSubject.h>
 #include <game/Game.h>
 #include <inventory/InventoryTypes.h>
@@ -63,14 +62,11 @@ struct Frame
     Coop::ActorLife dragger;
     std::optional<Coop::Grip> grip;
     std::optional<uint64_t> playback;
-    // Writes the adapter carried out on this body since its last row, by BodyWrite.
-    std::array<uint16_t, 5> writes{};
 
     [[nodiscard]] Json Write() const;
 };
 
 std::set<uint32_t> s_watched;
-std::map<uint32_t, std::array<uint16_t, 5>> s_writes;
 // Every reference a write reached, kept for the running game only (a party load builds a new one).
 std::set<uint32_t> s_written;
 const void* s_writtenIn{};
@@ -136,15 +132,6 @@ Json Frame::Write() const
         if (dragger != Coop::ActorLife{})
             body["dragger"] = static_cast<uint64_t>(dragger.actor);
         row["physics"] = std::move(body);
-    }
-    if (std::ranges::any_of(writes, [](auto aCount) { return aCount != 0; }))
-    {
-        Json counts;
-        for (const auto& [kind, name] : {std::pair{Coop::BodyWrite::Steer, "steer"}, std::pair{Coop::BodyWrite::Place, "place"},
-                                         std::pair{Coop::BodyWrite::Sleep, "sleep"}, std::pair{Coop::BodyWrite::PlaceAsleep, "place_asleep"}})
-            if (const auto count = writes[static_cast<size_t>(kind)])
-                counts[name] = count;
-        row["writes"] = std::move(counts);
     }
     if (grip)
         row["grip"] = {{"writer", static_cast<uint32_t>(grip->writer)}, {"action", static_cast<uint64_t>(grip->action)}};
@@ -245,8 +232,6 @@ void PollTrace(const Coop::Motion* apMotion)
         frame.position = Coordinates(ref->position);
         frame.root = Coordinates(root->world.translate);
         frame.flags = root->flags;
-        if (const auto it = s_writes.find(id); it != s_writes.end())
-            frame.writes = std::exchange(it->second, {});
         frame.bodies.reserve(parts.size());
         for (const auto* part : parts)
             frame.bodies.push_back(ReadPart(part, actor != nullptr));
@@ -281,10 +266,7 @@ void PollTrace(const Coop::Motion* apMotion)
 Json Trace(const Json& aRequest)
 {
     if (aRequest.value("stop", false))
-    {
         s_watched.clear();
-        s_writes.clear();
-    }
     else if (aRequest.contains("refs"))
     {
         const auto& refs = aRequest["refs"];
@@ -315,8 +297,7 @@ Json Trace(const Json& aRequest)
 
 void ObserveWrite(uint32_t aForm, Coop::BodyWrite aWrite)
 {
-    const auto kind = static_cast<size_t>(aWrite);
-    if (kind == 0 || kind >= 5)
+    if (aWrite == Coop::BodyWrite::None)
         return;
     if (const auto* game = Coop::LocalPlay::PlayingGame(); game != s_writtenIn)
     {
@@ -324,10 +305,6 @@ void ObserveWrite(uint32_t aForm, Coop::BodyWrite aWrite)
         s_writtenIn = game;
     }
     s_written.insert(aForm);
-    if (!s_watched.contains(aForm))
-        return;
-    auto& count = s_writes[aForm][kind];
-    count = static_cast<uint16_t>(std::min<uint32_t>(count + 1u, UINT16_MAX));
 }
 
 bool Written(uint32_t aForm)
@@ -338,7 +315,6 @@ bool Written(uint32_t aForm)
 void StopTrace()
 {
     s_watched.clear();
-    s_writes.clear();
     s_frames.clear();
     s_dropped = s_parts = 0;
 }

@@ -121,7 +121,6 @@ Observation order matters on Steam 1.7.104.
 | Graph copy | Bracket 63587 and nested 58329 calls. Sample the first matching outer return before 63587 continues. Report a missing step if 63587 skipped it. Clear history on stream changes and rewinds. Key each track by its channel so late workers cannot update its replacement. |
 | Quests | Record the substituted marker handle, stage decision, story visit request and actual visit separately. A suppressed visit has only the request. |
 | Input, combat and UI | Keep the input and graph routing decisions, swing result, completed action and HUD text after filtering. Inspect the live UI on the rendering thread after layout. |
-| Body writes | Report each body write `Simulation::Apply` carried out (form, steer, place, sleep or place asleep). body_trace counts them for a traced reference's next row; only the harness filters. A place at a rest already placed, after the body slept, is a repair. |
 | Scripts and windows | Check unclassified player calls at dispatch. Arrange test windows only on renderer creation. Reattaching after reload leaves the windows alone. |
 
 The [layout check](../../scripts/check_layout.py) currently counts **55 production
