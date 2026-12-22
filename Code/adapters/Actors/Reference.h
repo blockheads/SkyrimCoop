@@ -11,6 +11,9 @@ namespace Coop::Native
 class Reference
 {
   public:
+    Reference() : m_ref(0)
+    {
+    }
     explicit Reference(const ActorSource& aSource) : Reference(aSource.handle, nullptr, aSource.form)
     {
         if (!aSource.handle)
