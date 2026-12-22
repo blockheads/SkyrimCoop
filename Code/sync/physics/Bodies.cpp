@@ -370,6 +370,13 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         return;
     auto& play = *aBody.play;
     const auto& track = play.track;
+    auto& points = play.points;
+    while (points.size() >= 2 && points[1].tick <= m_clock.Tick())
+        points.pop_front();
+    // A copy at rest waits for the push's first point, which is still its first when that comes.
+    if (track.latest.id.life == LifeId{} &&
+        AwaitFirstPoint(aRead.sample, track.resting, points.front().tick, m_clock.Tick()))
+        return;
     const bool first = !play.model || aRead.model != play.model;
     if (first)
     {
@@ -395,13 +402,6 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         return;
     }
     if (phase == BodyPhase::Standing || (phase == BodyPhase::Dead) != (track.latest.phase == BodyPhase::Dead))
-        return;
-    auto& points = play.points;
-    while (points.size() >= 2 && points[1].tick <= m_clock.Tick())
-        points.pop_front();
-    // push_mixed 20261221-151756: a copy at rest crept to a push's first point 0.1 s early, then stalled.
-    if (track.latest.id.life == LifeId{} &&
-        AwaitFirstPoint(aRead.sample, track.resting, points.front().tick, m_clock.Tick()))
         return;
     const auto goal = points.size() == 1 ? points.front() : BodyAt(points[0], points[1], m_clock.Tick());
     if (!Adjoins(aRead.sample.root, goal.root) || aRead.sample.parts.size() != goal.parts.size())

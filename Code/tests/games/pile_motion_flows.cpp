@@ -724,6 +724,45 @@ TEST_CASE_METHOD(BodyGames, "A copy on its rest stays there until its owner's pu
     CHECK(peak(copy) >= 0.9f * peak(owner));
 }
 
+TEST_CASE_METHOD(BodyGames, "A copy far from where a push starts is placed there, not flown",
+                 "[physics][mover][rest][req:features/physics:R1]")
+{
+    awayLag = GENERATE(0, 1, 2, 3);
+    CAPTURE(awayLag);
+    home.native.Add(saucer, 10).changed = true;
+    Frame(11);
+    // The guest's own push of another object: the host's playback learns how late its samples arrive.
+    for (int i = 1; i <= 12; ++i)
+    {
+        away.native.At(bucket).touched = true;
+        away.native.Move(bucket, -5.f * static_cast<float>(i));
+        away.native.At(bucket).sample.parts.front().linear.x = -150;
+        Frame();
+    }
+    away.native.At(bucket).sample.parts.front().linear.x = 0;
+    away.native.At(bucket).awake = false;
+    Frame(30);
+    REQUIRE(away.Track(saucer).resting);
+    // The host's copy never got to that rest.
+    auto& copy = home.native.At(saucer).sample;
+    copy.root.x = copy.parts.front().position.x = -90;
+    const auto from = home.native.writes.size();
+    for (int i = 1; i <= 20; ++i)
+    {
+        away.native.At(saucer).touched = i <= 3;
+        away.native.Move(saucer, 10.f + 6.f * static_cast<float>(i));
+        away.native.At(saucer).sample.parts.front().linear.x = 180;
+        Frame();
+    }
+    REQUIRE(home.Track(saucer).writer == ben);
+    const auto first = std::find_if(home.native.writes.begin() + static_cast<std::ptrdiff_t>(from), home.native.writes.end(),
+                                    [](const BodyCommand& aCommand) {
+                                        return aCommand.id == saucer && aCommand.write != BodyWrite::None;
+                                    });
+    REQUIRE(first != home.native.writes.end());
+    CHECK(first->write == BodyWrite::Place);
+}
+
 TEST_CASE_METHOD(BodyGames, "A rest beside a standing copy sleeps on its pose instead of rolling off",
                  "[physics][pile][rest][req:features/physics:E1][req:features/physics:R1]")
 {
