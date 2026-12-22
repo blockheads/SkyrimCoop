@@ -310,13 +310,8 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
                                body.play ? body.play->repairs : uint8_t{}, reached, fresh};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
     // A wake recovered on the rest it was put exactly on stays in that rest's window and count (CorrectRest).
-    const bool sameRest = body.play && body.play->final && track && track->latest.action == body.play->finalAction;
-    if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed && !sameRest)
-    {
+    if (body.play && !body.play->final && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
         body.play->started = aNow;
-        body.play->final = false;
-        body.play->corrections = 0;
-    }
     body.watch = plan.next;
     switch (plan.task)
     {
@@ -412,7 +407,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     aCommand.write = FollowGroup(aRead, goal, first, track.resting, placed, elapsed, play.final);
     // Shoved off its exact rest by a touching body it woke: put back once still, in the same window.
     const bool correction = track.resting && play.final && aCommand.write != BodyWrite::PlaceAsleep &&
-                            CorrectRest(aRead, goal, play.finalAction, elapsed, play.corrections);
+                            CorrectRest(aRead, goal, elapsed, play.corrections);
     if (correction)
     {
         aCommand.write = BodyWrite::PlaceAsleep;
@@ -437,7 +432,6 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample) && !correction && !repaired)
         {
             play.final = true;
-            play.finalAction = goal.action;
             play.started = aNow;
             play.corrections = 0;
         }

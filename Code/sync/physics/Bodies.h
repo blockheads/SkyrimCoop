@@ -45,7 +45,6 @@ class Bodies
         uint64_t touched{};
         uint8_t repairs{};
         bool final{}; // one loose body put exactly on this rest (FollowGroup)
-        ActionId finalAction{}; // the rest it was put on
         uint8_t corrections{};  // puts back on that rest after a push (CorrectRest)
         bool knocked{};
     };

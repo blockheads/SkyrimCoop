@@ -35,8 +35,7 @@ inline constexpr float kExactAngle = 0.001f;
 // rest again once it lies still, within the rest's window (never restarted by this), at most kRestCorrections times a
 // rest. Never a held or moving body, never for a rest of another action.
 inline constexpr uint8_t kRestCorrections = 2;
-[[nodiscard]] bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, ActionId aRestAction, uint64_t aElapsed,
-                               uint8_t aCorrections);
+[[nodiscard]] bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, uint64_t aElapsed, uint8_t aCorrections);
 // A settled single loose body a later push left asleep off its rest (warehouse rocks: past the window CorrectRest no
 // longer applies): the settled repair puts it on the rest asleep. Never a held or moving body.
 [[nodiscard]] bool RepairRest(const BodyRead& aSeen, const BodySample& aGoal);

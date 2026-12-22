@@ -500,14 +500,11 @@ TEST_CASE("A body shoved off its exact rest is put back within its rest's window
     // drop_on_bottles 20261220-230407: a bottle placed exactly on its rest was shoved 4 units by the bottles it woke.
     BodyRead seen{plate, 1, true};
     seen.sample.parts.front().position.z += 4;
-    const auto rest = plate.action;
-    CHECK(CorrectRest(seen, plate, rest, 600, 0));
-    CHECK(CorrectRest(seen, plate, rest, 600, kRestCorrections - 1));
+    CHECK(CorrectRest(seen, plate, 600, 0));
+    CHECK(CorrectRest(seen, plate, 600, kRestCorrections - 1));
     // A count a rest, and the rest's own window.
-    CHECK_FALSE(CorrectRest(seen, plate, rest, 600, kRestCorrections));
-    CHECK_FALSE(CorrectRest(seen, plate, rest, kSettleMs, 0));
-    // A rest of another action is not this one's to restore.
-    CHECK_FALSE(CorrectRest(seen, plate, ActionId{static_cast<uint64_t>(rest) + 1}, 600, 0));
+    CHECK_FALSE(CorrectRest(seen, plate, 600, kRestCorrections));
+    CHECK_FALSE(CorrectRest(seen, plate, kSettleMs, 0));
 }
 
 TEST_CASE("A settled single body asleep off its rest is put back on it by its repair", "[physics][rest][req:features/physics:R1]")

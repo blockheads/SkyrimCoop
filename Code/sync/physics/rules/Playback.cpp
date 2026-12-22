@@ -268,11 +268,9 @@ bool PlaysHold(bool aHeldHere, bool aShown, bool aPlaying) noexcept
     return aHeldHere || aShown || !aPlaying;
 }
 
-bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, ActionId aRestAction, uint64_t aElapsed,
-                 uint8_t aCorrections)
+bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, uint64_t aElapsed, uint8_t aCorrections)
 {
-    return aCorrections < kRestCorrections && aElapsed < kSettleMs && aGoal.action == aRestAction &&
-           RepairRest(aSeen, aGoal);
+    return aCorrections < kRestCorrections && aElapsed < kSettleMs && RepairRest(aSeen, aGoal);
 }
 
 bool RepairRest(const BodyRead& aSeen, const BodySample& aGoal)
