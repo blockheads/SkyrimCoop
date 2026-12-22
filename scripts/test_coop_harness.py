@@ -3419,14 +3419,13 @@ class DuoLockTests(unittest.TestCase):
         kept = {"kept": True, "since": now - 3600, "last_used": now - 60}
         plain = {"since": now - 3600, "last_used": now - 60}
         waiter = [{"name": "other"}]
-        self.assertIsNone(keeper_stop(kept, [], False, now))
-        self.assertEqual(keeper_stop(kept, waiter, False, now), "Kept pair freed for other, who queued")
-        self.assertIsNone(keeper_stop(kept, waiter, True, now))  # a run of its checkout is using it
-        self.assertIsNone(keeper_stop(plain, waiter, False, now))  # a keeper's own cap does that (over_cap)
+        self.assertIsNone(keeper_stop(kept, [], now))
+        self.assertEqual(keeper_stop(kept, waiter, now), "Kept pair freed for other, who queued")
+        self.assertIsNone(keeper_stop(plain, waiter, now))  # a keeper's own cap does that (over_cap)
         idle = {**kept, "last_used": now - KEPT_IDLE_MINUTES * 60 - 1}
-        self.assertEqual(keeper_stop(idle, [], False, now), f"Idle {KEPT_IDLE_MINUTES:.0f} min")
-        self.assertIsNone(keeper_stop({**plain, "last_used": idle["last_used"]}, [], False, now))
-        self.assertTrue(keeper_stop({**plain, "last_used": now - IDLE_MINUTES * 60 - 1}, [], False, now))
+        self.assertEqual(keeper_stop(idle, [], now), f"Idle {KEPT_IDLE_MINUTES:.0f} min")
+        self.assertIsNone(keeper_stop({**plain, "last_used": idle["last_used"]}, [], now))
+        self.assertTrue(keeper_stop({**plain, "last_used": now - IDLE_MINUTES * 60 - 1}, [], now))
 
     def capped_pair(self, capped=True, held_minutes=20, waited_minutes=20):
         """An MCP-like hold on /wt/a and /wt/b first in line, with their ages set back; b's stops recorded."""

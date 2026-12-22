@@ -189,11 +189,9 @@ def cap_left(holder, queue, now=None):
     return max(0.0, CAP_MINUTES - waited_minutes(holder["since"], queue, now))
 
 
-def keeper_stop(holder, waiting, joined, now=None, idle_minutes=IDLE_MINUTES):
+def keeper_stop(holder, waiting, now=None, idle_minutes=IDLE_MINUTES):
     """Why a keeper with no command joined stops its games and frees the duo now, or None. A kept pair (`run`'s, marked
     `kept`) goes as soon as anyone waits and after KEPT_IDLE_MINUTES unused; any other after idle_minutes."""
-    if joined:
-        return None
     idle = (now or time.time()) - holder.get("last_used", holder["since"])
     if holder.get("kept"):
         if waiting:
@@ -438,7 +436,7 @@ class DuoLock:
 
     def _end_capped(self, state, holder, queue):
         """The first in line ends a hold over its cap (over_cap): stops its games and frees it. A failure's text or None."""
-        minutes = (time.time() - max(holder["since"], queue[0]["since"])) / 60
+        minutes = waited_minutes(holder["since"], queue)
         self.out.write(f"{self.label}: {holder['name']} has held it {minutes:.0f} min with {len(queue)} waiting (cap "
                        f"{CAP_MINUTES:.0f} min): stopping its games and taking over\n")
         if not self.stop(holder.get("stop"), holder["worktree"]):
@@ -618,7 +616,7 @@ class DuoLock:
                 quiet = 0
             elif games_running():
                 quiet = 0
-                if (reason := keeper_stop(holder, waiting, joined, idle_minutes=idle_minutes)) and self._claim_stop():
+                if (reason := keeper_stop(holder, waiting, idle_minutes=idle_minutes)) and self._claim_stop():
                     stopped = self.stop(holder.get("stop"), holder["worktree"])
                     self.release(f"{reason}; keeper {'stopped its games' if stopped else 'could not stop its games'}")
                     return True

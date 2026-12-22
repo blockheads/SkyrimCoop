@@ -1026,7 +1026,8 @@ python3 scripts/coop_test.py stop
 `duo` deploys the current harness DLL and loader and records each player's home. Use `duo --save NAME --level N`
 for a saved story. `reload` swaps a rebuilt DLL into a running duo and reconnects it; it needs the resident loader.
 On Linux each game has its own saves in a separate Proton prefix under `build/coop-test`. After each launch
-`run` removes a new save only if SKSE's log and the folder's events show that this game wrote it. Older, changed
+`run` removes a new save only if SKSE's log and the folder's events show that this game wrote it. The saves of a
+pair kept for the next run stay. Older, changed
 or unclear files stay. `party-save` and `native-death` need empty folders: `run` renames both `Saves` folders
 to `Saves.coop-prior` and puts them back once the games have stopped, or before the next launch if the harness
 was killed. Leftovers it cannot attribute move to `coop-unclaimed-*` beside `Saves`

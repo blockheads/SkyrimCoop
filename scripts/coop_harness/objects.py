@@ -750,11 +750,9 @@ class RagdollTrace:
         return not frame.get("flags_3d", 0) & (1 << 20)
 
     def owner_step(self, frames):
-        """Its owner's: of its simulated bodies when that game never drew it, whose skeleton then says nothing."""
-        return self.drawn_step(frames, undrawn=not any(self.drawn(f) for f in frames))
-
-    def drawn_step(self, frames, undrawn=False):
-        """The furthest any bone, the pelvis or the head moved in one frame."""
+        """The furthest any bone, the pelvis or the head of its owner's moved in one frame: any simulated body when that
+        game never drew it, whose skeleton then says nothing."""
+        undrawn = not any(self.drawn(f) for f in frames)
         return max((step for path in self.drawn_steps(frames, undrawn) for step in path), default=0.0)
 
     def drawn_jump(self, frames, limit):
