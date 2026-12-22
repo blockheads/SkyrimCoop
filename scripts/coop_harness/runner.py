@@ -286,9 +286,10 @@ class Runner:
         if gaps:
             raise Inconclusive("native checks: " + " | ".join(gaps))
 
-    def comparison_checks(ctx, known_world, notes, own_checks=False):
+    def comparison_checks(ctx, known_world, notes, own_checks=False, host_moving=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
-        rest of a live place (walking animals, what each game created) is listed in `notes`, not failed."""
+        rest of a live place (walking animals, what each game created) is listed in `notes`, not failed.
+        host_moving (the tag `host-moving-bodies`): so is a body still awake on the host at the deadline."""
         until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
@@ -296,7 +297,7 @@ class Runner:
             notes.append("desync afterwards, outside this flow's own checks: " + " | ".join(problems))
         if dialogue := ctx.check_dialogue_trace():
             raise ctx.failure("the menus differ in a conversation: " + " | ".join(dialogue[:6]))
-        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), notes=notes):
+        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), host_moving=host_moving, notes=notes):
             described = f"world differs afterwards ({len(world)} references): " + " | ".join(describe_world_differences(world, 20))
             if not own_checks:
                 raise ctx.failure(described)
@@ -360,7 +361,8 @@ class Runner:
             if one_sided := ctx.head_track_one_sided_line():
                 log(f"head targets read on one game only: {one_sided}")
                 sample(ctx, "head targets read on one game only", one_sided)
-            ctx.comparison_checks(known_world, run.result.notes, own_checks="own-checks" in flow.tags)
+            ctx.comparison_checks(known_world, run.result.notes, own_checks="own-checks" in flow.tags,
+                                  host_moving="host-moving-bodies" in flow.tags)
 
         def restore():
             if leftovers := ctx.settle_baseline():

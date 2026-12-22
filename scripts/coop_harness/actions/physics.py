@@ -439,13 +439,14 @@ class PhysicsActions:
         return world_rows(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], chests_open)
 
 
-    def check_world(ctx, known=frozenset(), notes=None):
+    def check_world(ctx, known=frozenset(), host_moving=False, notes=None):
         """Compare shared cells. Ignore known fields and keep only differences lasting the full window. A body or node
         pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
         in both games, then is compared the same way. One still awake after WORLD_SETTLE seconds fails as still moving.
-        notes: takes what the last reading compared loosely, each with the reason."""
+        host_moving (a scene Skyrim itself keeps in motion): one still awake on the host then is noted instead.
+        notes: takes what was left out and what the last reading compared loosely."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
-        loosened = []
+        not_compared, loosened = [], []
 
         def read(**options):
             rows = ctx.shared_world_rows(**options)
@@ -472,7 +473,10 @@ class PhysicsActions:
                     persistent = collections.defaultdict(dict)
                     for (ref, field), (_, text) in streaks.items():
                         persistent[ref][field] = text
-                    for ref, fields in bodies.still_moving(held, seen, WORLD_SETTLE).items():
+                    if host_moving:
+                        not_compared = sorted(ref for ref in held if seen[ref][-1][0])
+                    moving = {ref: fields for ref, fields in held.items() if ref not in not_compared}
+                    for ref, fields in bodies.still_moving(moving, seen, WORLD_SETTLE).items():
                         persistent[ref].update(fields)
                     persistent = dict(persistent)
                     return persistent
@@ -481,13 +485,11 @@ class PhysicsActions:
         finally:
             sample(ctx, "lasting shared world differences",
                    dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
-                        loosened=loosened,
+                        not_compared=not_compared, loosened=loosened,
                         held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
                    describe_world_differences(persistent or {}))
             if notes is not None:
-                for note in bodies.comparison_notes(loosened):
-                    log(note)
-                    notes.append(note)
+                notes.extend(bodies.comparison_notes(not_compared, loosened))
 
     def pick_reference(ctx, refs, type_name, nth=0, where=lambda r: True):
         """The nth reference of that base type the host shows (enabled, with 3D), lowest ids first."""
