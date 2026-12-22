@@ -966,8 +966,8 @@ and not moved since does not push.
 (two probe runs, every rock rested on both games). Read in the code, not seen live (both probes passed): a rock the
 guest had put exactly on its rest and that had settled, shoved after its window on the guest alone (by the host's
 second-spring rocks played there, or a capsule), was never put back. A settled body is read on the 1 s poll; the
-first saw it moved, and the same-rest wake above kept the old window, so `FollowGroup` only let it sleep and
-`CorrectRest` was past its window. It settled where it lay, its anchor there, and nothing compared it to the rest
+first saw it moved, and the same-rest wake above kept the old window, so `KeepRest` only let it sleep and
+was past its window. It settled where it lay, its anchor there, and nothing compared it to the rest
 again. The host cannot keep such a push: it writes loose bodies, so a push there is new motion with a new rest.
 
 Now the settled repair that puts a jointed group asleep off its rest back on it covers one loose body too
@@ -982,7 +982,7 @@ once a push with no write of ours ends.
 barrel 1 s after staging, in the last frame before the walker's capsule reached it. The grant (action 344, writer
 host) landed the next frame with the barrel already 15 units along. A granted rest resets the watch, so the body is
 settling, and while settling `ObserveBody` took every touch for its own place's contact. The host's own push was never
-recorded: `FollowGroup` steered the barrel back against the push, then placed it on the rest (the 56-unit snap after
+recorded: `FollowRest` steered the barrel back against the push, then placed it on the rest (the 56-unit snap after
 0.18 s). The guest never received a motion, so its copy, pushed natively, was put back on the rest too (251 units).
 
 Now, on the game that wrote a loose rest, its player's push that moves the body off that rest is a touch even while
@@ -995,7 +995,7 @@ the rest's own contact. `RestPiles` needed no change: the frame it sent the rest
 flight (action 188, 0.02 units from it on the guest). At +0.335 s the guest's player pushed it 8.2 units and sent a
 touch against action 188; the host's own rest (action 191, same pose) landed first and refused it. On the next frame
 (+0.353 s, barrel 14.6 units off the rest) the guest held action 191 as a settling rest written by the host, so the
-`ownRest` exception above still ignored the guest's push. `FollowGroup` steered it back at 200 u/s until it crossed
+`ownRest` exception above still ignored the guest's push. `FollowRest` steered it back at 200 u/s until it crossed
 64 units, then placed it back on the rest (a 63.6-unit jump on the pusher's own game). The same race reached 38.4
 units on object 1 (`64B3F`) in 20261221-045212 after the barrel had shifted it ahead of the player's capsule.
 
@@ -1559,7 +1559,7 @@ The graph lock alone gives no world write protection. No additional plugin lock 
 - **Measured (`drop_on_bottles`, `20261221-072551`, object 4 `FF000889`/`FF000DC0`):** the host caught bottle 4
   mid-rock on its side at `[-200.65, 2005.49, 6987.63]` (`0.32` units higher than its gravity valley). On the guest,
   the bottle island held 6 bodies against the host's 5 (jumping `3 -> 4` when the host arrived 29 units away; `+1`
-  flipped host↔guest with the walker in all 6 rounds). `PlaceAsleep` and both `CorrectRest` places left the island
+  flipped host↔guest with the walker in all 6 rounds). `PlaceAsleep` and both `KeepRest` places left the island
   awake even when all 5 bottles were still (`v <= 0.3, w <= 0.07`), so gravity rolled bottle 4 `2.6` units off to its
   valley before Havok slept the island. That the `+1` body in the guest's island is the host copy's `kCharacter`
   body is **inferred, not directly seen** (`body_trace` records the island's entity count, not its other entity

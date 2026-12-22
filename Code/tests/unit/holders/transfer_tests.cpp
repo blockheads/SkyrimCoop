@@ -125,6 +125,8 @@ TEST_CASE("Each placed holder's contents go to its own reference while a shop's 
     CHECK(form(took.id) == std::pair{0x4000u, true});
     CHECK(form(rolled, true) == std::pair{0x5000u, false});
     CHECK(form(rolled) == std::pair{0u, false});
+    // Its cell can have been purged since the press, and the chest has a new handle.
+    CHECK(form(took.id, true) == std::pair{0x4000u, false});
 }
 
 TEST_CASE("A retained leveled list at zero contributes no loose items", "[container-transfer]")

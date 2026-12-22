@@ -61,9 +61,12 @@ ContentsTarget TakesContents(HolderId aId, const CopyView& aView, const std::opt
         return {aShopChest};
     if (aOpen && aOpen->id == aId)
         return {aOpen};
+    // A purged cell deletes its references. The chest a player pressed on can have a new handle since.
+    if (aRolled)
+        return {LocalTarget(aId, aView)};
     if (aTook && aTook->id == aId)
         return {aTook, true};
-    return {aRolled ? LocalTarget(aId, aView) : std::nullopt};
+    return {};
 }
 
 std::optional<HolderTarget> GiftTarget(const GiftOffer& aOffer, const CopyView& aView,

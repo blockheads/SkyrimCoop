@@ -82,7 +82,7 @@ had +48 ms on the first frame after the gap).
 Fifteen late copies (`1A66A`..`38258`) received a queued pre-rest `NotifyActorSample`
 (`RecordMovement` emits one identical sample before `MotionChange::Rest`) on the post-stall
 drain frame `316473828`. `PlaybackClock::Observe` skipped jitter recording on `PlaybackGap`,
-but still marked `WriterClock::sampled = true` from the stale packet. Once the actor rested,
+but still marked the writer's clock as started (a flag since removed) from the stale packet. Once the actor rested,
 no further movement sample arrived to rebase `movement`, so `WriterClock::Graph` ignored
 fresh 60 Hz graph updates and `DecideReplay` held the refreshed point in `ReplayStep::Wait`
 for 1.4–2.3 s. Guard `3706A` similarly settled at +455 ms (`316474094/316473639`) from the
@@ -92,7 +92,7 @@ Every actor written by the same `PlayerId` shares that game's single monotonic c
 `PlaybackClock` now keeps one live origin per writer (`m_writers`), updated only by live
 non-gap movement samples (`aSample && !PlaybackGap`) via `ObserveStamp`. Old snapshots and
 post-stall drains stay per actor until a live sample establishes the writer's clock, and a
-stall-drained sample never sets `sampled = true`.
+stall-drained sample never starts the writer's clock (`m_writers`).
 
 On two machines with different clock epochs, a first live sample that arrived 150–390 ms
 late could pin the shared writer origin up to 400 ms late for the rest of the session when
