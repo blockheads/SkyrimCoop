@@ -10,10 +10,10 @@ from .actions.world import WorldActions
 from .checks import Missing, names, story, world
 from .checks.travel import BLESSING
 from .common import HOME_CELL, INN, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, WAIT_KEY
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .errors import GameCrash, Inconclusive
 from .actions import blessings, rest
 from .actions import kill_moves, objects, traps
-from .offline import offline, polls
+from .offline import Failed as Failure, offline, polls
 from .reporting import Reporting
 from .scenarios.combat import (
     kill_moves_every, names_in_every_case, scythes_hurt_both, spike_wall_hurts_both, warehouse_traps_hurt_both,

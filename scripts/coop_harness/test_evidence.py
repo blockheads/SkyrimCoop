@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from .checks import Missing
 from .errors import Inconclusive, TestFailure
 from .evidence import check, until
-from .offline import polls
+from .offline import Failed, polls
 from .session import Session
 
 
@@ -41,7 +41,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual(self.evidence()["differences"], [])
 
     def test_explanation_retains_both_differences_and_does_not_read_again(self):
-        with self.assertRaisesRegex(TestFailure, "host has 2 .* guest has 0") as raised:
+        with self.assertRaisesRegex(Failed, "host has 2 .* guest has 0") as raised:
             self.poll(self.wrong)
         self.assertEqual(raised.exception.verdict, "FAIL")
         self.read.assert_called_once_with()
@@ -63,7 +63,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual(self.evidence()["gap"]["row"], self.right)
 
     def test_complete_mismatches_on_both_sides_of_the_deadline_still_fail(self):
-        with patch("coop_harness.evidence.monotonic", side_effect=[1, 2, 4.01]), self.assertRaisesRegex(TestFailure, "host has 2") as raised:
+        with patch("coop_harness.evidence.monotonic", side_effect=[1, 2, 4.01]), self.assertRaisesRegex(Failed, "host has 2") as raised:
             self.poll(self.wrong, self.wrong)
         self.assertEqual(raised.exception.verdict, "FAIL")
         self.assertEqual(self.evidence()["gap"]["differences"], self.evidence()["differences"])
@@ -72,7 +72,7 @@ class Evidence(unittest.TestCase):
 
     def test_failure_to_record_does_not_replace_the_failed_check(self):
         self.ctx.observe.side_effect = ValueError("unsupported reading")
-        with self.assertRaisesRegex(TestFailure, "guest has 0"):
+        with self.assertRaisesRegex(Failed, "guest has 0"):
             self.poll(self.wrong)
         self.assertIn("unsupported reading", str(self.ctx.cleanup_errors[0]))
 

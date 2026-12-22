@@ -13,12 +13,12 @@ from .common import (
     ACTIVATE_KEY, ALL_CONTROLS, CREATED_ID, CREATE_YES, DOWN_KEY, EMBERSHARD_REFS, ENC_DRAGON,
     FADE_TO_BLACK_IMOD, GOLD, LUTE_QUEST, SHRINES, STONE_CANCEL, STORY_NODE_PASSED, VILKAS, VOLUNRUUD_AXE,
 )
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive
 from .registrations import register_flows
 from .registry import Registry
 from .actions import personal_scripts
 from .actions import rewards as turn_in
-from .offline import polls
+from .offline import Failed as Failure, polls
 
 
 def journal(stage=20, **changes):

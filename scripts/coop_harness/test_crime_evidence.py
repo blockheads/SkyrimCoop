@@ -9,7 +9,7 @@ from .checks import Missing, arrest, crime
 from .common import TAB_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import arrest_repro as inn, assault, inn_theft, pickpocket, theft as story
-from .offline import polls
+from .offline import Failed, polls
 from .scenarios.items import guest_lockpick_party_alarm as lockpick
 from .session import Session
 
@@ -79,7 +79,7 @@ class CrimeEvidence(unittest.TestCase):
     def test_warning_timeout_never_reorders_the_read_or_replaces_a_crash(self):
         ctx = self.ctx
         ctx.crime_command = Mock(side_effect=[dict(warnings=0), dict(warnings=1), dict(warnings=2), GameCrash("lost")])
-        with self.assertRaisesRegex(TestFailure, "warnings 1"):
+        with self.assertRaisesRegex(Failed, "warnings 1"):
             ctx.expect_warnings(2, 5)
         self.assertEqual(ctx.expect_warnings(2), {"warnings": 2})
         with self.assertRaises(GameCrash):
@@ -195,7 +195,7 @@ class Story(unittest.TestCase):
     def setUp(self):
         self.ctx = ctx = Mock(cleanup_errors=[])
         ctx.wait_for = polls(2)
-        ctx.failure = TestFailure
+        ctx.failure = Failed
         ctx.player_copy.return_value = GUEST
         self.clock = 0.0
         patcher = patch.object(story, "time", SimpleNamespace(monotonic=self.now, sleep=self.sleep))
@@ -239,22 +239,22 @@ class Charges(Story):
 
     def test_a_charge_that_never_reaches_the_guest_or_lands_in_two_holds_fails(self):
         self.bounties(*[({HOLD: [0, 50]}, {})] * 2)
-        with self.assertRaisesRegex(TestFailure, "host -> guest"):
+        with self.assertRaisesRegex(Failed, "host -> guest"):
             self.chest().expect_party_charged()
         both = {HOLD: [0, 50], "2816B": [0, 5]}
         self.bounties((both, both))
-        with self.assertRaisesRegex(TestFailure, "one charged faction"):
+        with self.assertRaisesRegex(Failed, "one charged faction"):
             self.chest().expect_party_charged()
         wrong = {"2816B": [0, 5]}
         self.bounties((wrong, wrong))
-        with self.assertRaisesRegex(TestFailure, "Whiterun bounty") as caught:
+        with self.assertRaisesRegex(Failed, "Whiterun bounty") as caught:
             self.guard().expect_party_charged()
         self.assertEqual(caught.exception.verdict, "FAIL")
 
     def test_a_missing_charge_records_what_the_witness_saw_and_an_unreadable_one_is_a_gap(self):
         self.bounties(*[({}, {})] * 2)
         with patch.object(story, "sight", return_value={"seen": False}) as sight, \
-                self.assertRaisesRegex(TestFailure, "host bounty 0") as caught:
+                self.assertRaisesRegex(Failed, "host bounty 0") as caught:
             self.chest().expect_party_charged()
         self.assertEqual(caught.exception.verdict, "FAIL")
         sight.assert_called_with(self.ctx, NPC, GUEST)
@@ -264,7 +264,7 @@ class Charges(Story):
 
     def test_a_charge_that_comes_and_goes_still_fails_and_a_lost_reading_proves_nothing(self):
         self.bounties(({}, {}), ({}, {HOLD: [0, 5]}), ({}, {}))
-        with self.assertRaisesRegex(TestFailure, "guest charged"):
+        with self.assertRaisesRegex(Failed, "guest charged"):
             self.chest().expect_no_charge()
         self.ctx.party_bounty.side_effect = [dict(host={}, guest={}), Inconclusive("lost")]
         with self.assertRaisesRegex(Inconclusive, "lost"):
@@ -283,11 +283,11 @@ class Charges(Story):
         self.chest().expect_fine_split(purses, 53)
         self.ctx.screen_marker.assert_called_once_with("host", "guest")
         self.ctx.carried_gold.side_effect = [paid, dict(host=448, guest=548, record=548)]
-        with self.assertRaisesRegex(TestFailure, "paid only once.*host purse 448"):
+        with self.assertRaisesRegex(Failed, "paid only once.*host purse 448"):
             self.chest().expect_fine_split(purses, 53)
         for wrong in (dict(paid, guest=547, record=547, host=500), dict(paid, record=600), dict(paid, host=448)):
             self.ctx.carried_gold.side_effect = [wrong] * 2
-            with self.assertRaises(TestFailure) as caught:
+            with self.assertRaises(Failed) as caught:
                 self.chest().expect_fine_split(purses, 53)
             self.assertEqual(caught.exception.verdict, "FAIL")
         self.ctx.carried_gold.side_effect = [dict(paid, host=None)] * 2
@@ -311,7 +311,7 @@ class Chest(Story):
         ctx.activate_ref.assert_called_once_with("client", story.SMALL_CHEST, "chest")
         ctx.tap_key.assert_called_once_with("client", story.TAKE_ALL_KEY)
         ctx.item_stacks.side_effect = [[plain, stolen]] * 2
-        with self.assertRaisesRegex(TestFailure, "by owner.*13479") as caught:
+        with self.assertRaisesRegex(Failed, "by owner.*13479") as caught:
             self.chest(rolls=1).expect_guest_rolls(stolen=0)
         self.assertEqual(caught.exception.verdict, "FAIL")
         with self.assertRaisesRegex(Missing, "owner"):
@@ -327,7 +327,7 @@ class Chest(Story):
         ctx.tap_key.assert_called_once_with("client", story.TAKE_ALL_KEY)
         ctx.item_count.return_value = 1
         ctx.item_stacks.return_value = [dict(item=story.SWEETROLL, count=1, owner=0)]
-        with self.assertRaisesRegex(TestFailure, "record 3, expected 1"):
+        with self.assertRaisesRegex(Failed, "record 3, expected 1"):
             self.chest(rolls=1).expect_guest_rolls(stolen=0)
 
     def test_take_all_is_never_pressed_on_a_closed_or_unreadable_menu(self):
@@ -354,7 +354,7 @@ class Chest(Story):
         ctx.game.return_value.read_status.return_value = dict(menus=["ContainerMenu"])
         ctx.menu_var.return_value = 2  # the lists shown
         ctx.game.return_value.rpc.return_value = dict(ok=True, value=["Gold", "Sweet Roll"])
-        with self.assertRaisesRegex(TestFailure, "both games show the same chest"):
+        with self.assertRaisesRegex(Failed, "both games show the same chest"):
             self.chest().guest_takes_all()
         ctx.tap_key.assert_not_called()
 
@@ -362,7 +362,7 @@ class Chest(Story):
         ctx.item_count.side_effect = None
         ctx.item_count.return_value = story.PURSE
         ctx.container_items.side_effect = lambda _game, _ref: stocked
-        with self.assertRaisesRegex(TestFailure, "Gold listed stacks 1, expected 2"):
+        with self.assertRaisesRegex(Failed, "Gold listed stacks 1, expected 2"):
             self.chest().guest_takes_all()
         ctx.tap_key.assert_not_called()
 
@@ -372,14 +372,14 @@ class Chest(Story):
         ctx.game.return_value.read_status.side_effect = None
         ctx.game.return_value.read_status.return_value = dict(menus=["ContainerMenu"])
         ctx.item_count.return_value = 0
-        with self.assertRaisesRegex(TestFailure, "Gold listed stacks 2, expected 1"):
+        with self.assertRaisesRegex(Failed, "Gold listed stacks 2, expected 1"):
             self.chest().guest_takes_all()
         ctx.item_count.assert_called_once_with("client", 0x14, story.GOLD)
         ctx.tap_key.assert_not_called()
 
     def test_both_players_are_known_criminals(self):
         self.ctx.crime_command.side_effect = [dict(known=True), dict(known=False)]
-        with self.assertRaisesRegex(TestFailure, "guest False"):
+        with self.assertRaisesRegex(Failed, "guest False"):
             self.chest().expect_both_are_criminals()
         self.ctx.crime_command.side_effect = [dict(known=True), {}]
         with self.assertRaises(Inconclusive):
@@ -437,7 +437,7 @@ class Lock(Story):
         with patch.object(lockpick, "orgnars_chest") as scene:
             chest = scene.return_value.__enter__.return_value
             chest.guest_takes_all.side_effect = self.chest().guest_takes_all
-            with self.assertRaisesRegex(TestFailure, "3 stolen ones"):
+            with self.assertRaisesRegex(Failed, "3 stolen ones"):
                 lockpick.run(self.ctx)
             self.ctx.tap_key.assert_called_once_with("client", story.TAKE_ALL_KEY)
             chest.expect_no_charge.assert_not_called()
@@ -447,12 +447,12 @@ class Lock(Story):
         chest.charged = {HOLD: [0, 5]}
         once, twice_ = {HOLD: [0, 5]}, {HOLD: [0, 10]}
         self.bounties((once, once), (twice_, once), (once, once))
-        with self.assertRaisesRegex(TestFailure, "charged once.*host"):
+        with self.assertRaisesRegex(Failed, "charged once.*host"):
             chest.expect_no_second_charge()
 
     def test_an_uncaught_answer_fails_and_a_missing_one_is_a_gap(self):
         self.ctx.crime_command.side_effect = [dict(caught=False), {}]
-        with self.assertRaisesRegex(TestFailure, "caught False"):
+        with self.assertRaisesRegex(Failed, "caught False"):
             self.chest().expect_next_try_caught()
         with self.assertRaises(Inconclusive):
             self.chest().expect_next_try_caught()
@@ -460,7 +460,7 @@ class Lock(Story):
     def test_a_menu_that_never_opens_still_gives_the_lock_back(self):
         self.menus([], [])
         self.ctx.menus.side_effect = Inconclusive("no menus")
-        with self.assertRaisesRegex(TestFailure, "lock menu opens"):
+        with self.assertRaisesRegex(Failed, "lock menu opens"):
             with self.chest().guest_at_lock():
                 self.fail("the menu is closed")
         self.assertEqual(self.ctx.lock_on.call_args, call("", story.SMALL_CHEST, False, 0))
@@ -518,7 +518,7 @@ class Arrests(Story):
         with patch.object(story, "guard_dialogue", side_effect=[[(t, 1, "x") for t in story.TOPICS.values()],
                                                                 [(story.TOPICS["fine"], 1, "Pay")]]):
             guard.expect_dialogue_on_both()
-            with self.assertRaisesRegex(TestFailure, "267DD.*267DC"):
+            with self.assertRaisesRegex(Failed, "267DD.*267DC"):
                 guard.expect_dialogue_on_both()
         guard.guest_picks("fine")
         self.ctx.pick_with_keys.assert_called_once_with("client", inn.FINE)
@@ -531,7 +531,7 @@ class Arrests(Story):
             self.guard().expect_party_released_by_guard()
             self.ctx.player_cell.side_effect = [222]
             self.ctx.crime_command.return_value = dict(sentence=1)
-            with self.assertRaisesRegex(TestFailure, "nobody is sentenced"):
+            with self.assertRaisesRegex(Failed, "nobody is sentenced"):
                 self.guard().expect_party_released_by_guard()
 
     def test_jail_holds_both_players_and_lets_both_out(self):
@@ -547,7 +547,7 @@ class Arrests(Story):
         self.ctx.crime_command.return_value = dict(sentence=0)
         outside = dict(inside, host=arrived(5))
         with patch.object(story, "arrived_party", side_effect=[outside, outside]), \
-                self.assertRaisesRegex(TestFailure, "guest cell"):
+                self.assertRaisesRegex(Failed, "guest cell"):
             guard.expect_party_released()
         with patch.object(story, "arrived_party", return_value=dict(host=arrived(5), guest=arrived(5))):
             guard.expect_party_released()
@@ -557,7 +557,7 @@ class Arrests(Story):
         self.ctx.crime_command.return_value = dict(sentence=1, faction=story.WHITERUN)
         self.ctx.local_player.side_effect = [dict(position=[0, 0, 0]), dict(position=[500, 0, 0])]
         inside = dict(host=arrived(story.WHITERUN_JAIL), guest=arrived(story.WHITERUN_JAIL))
-        with patch.object(story, "arrived_party", return_value=inside), self.assertRaisesRegex(TestFailure, "500.0"):
+        with patch.object(story, "arrived_party", return_value=inside), self.assertRaisesRegex(Failed, "500.0"):
             self.guard().expect_party_in_jail()
 
     def test_the_guard_goes_for_the_guest_before_the_host(self):
@@ -568,7 +568,7 @@ class Arrests(Story):
         self.guard().expect_guard_fights_guest_first()
         # Settling on the guest afterwards does not undo a first attack on the host.
         self.use_status(world(0x14), {})
-        with self.assertRaisesRegex(TestFailure, "first combat target 20"):
+        with self.assertRaisesRegex(Failed, "first combat target 20"):
             self.guard().expect_guard_fights_guest_first()
         self.use_status({}, {})
         with self.assertRaises(Inconclusive):
@@ -579,10 +579,10 @@ class Arrests(Story):
         self.ctx.crime_command.side_effect = [hostile, hostile, fighting, fighting]
         self.guard().expect_guard_against_both()
         self.ctx.crime_command.side_effect = [dict(hostile=False), hostile] * 2
-        with self.assertRaisesRegex(TestFailure, "host False"):
+        with self.assertRaisesRegex(Failed, "host False"):
             self.guard().expect_guard_against_both()
         self.ctx.crime_command.side_effect = [hostile, hostile] + [dict(in_combat=False), fighting] * 2
-        with self.assertRaisesRegex(TestFailure, "host False"):
+        with self.assertRaisesRegex(Failed, "host False"):
             self.guard().expect_guard_against_both()
         self.ctx.crime_command.side_effect = [hostile, hostile] + [{}, fighting] * 2
         with self.assertRaises(Inconclusive):
@@ -740,7 +740,7 @@ class InnThefts(Story):
         self.ctx.party_bounty.return_value = dict(host={}, guest={})
         calm = self.people()
         self.use_status(calm, calm, self.people(delphine=0x14), self.people(delphine=0x14), calm, calm)
-        with self.assertRaisesRegex(TestFailure, "delphine: combat target 20"):
+        with self.assertRaisesRegex(Failed, "delphine: combat target 20"):
             room.expect_nobody_reacts(seconds=8)
         self.ctx.game.return_value.read_status.side_effect = None
         self.ctx.game.return_value.read_status.return_value = dict(world=calm)
@@ -829,7 +829,7 @@ class InnThefts(Story):
         self.assertEqual(self.ctx.use.call_args_list, [call("client", "chest")] * 2)
         self.ctx.take_from_open_container.assert_called_once_with("client")
         self.assertEqual(self.ctx.tap_key.call_args_list, [call("client", TAB_KEY)] * 2)
-        with self.assertRaisesRegex(TestFailure, "stole today False"):
+        with self.assertRaisesRegex(Failed, "stole today False"):
             room.expect_theft_judged()
 
     def test_a_closed_chest_is_read_again_open_and_the_bag_must_gain_the_gold(self):
@@ -837,7 +837,7 @@ class InnThefts(Story):
             self.ctx.reset_mock()
             self.seen_at_take()
             self.chest(reopened, gain)
-            with self.assertRaisesRegex(TestFailure, wrong):
+            with self.assertRaisesRegex(Failed, wrong):
                 inn_theft.OrgnarsRoom(self.ctx).guest_empties_chest()
 
     def test_the_closed_door_can_hide_the_guest_after_the_witness_last_looked(self):
@@ -906,7 +906,7 @@ class InnThefts(Story):
     def test_a_lost_bottle_is_not_given_back(self):
         # 20261220-101057: the bottle left the guest and no one at the inn showed it.
         bar = self.bar((0, 1, 0, 0), (0, 1, 0, 0), (0, 1, 0, 0))
-        with self.assertRaisesRegex(TestFailure, "inn 1, expected 2"):
+        with self.assertRaisesRegex(Failed, "inn 1, expected 2"):
             bar.expect_bottle_given_back()
         bar = self.bar((0, 1, 0, 0), (0, 1, 0, None), (0, 1, 0, None))
         with self.assertRaises(Inconclusive):
@@ -922,7 +922,7 @@ class InnThefts(Story):
             crime.spares(dict(row, dead=None), 0x14)
         self.ctx.player_snapshot.return_value = dict(state=dict(dead=False))
         with patch.object(inn_theft, "targets", side_effect=[row, dict(row, combat_target=0x14), row]), \
-                self.assertRaisesRegex(TestFailure, "combat target"):
+                self.assertRaisesRegex(Failed, "combat target"):
             bar.expect_host_left_alone(seconds=8)
 
 
@@ -938,7 +938,7 @@ class PocketsAndAssault(Story):
         ctx.kept_records.return_value = {"abc": dict(items={**bag, "0:2E4E2": 0})}
         pockets.expect_guest_inventory_matches()
         ctx.kept_records.return_value = {"abc": dict(items={"0:64B3D": 1})}
-        with self.assertRaisesRegex(TestFailure, "0:F") as caught:
+        with self.assertRaisesRegex(Failed, "0:F") as caught:
             pockets.expect_guest_inventory_matches()
         self.assertEqual(caught.exception.verdict, "FAIL")
         ctx.kept_records.return_value = {}
@@ -998,10 +998,10 @@ class PocketsAndAssault(Story):
         crimes = self.assault()
         self.assertIn("host 2816B enemy False", " ".join(crimes._flag(dict(host=dict(bounty=[]), guest={}), True)))
         self.flags(True, True, False)
-        with self.assertRaisesRegex(TestFailure, "changes nothing"):
+        with self.assertRaisesRegex(Failed, "changes nothing"):
             crimes.expect_still_hold_enemy()
         self.flags(True, False, True, False)
-        with self.assertRaisesRegex(TestFailure, "guest 2816B enemy False"):
+        with self.assertRaisesRegex(Failed, "guest 2816B enemy False"):
             crimes.expect_hold_enemy(True)
         self.flags(True, False, True, True)
         crimes.expect_hold_enemy(True)
@@ -1013,7 +1013,7 @@ class PocketsAndAssault(Story):
         self.ctx.crime_command.side_effect = [charge(40, 0), charge(40, 0), dict(bounty=40), dict(bounty=40)]
         self.assertEqual(crimes.expect_party_criminal(), 40)
         self.ctx.crime_command.side_effect = [charge(40, 0), charge(40, 0), dict(bounty=0), dict(bounty=40)]
-        with self.assertRaisesRegex(TestFailure, "host 0, expected 40"):
+        with self.assertRaisesRegex(Failed, "host 0, expected 40"):
             crimes.expect_party_criminal()
 
     def test_the_stranger_fights_the_guest_and_calms_down(self):
@@ -1030,5 +1030,5 @@ class PocketsAndAssault(Story):
         self.ctx.crime_command.side_effect = [dict(hostile=False), dict(bounty=0)]
         crimes.expect_stranger_calms_down()
         self.use_status(world(GUEST), world(GUEST))
-        with self.assertRaisesRegex(TestFailure, "stops fighting"):
+        with self.assertRaisesRegex(Failed, "stops fighting"):
             crimes.expect_stranger_calms_down()

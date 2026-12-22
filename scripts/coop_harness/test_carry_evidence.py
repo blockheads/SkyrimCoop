@@ -5,9 +5,9 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .checks import PLAYERS, carry as grip, Missing, pickup as stack
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive
 from .actions import carry, pickup
-from .offline import polls
+from .offline import Failed as Failure, polls
 from .scenarios.movement import keyboard_carry
 from .scenarios.physics.guest_drop_reaches_host import placed_pickup
 

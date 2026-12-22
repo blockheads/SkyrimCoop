@@ -2,11 +2,12 @@
 import unittest
 from unittest.mock import call, patch
 
+from .offline import Failed as Failure
 from .actions import corpses as dead, magic as play, party_aggro as foes, shouts, spells as story, vampire_lord as lord
 from .actions.combat import CombatActions
 from .checks import Missing, corpses, fights, magic
 from .common import FIREBOLT, FLAMES, STORM_CALL, STORM_CALL_BOLT, TAB_KEY
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive
 from .scenarios.combat import (
     client_beast_form_stays_client, compass_enemies_on_guest, flames_client_hits_host_npc, guest_angers_ally_party_enemy,
     guest_drags_dead_host, guest_eye_is_hosts, guest_loot_menu_follows_corpse, guest_trips_platform_guard, host_dies_guest_still_fought,

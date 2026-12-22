@@ -6,11 +6,11 @@ from .actions import ownership as buying
 from .checks import Missing, inventory, ownership
 from .common import PLAYER_BASE, PLAYER_FACTION
 from .errors import Inconclusive, TestFailure
-from .offline import polls
+from .offline import Failed, polls
 
 
 def scenario():
-    ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=polls(1))
+    ctx = Mock(failure=Failed, cleanup_errors=[], wait_for=polls(1))
     ctx.player_golds.return_value = {"": 500, "client": 300}
     ctx.party_bounty.return_value = dict(host={}, guest={})
     return ctx
@@ -106,7 +106,7 @@ class Use(unittest.TestCase):
         ctx = scenario()
         room = buying.Room(ctx, 40, 5)
         ctx.player_command.side_effect = lambda game, request: dict(owner=0 if game else PLAYER_BASE)
-        with self.assertRaisesRegex(TestFailure, "guest") as failed:
+        with self.assertRaisesRegex(Failed, "guest") as failed:
             room.expect_partys_bed()
         self.assertEqual(failed.exception.verdict, "FAIL")
 
@@ -117,7 +117,7 @@ class Use(unittest.TestCase):
         ctx.player_command.return_value = dict(count=1)
         house.expect_key_for_everyone()
         ctx.player_command.return_value = dict(count=0)
-        with self.assertRaisesRegex(TestFailure, "record"):
+        with self.assertRaisesRegex(Failed, "record"):
             house.expect_key_for_everyone()
 
     def test_a_decorating_upgrade_not_bought_yet_offers_no_chest_or_bed(self):
@@ -154,7 +154,7 @@ class Use(unittest.TestCase):
                 visit(**unread)
             self.take_all.assert_not_called()
         for label, wrong in dict(not_credited=dict(gained=0), guest_keeps_it=dict(guest={0x64B3D: 1})).items():
-            with self.subTest(label), self.assertRaises(TestFailure) as failed:
+            with self.subTest(label), self.assertRaises(Failed) as failed:
                 visit(**wrong)
             self.assertEqual(failed.exception.verdict, "FAIL")
 

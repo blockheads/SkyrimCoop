@@ -5,9 +5,9 @@ from unittest.mock import Mock, call, patch
 from .actions import native_quests
 from .checks import Missing, quests
 from .common import CR03_QUEST, GOLDEN_CLAW_QUEST, LUTE_QUEST
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive, TestFailure
 from .actions import party_items
-from .offline import polls
+from .offline import Failed as Failure, polls
 from .scenarios.items import golden_claw_party_tag
 from .scenarios.world import native_quests as scenario
 
@@ -26,7 +26,7 @@ class NativeQuests(unittest.TestCase):
               patch.object(native_quests, "read") as quests):
             for change in (dict(flags=0), dict(native_roles=[]), dict(native_roles=[[4, False, native_quests.VALDR]]),
                            dict(player_location=0), dict(stage=0), dict(done=[]), dict(done=[10, 20])):
-                with self.subTest(change=change), self.assertRaisesRegex(Failure, "host"):
+                with self.subTest(change=change), self.assertRaisesRegex(Inconclusive, "host"):
                     quests.return_value = dict(host=host | change, guest=host)
                     native_quests.prepare_valdr(self.ctx)
                 join.assert_not_called()
@@ -89,7 +89,8 @@ class NativeQuests(unittest.TestCase):
                 ([gift, dict(gift, id=23)], False, "2 stacks"),
                 ([gift], True, "truncated=True")):
             self.ctx.player_command.side_effect = [dict(name="Sweet Roll"), dict(stacks=rows, truncated=truncated)]
-            with self.subTest(rows=rows), self.assertRaisesRegex(Failure, detail):
+            with self.subTest(rows=rows), self.assertRaisesRegex(
+                    Inconclusive if truncated else Failure, detail):
                 native_quests.choose_gift(self.ctx, native_quests.SWEETROLL)
         self.ctx.tap_key.assert_not_called()
 
@@ -257,7 +258,7 @@ class QuestScenario(unittest.TestCase):
     def broken(self, quest, after, change, label, who="guest"):
         games = Games()
         games.broken[quest] = (who, after, change)
-        with self.subTest(after=after, change=change), self.assertRaisesRegex(Failure, label) as caught:
+        with self.subTest(after=after, change=change), self.assertRaisesRegex(TestFailure, label) as caught:
             games.play()
         self.assertEqual(games.actions[-2:], [("host", "stop"), ("guest", "stop")])
         return caught.exception
@@ -334,7 +335,7 @@ class ArvelsJournal(unittest.TestCase):
         ctx.item_count.side_effect = lambda game, holder, item: int(item == party_items.ARVELS_JOURNAL)
         ctx.player_command.side_effect = lambda game, request: dict(
             count=int(request["item"] == party_items.ARVELS_JOURNAL))
-        with self.assertRaisesRegex(Failure, f"neither player starts with {party_items.ARVELS_JOURNAL:X}"):
+        with self.assertRaisesRegex(Inconclusive, f"neither player starts with {party_items.ARVELS_JOURNAL:X}"):
             golden_claw_party_tag.run(ctx)
         ctx.take.assert_not_called()
         ctx.console_on.assert_not_called()
@@ -343,7 +344,8 @@ class ArvelsJournal(unittest.TestCase):
         for stacks, count in (([], 0), ([self.book], None), ([self.book], 2),
                               ([dict(self.book, name="[Q] Other")], 1), ([dict(self.book, count=2)], 2),
                               ([self.book, dict(self.book, name="")], 2)):
-            with self.subTest(stacks=stacks, count=count), self.assertRaisesRegex(Failure, "Arvel's Journal"):
+            with self.subTest(stacks=stacks, count=count), self.assertRaisesRegex(
+                    Inconclusive if count is None else Failure, "Arvel's Journal"):
                 self.loot(stacks, count)
 
 

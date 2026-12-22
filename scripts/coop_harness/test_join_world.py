@@ -9,9 +9,9 @@ from .actions.join import JoinActions
 from .actions.session import SessionActions
 from .checks import Missing, join as joins, visits
 from .common import ENTER_KEY, ESCAPE_KEY, NEW_CHARACTER_NAME, RACE_MENU, TAB_KEY
-from .errors import Inconclusive, TestFailure
+from .errors import Inconclusive
 from .game import between_visits
-from .offline import polls
+from .offline import Failed, polls
 from .scenarios.session import guest_picks_character_at_join, join_wait as wait_scenario
 from .session import Session
 
@@ -40,7 +40,7 @@ SOLO = dict(name="Ana", level=9, gold=37, worn=2, favorites=0, globals=3, race=1
 
 class JoinWait(unittest.TestCase):
     def setUp(self):
-        ctx = self.ctx = Mock(failure=TestFailure, cleanup_errors=[])
+        ctx = self.ctx = Mock(failure=Failed, cleanup_errors=[])
         ctx.wait_for.side_effect = polls(16)
         ctx.session_port.return_value = 2468
         ctx.talking_to.return_value = True
@@ -80,27 +80,27 @@ class JoinWait(unittest.TestCase):
             self.setUp()
             self.ctx.guest.read_status.side_effect = [self.offer, self.waiting, self.waiting, dict(self.waiting, menus=menus)]
             self.ctx.talking_to.side_effect = [True, talking]
-            with self.subTest(error=error), self.assertRaisesRegex(TestFailure, error):
+            with self.subTest(error=error), self.assertRaisesRegex(Failed, error):
                 wait_scenario.run(self.ctx)
             self.assertNotIn(call("guest", ESCAPE_KEY), self.keys())
             self.ctx.leave_dialogue.assert_called_once_with("host")
 
     def test_a_cancel_that_changes_the_solo_character_fails(self):
         self.after = dict(SOLO, gold=0, skills="host")
-        with self.assertRaisesRegex(TestFailure, "gold.*skills"):
+        with self.assertRaisesRegex(Failed, "gold.*skills"):
             wait_scenario.run(self.ctx)
 
     def test_without_a_visible_prompt_no_key_is_pressed(self):
         self.ctx.ui_element.side_effect = [dict(shown=True, text="1. Ana")] + [None] * 16
         self.ctx.guest.read_status.side_effect = [self.offer] + [self.waiting] * 17
-        with self.assertRaisesRegex(TestFailure, "visible cancel prompt"):
+        with self.assertRaisesRegex(Inconclusive, "visible cancel prompt"):
             wait_scenario.run(self.ctx)
         self.assertEqual(len(self.keys()), 1)
 
 
 class CharacterPicks(unittest.TestCase):
     def setUp(self):
-        ctx = self.ctx = Mock(failure=TestFailure, cleanup_errors=[])
+        ctx = self.ctx = Mock(failure=Failed, cleanup_errors=[])
         ctx.wait_for.side_effect = polls(16)
         self.first = dict(key=KEPT["key"], name="Rin", level=9)
         self.own = dict(key="0000000000000009", name="Prisoner", level=3)
@@ -150,7 +150,7 @@ class CharacterPicks(unittest.TestCase):
     def test_a_panel_level_unlike_the_character_that_enters_fails(self):
         for kind in ("kept", "bring"):
             self.shown = {kind: dict(level=44)}
-            with self.subTest(kind=kind), self.assertRaisesRegex(TestFailure, "the panel showed.*level"):
+            with self.subTest(kind=kind), self.assertRaisesRegex(Failed, "the panel showed.*level"):
                 self.play()
         self.shown = dict(kept=dict(level=None))
         with self.assertRaisesRegex(Inconclusive, "level"):
@@ -158,7 +158,7 @@ class CharacterPicks(unittest.TestCase):
 
     def test_the_second_character_needs_an_id_the_host_had_not_kept(self):
         self.own["key"] = KEPT["key"]
-        with self.assertRaisesRegex(TestFailure, "id of its own.*reused"):
+        with self.assertRaisesRegex(Failed, "id of its own.*reused"):
             self.play()
         self.assertTrue(joins.new_key("", []))
 
@@ -167,7 +167,7 @@ class JoinWorld(unittest.TestCase):
     def setUp(self):
         ctx = self.ctx = Mock()
         ctx.games = ctx.host, ctx.guest
-        ctx.failure = TestFailure
+        ctx.failure = Failed
         ctx.wait_for.side_effect = polls(16)
         ctx.host.read_status.return_value = dict(heartbeat("hosting", transfer=False), player_id=1)
         ctx.session_port.side_effect = lambda: JoinActions.session_port(ctx)
@@ -255,7 +255,7 @@ class JoinWorld(unittest.TestCase):
         ctx.race_panel.return_value = 0
         ctx.menu_var.return_value = False
         ctx.player_record.return_value = dict(key="0000000000000003", name="Prisoner")
-        with self.assertRaisesRegex(TestFailure, "Prisoner"):
+        with self.assertRaisesRegex(Failed, "Prisoner"):
             JoinActions.joins_with_world(ctx, "late save", make_character=True)
 
     def test_cancel_requires_a_closed_panel_and_an_offline_player_on_the_same_attempt(self):
@@ -322,7 +322,7 @@ class JoinWorld(unittest.TestCase):
         ctx.race_panel.return_value = 0
         ctx.menu_var.return_value = False
         ctx.player_record.return_value = dict(key=KEPT["key"], name=NEW_CHARACTER_NAME)
-        with self.assertRaisesRegex(TestFailure, "reused an offered key"):
+        with self.assertRaisesRegex(Failed, "reused an offered key"):
             JoinActions.joins_creating(ctx, "create")
 
     def test_ambiguous_kept_names_do_not_pick_the_first_character(self):
@@ -330,14 +330,14 @@ class JoinWorld(unittest.TestCase):
         rows = [KEPT, dict(KEPT, key="0000000000000003")]
         ctx.guest.read_status.return_value = dict(heartbeat(), game={"join": dict(
             state="choosing_character", visible=True, characters=rows)})
-        with self.assertRaisesRegex(TestFailure, "needs one kept row"):
+        with self.assertRaisesRegex(Failed, "needs one kept row"):
             JoinActions.joins_picking(ctx, "rejoin", "kept", name="Rin")
         ctx.tap_key.assert_not_called()
 
     def test_automatic_join_needs_the_picked_key_even_when_the_installed_name_matches(self):
         ctx = self.ctx
         for picked in (None, dict(KEPT, key="0000000000000001"), NEW):
-            with self.subTest(picked=picked), self.assertRaisesRegex(TestFailure, "row"):
+            with self.subTest(picked=picked), self.assertRaisesRegex(Failed, "row"):
                 ctx.guest.read_status.return_value = heartbeat(picked=picked)
                 JoinActions.joins_with_world(ctx, "join")
         ctx.both_see_each_other.assert_not_called()
@@ -345,7 +345,7 @@ class JoinWorld(unittest.TestCase):
     def test_an_expected_row_checks_the_default_without_steering_it(self):
         ctx = self.ctx
         ctx.guest.read_status.return_value = heartbeat(picked=dict(KEPT, kind="mine"))
-        with self.assertRaisesRegex(TestFailure, "accepted.*mine.*selected.*kept"):
+        with self.assertRaisesRegex(Failed, "accepted.*mine.*selected.*kept"):
             JoinActions.joins_with_world(ctx, "rejoin", expected=KEPT)
         ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468})
         ctx.tap_key.assert_not_called()
@@ -357,7 +357,7 @@ class JoinWorld(unittest.TestCase):
                      game={"join": dict(state="choosing_character", visible=True, characters=[portable, brought])})
         ctx.guest.read_status.side_effect = [panel, heartbeat("receiving_world"), heartbeat(picked=portable)]
         ctx.ui_element.return_value = dict(shown=True, text="Rin")
-        with self.assertRaisesRegex(TestFailure, "accepted.*mine.*selected.*bring"):
+        with self.assertRaisesRegex(Failed, "accepted.*mine.*selected.*bring"):
             JoinActions.joins_picking(ctx, "use the loaded version", "bring", key=brought["key"])
         ctx.tap_key.assert_called_once_with("client", 0x03)
         ctx.both_see_each_other.assert_not_called()
@@ -368,20 +368,20 @@ class JoinWorld(unittest.TestCase):
             guest = heartbeat(stage, state="failed")
             guest["game"]["join"].update(reason="mods_differ", message="Mismatch", details=["extra Other.esp"])
             ctx.guest.read_status.return_value = guest
-            with self.assertRaisesRegex(TestFailure, "mods_differ.*extra Other.esp"):
+            with self.assertRaisesRegex(Failed, "mods_differ.*extra Other.esp"):
                 JoinActions.joins_with_world(ctx, "join")
         ctx.guest.read_status.return_value = heartbeat("idle", state="disconnected")
-        with self.assertRaisesRegex(TestFailure, "disconnected"):
+        with self.assertRaisesRegex(Failed, "disconnected"):
             JoinActions.joins_with_world(ctx, "join")
         ctx.both_see_each_other.assert_not_called()
 
     def test_missing_receipt_and_an_unready_host_do_not_start_the_wait(self):
         ctx = self.ctx
         ctx.player_command.return_value = dict(ok=True)
-        with self.assertRaisesRegex(TestFailure, "request id"):
+        with self.assertRaisesRegex(Failed, "request id"):
             JoinActions.joins_with_world(ctx, "join")
         ctx.host.read_status.return_value = heartbeat()
-        with self.assertRaisesRegex(TestFailure, "no ready local session"):
+        with self.assertRaisesRegex(Failed, "no ready local session"):
             JoinActions.joins_with_world(ctx, "join")
         ctx.guest.read_status.assert_not_called()
 

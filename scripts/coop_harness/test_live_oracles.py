@@ -6,8 +6,7 @@ from .actions import party_conditions, party_save
 from .actions.play_verbs import PlayerVerbs
 from .actions.repro import ReproActions, _line
 from .common import ACTIVATE_KEY, ESCAPE_KEY, MENU_RIGHT_KEY, TAB_KEY
-from .errors import TestFailure as Failure
-from .offline import polls
+from .offline import Failed as Failure, polls
 from .registrations import register_flows
 from .registry import Registry
 

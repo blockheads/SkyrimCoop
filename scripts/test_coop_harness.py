@@ -29,7 +29,7 @@ from coop_harness.pairs import first_display
 from coop_harness.registry import Registry
 from coop_harness.checks import Missing, combat, dialogue, pickup as pickup_checks
 from coop_harness.actions import carry, pickup
-from coop_harness.offline import polls
+from coop_harness.offline import Failed, polls
 from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
 from coop_harness.test_join_world import KEPT, heartbeat
 from coop_harness.test_lock_orders import status as lock_status
@@ -342,7 +342,7 @@ class Harness(unittest.TestCase):
         from coop_harness.objects import StandInHost
         for line, port in (("listening 47312\n", 47312), ("", None), ("listening 0", None),
                            ("listening 65536", None), ("listening busy", None), ("failed 47312", None)):
-            ctx = Mock(failure=TestFailure)
+            ctx = Mock(failure=Failed)
             with self.subTest(line=line), patch("coop_harness.objects.subprocess.Popen") as spawn:
                 process = spawn.return_value
                 process.stdout.readline.return_value = line
@@ -351,7 +351,7 @@ class Harness(unittest.TestCase):
                         self.assertEqual(bound, port)
                         process.terminate.assert_not_called()
                 else:
-                    with self.assertRaisesRegex(TestFailure, "loopback port"):
+                    with self.assertRaisesRegex(Failed, "loopback port"):
                         with StandInHost(ctx, "full"):
                             self.fail("accepted a malformed announcement")
                 ctx.run_peer.assert_called_once_with("host", "--refuse", "full")
@@ -732,7 +732,7 @@ class Harness(unittest.TestCase):
             booted = session.command_duo.call_args.args[0]
             self.assertEqual((booted.cell, booted.keep_running, booted.boot_timeout), ("QASmoke", True, 240))
             (Path(directory) / "boot.json").write_text(json.dumps(dict(boot, load_only=True)))
-            with self.assertRaisesRegex(TestFailure, "no baseline"):
+            with self.assertRaisesRegex(Inconclusive, "no baseline"):
                 session.restart_duo()
             session.stop_duo.assert_called_once()
             (Path(directory) / "boot.json").unlink()
@@ -777,11 +777,11 @@ class Harness(unittest.TestCase):
     def test_a_graph_check_turned_off_fails_the_stream_check_at_once(self):
         from coop_harness.actions.repro import ReproActions
         ctx = Mock()
-        ctx.failure.side_effect = lambda message: TestFailure(message)
+        ctx.failure = Failed
         ctx.graph_stream.side_effect = lambda game, request, timeout=10: ReproActions.graph_stream(ctx, game, request, timeout)
         ctx.game.return_value.rpc.return_value = {"ok": False, "error": "graph comparison disabled by SKYRIMCOOP_GRAPH_CHECK"}
         ctx.game.return_value.name = ""
-        with self.assertRaisesRegex(TestFailure, r"\[host\] graph_stream .*disabled by SKYRIMCOOP_GRAPH_CHECK"):
+        with self.assertRaisesRegex(Failed, r"\[host\] graph_stream .*disabled by SKYRIMCOOP_GRAPH_CHECK"):
             ReproActions.graph_stream_check(ctx, seconds=0.1)
         ctx.game.return_value.rpc.assert_called_once_with({"cmd": "graph_stream", "take": True}, timeout=10)
         ctx.wait_for.assert_not_called()
@@ -1222,11 +1222,13 @@ class PlacedPickup(unittest.TestCase):
         ctx, fine = self.ctx, dict(unverified_callers=0, copy_waits=dict(timeouts=0, count=1))
         for game in ctx.games:
             game.rpc = Mock(return_value=dict(ok=True))
-        for wrong, problem in ((dict(copy_waits=dict(timeouts=1)), "revealed 1 late.*one no longer in the log"),
-                               (dict(copy_waits=None), "missing final copy counters"),
-                               *((dict(unverified_callers=value), "unverified_callers") for value in (None, False, "0", -1, 1))):
+        for wrong, error, problem in (
+                (dict(copy_waits=dict(timeouts=1)), TestFailure, "revealed 1 late.*one no longer in the log"),
+                (dict(copy_waits=None), Inconclusive, "missing final copy counters"),
+                (dict(unverified_callers=1), TestFailure, "unverified_callers"),
+                *((dict(unverified_callers=value), Inconclusive, "unverified_callers") for value in (None, False, "0", -1))):
             for name in ("", "client"):
-                with self.subTest(wrong=wrong, game=name), self.assertRaisesRegex(TestFailure, problem):
+                with self.subTest(wrong=wrong, game=name), self.assertRaisesRegex(error, problem):
                     ctx.check_copy_waits({"": fine, "client": fine, name: dict(fine, **wrong)}, [])
         ctx.check_copy_waits({"": fine, "client": fine}, notes := [])
         self.assertEqual(notes, [])
@@ -1285,7 +1287,7 @@ class PlacedPickup(unittest.TestCase):
         for bad in (legacy, dict(legacy, player=0), dict(self.status(), player_id=False),
                     dict(self.status(), player_id=2), dict(self.status(), player=None),
                     dict(self.status(), player=dict(has_3d=False)), dict(self.status(2), player_id=1)):
-            with self.subTest(status=bad), self.assertRaises(TestFailure):
+            with self.subTest(status=bad), self.assertRaises(Inconclusive):
                 self.ctx.host.rpc.side_effect = [self.status(1)]
                 self.ctx.guest.rpc.side_effect = [bad]
                 pickup.connect(self.ctx)
@@ -1470,7 +1472,7 @@ class LoadMenu(unittest.TestCase):
             if not check():
                 raise TestFailure(explain() if explain else what)
         ctx = MagicMock()
-        ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.failure = Failed
         ctx.game.return_value.my_games = saves.parent
         ctx.menus.return_value = ["Journal Menu"]
         ctx.menu_var.side_effect, ctx.tap_key.side_effect, ctx.wait_for.side_effect = menu_var, tap, wait_for
@@ -1523,7 +1525,7 @@ class RaceTab(unittest.TestCase):
                     return result
             raise TestFailure(what)
         ctx = MagicMock()
-        ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.failure = Failed
         ctx.player_command.side_effect, ctx.menu_var.side_effect, ctx.wait_for.side_effect = command, menu_var, wait_for
         ctx.race_pointer.side_effect = lambda: JoinActions.race_pointer(ctx)
         try:
@@ -1544,7 +1546,7 @@ class RaceTab(unittest.TestCase):
         self.assertEqual(self.click(BODY_TAB, unread=2), (1, 1))
 
     def test_an_arrow_that_takes_no_press_fails(self):
-        with self.assertRaises(TestFailure):
+        with self.assertRaises(Failed):
             self.click((257, 36), takes=False)
 
     def test_a_pointer_that_never_comes_lets_the_button_go(self):
@@ -1667,7 +1669,7 @@ class PlayFollow(unittest.TestCase):
 class GoalVerbs(unittest.TestCase):
     def verb_ctx(self, entries=()):
         ctx = MagicMock()
-        ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.failure = Failed
         trace = ctx.verb_trace.return_value.__enter__.return_value
         trace.entries, trace.dir = list(entries), Path("/traces/x")
         ctx.verb_trace.return_value.__exit__.return_value = False
@@ -1709,7 +1711,7 @@ class GoalVerbs(unittest.TestCase):
         outcome = fine(ctx, "client", "lydia")
         self.assertEqual((outcome["done"], outcome["how"], outcome["game"], outcome["verb"]), (True, "run", "guest", "fine"))
         self.assertIs(ctx.LAST_VERB, outcome)
-        with self.assertRaises(TestFailure) as caught:
+        with self.assertRaises(Failed) as caught:
             blocked(ctx, "", "lydia")
         report = caught.exception.outcome
         self.assertEqual((report["done"], report["why"], report["closest"], report["failure"]), (False, "no_path", 300, "no way"))
@@ -1723,7 +1725,7 @@ class GoalVerbs(unittest.TestCase):
         ctx.place_of.return_value = [500, 0, 0]
         ctx.is_actor.return_value = False
         ctx.path_leg.return_value = "refused"
-        with self.assertRaises(TestFailure) as caught:
+        with self.assertRaises(Failed) as caught:
             PlayerVerbs.walk_to(ctx, "client", "lydia", 100.0, straight=False)
         self.assertEqual(caught.exception.outcome["why"], "no_path")
         ctx.steer_to.assert_not_called()
@@ -1734,7 +1736,7 @@ class GoalVerbs(unittest.TestCase):
         ctx = self.verb_ctx()
         ctx.takes_input.return_value = False
         ctx.menus.return_value = {"HUD Menu", "Dialogue Menu"}
-        with self.assertRaises(TestFailure) as caught:
+        with self.assertRaises(Failed) as caught:
             PlayerVerbs.can_play(ctx, "")
         self.assertEqual(caught.exception.outcome, {"why": "menu_blocked", "menus": ["Dialogue Menu"]})
 
@@ -1752,7 +1754,7 @@ class GoalVerbs(unittest.TestCase):
         from coop_harness.actions import play_verbs
         ctx = self.verb_ctx()
         ctx.use_state.return_value = {"menus": set(), "sit": 0, "cell": 1, "object": {}}
-        with patch.object(play_verbs, "USE_SECONDS", 0.05), self.assertRaises(TestFailure) as caught:
+        with patch.object(play_verbs, "USE_SECONDS", 0.05), self.assertRaises(Failed) as caught:
             play_verbs.PlayerVerbs.use(ctx, "", "chest")
         self.assertEqual(caught.exception.outcome["why"], "refused")
 
@@ -1774,7 +1776,7 @@ class GoalVerbs(unittest.TestCase):
         states = iter([{"menus": set(), "sit": 0, "cell": 1, "object": {"items": {}}}])
         lid = {"menus": set(), "sit": 0, "cell": 1, "object": {"items": {}, "lid": 1}}
         ctx.use_state.side_effect = lambda instance, ref: next(states, lid)
-        with patch.object(play_verbs, "USE_SECONDS", 0.05), self.assertRaises(TestFailure) as caught:
+        with patch.object(play_verbs, "USE_SECONDS", 0.05), self.assertRaises(Failed) as caught:
             play_verbs.PlayerVerbs.use(ctx, "", "chest")
         self.assertEqual(caught.exception.outcome["why"], "refused")
 
@@ -1875,7 +1877,7 @@ class GoalVerbs(unittest.TestCase):
         ctx = self.verb_ctx()
         ctx.resolve.return_value = 0x837
         ctx.actor_row.side_effect = lambda instance, who: {"state": {"dead": who == 0x14}}
-        with self.assertRaises(TestFailure) as caught:
+        with self.assertRaises(Failed) as caught:
             PlayerVerbs.fight(ctx, "", "wolf")
         self.assertEqual(caught.exception.outcome["why"], "player_down")
         ctx.attack.assert_not_called()
@@ -1994,7 +1996,7 @@ class Scenes(unittest.TestCase):
 
     def spot_ctx(self, floor, sight=None):
         ctx = Mock()
-        ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.failure = Failed
         ctx.my_position.return_value = [75000.0, 0.0, 100.0]
         ctx.stage_spot.return_value = [0.0, 0.0, 0.0]
         ctx.player_snapshot.return_value = {"placement": {"rotation": [0, 0, 0.0]}}
@@ -2009,9 +2011,9 @@ class Scenes(unittest.TestCase):
 
     def test_stage_refuses_a_spot_with_no_floor_or_out_of_sight(self):
         from coop_harness.actions.repro import ReproActions
-        with self.assertRaisesRegex(TestFailure, "no floor"):
+        with self.assertRaisesRegex(Failed, "no floor"):
             ReproActions.scene_spot(self.spot_ctx(None))
-        with self.assertRaisesRegex(TestFailure, "between"):
+        with self.assertRaisesRegex(Failed, "between"):
             ReproActions.scene_spot(self.spot_ctx(0, {"hit": True}))
 
     def test_stage_keeps_the_home_stage_at_home(self):
@@ -2031,7 +2033,7 @@ class Scenes(unittest.TestCase):
         bare = self.spot_ctx(None)
         bare.my_position.return_value, bare.stage_spot.return_value = [100.0, 0.0, 100.0], [300.0, 0.0, 100.0]
         bare.load_home.return_value = {"cell_name": None}
-        with self.assertRaisesRegex(TestFailure, "no floor"):
+        with self.assertRaisesRegex(Failed, "no floor"):
             ReproActions.scene_spot(bare)
 
     def test_observe_shows_only_what_changed_after_the_first_look(self):
@@ -2053,8 +2055,8 @@ class Scenes(unittest.TestCase):
         from coop_harness.actions.repro import ReproActions
         ctx = Mock(spec=["handles", "failure", "refresh_handles"])
         ctx.handles.return_value = {"lydia": {}}
-        ctx.failure.side_effect = lambda *args: TestFailure(*args)
-        with self.assertRaisesRegex(TestFailure, "known: lydia"):
+        ctx.failure = Failed
+        with self.assertRaisesRegex(Failed, "known: lydia"):
             ReproActions.watch(ctx, ["bandit"])
 
     def test_a_snapshot_reads_brief_unless_asked_for_all(self):
@@ -2067,7 +2069,7 @@ class Scenes(unittest.TestCase):
         from coop_harness.actions.repro import ReproActions
         from coop_harness.runtime import Runtime
         ctx = Mock()
-        ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.failure = Failed
         ctx.wait_for = lambda *args, **kw: Runtime.wait_for(ctx, *args, **kw)
         ctx.expect_actor = lambda *args: ReproActions.expect_actor(ctx, *args)  # the real check, through ctx
         ctx.handles.return_value = {}
@@ -2078,7 +2080,7 @@ class Scenes(unittest.TestCase):
         ctx, actions = self.expect_ctx()
         ctx.container_items.side_effect = [{0xF: 5}, {}]
         ctx.item_differences.return_value = "F: 5 (host) vs 0 (guest)"
-        with self.assertRaisesRegex(TestFailure, "5 \\(host\\) vs 0"):
+        with self.assertRaisesRegex(Failed, "5 \\(host\\) vs 0"):
             actions.expect(ctx, "chest", "items")
         ctx.item_differences.assert_called_with({0xF: 5}, {}, "host", "guest")
 
@@ -2088,9 +2090,9 @@ class Scenes(unittest.TestCase):
                                    {"20": {}, "1": {"ai": {"follow_target": 0}}})
         self.assertEqual(actions.expect(ctx, "lydia", "actor", game="host", field="ai.follow_target", value="set"),
                          {"ai.follow_target": {"host": 20}})
-        with self.assertRaisesRegex(TestFailure, "follow_target"):
+        with self.assertRaisesRegex(Failed, "follow_target"):
             actions.expect(ctx, "lydia", "actor", game="guest", field="ai.follow_target", value="set")
-        with self.assertRaisesRegex(TestFailure, "the same in both"):
+        with self.assertRaisesRegex(Failed, "the same in both"):
             actions.expect(ctx, "lydia", "actor", field="ai.follow_target")
 
     def test_expect_stands_judges_only_a_standing_player(self):
@@ -2110,7 +2112,7 @@ class Scenes(unittest.TestCase):
             if why is None:
                 self.assertEqual(actions.expect(ctx, "guest_player", "stands", game="guest"), {"stands": ["guest"]})
             else:
-                with self.assertRaisesRegex(TestFailure, why):
+                with self.assertRaisesRegex(Failed, why):
                     actions.expect(ctx, "guest_player", "stands", game="guest")
 
     def test_expect_faces_measures_the_heading_against_the_bearing(self):
@@ -2125,7 +2127,7 @@ class Scenes(unittest.TestCase):
         ctx.resolve.side_effect = lambda value, game: 1 if value == "lydia" else 2
         world = {"20": {}, "1": rows[1], "2": rows[2]}
         ctx.worlds.return_value = (world, world)
-        with self.assertRaisesRegex(TestFailure, "180.0 degrees|180.0}"):
+        with self.assertRaisesRegex(Failed, "180.0 degrees|180.0}"):
             actions.expect(ctx, "lydia", "faces", within=20, of="guest_player")
 
     def test_a_held_key_is_spelt_as_xdotool_reads_it(self):
@@ -2148,7 +2150,7 @@ class Scenes(unittest.TestCase):
         self.assertEqual(actions.expect(ctx, "lydia", "actor", field="ai_state.head_track", value="guest_player"),
                          {"ai_state.head_track": {"host": ["session 2"], "guest": ["session 2"]}})
         rows[7] = {"ai_state": {"head_track": ["session 1"]}}
-        with self.assertRaisesRegex(TestFailure, "session 1"):
+        with self.assertRaisesRegex(Failed, "session 1"):
             actions.expect(ctx, "lydia", "actor", field="ai_state.head_track", value="guest_player")
 
     def test_expect_agree_is_about_the_handle_unless_all(self):
@@ -2156,11 +2158,11 @@ class Scenes(unittest.TestCase):
         ctx.handles.return_value = {"lydia": {"host": 0xA2C8E}}
         ctx.check_desync.return_value = ["Lydia [host 000A2C8E, sid 3]: health", "Wolf [host 00000999, sid 4]: pose"]
         ctx.check_world.return_value = {}
-        with self.assertRaisesRegex(TestFailure, "Lydia"):
+        with self.assertRaisesRegex(Failed, "Lydia"):
             actions.expect(ctx, "lydia", "agree")
         ctx.handles.return_value = {"bandit": {"host": 0x111}}
         self.assertEqual(actions.expect(ctx, "bandit", "agree"), {"agree": True})
-        with self.assertRaisesRegex(TestFailure, "Wolf"):
+        with self.assertRaisesRegex(Failed, "Wolf"):
             actions.expect(ctx, "all", "agree")
 
     def test_expect_agree_runs_the_world_check_on_the_handle(self):
@@ -2169,13 +2171,13 @@ class Scenes(unittest.TestCase):
         ctx.check_world.return_value = {"C2CE8 (CONT C2CDD)": {"pose": "DoorLeft turned differently"},
                                         "111 (DOOR 222)": {"open_state": "1 vs 3"}}
         ctx.handles.return_value = {"chest": {"host": 0xC2CE8, "guest": 0xC2CE8}}
-        with self.assertRaisesRegex(TestFailure, "DoorLeft"):
+        with self.assertRaisesRegex(Failed, "DoorLeft"):
             actions.expect(ctx, "chest", "agree")
         ctx.handles.return_value = {"barrel": {"host": 0xC2CE, "guest": 0xC2CE}}
         self.assertEqual(actions.expect(ctx, "barrel", "agree"), {"agree": True})
         ctx.check_world.return_value = {"created CONT C2CDD at (1, 2, 3) (FF000842 on host)": {"pose": "DoorLeft turned differently"}}
         ctx.handles.return_value = {"placed": {"host": 0xFF000842, "guest": 0xFF000901}}
-        with self.assertRaisesRegex(TestFailure, "DoorLeft"):
+        with self.assertRaisesRegex(Failed, "DoorLeft"):
             actions.expect(ctx, "placed", "agree")
 
     def test_expect_actor_waits_up_to_its_seconds(self):
@@ -2523,7 +2525,7 @@ class Repro(unittest.TestCase):
         self.assertEqual(session.resolve("lydia", "host"), 0x812)
         self.assertEqual(session.resolve("lydia", "client"), 0x833)
         self.assertEqual(session.resolve("player", "guest"), 0x14)
-        with self.assertRaises(TestFailure):
+        with self.assertRaises(Inconclusive):
             session.resolve("nobody", "host")
 
 
@@ -2713,7 +2715,7 @@ class PlaythroughFlows(unittest.TestCase):
 
     def flow_ctx(self, desyncs=None):
         ctx = MagicMock()
-        ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.failure = Failed
         ctx.CURRENT_STEP = {}
         ctx.wait_for.side_effect = polls(1)
         ctx.my_position.return_value = [0.0, 0.0, 0.0]
@@ -3728,7 +3730,7 @@ class ClipLoads(unittest.TestCase):
     def setUp(self):
         self.ctx = MagicMock()
         self.ctx.CLIP_LOADS_HELD = set()
-        self.ctx.failure = TestFailure
+        self.ctx.failure = Failed
 
     def test_clip_release_precedes_cleanup_that_can_fail(self):
         from coop_harness.actions.repro import ReproActions
@@ -3743,7 +3745,7 @@ class ClipLoads(unittest.TestCase):
         self.ctx.player_command.side_effect = [TestFailure("timeout"), {"held": True}, {"held": False}]
         with self.assertRaisesRegex(TestFailure, "timeout"):
             ActorsActions.hold_clip_loads(self.ctx, "client")
-        with self.assertRaisesRegex(TestFailure, "did not confirm"):
+        with self.assertRaisesRegex(Failed, "did not confirm"):
             ActorsActions.hold_clip_loads(self.ctx, "client", False)
         self.assertEqual(self.ctx.CLIP_LOADS_HELD, {"client"})
         self.ctx.hold_clip_loads.side_effect = lambda *args: ActorsActions.hold_clip_loads(self.ctx, *args)
@@ -3810,16 +3812,16 @@ class ClipLoads(unittest.TestCase):
         turn = dict(live=True, kind=47, copy=42, reader=7, owner_gone=False, callback_held=True)
         other = dict(turn, copy=43, reader=8)
         ctx.queued_clip_loads.side_effect = [[dict(turn, reader=1)], [], [other], [other, turn], [other, dict(turn, reader=9)]]
-        with self.assertRaisesRegex(TestFailure, "lost its queued turn reader"):
+        with self.assertRaisesRegex(Failed, "lost its queued turn reader"):
             ActorsActions.copy_goes_while_turn_loads(ctx)
         ctx.remove_host_npc.assert_called_once_with(15)
         self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
         self.assertEqual([call.args for call in ctx.hold_clip_loads.call_args_list], [("client", False), ("client",)])
 
     def test_instant_loads_need_proof_of_the_callback(self):
-        for held, message in ((False, "lost a queued"), (None, "could not identify")):
+        for held, error, message in ((False, Failed, "lost a queued"), (None, Inconclusive, "could not identify")):
             self.ctx.queued_clip_loads.return_value = [dict(live=True, kind=4, owner=7, callback_held=held)]
-            with self.assertRaisesRegex(TestFailure, message):
+            with self.assertRaisesRegex(error, message):
                 ActorsActions.expect_instant_callbacks_held(self.ctx, "client")
 
     def test_only_private_readers_count_and_release_waits_for_the_queue(self):
@@ -3942,8 +3944,8 @@ class KillMoveActions(unittest.TestCase):
     def test_bare_hands_need_a_hands_readout(self):
         ctx = MagicMock()
         ctx.player_snapshot.return_value = {}
-        ctx.failure.side_effect = TestFailure
-        with self.assertRaises(TestFailure):
+        ctx.failure = Failed
+        with self.assertRaises(Inconclusive):
             CombatActions.equip_weapon(ctx, "", 0)
         ctx.game.return_value.rpc.assert_not_called()
 
@@ -4796,10 +4798,10 @@ class VoiceWatching(unittest.TestCase):
         session = Session.__new__(Session)
         session.voice = lambda instance, form: {"sound": -1}
         session.resolve = lambda name, game: 1
-        session.failure = TestFailure
+        session.failure = Failed
         self.addCleanup(session.voice_unwatch)
         session.voice_mark("a", wait=0)
-        with self.assertRaises(TestFailure):
+        with self.assertRaises(Failed):
             session.expect_no_line_layered()
 
 
@@ -5161,14 +5163,14 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 ctx.menus.return_value = set()
                 ctx.takes_input.return_value = True
                 ctx.game_state.return_value = {"online": True}
-                ctx.failure = TestFailure
+                ctx.failure = Failed
                 return ctx
 
             for rows, saves in (([], 0), (["0BADF00D"], 0), ([], 2)):
                 with self.subTest(rows=rows, saves=saves):
                     ctx = make_ctx(rows, saves)
                     if rows or saves:
-                        with self.assertRaisesRegex(TestFailure, "Journal Load still lists"):
+                        with self.assertRaisesRegex(Failed, "Journal Load still lists"):
                             with new_guest_visit(ctx) as guest:
                                 loads_are_refused(guest)
                     else:
@@ -5784,7 +5786,7 @@ class PackDuoTests(unittest.TestCase):
             raise TestFailure(desc)
         session.wait_for = wait_for
 
-        with self.assertRaises(TestFailure):
+        with self.assertRaises(Inconclusive):
             session.spawn_host_npc("00023ABE")
 
         self.assertEqual(commands, [
@@ -5798,7 +5800,7 @@ class PackDuoTests(unittest.TestCase):
             {},
             {str(0xFF000200): {"identity": {"base": 0xFF000999}}, str(0xFF000600): {"identity": {"base": 0xFF000AAA}}},
         ])
-        with self.assertRaises(TestFailure):
+        with self.assertRaises(Inconclusive):
             session.spawn_host_npc("0003DF17")
 
         self.assertEqual(commands, [

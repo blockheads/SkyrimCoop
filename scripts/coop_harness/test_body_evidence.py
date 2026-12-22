@@ -15,7 +15,7 @@ from .actions import held_bucket, leveled_loot, native_physics, ragdolls, world_
 from .common import FIREBOLT, WORLD_CHANGES
 from .commands import Commands
 from .comparisons import Row, collision_difference, differing, world_rows
-from .offline import offline, polls
+from .offline import Failed, offline, polls
 from .scenarios.combat import ragdoll_lies_as_host
 from .scenarios.items import guest_loots_hosts_roll, world_changes_reach_guest
 from .scenarios.physics import guest_holds_into_npc, native_physics as native_physics_scenario
@@ -60,7 +60,7 @@ class LooseBodies(unittest.TestCase):
         ctx.clear_way.return_value = 180
         ctx.my_position.return_value = [0, -121, 0]
         ctx.body_of.side_effect = [part(20, group=8), part()]
-        with self.assertRaisesRegex(TestFailure, "position .*still simulated"):
+        with self.assertRaisesRegex(Failed, "position .*still simulated"):
             actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
         self.assertEqual(ctx.body_of.call_args_list, [call("", 10), call("client", 10)])
         ctx.release.assert_called_once_with("client", "back")
@@ -81,7 +81,7 @@ class LooseBodies(unittest.TestCase):
                 ctx.local_player.return_value = dict(grabbed=0)
                 ctx.body_of.side_effect = [steered, held, *after]
                 if error:
-                    with self.assertRaisesRegex(TestFailure, error):
+                    with self.assertRaisesRegex(Failed, error):
                         actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
                 else:
                     actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
@@ -123,8 +123,8 @@ class BucketChecks(unittest.TestCase):
         bucket.expect_rests_on_both_games()
         self.assertEqual(bucket.rest, [0, 0, 0])
         fallen = part(position=[1, 0, -40])
-        for last, verdict in ((part(1), TestFailure), (None, Inconclusive)):
-            ctx.body_of.side_effect = [fallen if verdict is TestFailure else None, last, part()]
+        for last, verdict in ((part(1), Failed), (None, Inconclusive)):
+            ctx.body_of.side_effect = [fallen if verdict is Failed else None, last, part()]
             with (patch.object(native_physics.time, "monotonic", side_effect=[0, 0, 0, 5, 5, 11]),
                   patch.object(native_physics.time, "sleep"), self.assertRaises(verdict) as failure):
                 bucket.expect_stays_there()
@@ -146,12 +146,12 @@ class BucketChecks(unittest.TestCase):
             ladle.expect_smooth_flight()
             ctx.body_of.side_effect = [part(1.9), part(2), None]
             ladle.expect_rests_on_both_games()
-            with self.assertRaisesRegex(TestFailure, "2.0 from the rest"):
+            with self.assertRaisesRegex(Failed, "2.0 from the rest"):
                 ladle.expect_rests_on_both_games()
             with self.assertRaises(Inconclusive):
                 ladle.expect_rests_on_both_games()
             ladle.snaps = [(0.4, 10.2)]
-            with self.assertRaisesRegex(TestFailure, "jumped"):
+            with self.assertRaisesRegex(Failed, "jumped"):
                 ladle.expect_smooth_flight()
         ctx.moves_and_watches.assert_called_once_with("client", how="throw", name="ladle")
         ctx.unstage.assert_called_once()
@@ -159,7 +159,7 @@ class BucketChecks(unittest.TestCase):
     def test_the_throw_round_stops_at_a_bad_flight_before_the_bucket(self):
         ctx = offline(1)
         ctx.moves_and_watches.return_value = dict(object="1F", rest=[0, 0, 0], snaps=[(1, 9)])
-        with patch.object(native_physics, "shared_bucket") as bucket, self.assertRaisesRegex(TestFailure, "jumped"):
+        with patch.object(native_physics, "shared_bucket") as bucket, self.assertRaisesRegex(Failed, "jumped"):
             native_physics_scenario.throw_and_set_down(ctx)
         bucket.assert_not_called()
         ctx.unstage.assert_called_once()
@@ -182,7 +182,7 @@ class BucketChecks(unittest.TestCase):
     def test_both_players_swing_and_press_with_their_own_bucket(self):
         done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])
         hold = dict(status="done", frame=2, series=[[10, 30, 60, 90], [20, 30, 60, 90]])
-        for fault, verdict, text in ((None, None, ""), ([[10, 90], [20, 79]], TestFailure, "fell 1 times"),
+        for fault, verdict, text in ((None, None, ""), ([[10, 90], [20, 79]], Failed, "fell 1 times"),
                                      ([], Inconclusive, "no watch samples")):
             ctx = offline(1)
             ctx.spawn_host_npc.return_value = (1, 2, 3)
@@ -270,7 +270,7 @@ class RagdollChecks(unittest.TestCase):
         ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.game.return_value.rpc.side_effect = [dict(ok=True, bodies=[part()], driver=dict(powered=True)),
                                                   dict(ok=True, bodies=[part(40)], driver=dict(powered=False))]
-        with self.assertRaisesRegex(TestFailure, "bone 0"):
+        with self.assertRaisesRegex(Failed, "bone 0"):
             actions.PhysicsActions.ragdoll_lies_as_owner(ctx, "", 1, "client", 2)
         event = ctx.observe.call_args.kwargs
         self.assertTrue(event["row"]["rest"]["driver"]["powered"])
@@ -315,7 +315,7 @@ class RagdollChecks(unittest.TestCase):
         for delay in (0.05, 0.6):
             with self.assertRaises(Missing):
                 bodies.knockdown_pose(dict(owner=[part()], copy=[part()], age=delay))
-        for parts, expected in (([part(4)], None), ([part(5)], TestFailure), ([], Inconclusive)):
+        for parts, expected in (([part(4)], None), ([part(5)], Failed), ([], Inconclusive)):
             ctx = offline(1)
             ctx.actor_snapshot.side_effect = [dict(state=dict(knock=k)) for k in (1, 1, 1, 1, 0, 0)]
             ctx.ragdoll_of.side_effect = [[part()], parts, [part()], parts]
@@ -403,7 +403,7 @@ class RagdollChecks(unittest.TestCase):
             body.expect_fell_the_same()
 
         judge(frames(2))
-        with self.assertRaisesRegex(TestFailure, "copy changed registration") as failure:
+        with self.assertRaisesRegex(Failed, "copy changed registration") as failure:
             judge(frames(2, registration=5))
         self.assertNotIsInstance(failure.exception, Inconclusive)
         for gap in ([], frames(2)[:2], frames(2, bodies=None)):
@@ -692,7 +692,7 @@ class SharedWorld(unittest.TestCase):
     def test_bad_setup_is_inconclusive_and_a_real_difference_takes_priority(self):
         self.assertCountEqual(world_changes_reach_guest.CHANGES, [row[0] for row in WORLD_CHANGES])
         for fields, verdict in (({}, None), (dict(stage="blocked"), Inconclusive),
-                                (dict(gap="missing", lock="bad"), TestFailure)):
+                                (dict(gap="missing", lock="bad"), Failed)):
             ctx = offline(1)
             ctx.world_state.return_value = {1: dict(base=2)}
             ctx.sample_worlds.return_value = ({1: dict(id=1)}, {1: dict(id=1)}, [], [])
@@ -855,7 +855,7 @@ class SharedWorld(unittest.TestCase):
         ctx.world_state.return_value, ctx.pick_reference.return_value = {1: dict(base=2)}, 1
         with (patch.object(world_changes, "compare_worlds", side_effect=[[], ["1 lock"]]),
               patch.object(world_changes.SharedWorld, "guest_views", lambda *_: contextlib.nullcontext(lambda _: {})),
-              self.assertRaisesRegex(TestFailure, "after putting everything back: 1 lock")):
+              self.assertRaisesRegex(Failed, "after putting everything back: 1 lock")):
             world_changes_reach_guest.run(ctx)
 
     def test_loot_goes_to_the_guest_and_its_record_and_never_to_the_host(self):

@@ -11,14 +11,14 @@ from .actions.join import JoinActions
 from .checks.saves import REASONS
 from .common import ACTIVATE_KEY, ESCAPE_KEY, JOURNAL_ROOT, JOURNAL_SYSTEM, QUICKLOAD_KEY, QUICKSAVE_KEY, TAB_KEY
 from .errors import Inconclusive, TestFailure
-from .offline import polls
+from .offline import Failed, polls
 from .scenarios.session.party_save import run
 
 
 class PartySave(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock()
-        self.ctx.failure = TestFailure
+        self.ctx.failure = Failed
         self.ctx.wait_for.side_effect = polls(1)
         self.ctx.saves_written.side_effect = lambda path: path.exists
         temp = tempfile.TemporaryDirectory()
@@ -52,14 +52,15 @@ class PartySave(unittest.TestCase):
         for wrong in (None, dict(ok=False), outside | dict(worldspace=0), outside | dict(cell=0),
                       outside | dict(cell=128), outside | dict(still_loading=True), outside | dict(cell_attached=False)):
             guest.return_value = wrong
-            with self.subTest(wrong=wrong), self.assertRaisesRegex(TestFailure, "outside"):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(
+                    Inconclusive if wrong in (None, dict(ok=False)) else Failed, "outside"):
                 party.expect_outside_inn()
         guest.return_value = outside
         destination = party.expect_outside_inn()
         self.assertEqual(destination, (60, 127))
         for game in games.values():
             game.rpc.return_value = outside | dict(cell=128)
-        with self.assertRaisesRegex(TestFailure, "outside"):
+        with self.assertRaisesRegex(Failed, "outside"):
             party.expect_outside_inn(destination)
 
     def test_both_folders_must_be_separate_and_empty_before_joining(self):
@@ -86,15 +87,15 @@ class PartySave(unittest.TestCase):
             owned = party_save.own(self.ctx, files, self.host, save, "Save", {})
             solo_save.verify_only_save(self.ctx, save, owned, 2)
             (private / "partial.ess").write_bytes(b"keep")
-            with self.assertRaisesRegex(TestFailure, "Unexpected save folder"):
+            with self.assertRaisesRegex(Failed, "Unexpected save folder"):
                 solo_save.check_folder(self.ctx, self.host, owned)
-            with self.assertRaisesRegex(TestFailure, "Overwrite"):
+            with self.assertRaisesRegex(Failed, "Overwrite"):
                 solo_save.verify_only_save(self.ctx, save, owned, 2)
         self.assertEqual((private / "partial.ess").read_bytes(), b"keep")
 
     def test_a_link_to_an_empty_folder_is_never_an_empty_capture_folder(self):
         (self.host / "SkyrimCoop").symlink_to(self.guest, target_is_directory=True)
-        with self.assertRaisesRegex(TestFailure, "Unexpected save folder"):
+        with self.assertRaisesRegex(Failed, "Unexpected save folder"):
             solo_save.check_folder(self.ctx, self.host, {})
 
     def test_wrong_folder_wrong_kind_and_ambiguous_writes_are_never_claimed(self):
@@ -102,7 +103,7 @@ class PartySave(unittest.TestCase):
         quick = self.write(self.host / "Quicksave0.ess")
         other = self.write(self.host / "Quicksave1.ess")
         for path, kind in ((outside, "Quicksave"), (quick, "Autosave"), (quick, "Quicksave")):
-            with ExitStack() as files, self.assertRaises(TestFailure):
+            with ExitStack() as files, self.assertRaises(Failed):
                 party_save.own(self.ctx, files, self.host, path, kind, {})
         for path in (outside, quick, other):
             self.assertTrue(path.exists())
@@ -117,7 +118,7 @@ class PartySave(unittest.TestCase):
             replacement = self.host / "incoming"
             replacement.write_bytes(b"keep")
             replacement.replace(manual)
-            with self.assertRaisesRegex(TestFailure, "changed"):
+            with self.assertRaisesRegex(Failed, "changed"):
                 solo_save.check_folder(self.ctx, self.host, owned)
         self.assertEqual(list(self.host.iterdir()), [manual])
         self.assertEqual(manual.read_bytes(), b"keep")
@@ -145,7 +146,7 @@ class PartySave(unittest.TestCase):
 
     def test_guest_must_see_only_new_save_before_selecting_it(self):
         self.guest_journal(2)
-        with self.assertRaisesRegex(TestFailure, "only New Save"):
+        with self.assertRaisesRegex(Failed, "only New Save"):
             self.ctx.journal_new_save("guest", only_new=True)
         self.assertEqual(self.ctx.tap_key.call_args_list.count(call("guest", ACTIVATE_KEY)), 1)
 
@@ -159,7 +160,7 @@ class PartySave(unittest.TestCase):
                 party.guest_saves_in_journal()
             with party.expect_guest_save_refused():
                 party.guest_quicksaves()
-            with self.assertRaisesRegex(TestFailure, "Unexpected save folder"), party.expect_guest_save_refused():
+            with self.assertRaisesRegex(Failed, "Unexpected save folder"), party.expect_guest_save_refused():
                 self.write(self.guest / "Quicksave0.ess")
         keys = [ESCAPE_KEY, ACTIVATE_KEY, ACTIVATE_KEY, ESCAPE_KEY, TAB_KEY, QUICKSAVE_KEY]
         self.assertEqual(self.ctx.tap_key.call_args_list, [call("guest", key) for key in keys])
@@ -179,7 +180,7 @@ class PartySave(unittest.TestCase):
                     for field in ("total", "autosaves"):
                         with self.subTest(who=who, reason=reason, field=field):
                             counts[field] += 1
-                            with self.assertRaises(TestFailure):
+                            with self.assertRaises(Failed):
                                 party_save.refusals(self.ctx, 2)
                             counts[field] -= 1
             del seen["host"]["unsettled"]
@@ -194,7 +195,7 @@ class PartySave(unittest.TestCase):
             if guest == players["guest"]:
                 self.assertEqual(party_save.confirm(self.ctx, players), players)
             else:
-                with self.assertRaisesRegex(TestFailure, "host party records"):
+                with self.assertRaisesRegex(Failed, "host party records"):
                     party_save.confirm(self.ctx, players)
 
     def test_each_exit_waits_for_its_own_closure_and_the_host_for_its_delete_queue(self):
@@ -231,7 +232,7 @@ class PartySave(unittest.TestCase):
             party.expect_guest_home()
             for replies in ([dict(original, gold=7)], [original, dict(player=2, characters=[{}])]):
                 self.ctx.player_command.side_effect = replies
-                with self.subTest(replies=replies), self.assertRaises(TestFailure):
+                with self.subTest(replies=replies), self.assertRaises(Failed):
                     party.expect_guest_home()
 
     def test_rolling_save_replacement_survives_cleanup_and_blocks_the_overwrite(self):
@@ -242,9 +243,9 @@ class PartySave(unittest.TestCase):
         self.ctx.tap_key.side_effect = lambda who, key: self.write(self.host / "Quicksave0.ess")
         quick = party.quicksaves()
         quick.path.write_bytes(b"changed by another writer")
-        with self.assertRaisesRegex(TestFailure, "Unexpected save folder"):
+        with self.assertRaisesRegex(Failed, "Unexpected save folder"):
             party.deletes(quick)
-        with self.assertRaisesRegex(TestFailure, "Unexpected save folder"):
+        with self.assertRaisesRegex(Failed, "Unexpected save folder"):
             party.overwrites(manual)
         self.ctx.journal_new_save.assert_not_called()
         self.assertEqual(quick.path.read_bytes(), b"changed by another writer")
@@ -303,7 +304,7 @@ class PartySave(unittest.TestCase):
             self.ctx.player_command.side_effect = [status, archive]
             with self.subTest(loaded=loaded, retained=retained):
                 if error:
-                    with self.assertRaisesRegex(TestFailure, error):
+                    with self.assertRaisesRegex(Failed, error):
                         party.expect_solo_restored(saved)
                 else:
                     party.expect_solo_restored(saved)
@@ -317,19 +318,19 @@ class PartySave(unittest.TestCase):
         party = self.party(records=dict(host=host, guest=guest), world=41)
         for world in (41, 0):
             self.ctx.start_session.return_value = dict(world=world)
-            with self.assertRaisesRegex(TestFailure, "new host world"):
+            with self.assertRaisesRegex(Failed, "new host world"):
                 party.hosts_again()
         self.ctx.start_session.return_value = dict(world=42)
         party.hosts_again()
         self.ctx.player_command.return_value = dict(player=4, characters=[host])
-        with self.assertRaisesRegex(TestFailure, "host party records"):
+        with self.assertRaisesRegex(Failed, "host party records"):
             party.expect_guest_kept()
 
         key = "f0123456789abcde"
         kept = dict(kind="kept", key=key, level=9, name="Ana")
         self.assertIs(party.guest_rejoins(character), self.ctx.joins_picking.return_value)
         self.ctx.joins_picking.assert_called_once_with("returns from the solo overwrite", "kept", name="Ana", key=key)
-        with self.assertRaisesRegex(TestFailure, "retained guest"):
+        with self.assertRaisesRegex(Failed, "retained guest"):
             party.expect_rejoined(character, [dict(kept, kind="mine"), dict(kept, level=1)])
 
         self.ctx.menus.return_value = {"HUD Menu"}
@@ -338,7 +339,7 @@ class PartySave(unittest.TestCase):
         with (patch.object(party_save.native_save, "wait_world", return_value=42), patch.object(party_save, "refusals"),
               patch.object(party_save.arrival, "healthy") as healthy, patch.object(party_save.visit_exit, "log")):
             self.ctx.player_command.side_effect = [dict(character, skills="solo")]
-            with self.assertRaisesRegex(TestFailure, "installed=True"):
+            with self.assertRaisesRegex(Failed, "installed=True"):
                 party.expect_rejoined(character, offered)
             healthy.assert_not_called()
             self.ctx.player_command.side_effect = [character, host, guest, archive]
@@ -452,7 +453,7 @@ class PartySaveRun(unittest.TestCase):
         for folder in folders.values():
             folder.mkdir()
         games = self.games = FakeGames(folders["host"], fault)
-        ctx = self.ctx = MagicMock(failure=TestFailure, cleanup_errors=[])
+        ctx = self.ctx = MagicMock(failure=Failed, cleanup_errors=[])
         ctx.wait_for.side_effect = polls(1)
         ctx.saves_written.side_effect = lambda path: path.exists
         ctx.player_command.side_effect = games.command
@@ -498,20 +499,20 @@ class PartySaveRun(unittest.TestCase):
         self.ctx.party_restored.assert_called_once_with(9)
 
     def test_overwrite_keeps_both_old_files_until_both_replacements_exist(self):
-        with self.assertRaisesRegex(TestFailure, "overwrite order"):
+        with self.assertRaisesRegex(Failed, "overwrite order"):
             self.play("early delete")
 
     def test_overwrite_updates_the_journal_row(self):
-        with self.assertRaisesRegex(TestFailure, "Journal replacement"):
+        with self.assertRaisesRegex(Failed, "Journal replacement"):
             self.play("stale row")
 
     def test_loading_the_newest_row_instead_of_the_chosen_one_fails(self):
-        with self.assertRaisesRegex(TestFailure, "native players match"):
+        with self.assertRaisesRegex(Failed, "native players match"):
             self.play("newest row")
         self.assertEqual(self.games.loads, ["Quicksave0.ess", "Quicksave0.ess"])
 
     def test_a_solo_overwrite_that_drops_the_guest_fails_before_the_rejoin(self):
-        with self.assertRaisesRegex(TestFailure, "host party records"):
+        with self.assertRaisesRegex(Failed, "host party records"):
             self.play("guest lost")
         self.ctx.joins_picking.assert_not_called()
 

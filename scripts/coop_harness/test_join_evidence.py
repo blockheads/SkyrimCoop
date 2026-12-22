@@ -15,7 +15,7 @@ from .errors import Inconclusive, TestFailure
 from .actions import arrival_trace, looks as looks_actions, personal_state as reload
 from .actions.create_guest import CreatedCharacter
 from .actions.steam_visits import SteamFriends
-from .offline import offline
+from .offline import Failed, offline
 from .scenarios.combat import guest_summons_familiar
 from .scenarios.session import (
     first_time_join_by_invite, guest_brings_character_into_hosts_world, guest_changes_looks_in_session,
@@ -31,7 +31,7 @@ class LocalVisits(unittest.TestCase):
         ctx = offline()
         ctx.host.rpc.side_effect = [status(41, 1), status(42, 1), status(43, 1)]
         ctx.guest.rpc.side_effect = [status(41), status(41), status(42)]
-        with self.assertRaisesRegex(TestFailure, "world was 42, expected 43") as failure:
+        with self.assertRaisesRegex(Failed, "world was 42, expected 43") as failure:
             party_visit(ctx, (41, 7))
         self.assertNotIsInstance(failure.exception, Inconclusive)
         last = ctx.samples[-1]
@@ -43,7 +43,7 @@ class LocalVisits(unittest.TestCase):
         ctx = offline()
         ctx.host.rpc.return_value = None
         ctx.guest.rpc.side_effect = [dict(session=dict(state="disconnected")), status(42)]
-        with self.assertRaisesRegex(TestFailure, "disconnected"):
+        with self.assertRaisesRegex(Failed, "disconnected"):
             party_visit(ctx, (41, 7))
         self.assertEqual(ctx.guest.rpc.call_count, 1)
         self.assertIn("disconnected", ctx.samples[0]["differences"][0])
@@ -53,7 +53,7 @@ class LocalVisits(unittest.TestCase):
         ctx.host.rpc.return_value = status(seat=1)
         ctx.guest.rpc.return_value = status()
         ctx.player_command.side_effect = [status(), status(ahead=4), status(ahead_bytes=201), status()]
-        with self.assertRaisesRegex(TestFailure, "ahead .*ahead_bytes"):
+        with self.assertRaisesRegex(Failed, "ahead .*ahead_bytes"):
             with JoinActions.guest_receives_save(ctx):
                 pass
         self.assertEqual(ctx.player_command.call_count, 4)
@@ -67,7 +67,7 @@ class LocalVisits(unittest.TestCase):
         refused = heartbeat("refused", state="failed")
         refused["game"]["join"].update(reason="mods_differ", details=["extra X"])
         ctx.guest.read_status.side_effect = [heartbeat(request="old"), refused, heartbeat()]
-        with self.assertRaisesRegex(TestFailure, "mods_differ.*extra X"):
+        with self.assertRaisesRegex(Failed, "mods_differ.*extra X"):
             JoinActions.joins_with_world(ctx, "local admission")
         ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468})
         self.assertEqual(ctx.guest.read_status.call_count, 2)
@@ -104,7 +104,7 @@ class LocalVisits(unittest.TestCase):
         ctx.remove_host_npc.assert_called_once_with(ctx.spawn_beside_host.return_value)
         ctx.game_state.side_effect = [ready] * 6
         ctx.player_record.side_effect = [dict(level=10)] * 3
-        with self.assertRaisesRegex(TestFailure, "level was 10"):
+        with self.assertRaisesRegex(Failed, "level was 10"):
             JoinActions.party_restored(ctx, 9)
         ctx.spawn_beside_host.assert_called_once()
 
@@ -122,7 +122,7 @@ class LocalVisits(unittest.TestCase):
         refused = "[client] {'cmd': 'player_record'} refused: "
         loading = TestFailure(refused + "world loading")
         restored(loading, dict(level=9), dict(level=9))
-        with self.assertRaisesRegex(TestFailure, "level was 10"):
+        with self.assertRaisesRegex(Failed, "level was 10"):
             restored(loading, dict(level=10), dict(level=10))
         with self.assertRaisesRegex(Inconclusive, "loading its world"):
             restored(loading, loading, loading)
@@ -149,7 +149,7 @@ class LocalVisits(unittest.TestCase):
                 ctx = self.familiar()
                 ctx.player_snapshot.side_effect = [{}, dict(state=dict(casting=[0, 0, 0, caster]), effects=[dict(spell=spell)])]
                 if caster:
-                    with self.assertRaisesRegex(TestFailure, "instant caster.*summon effect"):
+                    with self.assertRaisesRegex(Failed, "instant caster.*summon effect"):
                         guest_summons_familiar.run(ctx)
                 else:
                     guest_summons_familiar.run(ctx)
@@ -167,7 +167,7 @@ class LocalVisits(unittest.TestCase):
                 self.assertEqual(ctx.player_snapshot.call_count, 2)
 
     def test_a_missing_shader_fails_but_an_unreadable_one_is_inconclusive(self):
-        for visuals, verdict in (([], TestFailure), (None, Inconclusive)):
+        for visuals, verdict in (([], Failed), (None, Inconclusive)):
             ctx = self.familiar()
             ctx.actor_snapshot.side_effect = [dict(visuals=[0x3B6CB]), dict(visuals=visuals)]
             with self.subTest(visuals=visuals), self.assertRaisesRegex(verdict, "guest.*shader") as error:
@@ -179,7 +179,7 @@ class LocalVisits(unittest.TestCase):
     def test_a_familiar_commanded_by_the_host_never_reaches_the_save(self):
         ctx = self.familiar()
         ctx.player_command.side_effect = lambda game, command: dict(commander=20)
-        with self.assertRaisesRegex(TestFailure, "host.*commander 20, expected 41") as failure:
+        with self.assertRaisesRegex(Failed, "host.*commander 20, expected 41") as failure:
             guest_summons_familiar.run(ctx)
         self.assertNotIsInstance(failure.exception, Inconclusive)
         ctx.cast_spell.assert_called_once()
@@ -269,7 +269,7 @@ class PartySaves(unittest.TestCase):
         sword = dict(items={reload.SWORD: 2}, own=dict(favorite_items=[]))
         favorite = dict(items={}, own=reload.GUEST)
         ctx.kept_records.side_effect = [{"guest": row} for row in (sword, favorite, favorite)]
-        with self.assertRaisesRegex(TestFailure, "swords was 0, expected 2") as failure:
+        with self.assertRaisesRegex(Failed, "swords was 0, expected 2") as failure:
             reload.PersonalStates(ctx).expect_host_keeps_guest_sword()
         self.assertNotIsInstance(failure.exception, Inconclusive)
 
@@ -309,7 +309,7 @@ class SteamVisits(unittest.TestCase):
         guest_joins_by_invite.run(ctx)
         ctx.leave_steam.assert_called_once_with("client")
         ctx.session_ui.side_effect = [dict(system=[]), dict(party=["Rinara"])] + [dict(party=[self.host["name"]])] * 3
-        with self.assertRaisesRegex(TestFailure, "Prisoner"):
+        with self.assertRaisesRegex(Failed, "Prisoner"):
             guest_joins_by_invite.run(ctx)
         ctx.leave_steam.assert_called_once_with("client")
 
@@ -320,7 +320,7 @@ class SteamVisits(unittest.TestCase):
         for changes in (dict(players=[{}]), dict(copies=[{}]), dict(session=dict(state="idle", lobby=visit["lobby"]))):
             self.host_after(visit, **changes)
             ctx.session_ui.side_effect = [dict(system=[]), dict(party=["Rinara"]), dict(party=["Prisoner"])]
-            with self.subTest(changes=changes), self.assertRaisesRegex(TestFailure, "releases the guest"):
+            with self.subTest(changes=changes), self.assertRaisesRegex(Failed, "releases the guest"):
                 guest_joins_by_invite.run(ctx)
 
     def test_blank_or_missing_host_name_is_never_replaced_by_an_empty_label(self):
@@ -363,11 +363,11 @@ class SteamVisits(unittest.TestCase):
             ctx.session_ui.side_effect = [dict(system=[]), dict(system=[notice])]
             loaded_save_hosts_then_joins_friend.run(ctx)
             ctx.session_ui.side_effect = [dict(system=[notice])] * 4
-            with self.assertRaisesRegex(TestFailure, "chat says"):
+            with self.assertRaisesRegex(Failed, "chat says"):
                 loaded_save_hosts_then_joins_friend.run(ctx)
             ctx.session_ui.side_effect = [dict(system=[]), dict(system=[notice])]
             ctx.invite_steam_friend.return_value = dict(own, session=dict(lobby=visit["lobby"]))
-            with self.assertRaisesRegex(TestFailure, "stayed in its own lobby"):
+            with self.assertRaisesRegex(Failed, "stayed in its own lobby"):
                 loaded_save_hosts_then_joins_friend.run(ctx)
         ctx.leave_steam.assert_called_once_with("client")
 
@@ -397,7 +397,7 @@ class CreatedCharacters(unittest.TestCase):
         self.assertEqual(checks.appearance_problems(ctx.samples[0]["row"]), [])
         ctx.actor_snapshot.return_value = dict(identity=dict(FACE, name="Host", race=1))
         ctx.player_record.return_value = dict(self.record, tints=[])
-        with self.assertRaisesRegex(TestFailure, "host copy name.*race.*tints"):
+        with self.assertRaisesRegex(Failed, "host copy name.*race.*tints"):
             self.rinara.expect_same_on_both_games()
         ctx.actor_snapshot.return_value = {}
         ctx.player_record.return_value = self.record
@@ -406,7 +406,7 @@ class CreatedCharacters(unittest.TestCase):
 
     def test_an_unpainted_copy_fails_after_the_base_agrees(self):
         self.face = dict(tints=[], painted=False)
-        with self.assertRaisesRegex(TestFailure, "created face.*painted"):
+        with self.assertRaisesRegex(Failed, "created face.*painted"):
             self.rinara.expect_same_on_both_games()
 
     def test_starting_clothes_are_read_on_the_guest_and_in_the_hosts_record_never_on_the_copy(self):
@@ -416,10 +416,10 @@ class CreatedCharacters(unittest.TestCase):
         self.assertEqual({c.args[0] for c in ctx.player_command.call_args_list}, {"host"})
         for items in ({}, {"0:3C9FE": 1, "0:3CA00": 2}, {"0:3C9FE": 1, "0:3CA00": 1, "0:12EB7": 1}):
             ctx.player_record.return_value = dict(self.record, items=items)
-            with self.subTest(items=items), self.assertRaisesRegex(TestFailure, "starting kit"):
+            with self.subTest(items=items), self.assertRaisesRegex(Failed, "starting kit"):
                 self.rinara.expect_starting_clothes()
         ctx.player_record.return_value = self.record
-        for count, verdict in ((0, TestFailure), (None, Inconclusive)):
+        for count, verdict in ((0, Failed), (None, Inconclusive)):
             ctx.player_command.side_effect = lambda who, request: dict(count=count)
             with self.subTest(count=count), self.assertRaises(verdict) as error:
                 self.rinara.expect_starting_clothes()
@@ -429,14 +429,14 @@ class CreatedCharacters(unittest.TestCase):
         self.rinara.expect_starting_spells()
         self.assertEqual(self.ctx.has_spell.call_count, 8)
         self.ctx.has_spell.side_effect = lambda who, actor, spell: not (who == "" and spell == 0xAA01E)
-        with self.assertRaisesRegex(TestFailure, "host AA01E was False"):
+        with self.assertRaisesRegex(Failed, "host AA01E was False"):
             self.rinara.expect_starting_spells()
 
     def test_the_host_must_keep_the_created_name_under_the_created_id(self):
         self.rinara.expect_host_keeps()
         for kept in ({}, {KEPT["key"]: dict(FACE, name="Prisoner")}):
             self.ctx.kept_records.return_value = kept
-            with self.subTest(kept=kept), self.assertRaisesRegex(TestFailure, "no record|Prisoner"):
+            with self.subTest(kept=kept), self.assertRaisesRegex(Failed, "no record|Prisoner"):
                 self.rinara.expect_host_keeps()
 
     def test_the_second_invite_selects_her_by_id_and_cannot_return_another_character(self):
@@ -455,7 +455,7 @@ class CreatedCharacters(unittest.TestCase):
             plays_on.assert_called_once_with()
         for changed in (dict(name="Prisoner"), dict(race=1), dict(female=False)):
             ctx.player_snapshot.return_value = dict(identity=dict(FACE, **changed))
-            with self.subTest(changed=changed), self.assertRaisesRegex(TestFailure, next(iter(changed))):
+            with self.subTest(changed=changed), self.assertRaisesRegex(Failed, next(iter(changed))):
                 self.rinara.expect_returned()
 
 
@@ -539,7 +539,7 @@ class ChangedLooks(unittest.TestCase):
         ctx.finishes_race_menu.assert_called_once()
         self.assertEqual(ctx.player_command.call_count, 4)
         ctx.player_command.side_effect = [self.face, self.face] + [self.face, dict(tints=[], painted=False)] * 3
-        with self.assertRaisesRegex(TestFailure, "vampire change.*painted.*tints"):
+        with self.assertRaisesRegex(Failed, "vampire change.*painted.*tints"):
             guest_changes_looks_in_session.run(ctx)
         self.assertEqual(ctx.rejoin_client.call_count, 2)
 
@@ -553,7 +553,7 @@ class ChangedLooks(unittest.TestCase):
             guest_changes_looks_in_session.run(self.ctx)
         base["0x800"] = dict(own="aa", copy="bb")
         with patch.object(looks_actions, "base_view", return_value=base), \
-                self.assertRaisesRegex(TestFailure, r"0x800 \(aa -> bb\)"):
+                self.assertRaisesRegex(Failed, r"0x800 \(aa -> bb\)"):
             guest_changes_looks_in_session.run(self.ctx)
 
     def test_a_replaced_copy_passes_when_it_looks_right(self):
@@ -565,10 +565,10 @@ class ChangedLooks(unittest.TestCase):
         for identity, error in ((dict(self.identity, name="Ana"), "host name was 'Ana'"),
                                 (dict(self.identity, race=0x13746), "vampire change.*host race")):
             self.ctx.actor_snapshot.return_value = dict(identity=identity)
-            with self.subTest(identity=identity), self.assertRaisesRegex(TestFailure, error):
+            with self.subTest(identity=identity), self.assertRaisesRegex(Failed, error):
                 guest_changes_looks_in_session.run(self.ctx)
         self.ctx.player_copy.side_effect = [41, None, None, None]
-        with self.assertRaisesRegex(TestFailure, "no guest copy"):
+        with self.assertRaisesRegex(Failed, "no guest copy"):
             guest_changes_looks_in_session.run(self.ctx)
 
     def test_an_unreadable_copy_is_inconclusive_and_the_guest_is_still_restored(self):
@@ -590,7 +590,7 @@ class RaceMenuPresses(unittest.TestCase):
         JoinActions.race_option(ctx, "War Paint")
         ctx.tap_key.assert_called_once()
         ctx.race_panel.side_effect = lambda field: None
-        with self.assertRaisesRegex(TestFailure, "War Paint is highlighted: the menu shows a value"):
+        with self.assertRaisesRegex(Inconclusive, "War Paint is highlighted: the menu shows a value"):
             JoinActions.press_until(ctx, "War Paint is highlighted", 0,
                                     Watch(ctx, lambda: ctx.race_panel("_SubList2.selectedEntry.text"), lambda t: t == "War Paint"))
 
@@ -639,9 +639,9 @@ class HostMotion(unittest.TestCase):
     def test_trace_includes_the_batch_drained_when_the_copy_is_added(self):
         self.run_trace([10, 0, 20])
         # A push followed by a snap back is invisible in an endpoint comparison.
-        with self.assertRaisesRegex(TestFailure, "moved 25.*102.1"):
+        with self.assertRaisesRegex(Failed, "moved 25.*102.1"):
             self.run_trace([0, 0, 0], during=[0, 25, 0])
         with self.assertRaisesRegex(Inconclusive, "body trace lost"):
             self.run_trace([0, 0, 0], dropped=1)
-        with self.assertRaisesRegex(TestFailure, "moved.*copy appeared"):
+        with self.assertRaisesRegex(Failed, "moved.*copy appeared"):
             self.run_trace([11, 0, 0], dropped=1)

@@ -8,11 +8,11 @@ from .common import (
     ACTIVATE_KEY, FIREBOLT, HEIRLOOM, HOME_CELL, IRON_SWORD, MENU_RIGHT_KEY, TAB_KEY,
     WEAPON_DRAWN, WEAPON_SHEATHED,
 )
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive, TestFailure
 from .reporting import Reporting
 from .actions import dropped_sword, dungeon, equipment, inventory as bags, objects, pickup
 from .actions.story import StoryActions
-from .offline import offline
+from .offline import Failed as Failure, offline
 from .scenarios.items import guest_swaps_armor_after_join as armor_swap, sword_box_asks_client as sword_box
 from .scenarios.physics import guest_drop_reaches_host as drops, player_equipment_guest as worn
 
@@ -125,7 +125,7 @@ class EquipmentEvidence(unittest.TestCase):
                 (dict(weapon_drawn=None), raised, None)):
             duo = Wardrobe(fault, moment)
             with (self.subTest(fault=fault, problem=problem),
-                  self.assertRaisesRegex(Failure, problem or "unreadable") as error):
+                  self.assertRaisesRegex(TestFailure, problem or "unreadable") as error):
                 worn.run(duo.ctx)
             self.assertEqual(isinstance(error.exception, Inconclusive), problem is None)
             self.assertLessEqual(duo.ctx.draw.call_count, 1)
@@ -392,7 +392,7 @@ class InventoryEvidence(unittest.TestCase):
                 if verdict is None:
                     bags.wait_menu(ctx, "guest", "BarterMenu", opened, 5, description="barter")
                     continue
-                with self.assertRaises(Failure) as caught:
+                with self.assertRaises(TestFailure) as caught:
                     bags.wait_menu(ctx, "guest", "BarterMenu", opened, 5, description="barter")
                 self.assertEqual(caught.exception.verdict, verdict)
 

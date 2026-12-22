@@ -7,10 +7,10 @@ from .actions import play_verbs
 from .actions.play_verbs import PlayerVerbs
 from .actions.session import SessionActions
 from .common import ACTIVATE_KEY, ENTER_KEY, FLAMES, IRON_SWORD, QUANTITY_PROMPT, TAB_KEY, TYPED_KEYS
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive
 from .actions import menus
 from .actions import personal_state
-from .offline import polls
+from .offline import Failed as Failure, polls
 from .scenarios.world.host_map_keeps_world_running import player_reads_both_maps
 
 
@@ -123,7 +123,7 @@ class MenuProbes(unittest.TestCase):
         players = personal_state.PersonalStates(self.ctx)
         with patch.object(personal_state, "WINDOWS", False):
             self.ctx.player_command.return_value = held(FLAMES)
-            with self.assertRaisesRegex(Failure, "already equipped"):
+            with self.assertRaisesRegex(Inconclusive, "already equipped"):
                 players.guest_presses_flames_key()
             self.ctx.hold_key.assert_not_called()
             self.ctx.player_command.side_effect = [held(0), held(0), held(FLAMES)]

@@ -9,7 +9,7 @@ from .actions import physics
 from .actions.traps import DARTS, Trap, trap_round
 from .checks import Missing, collisions, traps
 from .errors import GameCrash, Inconclusive, TestFailure
-from .offline import offline
+from .offline import Failed, offline
 from .scenarios.physics import guest_push_mixed_like_vanilla
 
 
@@ -86,7 +86,7 @@ class VanillaTrials(unittest.TestCase):
             if (walker, kind) == ("", "drop_on_pile"):
                 runs[1]["client"]["all"]["jump"] = 1000
 
-        with self.assertRaisesRegex(TestFailure, "^host drops a bucket on a pile: .*jump 1000") as failure:
+        with self.assertRaisesRegex(Failed, "^host drops a bucket on a pile: .*jump 1000") as failure:
             self.play_matrix(jump)
         self.assertEqual((failure.exception.verdict, len(self.rows)), ("FAIL", 14))
 
@@ -96,7 +96,7 @@ class VanillaTrials(unittest.TestCase):
         row.update(turns=34, visible_turns=0, shake=0)
         self.run_trial("carry_into_pile", runs)
         row.update(visible_turns=7, shake=7)
-        with self.assertRaisesRegex(TestFailure, "7 visible turns in one second"):
+        with self.assertRaisesRegex(Failed, "7 visible turns in one second"):
             self.run_trial("carry_into_pile", runs)
         for missing in (dict(shake=None), dict(visible_turns=3), dict(visible_turns=35), dict(shake=-1)):
             with self.subTest(missing=missing), self.assertRaises(Inconclusive):
@@ -117,7 +117,7 @@ class VanillaTrials(unittest.TestCase):
             if kind == "push_mixed":
                 runs[0]["rests"]["client"][0][0] += 3
 
-        with self.assertRaisesRegex(TestFailure, "rests 3.0 units apart") as failure:
+        with self.assertRaisesRegex(Failed, "rests 3.0 units apart") as failure:
             self.play_matrix(lose_and_part)
         self.assertEqual(failure.exception.verdict, "FAIL")
 
@@ -138,7 +138,7 @@ class VanillaTrials(unittest.TestCase):
         runs[1]["client"]["released"]["fell"] = 0
         runs[2]["rests"]["client"][1][2] += 2.01
         runs[0]["slept_moving"]["host"] = 1
-        with self.assertRaises(TestFailure) as failure:
+        with self.assertRaises(Failed) as failure:
             self.run_trial(kind, runs)
         for issue in ("round 1", "sleep", "round 3", "object 1", "fell 0.0"):
             self.assertIn(issue, str(failure.exception))
@@ -168,7 +168,7 @@ class VanillaTrials(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             self.run_trial("push_line", [runs[0], Inconclusive("trace full")])
         runs[0]["client"]["0"]["jump"] = 1000
-        with self.assertRaisesRegex(TestFailure, "jump 1000") as failure:
+        with self.assertRaisesRegex(Failed, "jump 1000") as failure:
             self.run_trial("push_line", [runs[0], Inconclusive("trace full")])
         self.assertEqual(failure.exception.verdict, "FAIL")
         self.assertNotIn("moved", str(failure.exception))
@@ -220,7 +220,7 @@ class VanillaTrials(unittest.TestCase):
         self.assertEqual(len(collisions.movement({"host": [0], "guest": [0.99]})), 2)
         ctx = offline(1)
         ctx.local_player.return_value = dict(grabbed=0)
-        with self.assertRaisesRegex(TestFailure, "grabbed"):
+        with self.assertRaisesRegex(Failed, "grabbed"):
             actions.walk_trial(ctx, "guest", "carry_into_pile", [{"client": 5}], "client")
         ctx.tap.assert_not_called()
 

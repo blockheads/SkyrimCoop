@@ -7,7 +7,7 @@ from .actions import player_body, quit, reloads
 from .checks import Missing, player_body as loot, reloads as rules, v1 as saving
 from .common import ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, HEIRLOOM, IRON_SWORD, SMALL_CHEST, TAB_KEY, UP_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
-from .offline import offline
+from .offline import Failed, offline
 from .scenarios.combat import host_cannot_loot_guest
 from .scenarios.items import guest_container_take_keeps_extra_data, held_copy_shown_again_frees_no_list_twice as held_copy
 from .scenarios.session import guest_quits_to_main_menu, save_load_gate
@@ -42,12 +42,12 @@ class Quit(unittest.TestCase):
 
     def test_a_host_that_stops_keeps_the_guest_or_freezes_never_gets_a_rejoin(self):
         for rows, online, error, why in (
-                ([alone(7, hosting=False)], False, TestFailure, "hosting"),
-                ([alone(7)], True, TestFailure, "guest_online"),
+                ([alone(7, hosting=False)], False, Failed, "hosting"),
+                ([alone(7)], True, Failed, "guest_online"),
                 ([alone(7)], None, Inconclusive, "guest_online"),
-                ([alone(7, copies=[43])] * 3, False, TestFailure, "copy was 43"),
+                ([alone(7, copies=[43])] * 3, False, Failed, "copy was 43"),
                 ([dict(alone(7), actors=None)] * 3, False, Inconclusive, "actors"),
-                ([alone(7)] * 5, False, TestFailure, "advanced 0 frames")):
+                ([alone(7)] * 5, False, Failed, "advanced 0 frames")):
             ctx = self.quitting(*rows, online=online)
             with self.subTest(why=why, online=online), self.assertRaisesRegex(error, why) as failure:
                 guest_quits_to_main_menu.run(ctx)
@@ -120,9 +120,9 @@ class Chest(unittest.TestCase):
         for take, why in ((plain, "guest 3, expected 4"), (stays, "chest 2, expected 1"), (unrecorded, "record 4, expected 5")):
             self.setUp()
             self.ctx.tap_key.side_effect = lambda game, key, take=take: take() if key == ACTIVATE_KEY else None
-            with self.subTest(why=why), self.assertRaisesRegex(TestFailure, why) as failure:
+            with self.subTest(why=why), self.assertRaisesRegex(Failed, why) as failure:
                 self.run_scenario()
-            self.assertIs(type(failure.exception), TestFailure)
+            self.assertIs(type(failure.exception), Failed)
 
     def test_no_record_before_the_take_stops_the_scenario_before_the_chest(self):
         self.recorded = None
@@ -132,7 +132,7 @@ class Chest(unittest.TestCase):
 
     def test_lost_stack_and_full_chest_survive_a_second_error_during_cleanup(self):
         self.ctx.tap_key.side_effect = [None, TestFailure("close failed")]
-        with self.assertRaisesRegex(TestFailure, "guest.*chest"):
+        with self.assertRaisesRegex(Failed, "guest.*chest"):
             self.run_scenario()
         self.assertEqual(len(self.ctx.samples[-1]["differences"]), 2)
         self.assertEqual([str(error) for error in self.ctx.cleanup_errors], ["close failed"])
@@ -201,7 +201,7 @@ class Loot(unittest.TestCase):
             player_body.guest_on_host(self.ctx)
 
     def test_menu_and_frame_from_the_same_status_catch_one_frame_of_loot(self):
-        with self.assertRaisesRegex(TestFailure, "opened as loot"):
+        with self.assertRaisesRegex(Failed, "opened as loot"):
             self.looted(heartbeat(9), heartbeat(69, "ContainerMenu"), heartbeat(70))
         self.ctx.activate_ref.assert_called_once_with("", 43, "the guest's body")
         self.ctx.activate_on.assert_not_called()
@@ -213,7 +213,7 @@ class Loot(unittest.TestCase):
         closed = heartbeat(9), heartbeat(70)
         self.looted(*closed, activated=(44,))
         self.setUp()
-        with self.assertRaisesRegex(TestFailure, "body was activated"):
+        with self.assertRaisesRegex(Failed, "body was activated"):
             self.looted(*closed, activated=(44, 43))
 
     def control(self, *menus):
@@ -233,7 +233,7 @@ class Loot(unittest.TestCase):
         self.ctx.tap_key.assert_called_once_with("", TAB_KEY)
 
     def test_a_key_that_never_reaches_the_game_fails_the_control(self):
-        with self.assertRaisesRegex(TestFailure, "ContainerMenu open"):
+        with self.assertRaisesRegex(Failed, "ContainerMenu open"):
             self.control(*[()] * 40)
         self.ctx.activate_ref.assert_called_once()
         self.ctx.tap_key.assert_not_called()
@@ -250,7 +250,7 @@ class Loot(unittest.TestCase):
             body = self.body()
             self.ctx.item_count.side_effect = lambda game, holder, item, n={"client": held, "": host}: n[game]
             self.ctx.player_command.return_value = dict(count=record)
-            with self.subTest(why=why), self.assertRaisesRegex(TestFailure, why):
+            with self.subTest(why=why), self.assertRaisesRegex(Failed, why):
                 body.expect_nothing_taken()
 
     def test_crash_during_activation_keeps_combat_cleanup_restart_and_original_failure(self):
@@ -312,8 +312,8 @@ class HeldCopy(unittest.TestCase):
 
     def test_a_double_free_on_either_game_outranks_the_others_missing_history(self):
         clean, twice = (dict(ok=True, recording=True, double_frees=n) for n in (0, 1))
-        for host, guest_heap, error, why in ((twice, None, TestFailure, "host.*freed twice"),
-                                             (clean, twice, TestFailure, "guest.*freed twice"),
+        for host, guest_heap, error, why in ((twice, None, Failed, "host.*freed twice"),
+                                             (clean, twice, Failed, "guest.*freed twice"),
                                              (clean, None, Inconclusive, "recording"),
                                              (dict(clean, recording=False), clean, Inconclusive, "off")):
             with self.subTest(why=why), self.assertRaisesRegex(error, why) as failure:
@@ -371,7 +371,7 @@ class SaveGate(unittest.TestCase):
         ctx.saves_written.return_value = lambda: True
         ctx.travel.side_effect = lambda game, move, cell: move()
         with (patch.object(reloads.Party, "_goes_to_inn"), patch.object(reloads.Party, "expect_follower_with_guest"),
-              self.assertRaisesRegex(TestFailure, "host was 8.*guest was 7")):
+              self.assertRaisesRegex(Failed, "host was 8.*guest was 7")):
             self.party(ctx).host_loads_door_autosave()
         ctx.activate_on.assert_called_once_with("", reloads.INN_DOOR_INSIDE)
         ctx.save_file.assert_called_once_with("", "Autosave2")
@@ -423,11 +423,11 @@ class SaveGate(unittest.TestCase):
         ctx = offline()
         ctx.game.return_value.read_status.return_value = heartbeat(10)
         ctx.spawn_beside_host.return_value, ctx.client_on_host.return_value = 57, 33
-        with self.assertRaisesRegex(TestFailure, "host.*advanced 0.*guest.*advanced 0"):
+        with self.assertRaisesRegex(Failed, "host.*advanced 0.*guest.*advanced 0"):
             self.party(ctx).expect_fight_runs()
         ctx.remove_host_npc.assert_called_once_with(57)
         ctx.check_desync.return_value = ["chicken"]
-        with self.assertRaisesRegex(TestFailure, "chicken"):
+        with self.assertRaisesRegex(Failed, "chicken"):
             self.party(ctx).expect_same_world()
 
     def test_follower_checks_use_the_new_copy_and_never_accept_two_absent_cells(self):

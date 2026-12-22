@@ -5,7 +5,7 @@ from unittest.mock import Mock
 from .actions.repro import ReproActions
 from .checks import Missing, recorded
 from .errors import Inconclusive, TestFailure
-from .offline import polls
+from .offline import Failed, polls
 from .session import Session
 
 
@@ -40,7 +40,7 @@ class RecordedChecks(unittest.TestCase):
     def test_absent_copy_fails_but_no_reply_is_inconclusive(self):
         self.here["42"] = {"state": {"dead": False}}
         self.ctx.handles.return_value = {"wolf": {"host": 42}}
-        with self.assertRaisesRegex(TestFailure, "guest.*wolf absent") as problem:
+        with self.assertRaisesRegex(Failed, "guest.*wolf absent") as problem:
             self.ctx.expect("wolf", "actor", field="state.dead", seconds=5)
         self.assertEqual(problem.exception.verdict, "FAIL")
         self.there.clear()
@@ -95,7 +95,7 @@ class RecordedChecks(unittest.TestCase):
                          [("host", 0x14, 0x747FB), ("guest", 0x14, 0x747FB)])
         self.ctx.player_command.assert_called_once_with("host", {"cmd": "guest_item_count", "item": 0x747FB})
         self.ctx.player_command.return_value = {"count": 1}
-        with self.assertRaisesRegex(TestFailure, "record"):
+        with self.assertRaisesRegex(Failed, "record"):
             self.ctx.expect("747fb", "party_carry", value=[0])
         self.ctx.player_command.return_value = {}
         with self.assertRaises(Inconclusive):
@@ -108,7 +108,7 @@ class RecordedChecks(unittest.TestCase):
         self.ctx.item_count = Mock(return_value=2)
         self.assertEqual(self.ctx.expect("29", "party_tag")["party_tag"]["guest"], ["[Q] Claw"])
         self.ctx.item_count.return_value = 3
-        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+        with self.assertRaisesRegex(Failed, "host.*guest"):
             self.ctx.expect("29", "party_tag")
         self.ctx.item_count.return_value = None
         with self.assertRaises(Inconclusive):

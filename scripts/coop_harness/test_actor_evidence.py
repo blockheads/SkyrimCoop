@@ -15,7 +15,7 @@ from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import inn_visit, lucan_counter, riverwood_wolf, stored_package
 from .actions import followers as story
 from .actions import population as town
-from .offline import offline
+from .offline import Failed, offline
 from .scenarios.combat import enchanted_npc_pools_match_owner as onmund, party_aggro_host_first as aggro
 from .scenarios.movement import copy_unloads_with_stored_package as package, npc_counter_copy_falls_back_in as lucan
 from .scenarios.movement import npc_copies
@@ -80,7 +80,7 @@ class ActorEvidence(unittest.TestCase):
             with self.subTest(gap=gap), self.assertRaises(Inconclusive):
                 alive()
         read.return_value = loaded
-        with self.assertRaisesRegex(TestFailure, "00000057 is absent") as failure:
+        with self.assertRaisesRegex(Failed, "00000057 is absent") as failure:
             alive()
         self.assertEqual(failure.exception.verdict, "FAIL")
         read.side_effect = [loaded, dict(loaded, actors={"87": dict(dead=False)})]
@@ -138,7 +138,7 @@ class ActorEvidence(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             ActorsActions.copy_of(ctx, "client", 9)
         read.return_value = dict(player={"has_3d": True}, actors={}, world={"20": {}})
-        with self.assertRaisesRegex(TestFailure, "no copy with this session id"):
+        with self.assertRaisesRegex(Failed, "no copy with this session id"):
             ActorsActions.copy_of(ctx, "client", 9)
         read.return_value["actors"]["123"] = dict(session_id=9, has_3d=True)
         self.assertEqual(ActorsActions.copy_of(ctx, "client", 9), 123)
@@ -377,9 +377,9 @@ class FollowerEvidence(unittest.TestCase):
         ctx = offline()
         peak = dict(host=0, guest=0)
         story.record_drift(ctx, [0, 0, 0], dict(host=[30, 40, 90], guest=[0, 0, 100]), peak)  # a 50-unit nudge
-        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+        with self.assertRaisesRegex(Failed, "host.*guest"):
             story.record_drift(ctx, [0, 0, 0], dict(host=[51, 0, 0], guest=[0, 52, 0]), peak)
-        with self.assertRaisesRegex(TestFailure, "guest"):
+        with self.assertRaisesRegex(Failed, "guest"):
             story.record_drift(ctx, [0, 0, 0], dict(host=None, guest=[52, 0, 0]), dict(host=0, guest=0))
         self.assertTrue(followers.landed([40, 0, 0], [0, 0, 0]))
         self.assertFalse(followers.landed([39, 0, 80], [0, 0, 0]))
@@ -398,7 +398,7 @@ class PopulationEvidence(unittest.TestCase):
     def test_missing_retirement_cannot_prove_collection_and_failures_name_both_screens(self):
         ctx = offline()
         ctx.player_command.return_value = dict(remaining=[dict(form=42, deleted=True)])
-        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+        with self.assertRaisesRegex(Failed, "host.*guest"):
             town.verify_retirement(ctx, {"host": {42: 99}, "guest": [88]})
         self.assertEqual(ctx.player_command.call_count, 6)
         self.assertEqual(ctx.player_command.call_args_list[0].args[1]["handles"], {"42": 99})
@@ -445,7 +445,7 @@ class PopulationEvidence(unittest.TestCase):
             with self.assertRaises(Inconclusive):
                 inn_visit.inn_model(ctx, rows, first)
             ctx.player_command.return_value = gait(**{key: 60})
-            with self.assertRaisesRegex(TestFailure, key) as failure:
+            with self.assertRaisesRegex(Failed, key) as failure:
                 inn_visit.inn_model(ctx, rows, first)
             self.assertEqual(failure.exception.verdict, "FAIL")
 
@@ -454,7 +454,7 @@ class PopulationEvidence(unittest.TestCase):
         first = dict(form=population.ORGNAR, base=1, mode="copy", subject=2, registration=31, position=[1, 2, 3],
                      graph_tick=2, sit=0, model=True, dead=False, root=[1, 2, 3], ready=True)
         ctx.player_command.side_effect = [dict(actors=[]), dict(actors=[dict(first, registration=32)])]
-        with self.assertRaisesRegex(TestFailure, "registration changed"):
+        with self.assertRaisesRegex(Failed, "registration changed"):
             town.census(ctx, "still playing", lambda host, guest: [], first=first)
         self.assertEqual(ctx.player_command.call_count, 2)
         ctx.player_command.side_effect = GameCrash("crashed")
@@ -668,7 +668,7 @@ class NpcStories(unittest.TestCase):
         visit([2, 3], 3)
         with self.assertRaises(Inconclusive):
             visit([2], 2)
-        with self.assertRaisesRegex(TestFailure, "sit state"):
+        with self.assertRaisesRegex(Failed, "sit state"):
             visit([3], 2)
 
     def test_the_guest_follows_after_the_host_alone_has_the_wolf_and_both_turn_mortal(self):
@@ -742,7 +742,7 @@ class NpcStories(unittest.TestCase):
 
     def test_half_the_pair_on_the_guest_is_a_failure_and_the_party_still_goes_home(self):
         ctx = self.package_story(runtime=dict(extra_package=False))
-        with self.assertRaisesRegex(TestFailure, "extra_package False") as failure:
+        with self.assertRaisesRegex(Failed, "extra_package False") as failure:
             package.run(ctx)
         self.assertNotIsInstance(failure.exception, Inconclusive)
         self.assertEqual(ctx.player_command.call_args.args[1]["cmd"], "demote_reference")
@@ -844,7 +844,7 @@ class NpcStories(unittest.TestCase):
                                               [dict(owner, last=60)], [reused, dict(back, last=45)])
         story.expect_copy_plays()
         self.assertEqual(story.copy, 90)
-        with self.assertRaisesRegex(TestFailure, "world"):
+        with self.assertRaisesRegex(Failed, "world"):
             story.guest_rejoins()
 
     def test_a_failed_arrival_stops_both_motion_films(self):
@@ -906,7 +906,7 @@ class NpcStories(unittest.TestCase):
         play()
         for change, reason in ((dict(missing=True), "only 19"), (dict(loads=0), "no interior load"),
                                (dict(package=27), "package type 27")):
-            with self.subTest(change=change), self.assertRaisesRegex(TestFailure, reason) as failed:
+            with self.subTest(change=change), self.assertRaisesRegex(Failed, reason) as failed:
                 play(**change)
             self.assertEqual(failed.exception.verdict, "FAIL")
 
@@ -929,11 +929,11 @@ class NpcStories(unittest.TestCase):
         npc_copies.guest_joins_the_inn(visit)
         visit.guest_leaves()
         ctx.actor_on.side_effect = lambda who, form: dict(mod=dict(package_type=27))
-        with self.assertRaisesRegex(TestFailure, "package type 27"):
+        with self.assertRaisesRegex(Failed, "package type 27"):
             visit.expect_orgnar_takes_up_his_day()
         ctx.actor_on.side_effect = lambda who, form: {}
         with self.assertRaises(Inconclusive):
             visit.expect_orgnar_takes_up_his_day()
         state.retired = False
-        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+        with self.assertRaisesRegex(Failed, "host.*guest"):
             visit.expect_no_copies_left()

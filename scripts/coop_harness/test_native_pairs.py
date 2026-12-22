@@ -7,9 +7,9 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from .checks import PLAYERS, pairs as checks
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive, TestFailure
 from .actions import native_pairs as pairs
-from .offline import polls
+from .offline import Failed as Failure, polls
 from .scenarios.combat import native_pairs as scenario
 
 
@@ -418,7 +418,7 @@ class WatchedPair(unittest.TestCase):
                     return self.before[who] | changed
                 return self.status(ctx, who, op, **subjects)
 
-            with self.subTest(changed=changed), self.assertRaises(Failure) as raised:
+            with self.subTest(changed=changed), self.assertRaises(TestFailure) as raised:
                 self.play(moved)
             self.assertEqual(raised.exception.verdict, verdict)
             self.swing.assert_not_called()

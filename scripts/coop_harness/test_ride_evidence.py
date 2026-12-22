@@ -11,7 +11,7 @@ from .common import ACTIVATE_KEY, HOME_CELL, HORSE, INN_DOOR_OUTSIDE
 from .errors import GameCrash, Inconclusive, TestFailure
 from .objects import AnimTrace
 from .actions import horse_race, horse_trap, horseback as mounts, native_mounts, saddle_fight
-from .offline import polls
+from .offline import Failed, polls
 from .scenarios.movement import party_travel_mounted_guest
 from .session import Session
 
@@ -56,12 +56,12 @@ class SoloJoin(unittest.TestCase):
 
     def test_missing_installation_read_differs_from_refused_transfer(self):
         with patch.object(native_mounts.pickup, "connect"), patch.object(native_mounts.population, "census") as ready:
-            ctx = Mock(failure=TestFailure)
+            ctx = Mock(failure=Failed)
             ctx.player_command.return_value = dict(session={})
             with self.assertRaises(Inconclusive):
                 native_mounts.connect(ctx)
             ctx.player_command.return_value = dict(session=dict(transfer=False))
-            with self.assertRaises(TestFailure) as error:
+            with self.assertRaises(Failed) as error:
                 native_mounts.connect(ctx)
             self.assertEqual(error.exception.verdict, "FAIL")
             ready.assert_not_called()
@@ -89,7 +89,7 @@ class RideEvidence(unittest.TestCase):
         self.host["62"] = actor(62, ridden=True)
         self.ctx.graph_bools.side_effect = [dict(bIsSynced=True), dict(bIsSynced=True)]
         self.host["20"]["state"]["sit_sleep"] = 2
-        with self.assertRaisesRegex(TestFailure, "sit.*bIsSynced.*bIsSynced"):
+        with self.assertRaisesRegex(Failed, "sit.*bIsSynced.*bIsSynced"):
             self.ctx.wait_seated("")
         self.ctx.host.read_status.assert_called_once_with(live=True)
         self.assertEqual(self.ctx.graph_bools.call_count, 2)
@@ -120,7 +120,7 @@ class RideEvidence(unittest.TestCase):
         self.assertEqual(ctx.expect_prompt_lacks("", "horse"), {"prompt": ""})
         with self.assertRaises(Inconclusive):
             ctx.expect_prompt_lacks("", "horse")
-        with self.assertRaisesRegex(TestFailure, "Talk") as error:
+        with self.assertRaisesRegex(Failed, "Talk") as error:
             ctx.prompt_offers("client", "horse")
         self.assertEqual(error.exception.verdict, "FAIL")
         self.assertEqual(ctx.observe.call_args.kwargs["row"], "Talk")
@@ -149,14 +149,14 @@ class RideEvidence(unittest.TestCase):
         ctx.host.read_status.assert_called_once_with(live=True)
         ctx.guest.read_status.assert_called_once_with(live=True)
         ctx.horse_owned_by("horse", "host")
-        with self.assertRaisesRegex(TestFailure, "host.*role.*guest.*role"):
+        with self.assertRaisesRegex(Failed, "host.*role.*guest.*role"):
             ctx.horse_owned_by("horse", "guest")
         self.host["31"]["state"]["sit_sleep"] = 2
         self.guest["20"]["placement"]["riding"] = False
-        with self.assertRaisesRegex(TestFailure, "host.*sit.*guest.*riding"):
+        with self.assertRaisesRegex(Failed, "host.*sit.*guest.*riding"):
             ctx.passenger_seated("client", "horse")
         del self.host["31"]
-        with self.assertRaisesRegex(TestFailure, "passenger absent") as bad:
+        with self.assertRaisesRegex(Failed, "passenger absent") as bad:
             ctx.passenger_seated("client", "horse")
         self.assertEqual(bad.exception.verdict, "FAIL")
 
@@ -165,7 +165,7 @@ class RideEvidence(unittest.TestCase):
         self.ctx.riders_with_horse("horse")
         for snapshot in (self.host, self.guest):
             snapshot["31"]["placement"]["position"] = [4081, 200, 0]
-        with self.assertRaisesRegex(TestFailure, "host.*81.*guest.*81"):
+        with self.assertRaisesRegex(Failed, "host.*81.*guest.*81"):
             self.ctx.riders_with_horse("horse")
         self.host["31"]["placement"]["position"] = None
         self.guest["31"]["placement"]["position"] = [4000, 200, 8]
@@ -178,7 +178,7 @@ class RideEvidence(unittest.TestCase):
         ctx.drives("", "horse")
         ctx.hold_key.assert_called_once_with("", "w", 2.5)
         ctx.worlds.side_effect = [(view(False), view(True)), (view(False, x=4299), view(True, x=4270))]
-        with self.assertRaisesRegex(TestFailure, "host.*299.*guest.*270"):
+        with self.assertRaisesRegex(Failed, "host.*299.*guest.*270"):
             ctx.drives("", "horse")
         self.host["31"]["placement"]["riding"] = False
         ctx.worlds.side_effect = [(view(False), view(True)), (self.host, self.guest)]
@@ -202,7 +202,7 @@ class RideEvidence(unittest.TestCase):
         ctx.act, ctx.press, ctx.release = Mock(), Mock(), Mock(side_effect=TestFailure("release failed"))
         ctx.guest.rpc.side_effect = [dict(ok=True, ray=dict(hit=False)) for _ in range(6)]
         ctx.floor_under = Mock(side_effect=lambda game, at: [at[0], at[1], 58])  # 50 units up the slope
-        with self.assertRaisesRegex(TestFailure, "rode 0.0 units"):
+        with self.assertRaisesRegex(Failed, "rode 0.0 units"):
             ctx.ride_out("client", "horse")
         rays = [request.args[0] for request in ctx.guest.rpc.call_args_list]
         self.assertEqual([round(ray["to"][2], 3) for ray in rays], [88, 158] * 3)
@@ -362,7 +362,7 @@ class RoundTrips(unittest.TestCase):
 
     def test_a_horse_left_behind_fails_the_trip(self):
         self.travels(horse_x=9000)
-        with self.assertRaisesRegex(TestFailure, "5000 units from its rider"):
+        with self.assertRaisesRegex(Failed, "5000 units from its rider"):
             party_travel_mounted_guest.run(self.ctx)
 
     def test_arrival_needs_one_horse_and_both_games_to_agree_on_the_saddle(self):
@@ -411,7 +411,7 @@ class RoundTrips(unittest.TestCase):
         ctx = self.ctx
         ctx.tap_key.side_effect = None
         ctx.save_game.side_effect = TestFailure("save error")
-        with self.assertRaisesRegex(TestFailure, "writer.*riding") as failed:
+        with self.assertRaisesRegex(Failed, "writer.*riding") as failed:
             mounts.roundtrip(ctx)
         self.assertEqual(failed.exception.verdict, "FAIL")
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
@@ -421,7 +421,7 @@ class RoundTrips(unittest.TestCase):
 
 class SharedHorse(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=polls(1))
+        self.ctx = Mock(failure=Failed, cleanup_errors=[], wait_for=polls(1))
         self.ctx.resolve.side_effect = lambda name, game: GUEST_HORSE if game else HOST_HORSE
 
     def test_both_riders_are_off_before_the_horse_is_removed(self):
@@ -463,7 +463,7 @@ class SharedHorse(unittest.TestCase):
                 if passes:
                     trap.expect_guest_shows_hit()
                 else:
-                    with self.assertRaisesRegex(TestFailure, "exactly one hit"):
+                    with self.assertRaisesRegex(Failed, "exactly one hit"):
                         trap.expect_guest_shows_hit()
 
     def test_a_swing_may_not_hurt_pair_or_stagger_the_passenger(self):
@@ -486,7 +486,7 @@ class SharedHorse(unittest.TestCase):
         fight.guest_before = 100.0
         self.ctx.graph_bools.return_value = dict(bIsSynced=False)
         self.ctx.player_health.return_value = 93.0
-        with self.assertRaisesRegex(TestFailure, "reached its passenger") as failed:
+        with self.assertRaisesRegex(Failed, "reached its passenger") as failed:
             fight.watch_last_blow()
         self.assertEqual(failed.exception.verdict, "FAIL")
 
@@ -502,7 +502,7 @@ class SharedHorse(unittest.TestCase):
         race.ctx = self.ctx
         self.ctx.together.side_effect = [TestFailure("lane"), []]
         self.ctx.landed_apart.return_value = 0
-        with patch.object(horse_race, "exchanges"), self.assertRaisesRegex(TestFailure, "lane"):
+        with patch.object(horse_race, "exchanges"), self.assertRaisesRegex(Inconclusive, "lane"):
             with race.over_the_internet():
                 race.both_press_activate()
         self.assertEqual(self.ctx.together.call_count, 2)

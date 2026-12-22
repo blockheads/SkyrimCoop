@@ -6,7 +6,7 @@ from .checks import Missing, tools
 from .common import FORM_DISABLED, UP_KEY, WORD_FUS
 from .errors import Inconclusive, TestFailure
 from .actions import interface as keys, native_tools
-from .offline import offline
+from .offline import Failed, offline
 from .scenarios.movement import native_tools as scenario
 from .test_native_evidence import actor
 
@@ -20,7 +20,7 @@ class NativeTools(unittest.TestCase):
         ctx = offline()
         ctx.game.return_value.read_status.return_value = dict(frames=dict(frames=123))
         closed = dict(open=False, lines=[line("Rin", native_tools.DRAFT)])
-        with patch.object(scenario, "release_in_chat", return_value=closed), self.assertRaisesRegex(TestFailure, "abandoned"):
+        with patch.object(scenario, "release_in_chat", return_value=closed), self.assertRaisesRegex(Failed, "abandoned"):
             scenario.players_chat(ctx)
         ctx.say.assert_not_called()
 
@@ -37,7 +37,7 @@ class NativeTools(unittest.TestCase):
             ctx.system_chat.return_value = ["host used /spawn wolf 2.", "guest used /spawn wolf."]
             with self.subTest(lost=lost), patch.object(scenario, "set_time"), patch.object(scenario, "make_it_rain"):
                 if lost:
-                    with self.assertRaisesRegex(TestFailure, "expected 3") as failure:
+                    with self.assertRaisesRegex(Failed, "expected 3") as failure:
                         scenario.commands_reach_everyone(ctx)
                     self.assertNotIsInstance(failure.exception, Inconclusive)
                 else:
@@ -97,7 +97,7 @@ class NativeTools(unittest.TestCase):
         ctx.game.return_value.read_status.return_value = dict(
             player_id=2, session=dict(world_ready=True), player=dict(has_3d=True), kill_camera=False, menus=["HUD Menu"])
         ctx.chat.side_effect = [{"draft": "wow"}, {"open": False}]
-        with self.assertRaisesRegex(TestFailure, "still moving") as failure:
+        with self.assertRaisesRegex(Failed, "still moving") as failure:
             native_tools.release_in_chat(ctx, "guest")
         self.assertNotIsInstance(failure.exception, Inconclusive)
 
@@ -111,7 +111,7 @@ class NativeTools(unittest.TestCase):
         for wrong in ([], [line, line], ["Ana used /weather rain."]):
             ctx.system_chat.side_effect = [[line], wrong, wrong, wrong]
             with self.subTest(lines=wrong):
-                with self.assertRaisesRegex(TestFailure, "guest") as failure:
+                with self.assertRaisesRegex(Failed, "guest") as failure:
                     native_tools.command(ctx, "guest", "/weather rain")
                 self.assertNotIsInstance(failure.exception, Inconclusive)
 
@@ -138,19 +138,19 @@ class NativeTools(unittest.TestCase):
         ctx.say.assert_called_once_with("guest", "Hello")
         self.assertEqual(ctx.chat.call_args_list, [call("host")] * 2 + [call("guest")])
         ctx.chat.side_effect = [dict(lines=[hello, draft]), dict(lines=[hello])]
-        with self.assertRaisesRegex(TestFailure, "abandoned") as failure:
+        with self.assertRaisesRegex(Failed, "abandoned") as failure:
             native_tools.say_to_party(ctx, "guest", "Hello")
         self.assertNotIsInstance(failure.exception, Inconclusive)
         ctx.chat.side_effect = None
         ctx.chat.return_value = dict(lines=[line("Ana", "Hello")])
-        with self.assertRaisesRegex(TestFailure, "no player line from 'Rin'"):
+        with self.assertRaisesRegex(Failed, "no player line from 'Rin'"):
             native_tools.say_to_party(ctx, "guest", "Hello")
 
     def test_typing_w_a_s_or_d_must_not_walk(self):
         ctx = offline()
         ctx.player_record.return_value = {"name": "Rin"}
         ctx.my_position.side_effect = [(0, 0, 0), (9, 0, 0)]
-        with self.assertRaisesRegex(TestFailure, "moved 9.00 units"):
+        with self.assertRaisesRegex(Failed, "moved 9.00 units"):
             native_tools.say_to_party(ctx, "guest", "wasd")
 
     def test_agreeing_on_the_weather_from_before_the_command_fails(self):
@@ -182,7 +182,7 @@ class GuestConsole(unittest.TestCase):
         self.assertEqual(ctx.console_on.call_args_list, [call("guest", "player.teachword 13E22"),
                                                          call("guest", "player.unlockword 13E22")])
         self.assertEqual(ctx.game.return_value.read_status.call_count, 3)
-        with self.assertRaisesRegex(TestFailure, "host") as failure:
+        with self.assertRaisesRegex(Failed, "host") as failure:
             self.teach((none, none), (none, both), (both, both))
         self.assertNotIsInstance(failure.exception, Inconclusive)
         with self.assertRaises(Inconclusive):
@@ -200,7 +200,7 @@ class GuestConsole(unittest.TestCase):
         ctx = play([5], [5], [0xff000001], [], [0xff000001], [0xff000009])
         ctx.console_on.assert_called_once_with("guest", "player.placeatme 64B33 1")
         for wrong in ([], [0xff000009, 0xff00000a]):
-            with self.subTest(guest=wrong), self.assertRaisesRegex(TestFailure, "guest"):
+            with self.subTest(guest=wrong), self.assertRaisesRegex(Failed, "guest"):
                 play([], [], *[[0xff000001], wrong] * 3)
 
     def test_the_chest_goes_from_both_games(self):

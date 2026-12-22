@@ -9,9 +9,9 @@ from .actions import chest as actions
 from .actions.inventory import InventoryActions
 from .checks import Missing, chest
 from .common import DOOR_CLOSED, DOOR_CLOSING, SMALL_CHEST, SWEETROLL, TAB_KEY, TAKE_ALL_KEY
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .errors import GameCrash, Inconclusive
 from .scenarios.items import native_chest
-from .offline import polls
+from .offline import Failed as Failure, polls
 
 MENU = actions.MENU
 

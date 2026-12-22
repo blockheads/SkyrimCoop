@@ -19,7 +19,7 @@ from .game import READ_COMMANDS, SCHEDULE
 from .reporting import Reporting
 from .actions import knowledge, native_save, native_tools, solo_save, visits
 from .actions.party_panel import PartyList
-from .offline import own_history, polls
+from .offline import Failed, own_history, polls
 from .scenarios.session import party_panel
 from .runtime import Runtime
 from .session import Session
@@ -96,7 +96,7 @@ class FlowVerdicts(unittest.TestCase):
 class RenderedSession(unittest.TestCase):
     def setUp(self):
         self.ctx = Actions()
-        self.ctx.failure = TestFailure
+        self.ctx.failure = Failed
         self.ctx.wait_for = polls(1)
         self.games = {"": Mock(), "client": Mock()}
         self.ctx.game = self.games.__getitem__
@@ -127,11 +127,11 @@ class RenderedSession(unittest.TestCase):
         for change in (dict(badge=""), dict(name="Björn"), dict(mood=""), dict(mood="moods/neutral.png"),
                        dict(away=True), dict(dead=True)):
             view["members"] = [dict(row, **change)]
-            with self.subTest(change=change), self.assertRaisesRegex(TestFailure, "party panel"):
+            with self.subTest(change=change), self.assertRaisesRegex(Failed, "party panel"):
                 self.ctx.party_panel_lists_the_other("now")
         view["members"] = [row]
         self.views[""]["members"][0]["badge"] = "Host"
-        with self.assertRaisesRegex(TestFailure, "party panel"):
+        with self.assertRaisesRegex(Failed, "party panel"):
             self.ctx.party_panel_lists_the_other("now")
 
     def test_level_comes_from_the_rendered_row_even_when_the_roster_is_current(self):
@@ -140,7 +140,7 @@ class RenderedSession(unittest.TestCase):
         row, = view["members"]
         for members in ([], [row, row], [dict(row, level="Level 1")], [dict(row, level="")]):
             view["members"] = members
-            with self.subTest(members=members), self.assertRaisesRegex(TestFailure, "level 17"):
+            with self.subTest(members=members), self.assertRaisesRegex(Failed, "level 17"):
                 self.ctx.party_panel_shows_level("client", 17, "now")
 
     def test_chat_uses_the_rendered_draft(self):
@@ -157,13 +157,13 @@ class RenderedSession(unittest.TestCase):
         ctx.tap_key = lambda game, key: self.views[game].update(open=key == ENTER_KEY)
         before = ctx.system_chat("client")
         view["lines"].append(dict(notice, system=False, speaker="Björn:"))
-        with self.assertRaisesRegex(TestFailure, "journal"):
+        with self.assertRaisesRegex(Failed, "journal"):
             visits.guest_chat(ctx, "journal", before, SAVE_REFUSAL)
         view["lines"].append(notice)
         visits.guest_chat(ctx, "journal", before, SAVE_REFUSAL)
 
     def test_the_idle_panel_fixture_restores_health_even_on_a_failed_read(self):
-        ctx = Mock(failure=TestFailure, wait_for=polls(1))
+        ctx = Mock(failure=Failed, wait_for=polls(1))
         ctx.game_state.side_effect = [dict(level=10)] * 2 + [dict(players=[dict(health=h)]) for h in (1, .8, 1, .8)]
         ctx.player_health.return_value = 100
         ctx.party_panel_lists_the_other.side_effect = TestFailure("no rendered row")
@@ -175,16 +175,16 @@ class RenderedSession(unittest.TestCase):
         ctx.reload_games.assert_not_called()
 
     def test_a_stale_roster_cannot_satisfy_the_health_change(self):
-        ctx = Mock(failure=TestFailure, wait_for=polls(1))
+        ctx = Mock(failure=Failed, wait_for=polls(1))
         ctx.game_state.return_value = dict(level=10, players=[dict(health=1)])
         ctx.player_health.return_value = 100
-        with self.assertRaisesRegex(TestFailure, "health"):
+        with self.assertRaisesRegex(Inconclusive, "health"):
             party_panel.run(ctx)
         ctx.party_panel_lists_the_other.assert_not_called()
         ctx.reload_games.assert_not_called()
 
     def test_a_level_change_cannot_replace_the_copy_before_the_label_appears(self):
-        ctx = Mock(failure=TestFailure, wait_for=polls(1))
+        ctx = Mock(failure=Failed, wait_for=polls(1))
         levels = {"": 10, "client": 12}
         ctx.game_state.side_effect = lambda game: dict(level=levels[game])
         ctx.player_copy.side_effect = lambda game: 41 if levels["client"] == 12 else 42
@@ -196,17 +196,17 @@ class RenderedSession(unittest.TestCase):
         ctx.console_on.side_effect = advance
         party = PartyList(ctx)
         party.levels_up("guest")
-        with self.assertRaisesRegex(TestFailure, "replaced"):
+        with self.assertRaisesRegex(Failed, "replaced"):
             party.expect_copy_levels_up("guest")
 
     def test_cancelled_chat_cannot_echo_only_on_the_typers_screen(self):
-        ctx = Mock(failure=TestFailure, wait_for=polls(1))
+        ctx = Mock(failure=Failed, wait_for=polls(1))
         ctx.my_position.return_value = [0, 0, 0]
         ctx.player_record.return_value = dict(name="Björn")
         spoken = dict(speaker="Björn:", text="Hello", system=False, perished=False)
         draft = dict(spoken, text=native_tools.DRAFT)
         ctx.chat.side_effect = lambda who: dict(lines=[spoken, draft] if who == "guest" else [spoken])
-        with self.assertRaisesRegex(TestFailure, "abandoned"):
+        with self.assertRaisesRegex(Failed, "abandoned"):
             native_tools.say_to_party(ctx, "guest", "Hello")
         ctx.say.assert_called_once_with("guest", "Hello")
 
@@ -217,13 +217,14 @@ class NativeSave(unittest.TestCase):
         status = {"game": {"party_difficulty": 0}}
         self.ctx.player_command.side_effect = [status, status]
         native_save.require_difficulty(self.ctx, 0)
-        for records in ([{}, status], [status, {}], [status, {"game": {"party_difficulty": 2}}]):
+        for records, error in (([{}, status], Inconclusive), ([status, {}], Inconclusive),
+                               ([status, {"game": {"party_difficulty": 2}}], Failed)):
             self.ctx.player_command.side_effect = records
-            with self.assertRaises(TestFailure):
+            with self.assertRaises(error):
                 native_save.require_difficulty(self.ctx, 0)
         self.ctx.difficulty.return_value = 1
         self.ctx.player_command.side_effect = [status, status]
-        with self.assertRaises(TestFailure):
+        with self.assertRaises(Failed):
             native_save.require_difficulty(self.ctx, 0)
 
     def test_a_guest_reset_to_the_host_or_a_missing_coordinate_cannot_prove_a_reload(self):
@@ -274,7 +275,7 @@ class NativeSave(unittest.TestCase):
     def setUp(self):
         self.ctx = Reporting()
         self.ctx.wait_for = polls(1)
-        self.ctx.failure = TestFailure
+        self.ctx.failure = Failed
         self.ctx.player_command = Mock()
         self.ctx.console_on = Mock()
         self.ctx.system_chat = Mock(return_value=[])
@@ -305,7 +306,7 @@ class NativeSave(unittest.TestCase):
         for rows in ([host], [host, host], [host, guest, guest], [host, dict(guest, gold=177)],
                      [host, dict(guest, level=1)], [host, dict(guest, id=10)]):
             self.ctx.player_command.return_value = dict(reply, characters=rows)
-            with self.assertRaisesRegex(TestFailure, "host party records"):
+            with self.assertRaisesRegex(Failed, "host party records"):
                 native_save.expect_counts(self.ctx, expected, archive=True)
 
     def test_load_needs_its_own_refusal_after_the_command(self):
@@ -313,7 +314,7 @@ class NativeSave(unittest.TestCase):
             {"next": 73, "lines": []},
             {"next": 74, "lines": [{"text": "Save or load declined: Only the host saves"}]},
         ]
-        with self.assertRaisesRegex(TestFailure, "Only the host loads"):
+        with self.assertRaisesRegex(Failed, "Only the host loads"):
             native_save.refused(self.ctx, "load sample", "Only the host loads")
         self.ctx.player_command.assert_called_with("guest", {"cmd": "log_trail", "since": 73})
         self.ctx.console_on.assert_called_once_with("guest", "load sample")
@@ -331,7 +332,7 @@ class NativeSave(unittest.TestCase):
                 if accepted:
                     native_save.refused(self.ctx, "save sample", reason)
                 else:
-                    with self.assertRaises(TestFailure):
+                    with self.assertRaises(Failed):
                         native_save.refused(self.ctx, "save sample", reason)
 
     def test_redirected_native_save_folder_is_refused(self):
@@ -425,7 +426,7 @@ class NativeSave(unittest.TestCase):
                 ready()
 
             self.ctx.wait_for = poll
-            with self.assertRaisesRegex(TestFailure, "client.*exited"):
+            with self.assertRaisesRegex(Failed, "client.*exited"):
                 Runtime.start_session(self.ctx, "join 19", _game=game)
 
     def test_journal_overwrite_requires_exactly_the_unchanged_pair_created_here(self):
@@ -441,10 +442,10 @@ class NativeSave(unittest.TestCase):
                     solo_save.verify_only_save(self.ctx, save, before, rows)
             other = Path(root) / "other.ess"
             other.touch()
-            with self.assertRaises(TestFailure):
+            with self.assertRaises(Failed):
                 solo_save.verify_only_save(self.ctx, save, before, 2)
             other.replace(save)
-            with self.assertRaises(TestFailure):
+            with self.assertRaises(Failed):
                 solo_save.verify_only_save(self.ctx, save, before, 2)
 
     def test_solo_rejects_any_refused_write_even_if_a_file_appeared(self):
@@ -452,7 +453,7 @@ class NativeSave(unittest.TestCase):
         self.ctx.player_command.return_value = {"session": {"save_refusals": counts}, "line": {"online": False}}
         solo_save.refusals(self.ctx)
         counts["missing_record"]["total"] = 1
-        with self.assertRaises(TestFailure):
+        with self.assertRaises(Failed):
             solo_save.refusals(self.ctx)
 
     @staticmethod
@@ -510,7 +511,7 @@ class HarnessControls(unittest.TestCase):
         self.ctx.local_player = Mock(side_effect=[{}, {"enemy_health_target": 0}, {"enemy_health_target": 42}])
         with self.assertRaises(Inconclusive):
             self.ctx.health_bar_shows("client", 42)
-        with self.assertRaisesRegex(TestFailure, "target 0"):
+        with self.assertRaisesRegex(Failed, "target 0"):
             self.ctx.health_bar_shows("client", 42)
         self.ctx.health_bar_shows("client", 42)
         self.assertEqual(self.ctx.local_player.call_count, 3)

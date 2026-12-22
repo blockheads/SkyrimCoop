@@ -10,7 +10,7 @@ from .actions.menus import OpenMenu
 from .checks import Missing, markers
 from .common import QUICK_MAP_KEY, SHIFT_KEY, TWEEN_MENU_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
-from .offline import offline
+from .offline import Failed, offline
 from .actions import hud, interface, keyboard, party_markers
 
 
@@ -133,14 +133,14 @@ class MarkerEvidence(unittest.TestCase):
             wait_pin(ctx, "", False)
         ctx.map_status.return_value = dict(players=[dict(id=2)])
         wait_pin(ctx, "", False)
-        with self.assertRaisesRegex(TestFailure, "no marker"):
+        with self.assertRaisesRegex(Failed, "no marker"):
             wait_pin(ctx, "", True, pin)
 
     def test_world_label_failure_saves_the_last_sample_without_a_fourth_movie_read(self):
         ctx = offline()
         values = {".textField.text": "Wrong", "._visible": False, ".TextClip._visible": 0, ".TextClip._alpha": 50}
         ctx.menu_var.side_effect = lambda game, menu, path: values.get(path.removeprefix("pin"), 0)
-        with patch.object(party_markers, "evidence") as capture, self.assertRaisesRegex(TestFailure, "Wrong"):
+        with patch.object(party_markers, "evidence") as capture, self.assertRaisesRegex(Failed, "Wrong"):
             party_markers._label(ctx, "host", "Ana", "pin", "world-map", local=False)
         captured = capture.call_args.args[-1]
         self.assertEqual(ctx.menu_var.call_count, 3 * len(captured))
@@ -186,7 +186,7 @@ class MarkerEvidence(unittest.TestCase):
                 if passes:
                     world.expect_pin_follows("guest")
                 else:
-                    with self.assertRaisesRegex(TestFailure, "map pin movement"):
+                    with self.assertRaisesRegex(Failed, "map pin movement"):
                         world.expect_pin_follows("guest")
             ctx.hold_key.assert_called_once_with("guest", "d", 0.6)
             ctx.tap_key.assert_not_called()
@@ -235,7 +235,7 @@ class MarkerEvidence(unittest.TestCase):
         players = [dict(id=2)]
         ctx.map_status.side_effect = [dict(players=players, pin=here), *[dict(players=players, pin=elsewhere)] * 3,
                                       dict(players=players), dict(players=players)]
-        with self.assertRaisesRegex(TestFailure, "50.000 units from placement"), hud.shared_map_pin(ctx) as pin:
+        with self.assertRaisesRegex(Failed, "50.000 units from placement"), hud.shared_map_pin(ctx) as pin:
             pin.place("guest")
             pin.expect_shown("host")
             pin.expect_shown("host")

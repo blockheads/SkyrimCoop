@@ -8,9 +8,9 @@ from unittest.mock import Mock, call, patch
 from .actions.dialogue import DialogueActions
 from .checks import Missing, menus as rules
 from .common import ACTIVATE_KEY, DOWN_KEY, ENTER_KEY, ESCAPE_KEY, MENU_RIGHT_KEY, TAB_KEY, TYPED_KEYS
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive
 from .actions import belethor, inventory, locks, menus, world_map
-from .offline import polls
+from .offline import Failed as Failure, polls
 from .scenarios.dialogue import dialogue_guest_barter_return_accepts_choice as barter_return
 from .scenarios.world import (
     guest_journal_keeps_world_running as guest_journal, guest_lockpick_menu_builds_lock as guest_lockpick,

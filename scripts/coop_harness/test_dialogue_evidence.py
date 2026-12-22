@@ -11,12 +11,12 @@ from .actions import dialogue as talk
 from .checks import Missing, dialogue as rules
 from .common import (ACTIVATE_KEY, CLAW_FOUND_LINES, CLAW_TOPIC, DOWN_KEY, GIFT_OF_CHARITY, GIVE_COIN_TOPIC,
                      NO_CLAW_LINE, TAB_KEY)
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .errors import GameCrash, Inconclusive
 from .actions import claw_talk, inn_visit, lessons, lucan_counter, party_dialogue, talks
 from .actions.alms import Beggar
 from .actions.dialogue_witness import Witnessed
 from .actions.native_followers import RECRUIT
-from .offline import polls
+from .offline import Failed as Failure, polls
 
 
 def state(speaker, menu=True):

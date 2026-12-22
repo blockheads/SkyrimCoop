@@ -8,8 +8,8 @@ from .actions.inventory import InventoryActions, bags
 from .actions.play import PlayActions
 from .checks import PLAYERS, inventory, items, Missing, rewards
 from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE, QUANTITY_PROMPT
-from .errors import Inconclusive, TestFailure as Failure
-from .offline import polls
+from .errors import Inconclusive
+from .offline import Failed as Failure, polls
 from .scenarios.dialogue import quest_gold_turn_in_guest
 from .scenarios.items import golden_claw_party_tag, guest_items_reach_quest_count, quest_dresses_every_player
 from .scenarios.physics import alias_item_guest_drops, dropped_item_handed_back

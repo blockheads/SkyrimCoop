@@ -6,8 +6,8 @@ from .actions import personal_scripts as curse, vampire_lord as lord, visit_exit
 from .actions.magic import script_frames
 from .checks import Missing, magic
 from .checks.magic import GARMENT
-from .errors import Inconclusive, TestFailure as Failure
-from .offline import polls
+from .errors import Inconclusive
+from .offline import Failed as Failure, polls
 from .scenarios.combat import guest_vampire_lord, personal_scripts
 
 

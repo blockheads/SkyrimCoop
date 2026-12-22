@@ -9,9 +9,9 @@ from .actions.story import StoryActions
 from .actions.traps import TrapActions
 from .checks import Missing, combat, death
 from .common import FIREBOLT, FLAMES
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import duels, fallen, fights, inn_wall, native_death, party_aggro, unrelenting_force
-from .offline import offline
+from .offline import Failed as Failure, offline
 from .scenarios.combat import (
     client_melee_kill_credit, friendly_fire_guest_lands_once, fus_ro_dah_guest_hits_host,
     native_death as native_death_scenario, spectator_watches_kill_move,
@@ -119,7 +119,7 @@ class Hits(unittest.TestCase):
                 if error is None:
                     lydia.expect_guest_seen_casting()
                     continue
-                with self.assertRaises(Failure) as raised:
+                with self.assertRaises(TestFailure) as raised:
                     lydia.expect_guest_seen_casting()
                 self.assertIs(type(raised.exception), error)
 
@@ -1140,7 +1140,7 @@ class CombatPolls(unittest.TestCase):
                 if error is None:
                     party_aggro.holds_target(ctx, 11, 71)
                     continue
-                with self.assertRaises(Failure) as raised:
+                with self.assertRaises(TestFailure) as raised:
                     party_aggro.holds_target(ctx, 11, 71)
                 self.assertIs(type(raised.exception), error)
 

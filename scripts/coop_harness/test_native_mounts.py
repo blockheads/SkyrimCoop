@@ -13,8 +13,8 @@ from .checks import mounts as checks
 from .checks.riders import above_saddle, rider_motion, range_excess
 from .objects import AnimTrace
 from .session import Session
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
-from .offline import polls
+from .errors import TestFailure, GameCrash, Inconclusive
+from .offline import Failed as Failure, polls
 from .registrations import register_flows
 from .registry import Registry
 from .runner import Runner
@@ -682,7 +682,7 @@ class Rides(unittest.TestCase):
 
         for errors, expected in (((Inconclusive("gap"), Failure("slid")), "FAIL"),
                                  ((Inconclusive("gap"), None), "INCONCLUSIVE")):
-            with self.assertRaises(Failure) as caught:
+            with self.assertRaises(TestFailure) as caught:
                 ride.together(*map(lane, errors))
             self.assertEqual(caught.exception.verdict, expected)
         with self.assertRaises(GameCrash):
@@ -1203,7 +1203,7 @@ class ExitCapture(unittest.TestCase):
             return self.reply("guest", request)
 
         self.ctx.guest.rpc.side_effect = refused
-        with self.assertRaisesRegex(Failure, "unavailable"):
+        with self.assertRaisesRegex(TestFailure, "unavailable"):
             with mounts.watch_ride(self.ride, "M3", "guest"):
                 self.fail("input must not run")
         self.assertIn(("host", "body_trace"), self.stops)
@@ -1227,6 +1227,6 @@ class ExitCapture(unittest.TestCase):
     def test_a_known_jump_wins_over_missing_video(self):
         with self.assertRaisesRegex(Inconclusive, "lost video"), mounts.checked(self.ride):
             self.ride.missing.append("lost video")
-        with self.assertRaisesRegex(Failure, "jump.*lost video") as caught, mounts.checked(self.ride):
+        with self.assertRaisesRegex(TestFailure, "jump.*lost video") as caught, mounts.checked(self.ride):
             self.ride.failures.append("jump")
         self.assertNotIsInstance(caught.exception, Inconclusive)

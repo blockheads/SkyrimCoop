@@ -4,12 +4,11 @@ from unittest.mock import Mock, call, patch
 
 from .actions.input import InputActions
 from .actions.repro import ReproActions
-from .errors import TestFailure as Failure
 from .objects import AnimTrace
 from .actions import lucan_counter
 from .checks import dialogue as rules
 from .common import LUCAN
-from .offline import polls
+from .offline import Failed as Failure, polls
 
 
 def stream(role, form, last, *samples, actor="100:2:4", playing=True):

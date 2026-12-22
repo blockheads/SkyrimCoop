@@ -3,10 +3,11 @@ import unittest
 from unittest.mock import Mock, call
 
 from functools import partial
+from .errors import TestFailure
+from .offline import Failed as Failure
 from . import probes, smoothness
 from .actions.combat import CombatActions
 from .actions.together import TogetherActions
-from .errors import TestFailure as Failure
 from .profiling import Profiling
 from .runner import report_text
 from .checks import Missing, v1
@@ -64,7 +65,7 @@ class DiagnosticProbes(unittest.TestCase):
         self.assertEqual(smoothness.wire_rate(before, after), {"sent_s": 15, "received_s": 50})
         self.assertEqual(smoothness.message_bytes(before, after),
                          {"NotifyGraphPoint": {"bytes_s": 350, "count_s": 1.0, "bytes_each": 350.0}})
-        with self.assertRaisesRegex(Failure, "reset"):
+        with self.assertRaisesRegex(TestFailure, "reset"):
             smoothness.message_bytes(after, before)
         with self.assertRaisesRegex(Failure, "wire totals"):
             smoothness.wire_sample(self.ctx, "")

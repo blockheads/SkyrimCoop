@@ -11,7 +11,7 @@ from .actions.input import InputActions
 from .checks import PLAYERS, join, Missing, saves
 from .errors import Inconclusive, TestFailure
 from .actions import native_save
-from .offline import polls
+from .offline import Failed, polls
 
 
 def status(seat, world, **session):
@@ -21,7 +21,7 @@ def status(seat, world, **session):
 
 class SaveEvidence(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=polls(1), failure=TestFailure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(1), failure=Failed, cleanup_errors=[])
         self.ctx.game.side_effect = {"host": self.ctx.host, "guest": self.ctx.guest}.__getitem__
 
     def last(self):
@@ -31,7 +31,7 @@ class SaveEvidence(unittest.TestCase):
         ctx = self.ctx
         ctx.host.rpc.return_value = status(1, 82)
         ctx.guest.rpc.return_value = status(2, 81, transfer=False)
-        with self.assertRaisesRegex(TestFailure, "81.*82.*transfer"):
+        with self.assertRaisesRegex(Failed, "81.*82.*transfer"):
             native_save.wait_world(ctx, 81)
         self.assertEqual(ctx.host.rpc.call_count, 1)
         self.assertEqual(ctx.guest.rpc.call_count, 1)
@@ -42,7 +42,7 @@ class SaveEvidence(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             native_save.wait_world(ctx, 81)
         ctx.guest.rpc.return_value = status(2, 82, state="disconnected")
-        with self.assertRaisesRegex(TestFailure, "guest.*disconnected") as error:
+        with self.assertRaisesRegex(Failed, "guest.*disconnected") as error:
             native_save.wait_world(ctx, 81)
         self.assertEqual(error.exception.verdict, "FAIL")
         self.assertEqual(ctx.guest.rpc.call_count, 4)
@@ -52,7 +52,7 @@ class SaveEvidence(unittest.TestCase):
         ctx.host.rpc.return_value = status(1, 82)
         ctx.guest.rpc.return_value = status(5, 82, transfer=True)
         self.assertEqual(native_save.wait_world(ctx, seat=None), 82)
-        with self.assertRaisesRegex(TestFailure, "changed seat 2 to 5"):
+        with self.assertRaisesRegex(Failed, "changed seat 2 to 5"):
             native_save.wait_world(ctx)
 
     def test_nullable_stage_survives_archive_replay_but_a_missing_key_cannot_match_it(self):
@@ -96,7 +96,7 @@ class SaveEvidence(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(Inconclusive):
                 native_save.expect_counts(self.ctx, {"host": {"gold": 1}})
         self.ctx.player_command.return_value = {"gold": 0}
-        with self.assertRaisesRegex(TestFailure, "gold was 0") as error:
+        with self.assertRaisesRegex(Failed, "gold was 0") as error:
             native_save.expect_counts(self.ctx, {"host": {"gold": 1}})
         self.assertEqual(error.exception.verdict, "FAIL")
 
@@ -111,7 +111,7 @@ class SaveEvidence(unittest.TestCase):
         actor = dict(form=0xFF000812, base_form=0xFF000811, subject=(1 << 32) | 2, handle=17, game_flags=128)
         with (patch.object(native_save, "saved_copies", return_value=dict(host=[actor], guest=[actor])),
               patch.object(native_save, "checkpoint") as write,
-              self.assertRaisesRegex(TestFailure, "ahead.*ahead_bytes")):
+              self.assertRaisesRegex(Failed, "ahead.*ahead_bytes")):
             native_save.save_party(self.ctx, None, None, None, None, spawn=True)
         write.assert_called_once()
         self.assertEqual(self.ctx.player_command.call_count, 2)
@@ -120,7 +120,7 @@ class SaveEvidence(unittest.TestCase):
     def test_both_native_difficulties_are_read_even_if_the_host_party_value_is_wrong(self):
         self.ctx.player_command.side_effect = [dict(game=dict(party_difficulty=n)) for n in (1, 2)]
         self.ctx.difficulty.side_effect = [3, 4]
-        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+        with self.assertRaisesRegex(Failed, "host.*guest"):
             native_save.require_difficulty(self.ctx, 0)
         self.assertEqual(self.ctx.difficulty.call_args_list, [call("host"), call("guest")])
         self.assertEqual(len(self.last()["differences"]), 4)
@@ -128,7 +128,7 @@ class SaveEvidence(unittest.TestCase):
     def test_a_readable_party_without_a_setting_is_different_from_no_status(self):
         self.ctx.difficulty.return_value = 0
         self.ctx.player_command.return_value = dict(game={})
-        with self.assertRaisesRegex(TestFailure, "difficulty unset") as error:
+        with self.assertRaisesRegex(Failed, "difficulty unset") as error:
             native_save.require_difficulty(self.ctx, 0)
         self.assertEqual(error.exception.verdict, "FAIL")
         self.ctx.player_command.return_value = None
@@ -189,7 +189,7 @@ class SaveEvidence(unittest.TestCase):
         ctx.observe, ctx.wait_for, ctx.failure = self.ctx.observe, polls(1), TestFailure
         host.read_status.return_value = dict(status(1, 71), menus=["Fader Menu"], kill_camera=False)
         guest.read_status.return_value = dict(status(2, 71), menus=["HUD Menu"], kill_camera=True)
-        with self.assertRaisesRegex(TestFailure, "host.*Fader Menu.*guest.*kill_camera"):
+        with self.assertRaisesRegex(Failed, "host.*Fader Menu.*guest.*kill_camera"):
             party_save.ready(ctx)
         for game in (host, guest):
             game.read_status.assert_called_once_with(live=True)

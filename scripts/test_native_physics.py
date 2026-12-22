@@ -4,8 +4,8 @@ from unittest.mock import Mock, call, patch
 
 from coop_harness.actions import carry, pickup
 from coop_harness.checks import Missing, bodies
-from coop_harness.errors import Inconclusive, TestFailure as Failure
-from coop_harness.offline import polls
+from coop_harness.errors import Inconclusive
+from coop_harness.offline import Failed as Failure, polls
 from coop_harness.scenarios.physics import native_physics
 from coop_harness.test_carry_evidence import views
 

@@ -9,8 +9,8 @@ from .checks.barter import (
     Counter, Menu, Purse, Stock, carries, higher_speech, listed, named, price_problems, purchase, ready,
 )
 from .common import ACTIVATE_KEY, ENTER_KEY, IRON_SWORD, MENU_RIGHT_KEY, QUANTITY_PROMPT, SWEETROLL, TAB_KEY
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
-from .offline import polls
+from .errors import GameCrash, Inconclusive
+from .offline import Failed as Failure, polls
 from .scenarios.items import native_barter
 
 
@@ -283,7 +283,7 @@ class BarterActions(unittest.TestCase):
         self.assertEqual(self.presses(), ["guest"])
         self.games.keys.clear()
         self.ctx.menu_var.side_effect = lambda *_: "Tomato"
-        with self.assertRaises(Failure):
+        with self.assertRaises(Inconclusive):
             self.shop.guest.buy_one(SWEETROLL)
         self.assertFalse(self.games.keys)
 

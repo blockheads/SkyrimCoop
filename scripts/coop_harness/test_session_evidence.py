@@ -15,7 +15,7 @@ from .common import TEST_PLUGIN
 from .errors import Inconclusive, TestFailure
 from .actions import party_panel, refused_join
 from .actions import arrival, visit_exit, visit_quit
-from .offline import offline
+from .offline import Failed, offline
 from .scenarios.session import join_refused_plugins_differ as refusal_scenario, party_panel as panel_scenario
 from .test_visit_quit import playing
 
@@ -29,7 +29,7 @@ class Panels(unittest.TestCase):
         ctx.session_ui.return_value = dict(members=[member])
         SessionActions.party_panel_shows_level(ctx, "guest", 4, "now")
         member.update(name="Bn", level="Level 3", badge="", mood="moods/neutral.png", dead=True, away=True)
-        with self.assertRaisesRegex(TestFailure, "name.*badge.*away.*dead.*mood.*level"):
+        with self.assertRaisesRegex(Failed, "name.*badge.*away.*dead.*mood.*level"):
             SessionActions.party_panel_shows_level(ctx, "guest", 4, "now")
         sample = ctx.samples[-1]
         self.assertEqual(sample["differences"], panels.panel_problems(sample["row"], True, 4))
@@ -121,7 +121,7 @@ class Panels(unittest.TestCase):
         party = party_panel.PartyList(ctx)
         party.levels_up("guest")
         self.copies[""] = 43
-        with self.assertRaisesRegex(TestFailure, "copy was 43"):
+        with self.assertRaisesRegex(Failed, "copy was 43"):
             party.expect_copy_levels_up("guest")
 
     def test_an_unreadable_level_or_absent_copy_stops_before_the_level_command(self):
@@ -241,9 +241,9 @@ class Refusals(unittest.TestCase):
                             (hidden, "hidden"), (no_back, "shown"), (short_copy, "message Match.*detail Only")):
             self.setUp()
             breaks()
-            with self.subTest(why=why), self.assertRaisesRegex(TestFailure, why) as failure:
+            with self.subTest(why=why), self.assertRaisesRegex(Failed, why) as failure:
                 self.run_scenario()
-            self.assertIs(type(failure.exception), TestFailure)
+            self.assertIs(type(failure.exception), Failed)
             self.ctx.restart_client.assert_called_once_with(b"*own.esp\n", dropped=False)
             self.ctx.rejoin_client.assert_not_called()
             self.assertFalse(self.plugin.exists())
@@ -275,7 +275,7 @@ class Refusals(unittest.TestCase):
             return self.status
 
         self.ctx.guest.read_status.side_effect = answer
-        with self.assertRaisesRegex(TestFailure, "state was 'joined'"):
+        with self.assertRaisesRegex(Failed, "state was 'joined'"):
             self.run_scenario()
 
     def test_an_older_attempts_refusal_is_not_this_ones_answer(self):
@@ -356,7 +356,7 @@ class InnVisits(unittest.TestCase):
             ctx.start_session.side_effect = [dict(world=43, port=75), dict(world=world, port=75, transfer=True)]
             with self.subTest(world=world, changed=changed), patch.object(arrival, "healthy") as healthy:
                 if world != 43 or changed:
-                    with self.assertRaisesRegex(TestFailure, "level.*gold.*skills" if changed else "world was 41"):
+                    with self.assertRaisesRegex(Failed, "level.*gold.*skills" if changed else "world was 41"):
                         arrival.run(ctx)
                     healthy.assert_not_called()
                 else:
@@ -385,7 +385,7 @@ class InnVisits(unittest.TestCase):
         bird = dict(base=CHICKEN, model=True, form=10, subject=30)
         ctx.player_command.side_effect = [dict(actors=[dict(actor(7), graph_tick=0), bird]),
                                          dict(actors=[dict(actor(1), hands=False, process=False)])] * 3
-        with self.assertRaisesRegex(TestFailure, "playback.*chicken.*hands.*process"):
+        with self.assertRaisesRegex(Failed, "playback.*chicken.*hands.*process"):
             arrival.healthy(ctx, 7, no_chicken=True)
 
     def test_the_copy_checked_is_the_seat_the_guest_holds_now(self):
@@ -416,7 +416,7 @@ class InnVisits(unittest.TestCase):
         with patch.object(visit_exit.InnGuest, "_local_chicken"), patch.object(visit_exit, "wait_status"):
             guest = visit_exit.InnGuest(ctx)
             guest.solo = character(9, 37)
-            with self.assertRaisesRegex(TestFailure, "world was 41"):
+            with self.assertRaisesRegex(Failed, "world was 41"):
                 guest.joins_with_solo_character()
 
     def test_quit_confirmation_cannot_use_a_replaced_admission_or_world(self):
@@ -425,7 +425,7 @@ class InnVisits(unittest.TestCase):
         ctx.player_command.side_effect = [*pair.values(), pair["host"],
                                         dict(pair["guest"], session=dict(pair["guest"]["session"], request="old", world=75))]
         self.assertEqual(visit_quit.current_visit(ctx), pair)
-        with self.assertRaisesRegex(TestFailure, "request.*world"):
+        with self.assertRaisesRegex(Failed, "request.*world"):
             visit_quit.current_visit(ctx, pair)
 
     def test_missing_live_status_is_distinct_from_a_still_visible_return_notice(self):
@@ -435,7 +435,7 @@ class InnVisits(unittest.TestCase):
         with self.assertRaisesRegex(Inconclusive, "no live status"):
             visit_exit.wait_status(ctx, "guest", "notice gone", lambda row: True)
         rpc.return_value = playing(True)
-        with self.assertRaisesRegex(TestFailure, "no session closure") as error:
+        with self.assertRaisesRegex(Failed, "no session closure") as error:
             rpc.side_effect = [playing(True), dict(lines=[])] * 3
             visit_exit.wait_status(ctx, "guest", "notice gone", lambda row: [], closed_since=3)
         self.assertNotIsInstance(error.exception, Inconclusive)
