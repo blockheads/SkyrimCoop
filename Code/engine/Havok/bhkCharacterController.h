@@ -46,7 +46,10 @@ struct bhkCharacterController
     int32_t state{}; // 200, context (1E0) currentState: hkpCharacterStateType, 0 on the ground, 2 in the air
     uint8_t pad204[0x218 - 0x204]{};
     uint32_t flags{}; // 218
-    uint8_t pad21C[0x258 - 0x21C]{};
+    uint8_t pad21C[0x24C - 0x21C]{};
+    float pitchAngle{};  // 24C: how a quadruped leans, set by its step (80138) and its feet on the ground (43690)
+    float rollAngle{};   // 250
+    uint8_t pad254[0x258 - 0x254]{};
     float scale{};       // 258
     uint8_t pad25C[0x260 - 0x25C]{};
     float actorHeight{}; // 260
@@ -68,6 +71,8 @@ struct bhkCharacterController
 static_assert(offsetof(bhkCharacterController, outVelocity) == 0x90);
 static_assert(offsetof(bhkCharacterController, state) == 0x200);
 static_assert(offsetof(bhkCharacterController, flags) == 0x218);
+static_assert(offsetof(bhkCharacterController, pitchAngle) == 0x24C);
+static_assert(offsetof(bhkCharacterController, rollAngle) == 0x250);
 static_assert(offsetof(bhkCharacterController, lodDistance) == 0x29C);
 static_assert(offsetof(bhkCharacterController, actorHeight) == 0x260);
 static_assert(offsetof(bhkCharacterController, radius) == 0x290);

@@ -68,7 +68,7 @@ Json Capsule(const Actor& aActor, const bhkCharacterController& aController)
     aController.GetLinearVelocityImpl(velocity);
     return {{"flags", aController.flags}, {"filter", filter}, {"state", aController.state}, {"size", aController.size},
             {"position", Vector(position)}, {"velocity", Vector(velocity)}, {"step_velocity", Vector(aController.outVelocity)},
-            {"actor_position", Coordinates(aActor.position)}};
+            {"tilt", {aController.pitchAngle, aController.rollAngle}}, {"actor_position", Coordinates(aActor.position)}};
 }
 
 Json Skeleton(const BShkbAnimationGraph& aGraph, NiAVObject& aDrawn)
