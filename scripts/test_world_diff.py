@@ -812,6 +812,15 @@ class NarrowAmbientFilters(unittest.TestCase):
         moved_wheel = {**sawmill, "collision": [log_body, {**other_body, "position": [150.0, 200.0, 300.0]}]}
         self.assertIn("collision", next(iter(world_differences({sawmill["id"]: sawmill}, {moved_wheel["id"]: moved_wheel}).values())))
 
+    def test_each_moving_part_of_the_mill_cut_is_a_lag_apart(self):
+        # 20261221-191801 and -192433: MillLogRight 5.7 and SawSash 21 units apart mid-cut.
+        parts = [{"node": node, "in_world": True, "motion": 4, "position": [19851.0, -43894.0, 119.0],
+                  "rotation": [0.0, 0.0, 0.0, 1.0]} for node in ("MillLogRight", "SawSash")]
+        sawmill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0,
+                   "position": [0.0, 0.0, 0.0], "collision": parts}
+        cut = {**sawmill, "collision": [{**body, "position": [19847.0, -43899.0, 98.0]} for body in parts]}
+        self.assertEqual(world_differences({sawmill["id"]: sawmill}, {cut["id"]: cut}), {})
+
     def test_cover_plate_pose_is_still_reported(self):
         plate = {
             "id": 0x402A89C, "base": 0x1BA5A, "type": self.ACTI_TYPE, "cell": 0x123, "flags": 0, "changes": 2,
