@@ -726,59 +726,45 @@ class NpcStories(unittest.TestCase):
         self.assertEqual(ctx.console_on.call_count, 3)
         ctx.unstage.assert_called_once()
 
-    def package_story(self, **places):
+    def package_story(self, *, host=None, guest=None, after=None, collected=False):
         ctx = offline()
-        runtime = dict(persistent=True, extra_package=True, extra_package_data=True)
-        held = dict(copy=True, persistent=True, cell=5, cell_attached=False, extra_package=True, extra_package_data=True)
-        copy = dict(role="copy", mod=dict(runtime=dict(persistent=False)))
-        ctx.game.return_value.read_status.return_value = dict(world={"42": copy})
+        pair = dict(persistent=True, extra_package=True, extra_package_data=True)
+        copy = dict(pair, copy=True, cell=5, cell_attached=False)
+        guests = iter([pair, dict(pair, **(guest or {}))])
+        rows = {"host": lambda: dict(pair, **(host or {})), "client": lambda: next(guests)}
+        ctx.actor_on.side_effect = lambda who, _form: dict(mod=dict(runtime=rows[who]()))
+        ctx.actor_place.side_effect = [copy, {} if collected else dict(copy, **(after or {}))]
         ctx.game.return_value.rpc.return_value = dict(ok=True)
-        ctx.actor_on.return_value = dict(mod=dict(runtime=dict(runtime, **places.get("runtime", {}))))
-        ctx.actor_place.side_effect = [held, {} if places.get("collected") else dict(held, **places.get("after", {}))]
         return ctx
 
     def test_the_alias_lets_go_of_a_copy_skyrim_keeps_or_collects(self):
         ctx = self.package_story()
         package.run(ctx)
+        calls = [c[0] for c in ctx.mock_calls]
+        self.assertLess(calls.index("console_on"), calls.index("rejoin_client"))
         self.assertEqual([c.args[1]["cmd"] for c in ctx.player_command.call_args_list],
                          ["copy_do_nothing", "promote_reference", "demote_reference"])
         self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
-        # A copy runs no package: the harness starts one of the NPC's own and stores it (20261220-050924).
-        self.assertIn(call(dict(cmd="store_package_in_extra", actor=42, own=True)),
-                      ctx.game.return_value.rpc.call_args_list)
         with self.assertRaisesRegex(TestFailure, "without ExtraPackage"):
             package.run(self.package_story(after=dict(extra_package=False)))
-        # 20261220-055250: the alias was the copy's only hold, and Skyrim collected it with its cell unloaded.
+        # The alias was the copy's only hold: Skyrim collects it with its cell unloaded.
         package.run(self.package_story(collected=True))
 
     def test_a_lost_package_still_lets_the_alias_go_and_takes_the_party_home(self):
-        ctx = self.package_story(runtime=dict(extra_package_data=False))
+        ctx = self.package_story(guest=dict(extra_package_data=False))
         with self.assertRaisesRegex(TestFailure, "extra_package_data"):
             package.run(ctx)
         self.assertEqual(ctx.player_command.call_args.args[1]["cmd"], "demote_reference")
         self.assertEqual(ctx.both_go.call_args, call(stored_package.HOME_CELL))
         self.assertFalse(ctx.cleanup_errors)
 
-    def test_failed_package_setup_still_returns_home(self):
-        ctx = self.package_story()
-        ctx.game.return_value.rpc.return_value = None
-        with self.assertRaisesRegex(Inconclusive, "no response"):
+    def test_the_guest_joins_only_once_the_hosts_animal_is_interrupted(self):
+        ctx = self.package_story(host=dict(extra_package=False, extra_package_data=False))
+        with self.assertRaisesRegex(Inconclusive, "interrupted package stored"):
             package.run(ctx)
+        ctx.rejoin_client.assert_not_called()
         ctx.player_command.assert_not_called()
         self.assertEqual(ctx.both_go.call_args_list, [call(stored_package.OUTDOOR_CELL), call(stored_package.HOME_CELL)])
-
-    def test_a_refused_package_names_each_copys_reason(self):
-        ctx = self.package_story()
-        ctx.game.return_value.read_status.return_value = dict(world={
-            str(form): dict(role="copy", mod=dict(runtime=dict(persistent=False))) for form in (0x42, 0x43, 0x44)})
-        ctx.game.return_value.rpc.side_effect = [dict(ok=False, error="no running package"), dict(ok=False),
-                                                 dict(ok=False, error="no running package")]
-        ctx.actor_on.side_effect = lambda who, form: dict(mod=dict(package_type={0x42: 255, 0x43: 26}.get(form)))
-        with self.assertRaisesRegex(Inconclusive, r"no running package for 42 \(package type 255\), 44 \(package type "
-                                                  r"None\); no reason given for 43 \(package type 26\)"):
-            package.run(ctx)
-        ctx.player_command.assert_not_called()
-        self.assertEqual(ctx.both_go.call_args, call(stored_package.HOME_CELL))
 
     def test_the_counter_films_compare_clips_coverage_and_the_second_crossing(self):
         def clips(game, at, *names):

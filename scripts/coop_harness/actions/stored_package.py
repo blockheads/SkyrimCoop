@@ -2,64 +2,46 @@
 from contextlib import contextmanager
 
 from ..checks import dialogue as rules
-from ..common import CREATED_ID, HOME_CELL, OUTDOOR_CELL
-from ..errors import Inconclusive, cleanup
+from ..common import HOME_CELL, OUTDOOR_CELL
+from ..errors import cleanup
 from ..evidence import check, until
 
 ALIAS_OWNER = 0x14  # any form can stand in for the quest that owns the alias's hold
+RABBIT, OTHER_RABBIT = 0x105A25, 0x6E297  # placed by Riverwood; only a quest alias keeps one in memory
 
 
 @contextmanager
 def riverwood_copy_with_stored_package(ctx):
-    """One of Riverwood's NPC copies on the guest, with an interrupted package and its data stored on it."""
+    """The guest joins while a conversation interrupts one of the host's animals, and gets its stored package."""
     ctx.both_go(OUTDOOR_CELL)
-    npc = None
+    npc = HeldCopy(ctx, RABBIT)
     try:
-        npc = HeldCopy(ctx, store_package(ctx))
+        # InitiateDialogue (37548) stores the running package. The host's own talk would block the save a join needs.
+        ctx.console_on("host", f"{RABBIT:X}.StartConversation {OTHER_RABBIT:X}")
+        npc.has_stored_package("host")
+        ctx.rejoin_client()
+        npc.has_stored_package("client")
         yield npc
     finally:
-        if npc and npc.alias_holds:
+        if npc.alias_holds:
             with cleanup(ctx):
                 npc.quest_alias_lets_go()
-        if npc is None:
-            with cleanup(ctx):
-                ctx.both_go(HOME_CELL)
-        elif npc.in_riverwood:
+        if npc.in_riverwood:
             with cleanup(ctx):
                 npc.party_leaves_riverwood()
-
-
-def store_package(ctx):
-    def candidates():
-        world = (ctx.game("client").read_status(live=True) or {}).get("world")
-        if world is not None:
-            return [int(form) for form, actor in world.items() if actor.get("role") == "copy" and int(form) < CREATED_ID
-                    and actor.get("mod", {}).get("runtime", {}).get("persistent") is False]
-
-    npcs = until(ctx, "a nonpersistent NPC copy", candidates,
-                 lambda refs: [] if refs else ["no eligible actor"], 30, setup=True)
-    # Each candidate gets one request. A copy runs no package of its own, so the harness starts one of the NPC's own
-    # that Skyrim gives data ("own"), the one it ran when it loaded from the host's image, and stores that.
-    refused = {}
-    for npc in npcs:
-        result = ctx.game("client").rpc({"cmd": "store_package_in_extra", "actor": npc, "own": True})
-        if not result:
-            raise Inconclusive(f"no response while storing the package for {npc:X}")
-        if result.get("ok"):
-            # The reply names the package and where it came from: its running one, or one from its own list.
-            check(ctx, f"guest copy {npc:X} stores a package with its data", result,
-                  lambda row: rules.expect("stored", row.get("ok"), True), setup=True)
-            return npc
-        running = ctx.actor_on("client", npc).get("mod", {}).get("package_type")
-        refused.setdefault(result.get("error") or "no reason given", []).append(f"{npc:X} (package type {running})")
-    raise Inconclusive("no package stored with its data: "
-                       + "; ".join(f"{reason} for {', '.join(refs)}" for reason, refs in refused.items()))
 
 
 class HeldCopy:
     def __init__(self, ctx, form):
         self.ctx, self.form = ctx, form
         self.in_riverwood, self.alias_holds, self.unloaded = True, False, None
+
+    def runtime(self, instance):
+        return self.ctx.actor_on(instance, self.form).get("mod", {}).get("runtime")
+
+    def has_stored_package(self, instance):
+        until(self.ctx, f"[{instance}] {self.form:X} has its interrupted package stored with its data",
+              lambda: self.runtime(instance), rules.stored_pair, 10, setup=True)
 
     def takes_do_nothing_package(self):
         self.ctx.player_command("client", {"cmd": "copy_do_nothing", "actor": self.form})
@@ -80,7 +62,7 @@ class HeldCopy:
 
     def expect_stored_package_kept(self):
         runtime = until(self.ctx, f"guest copy {self.form:X} is held",
-                        lambda: self.ctx.actor_on("client", self.form).get("mod", {}).get("runtime"),
+                        lambda: self.runtime("client"),
                         lambda row: rules.expect("persistent", row.get("persistent"), True), 5)
         check(self.ctx, "the stored package and its data survived", runtime, rules.stored_pair)
 

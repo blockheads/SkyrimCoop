@@ -409,3 +409,17 @@ time	op	id	rva	item
 2026-12-21T19:18:00Z	comment	62447	0xb985e0	{"addr": "0x140b985e0", "comment": "AddressLib ID 62447 hkpCharacterRigidBody::ctor (1.7.104, read 2026-12-21): constructs the controller's hkpRigidBody with m_motionType = 7 (kCharacter, at 0x140b986bd) and m_qualityType = 8 (HK_COLLIDABLE_QUALITY_CHARACTER, at 0x140b986c5), then zeroes its local inverse inertia."}
 2026-12-21T19:18:00Z	read	62456	0xb99710	{"name": "ahkpCharacterRigidBody::sub_62456"}
 2026-12-21T19:18:00Z	comment	62456	0xb99710	{"addr": "0x140b99710", "comment": "AddressLib ID 62456 hkpCharacterRigidBody::setLinearVelocity (1.7.104, read 2026-12-21): called by bhkCharRigidBodyController::SetLinearVelocityImpl (79198) from ApplyVelocity (79201). Whenever the requested linear velocity differs from the body's current velocity (+0x230), calls hkpEntity::Activate (60849 at 0x140b99776) and writes the motion's linear velocity (+0x80). Same wake for turns via 79206 -> 62458 -> 60849."}
+2026-12-22T16:09:19Z	read	12095	0x175910	{"name": "ExtraDataList__LoadGame"}
+2026-12-22T16:09:19Z	read	39186	0x6eab20	{"name": "sub_1406EAB20"}
+2026-12-22T16:09:25Z	read	39130	0x6e9350	{"name": "sub_1406E9350"}
+2026-12-22T16:09:25Z	read	39187	0x6eac50	{"name": "sub_1406EAC50"}
+2026-12-22T16:20:52Z	name	39186	0x6eab20	{"addr": "0x1406eab20", "name": "AIProcess::StorePackageInExtra"}
+2026-12-22T16:20:52Z	name	39187	0x6eac50	{"addr": "0x1406eac50", "name": "AIProcess::RestorePackageFromExtra"}
+2026-12-22T16:20:52Z	name	11941	0x16e9f0	{"addr": "0x14016e9f0", "name": "ExtraDataList::RemovePackage"}
+2026-12-22T16:20:52Z	name	11904	0x16db40	{"addr": "0x14016db40", "name": "ExtraDataList::RemovePackageData"}
+2026-12-22T16:20:52Z	name	11939	0x16e950	{"addr": "0x14016e950", "name": "ExtraDataList::RemovePackageStartLocation"}
+2026-12-22T16:20:55Z	comment		0x176151	{"addr": "0x140176151", "comment": "Load, extra 0x19 ExtraPackage: form, target handle, procedure index, 3 flags; fills an unset procedure type (29582); a package that no longer resolves removes the extra."}
+2026-12-22T16:20:55Z	comment		0x176d4d	{"addr": "0x140176d4d", "comment": "Load, extra 0x6C ExtraPackageData: type byte, then the data's own LoadGame (vfunc 6). So a loaded save rebuilds the pair 39186 stored; -1 leaves an empty entry."}
+2026-12-22T16:20:55Z	comment	39130	0x6e9350	{"addr": "0x1406e9350", "comment": "Read for copies' stored packages: a follow package (type 1) put on the process's target, storing that actor's running package inline as 39186 does. Not on the load path."}
+2026-12-22T16:20:55Z	comment	11939	0x16e950	{"addr": "0x14016e950", "comment": "Removes extra 24 (package start location), not the stored package pair (25 and 108). Called where a new package is picked or put with a target."}
+2026-12-22T16:22:52Z	read	22200	0x355e60	{"name": "GameFunc::handler::StartConversation"}

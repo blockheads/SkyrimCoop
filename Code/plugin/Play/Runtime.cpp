@@ -471,7 +471,7 @@ bool RefusePackage(const Actor* apActor, const ActorPackage* apSlot, const TESPa
     const auto step = DecideActorStep(ActorJob::ChoosePackage, seen.mode, Riding::Driving(apActor), seen.following);
     if (TakesPackage(step, apPackage->packType == TESPackage::kDoNothing))
         return false;
-    spdlog::info("Copy {:X} keeps its idle package, not {:X}", apActor->formID, apPackage->formID);
+    s_live->actors.LogRefusedPackage(*apActor, *apPackage);
     return true;
 }
 
