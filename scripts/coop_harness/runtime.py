@@ -709,7 +709,7 @@ class Runtime:
         return sorted(path for path in directory.glob("crash-*.log") if path.suffixes == [".log"])
 
     def plugin_log(ctx, name):
-        return PLUGINS / f"logs/tp_client{'-' + name if name else ''}.log"
+        return ctx.game(name).install / f"Data/SKSE/Plugins/logs/tp_client{'-' + name if name else ''}.log"
 
     def settle_crash_log(ctx, crash_log, timeout=30, *, _game=None):
         """Waits for CrashLoggerSSE to finish writing (the file stops growing for 2s, or the game is
