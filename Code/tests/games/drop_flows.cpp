@@ -292,6 +292,30 @@ TEST_CASE_METHOD(SaveGames, "An unplaced drop keeps the guest's last offset with
     CHECK_FALSE(host.HostItems()->Object(id));
 }
 
+TEST_CASE_METHOD(SaveGames, "A placed drop whose cell unloads on the host stays in its save",
+                 "[drops][drop-save][req:features/session:R3][req:features/items:R2]")
+{
+    const Quantity stack{Flask(), 2};
+    brought.bag[stack.item] = 3;
+    Arrive();
+    Drop(guest, awayBag, stack);
+    Frame(8);
+    REQUIRE(homeBag.twins.size() == 1);
+    const auto [id, ref] = *homeBag.twins.begin();
+    homeBag.objects.erase(id);
+    homeBag.stacks.erase(id);
+    Frame(8);
+    PartyArchive archive;
+    const auto records = ReadRecords(OrdinarySave(*this, archive));
+    REQUIRE(records);
+    REQUIRE(records->inventory.objects.size() == 1);
+    const auto& item = records->inventory.objects.front();
+    CHECK(item.object == id);
+    CHECK(item.present);
+    REQUIRE(item.drop);
+    CHECK(item.drop->image == ref.form);
+}
+
 TEST_CASE_METHOD(SaveGames, "An ordinary load reuses the same dropped stack on both games",
                  "[drops][drop-save][load][req:features/session:R3][req:general/once:R1][req:features/items:R2]")
 {
