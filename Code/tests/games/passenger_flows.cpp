@@ -493,7 +493,7 @@ TEST_CASE_METHOD(RideGames, "A passenger that gets off by its own key stands up 
     }
     SECTION("It is still sliding down from its seat, its controller on the driver's legs")
     {
-        // native-mounted-join 20261220-141431: 46 units down after 1.3 s, stood up there 39 units over its seat.
+        // The slide takes 1.3 s for its first 46 units. Stood up there, it would hang over its seat.
         auto& rider = *benGame.playback.player;
         for (int i = 0; i < 13; ++i)
         {

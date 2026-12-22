@@ -45,6 +45,14 @@ class ArchitectureGuide(unittest.TestCase):
             self.assertEqual(check_layout.guide_issues(root), [])
 
 
+class RunNames(unittest.TestCase):
+    def test_a_comment_names_the_fact_and_not_the_run(self):
+        code, output = strict({"engine/Actor.h": ENGINE_STRUCT + "// drop 20261220-230407: it rolled\n"})
+        self.assertEqual(code, 1)
+        self.assertIn("engine/Actor.h:3", output)
+        self.assertEqual(strict({"engine/Actor.h": ENGINE_STRUCT + "// It rolls (37309), form 20261220.\n"})[0], 0)
+
+
 class HookSites(unittest.TestCase):
     def test_two_features_cannot_detour_the_same_site(self):
         files = {"hooks/Intercepts/Death.cpp": "struct Activate : Detour<24715> {};",

@@ -207,7 +207,7 @@ TEST_CASE("Landing tolerates controller rounding and rest still steps the capsul
 
 TEST_CASE("A copy in a cell this game has detached stands where it was put", "[copy-step][spawn-loading][cells]")
 {
-    // npc-copies 20261221-013011: 37171 builds no controller outside an attached cell, so no fit is coming.
+    // 37171 builds no controller outside an attached cell, so no fit is coming.
     const ActorKey key{WorldId{1}, {SubjectId{1}, LifeId{1}}, 10, 5, 6};
     const Location target{GeneratedCell(0x3c, 0, 0), 4000, 100, 70};
     const Controller detached{key, target, false, false, false};

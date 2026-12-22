@@ -146,6 +146,7 @@ def misshapen_messages(code=CODE):
 # Our hooks' words, which no engine file may use (comments and includes aside): the hook framework, sync's World
 # (not an engine member or function file named World), the copy rows.
 HOOK_WORDS = re.compile(r"\b(?:HOOK_ID|TrampolineOf|Hooks::|Initializer|World::|World(?=\s*[&*]\s*\w)|Copy::)")
+RUN_NAME = re.compile(r"\b20\d{6}-\d{6}\b")
 COMMENTS = re.compile(r"//[^\n]*|/\*.*?\*/|^\s*#\s*include[^\n]*", re.S | re.M)
 
 
@@ -157,6 +158,13 @@ def engine_hook_words(files, code=CODE):
             text = COMMENTS.sub("", (code / source).read_text(errors="ignore"))
             found += [(source, word) for word in sorted(set(HOOK_WORDS.findall(text)))]
     return found
+
+
+def named_runs(files, code=CODE):
+    """Lines that name a live run. The source keeps the engine fact, docs/re/systems the run that showed it."""
+    return [(source, number) for source in files
+            for number, line in enumerate((code / source).read_text(errors="ignore").splitlines(), 1)
+            if RUN_NAME.search(line)]
 
 
 def ambiguous_includes(files):
@@ -435,10 +443,14 @@ def main(argv):
     print(f"{len(misshapen):5}  messages-file lines after the Payloads block that are not message lines (must be 0)")
     for name, line in misshapen:
         print(f"         {name}:{line}")
+    runs = named_runs(files, CODE)
+    print(f"{len(runs):5}  lines in Code that name a live run (must be 0)")
+    for name, line in runs:
+        print(f"         {name}:{line}")
     sizes = collections.Counter(target for target in files.values() if target)
     print("\nfiles per place: " + ", ".join(f"{target} {n}" for target, n in sorted(sizes.items())))
     return 1 if "--strict" in argv and (failed or misplaced or unplaced or issues or missing_fakes or words or ambiguous
-                                       or unreached or misshapen) else 0
+                                       or unreached or misshapen or runs) else 0
 
 
 if __name__ == "__main__":

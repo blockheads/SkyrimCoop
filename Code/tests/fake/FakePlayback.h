@@ -79,7 +79,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     static constexpr float kThrowSpeed = 3500.f;
     std::vector<float> throws;
     // Horses over sloping ground. One carried through the air by placement alone keeps the tilt its feet had on the
-    // ground (43690), and its long capsule comes down with an end in the slope (native-mounts-bank, 2026-12-22).
+    // ground (43690), and its long capsule comes down with an end in the slope.
     std::set<SubjectId> slopes;
     std::set<SubjectId> bent;
     std::map<SubjectId, float> footPlacement;

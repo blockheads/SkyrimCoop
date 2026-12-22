@@ -302,7 +302,7 @@ bool FakeMounts::Meets(ActorLife aRider, ActorLife aHorse, Location aPlace, uint
     const auto rider = Key(aRider);
     REQUIRE(rider);
     const auto id = rider->registration;
-    // A passenger's own capsule rests on its horse the same way (native-mounted-join 20261220-123817: 7 s on its back).
+    // A passenger's own capsule rests on its horse the same way.
     const bool local = playback.local.contains(aRider.actor);
     const auto& point = local ? playback.player.value() : playback.positions.at(aRider.actor);
     const PlayerCapsule copy{point, 18, 22}, horse{aPlace, 39, 44};
@@ -328,7 +328,7 @@ bool FakeMounts::PushesHorse(ActorLife aRider, ActorLife aHorse, Location aPlace
 bool FakeMounts::RestsOnSeatedRider(ActorLife aRider, ActorLife aHorse, Location aPlace)
 {
     // Whoever still sits keeps its own bodies in the world on layer 33, in its horse's group (40063), and a capsule
-    // meets that layer (native-mounted-join 20261220-141431: the driver's copy under the passenger that got off).
+    // meets that layer.
     return Meets(aRider, aHorse, aPlace, 33);
 }
 
