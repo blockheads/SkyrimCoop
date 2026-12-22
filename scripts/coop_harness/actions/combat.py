@@ -458,8 +458,15 @@ class CombatActions:
             # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
             ctx.console_on("", f"{npc:X}.stopcombat")
             ctx.console_on("", f"{npc:X}.startcombat {target:X}")
-            until(ctx, "the wolf fights the standing player", lambda: (ctx.host_world(npc).get("ai") or {}).get("combat_target"),
-                  lambda actual: combat.expected(actual, target, "wolf target"), 5, setup=True)
+            def engagement():
+                wolf = ctx.host_world(npc)
+                fighter = ctx.host_world(target)
+                return dict(target=(wolf.get("ai") or {}).get("combat_target"),
+                            wolf_combat=(wolf.get("ai_state") or {}).get("combat"),
+                            in_combat=(fighter.get("ai_state") or {}).get("in_combat"))
+
+            until(ctx, "the wolf fights the standing player", engagement,
+                  lambda row: combat.respawn_hold(row, target), 5, setup=True)
             ctx.freeze("", npc)
             return npc
 
