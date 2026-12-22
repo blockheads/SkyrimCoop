@@ -241,17 +241,9 @@ Json Templates(const Actor& aActor)
 
 Json Condition(std::string_view aCommand, Actor& aActor, const Json& aRequest)
 {
-    ENGINE_FUNCTION(package, 21529);
     ENGINE_FUNCTION(faction, 21493);
     ENGINE_FUNCTION(relationship, 21679);
     double result{};
-    if (aCommand == "is_current_package")
-    {
-        auto* target = Cast<TESPackage>(TESForm::GetById(aRequest.value("package", 0u)));
-        if (!target || !package(&aActor, target, nullptr, &result))
-            return Failure("actor package condition unavailable");
-        return {{"ok", true}, {"result", result != 0.0}};
-    }
     if (aCommand == "faction_rank")
     {
         auto* target = Cast<TESFaction>(TESForm::GetById(aRequest.value("faction", 0u)));
@@ -291,7 +283,7 @@ std::optional<Json> ActorFixture(std::string_view aCommand, const Json& aRequest
     }
     if (aCommand != "actor_place" && aCommand != "commanded" && aCommand != "factions" && aCommand != "actor_pools" &&
         aCommand != "npc_templates" && aCommand != "combat_targets" && aCommand != "sight" &&
-        aCommand != "is_current_package" && aCommand != "faction_rank" && aCommand != "relationship_rank")
+        aCommand != "faction_rank" && aCommand != "relationship_rank")
         return {};
     const auto form = aRequest.value("actor", 0x14u);
     auto* actor = Cast<Actor>(TESForm::GetById(form));

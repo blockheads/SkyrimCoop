@@ -126,7 +126,6 @@ ENGINE_SIGNATURE(20460, TESObjectCELL*(TESWorldSpace*, int32_t aXCoordinate, int
 ENGINE_SIGNATURE(20496, void(TESWorldSpace*, NiPoint3*, bool)); // TESWorldSpace::AdjustWorldMapPosition
 ENGINE_SIGNATURE(20528, TESObjectCELL*(TESWorldSpace*)); // TESWorldSpace::GetPersistentCell
 ENGINE_SIGNATURE(21493, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetFactionRank
-ENGINE_SIGNATURE(21529, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetIsCurrentPackage
 ENGINE_SIGNATURE(21576, bool(TESObjectREFR*, void*, void*, double*)); // GameFunc::native::IsInCombat
 ENGINE_SIGNATURE(21679, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetRelationshipRank
 ENGINE_SIGNATURE(22053, void(TESObjectREFR*, char aAxis, float aValue)); // TESObjectREFR::SetPositionOnAxis

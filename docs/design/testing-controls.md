@@ -11,7 +11,7 @@ change, and queueing a move says nothing about whether the host accepted it.
 | `input` | false | Device or button input, including steering and scheduled submission. This describes the input path. It cannot certify a human press or successful delivery. |
 | `observation` | false | A read, result poll or observation control such as resetting a trace. |
 | `fixture` | true | Direct setup or cleanup. `store` posts to the holder inbox or calls `RemoveItem` directly. Neither exercises the container menu, 51141 or its transfer checks. |
-| `engine` | true | A shortcut into an action such as `activate`, `dialogue_pick` or a mutating Papyrus call. It can exercise real downstream gameplay while skipping the initiating input. |
+| `engine` | true | A shortcut into an action such as `activate` or a mutating Papyrus call. It can exercise real downstream gameplay while skipping the initiating input. |
 | `console` | true | An arbitrary console line. Count even apparent queries conservatively because a line can run a batch. |
 | `control` | true | Session or process control, such as `join_world` or reload. |
 | `unclassified` | absent | Unknown request. Python also reports missing metadata and lost replies here. |

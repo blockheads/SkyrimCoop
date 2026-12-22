@@ -31,7 +31,7 @@ bool ValidFields(const Json& aRequest)
         if (const auto it = aRequest.find(field);
             it != aRequest.end() && (!it->is_number_integer() || it->get<uint64_t>() > UINT32_MAX))
             return false;
-    for (const auto* field : {"enemy", "angry", "warning", "jail", "stolen"})
+    for (const auto* field : {"enemy", "angry", "warning"})
         if (aRequest.contains(field) && !aRequest.at(field).is_boolean())
             return false;
     return true;
@@ -57,13 +57,8 @@ Json Hold(std::string_view aAction, const Json& aRequest, PlayerCharacter& aPlay
         set(&aPlayer, faction, true, aRequest.value("violent", 0u));
         set(&aPlayer, faction, false, aRequest.value("nonviolent", 0u));
     }
-    else if (aAction == "set_enemy")
-        faction->SetPlayerEnemy(aRequest.value("enemy", false));
     else
-    {
-        ENGINE_FUNCTION(pay, 40659);
-        pay(&aPlayer, faction, aRequest.value("jail", false), aRequest.value("stolen", false));
-    }
+        faction->SetPlayerEnemy(aRequest.value("enemy", false));
     return CrimeReads::Bounty(aPlayer);
 }
 
@@ -166,11 +161,6 @@ Json TargetAction(std::string_view aAction, const Json& aRequest, Actor& aActor,
         ENGINE_FUNCTION(assault, 37424);
         assault(other, &aActor, true);
     }
-    else if (aAction == "murder")
-    {
-        ENGINE_FUNCTION(murder, 37426);
-        murder(other, &aActor);
-    }
     else
         return Failure("unknown crime action");
     return CrimeReads::Bounty(aPlayer);
@@ -189,7 +179,7 @@ std::optional<nlohmann::json> CrimeFixture(std::string_view aCommand, const nloh
     const auto action = aRequest.value("action", "read");
     if (action == "read")
         return CrimeReads::Bounty(*player);
-    if (action == "set" || action == "set_enemy" || action == "pay")
+    if (action == "set" || action == "set_enemy")
         return Hold(action, aRequest, *player);
     if (action == "lock_check" || action == "lock_unlock")
         return Lockpick(action == "lock_unlock", *player);

@@ -478,11 +478,6 @@ class ActorsActions:
         return game
 
 
-    def session_players(ctx, instance):
-        """{player name: is host} for the other players this game lists."""
-        return {p["name"]: p["host"] for p in ctx.game_state(instance).get("players", [])}
-
-
     def party_names(ctx):
         """Every name a player sees, on both games: each character's own, its copy on the other game, the rosters, the
         party panels, and each NPC copy against its owner (docs/re/systems/names.md)."""
