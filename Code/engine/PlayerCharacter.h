@@ -160,8 +160,11 @@ struct PlayerCharacter : Actor
         uint32_t size;
         uint32_t pad2C;
 
+        // Empty outside a grab: a load's DestroyMouseSprings finds unset storage.
         [[nodiscard]] const bhkMouseSpringAction* First() const noexcept
         {
+            if (!size)
+                return nullptr;
             if (capacity >= 0)
                 return heap ? heap[0] : nullptr;
             return local[0];
