@@ -80,13 +80,8 @@ LeaveProbe s_probe;
 
 bool HandleExists(uint32_t aHandle)
 {
-    ENGINE_FUNCTION(resolve, 17201);
-    TESObjectREFR* ref{};
-    resolve(aHandle, ref);
-    if (!ref)
-        return false;
-    ref->handleRefObject.DecRefHandle();
-    return true;
+    const HeldRef held(aHandle);
+    return held.Get() != nullptr;
 }
 
 bool StillRegistered(uint32_t aForm, uint32_t aOriginal = 0)

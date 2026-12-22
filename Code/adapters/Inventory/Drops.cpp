@@ -36,29 +36,20 @@ thread_local bool s_droppingAlias{};
 class PinnedDrop
 {
   public:
-    explicit PinnedDrop(uint32_t aHandle)
+    explicit PinnedDrop(uint32_t aHandle) : m_ref(aHandle)
     {
-        ENGINE_FUNCTION(resolve, 17201);
-        if (aHandle)
-            resolve(aHandle, m_ref);
-    }
-    NO_COPY_MOVE(PinnedDrop);
-    ~PinnedDrop()
-    {
-        if (m_ref)
-            m_ref->handleRefObject.DecRefHandle();
     }
     [[nodiscard]] TESObjectREFR* Get(uint32_t aForm = 0) const
     {
-        if (!m_ref || !m_ref->IsTemporary() || (aForm && m_ref->formID != aForm) ||
-            m_ref->formType != FormType::Reference || m_ref->IsDeleted() || m_ref->IsDisabled() ||
-            !ItemBase(m_ref->baseForm))
+        auto* ref = m_ref.Get();
+        if (!ref || !ref->IsTemporary() || (aForm && ref->formID != aForm) || ref->formType != FormType::Reference ||
+            ref->IsDeleted() || ref->IsDisabled() || !ItemBase(ref->baseForm))
             return nullptr;
-        return m_ref;
+        return ref;
     }
 
   private:
-    TESObjectREFR* m_ref{};
+    HeldRef m_ref;
 };
 
 bool Attached(const DropSite& aSite)

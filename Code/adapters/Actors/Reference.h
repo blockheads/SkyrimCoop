@@ -1,7 +1,7 @@
 #pragma once
 #include <Actor.h>
-#include <Functions/References.h>
 #include <PlayerCharacter.h>
+#include <adapters/Actors/HeldRef.h>
 #include <core/ActorTypes.h>
 
 namespace Coop::Native
@@ -11,47 +11,25 @@ namespace Coop::Native
 class Reference
 {
   public:
-    Reference() = default;
-    explicit Reference(const ActorSource& aSource)
+    explicit Reference(const ActorSource& aSource) : Reference(aSource.handle, nullptr, aSource.form)
     {
         if (!aSource.handle)
             m_pActor = PlayerCharacter::Get();
-        else
-            Resolve(aSource.handle, nullptr, aSource.form);
     }
-    explicit Reference(uint32_t aHandle)
+    explicit Reference(uint32_t aHandle) : Reference(aHandle, nullptr, 0)
     {
-        Resolve(aHandle, nullptr, 0);
     }
-    Reference(uint32_t aHandle, const Actor* apIdentity, uint32_t aForm)
+    Reference(uint32_t aHandle, const Actor* apIdentity, uint32_t aForm) : m_ref(aHandle)
     {
-        Resolve(aHandle, apIdentity, aForm);
-    }
-
-  private:
-    void Resolve(uint32_t aHandle, const Actor* apIdentity, uint32_t aForm)
-    {
-        ENGINE_FUNCTION(resolve, 17201);
-        resolve(aHandle, m_pRef);
-        if (m_pRef && m_pRef->formType == Actor::Type && (!apIdentity || m_pRef == apIdentity) &&
-            (!aForm || m_pRef->formID == aForm) && !m_pRef->IsDeleted())
-            m_pActor = static_cast<Actor*>(m_pRef);
-    }
-
-  public:
-    Reference(const Reference&) = delete;
-    Reference& operator=(const Reference&) = delete;
-    Reference(Reference&&) = delete;
-    Reference& operator=(Reference&&) = delete;
-    ~Reference()
-    {
-        if (m_pRef)
-            m_pRef->handleRefObject.DecRefHandle();
+        auto* ref = m_ref.Get();
+        if (ref && ref->formType == Actor::Type && (!apIdentity || ref == apIdentity) &&
+            (!aForm || ref->formID == aForm) && !ref->IsDeleted())
+            m_pActor = static_cast<Actor*>(ref);
     }
     // The VM can still serialize this handle after the actor has the deleted flag.
     [[nodiscard]] bool StillNames(const Actor* apActor, uint32_t aForm) const
     {
-        return m_pRef && m_pRef == apActor && m_pRef->formID == aForm;
+        return apActor && m_ref.Get() == apActor && apActor->formID == aForm;
     }
     [[nodiscard]] Actor* Get() const&& = delete;
     [[nodiscard]] Actor* Get() const&
@@ -60,7 +38,7 @@ class Reference
     }
 
   private:
-    TESObjectREFR* m_pRef{};
+    HeldRef m_ref;
     Actor* m_pActor{};
 };
 } // namespace Coop::Native

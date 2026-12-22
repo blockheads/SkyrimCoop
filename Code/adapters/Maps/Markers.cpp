@@ -7,6 +7,7 @@
 #include <NetImmerse/NiCamera.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <adapters/Actors/HeldRef.h>
 #include <adapters/Maps/Map.h>
 #include <adapters/Maps/Movie.h>
 #include <algorithm>
@@ -49,7 +50,6 @@ TESWorldSpace* Outside(const PartyMarker& aMarker, NiPoint3& aPoint)
     if (!form || form->formType != FormType::Cell)
         return nullptr;
     ENGINE_FUNCTION(location, 18905);
-    ENGINE_FUNCTION(lookup, 17201);
     const auto* player = PlayerCharacter::Get();
     auto* current = player && player->parentCell == form ? player->locationForm : nullptr;
     auto* place = current ? current : location(static_cast<TESObjectCELL*>(form));
@@ -59,13 +59,12 @@ TESWorldSpace* Outside(const PartyMarker& aMarker, NiPoint3& aPoint)
         uint32_t handle = entry->worldLocMarker;
         if (!handle || handle == *TESObjectREFR::GetNullHandle())
             continue;
-        TESObjectREFR* ref{};
-        lookup(handle, ref);
+        const HeldRef held(handle);
+        auto* ref = held.Get();
         if (!ref)
             continue;
         auto* world = ref->GetWorldSpace();
         aPoint = ref->position;
-        ref->handleRefObject.DecRefHandle();
         if (world)
             return world;
     }

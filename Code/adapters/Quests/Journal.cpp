@@ -239,15 +239,12 @@ void Journal::Release(uint32_t aQuest, uint32_t aHandle)
     auto* manager = BGSDynamicPersistenceManager::Get();
     if (!quest || !manager)
         return;
-    TESObjectREFR* ref{};
-    ENGINE_FUNCTION(resolve, 17201);
-    resolve(aHandle, ref);
-    if (ref)
+    const HeldRef held(aHandle);
+    if (auto* ref = held.Get())
     {
         // Use the quest release path. Skyrim can queue a demotion for an actor.
         ENGINE_FUNCTION(demote, 15331);
         demote(manager, ref, quest, false);
-        ref->handleRefObject.DecRefHandle();
     }
 }
 

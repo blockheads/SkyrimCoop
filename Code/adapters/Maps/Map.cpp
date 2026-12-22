@@ -4,6 +4,7 @@
 #include <Functions/References.h>
 #include <PlayerCharacter.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/HeldRef.h>
 #include <adapters/Maps/Map.h>
 
 namespace Coop::Native
@@ -73,16 +74,12 @@ std::optional<MapPoint> Map::Pin() const
     uint32_t handle = player->playerMapMarker;
     if (!handle || handle == *TESObjectREFR::GetNullHandle())
         return {};
-    ENGINE_FUNCTION(lookup, 17201);
-    TESObjectREFR* ref{};
-    lookup(handle, ref);
-    if (!ref)
+    const HeldRef held(handle);
+    auto* ref = held.Get();
+    const auto* space = ref ? ref->GetWorldSpace() : nullptr;
+    if (!space)
         return {};
-    std::optional<MapPoint> pin;
-    if (const auto* space = ref->GetWorldSpace())
-        pin = MapPoint{space->formID, ref->position.x, ref->position.y, ref->position.z};
-    ref->handleRefObject.DecRefHandle();
-    return pin;
+    return MapPoint{space->formID, ref->position.x, ref->position.y, ref->position.z};
 }
 
 bool Map::SetPin(const std::optional<MapPoint>& aPin)

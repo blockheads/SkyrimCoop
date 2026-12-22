@@ -107,13 +107,8 @@ std::optional<HolderRead> Containers::OpenShop(const HolderTarget& aMerchant)
         return HolderRead{};
     // The host may never have opened this merchant's menu. Run the same 13770 restock step,
     // without rebuilding TESDataHandler's shared (possibly another shopper's) list.
-    ENGINE_FUNCTION(resolve, 17201);
-    TESObjectREFR* ref{};
-    auto handle = aMerchant.handle;
-    resolve(handle, ref);
-    const bool ready = Restock(ref, aMerchant.form);
-    if (ref)
-        ref->handleRefObject.DecRefHandle();
+    const HeldRef held(aMerchant.handle);
+    const bool ready = Restock(held.Get(), aMerchant.form);
     if (ReadingMenu())
         return {};
     return ready ? Read(aMerchant) : HolderRead{};
