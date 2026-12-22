@@ -451,7 +451,10 @@ class SharedWorld(unittest.TestCase):
         ctx.shared_world_rows = lambda: actions.PhysicsActions.shared_world_rows(ctx)
         with contextlib.redirect_stdout(io.StringIO()) as output:
             Commands.command_world_diff(ctx, Mock(details=0))
-        self.assertIn("in sync", output.getvalue())
+            ctx.shared_world_rows = lambda: [Row("chest", {}, loosened=["closed chest, other items"])]
+            Commands.command_world_diff(ctx, Mock(details=0))
+        self.assertEqual(output.getvalue().count("in sync"), 2)
+        self.assertIn("1 compared loosely: chest closed chest, other items", output.getvalue())
 
     def readings(self, ctx, rows):
         """Each reading: (differences, {ref: (host awake, guest awake)}[, {ref: why it was compared loosely}])."""

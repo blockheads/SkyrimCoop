@@ -364,10 +364,14 @@ def combine(name, results, folder):
     total.launch_deaths = [death for result in results for death in result.launch_deaths]
     for result in results:
         total.failures.extend(result.failures)
-        total.rounds.append(dict(name=result.name, verdict=result.verdict, status=result.status, seconds=result.seconds,
-                                 result=result.text, evidence=str(result.directory),
-                                 controls=result.controls, action_controls=result.action_controls))
+        total.notes.extend(f"{result.name}: {note}" for note in result.notes)
+        total.rounds.append(dict(round_row(result), evidence=str(result.directory)))
     return total
+
+
+def round_row(result):
+    return dict(name=result.name, verdict=result.verdict, status=result.status, seconds=result.seconds, result=result.text,
+                controls=result.controls, action_controls=result.action_controls, notes=result.notes)
 
 
 def report(result):
@@ -375,6 +379,8 @@ def report(result):
     for death in result.launch_deaths:
         print(f"    relaunched  {death['time']} {death['game']} died in Wine's start-up: {death['signature']} "
               f"(logs {death['logs']})")
+    for note in result.notes:
+        print(f"    note  {note}")
     if result.failures:
         for phase, error in result.failures:
             print(f"    {phase}  {error}")
@@ -399,9 +405,7 @@ def run_one(ctx, flow, seed):
         if flow.rounds:
             report(result)
             atomic_write(result.directory / "result.json", json.dumps(
-                dict(name=part.name, verdict=result.verdict, status=result.status, result=result.text, seconds=result.seconds,
-                     controls=result.controls, action_controls=result.action_controls,
-                     launch_deaths=result.launch_deaths), indent=2) + "\n")
+                dict(round_row(result), launch_deaths=result.launch_deaths), indent=2) + "\n")
         results.append(result)
         if result.shutdown_failed:
             break

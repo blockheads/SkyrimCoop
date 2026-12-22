@@ -1,4 +1,5 @@
 """Commands for the co-op harness."""
+from .checks import bodies
 from .source_tags import tags_for
 from pathlib import Path
 import argparse
@@ -296,16 +297,18 @@ class Commands:
             time.sleep(0.5)
 
     def command_world_diff(ctx, args):
-        differences = differing(ctx.shared_world_rows())
+        rows = ctx.shared_world_rows()
+        differences = differing(rows)
+        notes = bodies.comparison_notes((), bodies.loosened(rows))
         if not differences:
-            print("in sync: every reference in the loaded cells matches the host's")
+            print("\n".join(["in sync: every reference in the loaded cells matches the host's", *notes]))
             return
         fields = {}
         for changed in differences.values():
             for field in changed:
                 fields[field] = fields.get(field, 0) + 1
         print(f"{len(differences)} references differ (" + ", ".join(f"{f} {n}" for f, n in fields.items()) + ")")
-        for line in describe_world_differences(differences, args.details or None):
+        for line in [*describe_world_differences(differences, args.details or None), *notes]:
             print("  " + line)
         raise SystemExit(1)
 

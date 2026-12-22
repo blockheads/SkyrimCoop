@@ -397,6 +397,18 @@ class Harness(unittest.TestCase):
         self.assertTrue(result.failures)
         output.assert_any_call("copies refused replayed animations: client FF001234 IdleStopInstant x1")
 
+    def test_differences_outside_a_scenarios_own_checks_are_noted_not_lost(self):
+        from coop_harness.runner import Runner
+        ctx = Mock(spec=["check_desync", "check_dialogue_trace", "check_world", "world_sync_problems", "wait_for", "observe", "failure"],
+                   failure=Failed)
+        ctx.wait_for.side_effect = polls(1)
+        ctx.world_sync_problems.return_value = ctx.check_dialogue_trace.return_value = []
+        ctx.check_desync.return_value, ctx.check_world.return_value = ["a wolf differs"], {"barrel": dict(base="b")}
+        Runner.comparison_checks(ctx, frozenset(), notes := [], own_checks=True)
+        self.assertRegex(" ".join(notes), "a wolf differs.*barrel")
+        with self.assertRaisesRegex(Failed, "a wolf differs"):
+            Runner.comparison_checks(ctx, frozenset(), [])
+
     def test_the_result_takes_the_comparisons_notes_and_the_scenes_tag(self):
         session = self.runner_fixture()
         session.registry.add("vision", ["quests", "host-moving-bodies"], lambda session: None)
@@ -2149,7 +2161,7 @@ class Scenes(unittest.TestCase):
         with self.assertRaisesRegex(Failed, "Lydia"):
             actions.expect(ctx, "lydia", "agree")
         ctx.handles.return_value = {"bandit": {"host": 0x111}}
-        self.assertEqual(actions.expect(ctx, "bandit", "agree"), {"agree": True})
+        self.assertEqual(actions.expect(ctx, "bandit", "agree"), {"agree": True, "notes": []})
         with self.assertRaisesRegex(Failed, "Wolf"):
             actions.expect(ctx, "all", "agree")
 
@@ -2162,7 +2174,7 @@ class Scenes(unittest.TestCase):
         with self.assertRaisesRegex(Failed, "DoorLeft"):
             actions.expect(ctx, "chest", "agree")
         ctx.handles.return_value = {"barrel": {"host": 0xC2CE, "guest": 0xC2CE}}
-        self.assertEqual(actions.expect(ctx, "barrel", "agree"), {"agree": True})
+        self.assertEqual(actions.expect(ctx, "barrel", "agree"), {"agree": True, "notes": []})
         ctx.check_world.return_value = {"created CONT C2CDD at (1, 2, 3) (FF000842 on host)": {"pose": "DoorLeft turned differently"}}
         ctx.handles.return_value = {"placed": {"host": 0xFF000842, "guest": 0xFF000901}}
         with self.assertRaisesRegex(Failed, "DoorLeft"):

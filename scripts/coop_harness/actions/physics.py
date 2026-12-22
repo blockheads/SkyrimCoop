@@ -491,7 +491,7 @@ class PhysicsActions:
 
         def read(**options):
             rows = ctx.shared_world_rows(**options)
-            loosened[:] = [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
+            loosened[:] = bodies.loosened(rows)
             return differing(rows), {row.label: row.awake for row in rows}
 
         try:

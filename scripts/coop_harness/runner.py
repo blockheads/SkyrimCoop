@@ -288,21 +288,21 @@ class Runner:
 
     def comparison_checks(ctx, known_world, notes, own_checks=False, host_moving=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
-        rest of a live place (walking animals, what each game created) is logged, not failed. host_moving (the tag
+        rest of a live place (walking animals, what each game created) is listed in `notes`, not failed. host_moving (the tag
         `host-moving-bodies`, a scene Skyrim keeps in motion): a body still awake on the host at the deadline is
         listed in `notes` instead of failing (check_world), with what was compared loosely."""
         until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
                 raise ctx.failure("desync afterwards: " + " | ".join(problems))
-            log("desync afterwards, outside this flow's own checks: " + " | ".join(problems))
+            notes.append("desync afterwards, outside this flow's own checks: " + " | ".join(problems))
         if dialogue := ctx.check_dialogue_trace():
             raise ctx.failure("the menus differ in a conversation: " + " | ".join(dialogue[:6]))
         if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), host_moving=host_moving, notes=notes):
             described = f"world differs afterwards ({len(world)} references): " + " | ".join(describe_world_differences(world, 20))
             if not own_checks:
                 raise ctx.failure(described)
-            log(described + " (outside this flow's own checks)")
+            notes.append(described + " (outside this flow's own checks)")
 
     def keep_failure(ctx, name, error, *, directory=None):
         """Persist original evidence before the runner restores the fixture."""
