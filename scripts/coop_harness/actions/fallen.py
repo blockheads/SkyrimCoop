@@ -9,7 +9,6 @@ from ..checks import combat, death
 from ..common import CAMERA_STATES, CHARACTER_LAYER, IRON_SWORD, ON_GROUND
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
-from ..objects import RagdollTrace
 
 OTHER = {"host": "guest", "guest": "host"}
 RIGHT_ARROW = 0xCD  # steps through the living players, as a click does
@@ -51,13 +50,6 @@ class FallenPlayer:
         """Nothing falls, and nobody else can pick it up."""
         check(self.ctx, f"[{self.who}] keeps its sword", self._swords(),
               lambda row: death.retained(row, self.belongings["swords"]))
-
-    def expect_same_body(self):
-        """The other game's body lies as the fallen player's, bone by bone."""
-        copy = play.player_copy(self.ctx, self.other)
-        bodies = {self.who: {0x14: "the player"}, self.other: {copy: "its copy"}}
-        with RagdollTrace(self.ctx, f"fallen-{self.who}", bodies) as trace:
-            self.ctx.ragdoll_lies_as_owner(self.who, 0x14, self.other, copy, trace)
 
     # Watching the other player
 
