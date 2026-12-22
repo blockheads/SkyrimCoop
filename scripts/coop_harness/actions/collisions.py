@@ -211,8 +211,10 @@ def wait_for_pile(ctx, games, objects, drain):
     # A body leaning on the player can stay awake. Compare half-unit bins for a full second.
     anchor = since = None
 
+    moved, last = [], None
+
     def read():
-        nonlocal anchor, since
+        nonlocal anchor, since, moved, last
         drain()
         positions = {}
         try:
@@ -226,8 +228,13 @@ def wait_for_pile(ctx, games, objects, drain):
         bins = [[round(x * 2) for x in p] for group in positions.values() for p in group]
         now = time.monotonic()
         if bins != anchor:
+            if last:
+                moved = [f"[{game or 'host'}] {o[game]:X} by {math.dist(p, last[game][i]):.2f}"
+                         for game, group in positions.items() for i, (o, p) in enumerate(zip(objects, group))
+                         if p != last[game][i]]
             anchor, since = bins, now
-        return dict(positions=positions, seconds=now - since)
+        last = positions
+        return dict(positions=positions, seconds=now - since, moved=moved)
 
     return until(ctx, "every object rests in every game", read, collisions.still, 45)["positions"]
 

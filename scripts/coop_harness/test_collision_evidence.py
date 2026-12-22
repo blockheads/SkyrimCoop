@@ -509,3 +509,24 @@ class GrabAndStackAim(unittest.TestCase):
             PlayActions.grab(ctx3, "client", 0xDBD)
         ctx3.local_player.assert_not_called()
         ctx3.tap.assert_not_called()
+
+
+class PileRest(unittest.TestCase):
+    def test_a_pile_that_never_rests_names_the_object_that_moved(self):
+        # guest-push-mixed 20261221-221913: 45 s of "stationary for 0.00s" without the object that kept moving.
+        ctx = Mock()
+        reads = iter(range(100))
+
+        def world_state(game, ids):
+            n = next(reads)
+            return {i: {"collision": [{"position": [0.0, 0.0, 6976.0 + (n % 2) * (i == 11)]}]} for i in ids}
+
+        def wait_for(description, ok, seconds, explain):
+            for _ in range(6):
+                if ok():
+                    return
+            raise TestFailure(explain())
+
+        ctx.world_state.side_effect, ctx.wait_for = world_state, wait_for
+        with self.assertRaisesRegex(TestFailure, r"stationary for 0\.00s, expected 1s \(last moved: \[host\] B by 1\.00\)"):
+            actions.wait_for_pile(ctx, [""], [{"": 10}, {"": 11}], lambda: None)

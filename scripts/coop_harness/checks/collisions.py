@@ -19,7 +19,8 @@ def still(row):
     if not row["positions"]:
         raise Missing("no objects on the lane")
     if row["seconds"] < 1:
-        return [f"objects stationary for {row['seconds']:.2f}s, expected 1s"]
+        moved = f" (last moved: {', '.join(row['moved'])})" if row.get("moved") else ""
+        return [f"objects stationary for {row['seconds']:.2f}s, expected 1s{moved}"]
     return []
 
 
