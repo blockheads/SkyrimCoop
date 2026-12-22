@@ -116,15 +116,9 @@ Steam executable and source only. No new live timings or skill deltas were measu
   cannot roll light back.
   The detection skill read assumes the integrated training path has applied the guest's
   current skills to its copy. Check that value on the host after a rebind.
-- The harness request `{"cmd":"senses","eye":true}` exposes the local eye and local Sneak
-  progress. Compare a moving guest near an unaware witness with nonzero count and negative
-  level, the same guest motionless, and the same guest detected. Check within one skill
-  level. Supplying local form numbers for `actor` and `target` also reads existing detection
-  and head slots. `process_light` is the raw process reading. Asking for the local eye on
-  the host can queue detection.
-- With actor timings armed, `actor_calls.witnesses` counts and times complete scans per
-  guest and `actor_calls.head_observation` counts and times observations per source. The
-  crowded-city run with two guests remains a live check.
+- Compare a moving guest near an unaware witness with nonzero count and negative level, the same guest
+  motionless, and the same guest detected. Asking for the local eye on the host can queue detection.
+- A crowded city with two guests remains a live check.
 
 ### Limits at the magic boundary
 

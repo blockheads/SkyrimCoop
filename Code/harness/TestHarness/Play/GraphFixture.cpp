@@ -107,8 +107,7 @@ std::optional<nlohmann::json> GraphFixture(std::string_view aCommand, const nloh
             return Graphs::Trace(aRequest);
         if (aCommand == "graph_stream")
             return Graphs::Stream(aRequest);
-        if (aCommand != "graph_bool" && aCommand != "graph_bools" && aCommand != "graph_state" &&
-            aCommand != "graph_machines")
+        if (aCommand != "graph_bool" && aCommand != "graph_state" && aCommand != "graph_machines")
             return {};
         auto* ref = Bodies::Reference(aRequest.value("actor", 0x14u));
         if (!ref || ref->IsStillLoading())

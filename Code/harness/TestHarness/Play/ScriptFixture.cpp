@@ -258,31 +258,6 @@ Json Stacks(Vm& aVm)
     }
     return {{"ok", true}, {"stacks", std::move(stacks)}, {"truncated", truncated}};
 }
-
-Json Globals(Vm& aVm, const Json& aRequest)
-{
-    const auto type = Class(aVm, aRequest);
-    if (!type)
-        return Error("No such script class in the VM");
-    Json natives = Json::object(), parameters = Json::object();
-    for (auto* function : type->GetGlobalFunctions())
-    {
-        if (!function || !function->GetIsNative() || !function->GetIsStatic())
-            continue;
-        const auto* name = function->GetName().AsAscii();
-        const auto* script = function->GetObjectTypeName().AsAscii();
-        if (!name || !script)
-            continue;
-        const Coop::NativeKind kind(script, name);
-        // The current dispatch identifies explicit player operations. It cannot prove indirect native reach.
-        const bool player = kind.task == Coop::NativeTask::Player || kind.task == Coop::NativeTask::Training ||
-                            kind.award != Coop::Award::None;
-        natives[name] = player ? Json(true) : Json(nullptr);
-        parameters[name] = function->GetParamCount();
-    }
-    return {{"ok", true}, {"natives", std::move(natives)}, {"parameters", std::move(parameters)},
-            {"reach_complete", false}};
-}
 } // namespace
 } // namespace TestHarness::Scripts
 
@@ -292,8 +267,7 @@ std::optional<nlohmann::json> ScriptFixture(std::string_view aCommand, const nlo
 {
     using namespace Scripts;
     if (aCommand != "papyrus_call" && aCommand != "papyrus_result" && aCommand != "engine_events" &&
-        aCommand != "script_state" && aCommand != "script_var" && aCommand != "script_stacks" &&
-        aCommand != "global_natives")
+        aCommand != "script_state" && aCommand != "script_var" && aCommand != "script_stacks")
         return {};
     if (!aRequest.is_object() || (aRequest.contains("player_action") && !aRequest["player_action"].is_boolean()))
         return Error("Invalid script request");
@@ -315,8 +289,6 @@ std::optional<nlohmann::json> ScriptFixture(std::string_view aCommand, const nlo
         return Call(*vm, aRequest);
     if (aCommand == "script_stacks")
         return Stacks(*vm);
-    if (aCommand == "global_natives")
-        return Globals(*vm, aRequest);
     return Inspect(*vm, aRequest, aCommand == "script_state");
 }
 

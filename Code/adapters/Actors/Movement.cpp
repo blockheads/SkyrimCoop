@@ -20,7 +20,6 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <cmath>
-#include <core/ProfileTypes.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Native
@@ -471,7 +470,6 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
     // 37998 still needs the landing flag. Never move the capsule from its own physics callback.
     if (result.earlyClimb)
         goal.ride->earlyClimb.store(true);
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::heightCorrection);
     const ScopedSet guard(writing, true);
     apActor->SetPosition(at, false);
     return true;

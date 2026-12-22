@@ -68,7 +68,6 @@
 #include <TestHarness/Play/SpatialStatus.h>
 #include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/ScreenStatus.h>
-#include <TestHarness/Play/Senses.h>
 #include <TestHarness/Play/Time.h>
 #include <TestHarness/TestHarness.h>
 #include <Wire/Archive.h>
@@ -481,8 +480,6 @@ Json Command(const Json& aRequest)
         return ScreenStatus();
     if (command == "sky")
         return ReadSky(aRequest.value("region", 0u));
-    if (command == "senses")
-        return Senses(aRequest.value("actor", 0u), aRequest.value("target", 0u), aRequest.value("eye", false));
     if (command == "dialogue")
         return DialogueStatus(s_frames);
     if (command == "package_condition")
@@ -559,13 +556,6 @@ Json Command(const Json& aRequest)
                 {"favorites", sheet.personal.favorites.size()},
                 {"effects", sheet.personal.effects.size()},
                 {"installed", Play::Installed()}};
-    }
-    if (command == "actor_timings")
-    {
-#if COOP_PROFILER
-        Profile::ActorCalls::measuring.store(aRequest.value("enabled", false), std::memory_order_relaxed);
-#endif
-        return {{"ok", true}};
     }
     if (command == "leave_on_copy")
     {

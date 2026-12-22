@@ -21,7 +21,6 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <chrono>
-#include <core/ProfileTypes.h>
 #include <utility>
 
 namespace Coop::Native
@@ -103,7 +102,6 @@ uint16_t ActorCopies::Level(const Actor* apActor) const
 // The host's own scene may hold the visitor as an actor. In that case 37247 answers directly.
 bool ActorCopies::CurrentScene(const Actor* apActor, BGSScene*& aScene) const
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::sceneRead);
     const auto* jobs = m_jobs.Published();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
     if (!body || !body->reportedScene)
@@ -114,7 +112,6 @@ bool ActorCopies::CurrentScene(const Actor* apActor, BGSScene*& aScene) const
 
 bool ActorCopies::CurrentPackage(const Actor* apActor, TESPackage*& aPackage) const
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::packageRead);
     const auto* jobs = m_jobs.Published();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
     if (body)

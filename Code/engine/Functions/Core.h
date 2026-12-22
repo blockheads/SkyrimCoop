@@ -88,7 +88,6 @@ ENGINE_SIGNATURE(16098, void(ExtraContainerChanges::Data*, ExtraContainerChanges
 ENGINE_SIGNATURE(16120, uintptr_t(ExtraContainerChanges::Data*, TESObjectREFR*, TESObjectREFR*, TESForm*, bool, bool));
 ENGINE_SIGNATURE(16128, void(ExtraContainerChanges::Data*, void*, uint32_t, BGSOutfit*)); // InventoryChanges::AddLeveledEntries
 ENGINE_SIGNATURE(16129, void*(ExtraContainerChanges::Data*)); // InventoryChanges::InitLeveledItems
-ENGINE_SIGNATURE(16145, void*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, float));
 ENGINE_SIGNATURE(19364, void(void*, void* apSink));
 ENGINE_SIGNATURE(19384, bool(const void* apFadeNode)); // BSFadeNode__IsFadedIn
 ENGINE_SIGNATURE(21743, bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)); // GameFunc::native::IsLastHostileActor

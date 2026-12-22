@@ -16,7 +16,6 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <copy/CopyTypes.h>
-#include <core/ProfileTypes.h>
 #include <string_view>
 #include <utility>
 
@@ -95,7 +94,6 @@ TESNPC* ActorCopies::MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
     auto* built = TESNPC::BuildLeveled(original, pick);
     if (!built || !built->IsTemporary())
         return nullptr;
-    ++m_leveledPicks;
     extra->templateBase = pick;
     aActor.SetBaseForm(built);
     if (aActor.baseForm != built)
@@ -192,10 +190,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
         if (found != m_faces.end() && found->second.base == npc && found->second.model == model)
             face = std::move(found->second);
         else
-        {
-            const Profile::ActorCalls::Measure timer(Profile::ActorCalls::npcAppearance);
             face = {npc, model, NpcLooks(*npc)};
-        }
         if (!face.looks.base || face.looks.base >= 0xff000000 || !face.looks.race)
         {
             faces.erase(handle);
@@ -449,7 +444,6 @@ void ActorCopies::ServiceModels(std::vector<RegistrationChange>& aChanges)
 void ActorCopies::ReleaseGuest(bool aReplaced)
 {
     m_faces.clear();
-    m_leveledPicks = 0;
     m_guest = false;
     Publish();
     m_missing.clear();

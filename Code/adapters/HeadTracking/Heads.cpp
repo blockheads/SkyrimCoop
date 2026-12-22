@@ -6,7 +6,6 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/HeadTracking/Heads.h>
 #include <cmath>
-#include <core/ProfileTypes.h>
 
 namespace Coop::Native
 {
@@ -130,7 +129,6 @@ std::optional<HeadObservation> Heads::Observe(const ActorSource& aSource, ActorL
     const auto view = Active();
     if (!view)
         return {};
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::headObservation);
     const auto ref = view->actors->Resolve(aSource.body);
     auto* actor = ref.Get();
     auto* process = actor ? actor->currentProcess : nullptr;

@@ -77,9 +77,8 @@ stack retirement and outgoing work only. VM access, camera reads and transport h
 For two guests and thirty steadily requested targets the old 10 Hz exchange could send 600 checks and
 600 reports per second. With stable visibility the new cadence is 60 initial checks and replies, then
 20 of each per second on average, plus actual changes. These are message counts from the schedule.
-An isolated request now costs at most 40 guest samples when renewals stop. Enable the harness
-command `actor_timings` and take the difference of the population's `actor_calls.sight` calls and ns
-over the interval to measure guest work in Dispatch::See. No Whiterun packet capture or solo profile of 29889, 29924 or the command detours was run.
+An isolated request now costs at most 40 guest samples when renewals stop. No Whiterun packet capture
+or solo profile of 29889, 29924 or the command detours was run.
 
 54037 polls the registration at VM+720 hex. It calls 53829 at `1409E39D7`, sends an edge at
 `1409E3A4A` and writes state at `1409E3A62`. Unknown repeats the last state. On the first unknown the

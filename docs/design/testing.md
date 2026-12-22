@@ -475,7 +475,7 @@ close and match without activating it, then return to the market for the world c
 
 #### Which profiles can be compared
 
-Discard frame times, callback timings (including `actor_timings`), hook rates and per-hook crash names
+Discard frame times, callback timings, hook rates and per-hook crash names
 on `feature/ownership` and its descendants between `132469cda` and the fix `906d9d1bc`. That includes
 the inn and market samples above. Every detour reported `const`, so even the lock hooks entered the
 recorder's shared spinlock. This changed timing and scheduling. The observed lock orders and byte

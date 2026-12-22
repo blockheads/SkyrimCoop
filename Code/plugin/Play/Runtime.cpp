@@ -445,19 +445,11 @@ bool SuppressLocalAction(const Actor* apActor)
 
 uint16_t ReadLevel(const Actor* apActor)
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::level);
     return s_live->actors.Level(apActor);
-}
-
-bool SuppressRegeneration(const Actor* apActor)
-{
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::regenerate);
-    return SuppressLocalAction(apActor);
 }
 
 void ValueChanged(const Actor* apActor, uint32_t aValue)
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::value);
     if (CanAct())
         s_live->actors.ValueChanged(apActor, aValue, &SharedValues);
 }
@@ -599,7 +591,7 @@ void ConnectHooks()
                               TESPackage*& pkg) { return s_live->actors.CurrentPackage(actor, pkg); },
          .keepName = [](const ExtraTextDisplayData* text) { return s_live->actors.KeepName(text); },
          .combat = &SuppressCombat,
-         .regenerate = &SuppressRegeneration,
+         .regenerate = &SuppressLocalAction,
          .value = &ValueChanged,
          .resurrect =
              [](Actor* apActor, bool aReset, void (*apReal)(Actor*, bool)) {

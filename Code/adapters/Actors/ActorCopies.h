@@ -109,10 +109,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override;
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override;
     void BeginGuest() override;
-    [[nodiscard]] uint64_t LeveledPicks() const
-    {
-        return m_leveledPicks;
-    }
     [[nodiscard]] std::vector<RegistrationChange> Changes() override;
     void Clear(CopyCleanup aCleanup) override;
     [[nodiscard]] bool Deleting() const override
@@ -356,7 +352,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         Appearance looks;
     };
     [[nodiscard]] TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick);
-    uint64_t m_leveledPicks{};
     std::map<uint32_t, NpcFace> m_faces;
     bool m_guest{};
     WorkerView<JobView> m_jobs;

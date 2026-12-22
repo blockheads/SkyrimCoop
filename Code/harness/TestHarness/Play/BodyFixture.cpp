@@ -146,26 +146,20 @@ Json Clock(std::string_view aCommand, const Json& aRequest)
     return {{"ok", true}, {"frozen", s_clock.Frozen()}, {"steps_left", s_clock.StepsLeft()}, {"world_frames", s_clock.WorldFrames()}};
 }
 
-Json Push(const Json& aRequest, bool aWake)
+Json Wake(const Json& aRequest)
 {
-    const auto velocity = aWake ? std::optional{Bodies::Point{}} : Bodies::ReadPoint(aRequest.at("velocity"));
-    if (!velocity)
-        return Error("velocity must contain three coordinates");
-    auto* ref = Bodies::Reference(Bodies::Number(aRequest.at(aWake ? "ref" : "target")));
+    auto* ref = Bodies::Reference(Bodies::Number(aRequest.at("ref")));
     auto* node = ref && !Cast<Actor>(ref) ? ref->GetNiNode() : nullptr;
     if (!node)
         return Error("no loaded prop");
-    const auto& [x, y, z] = *velocity;
     size_t moved = 0;
     for (auto* part : RigidBodiesOf(*node))
     {
         const auto* body = part ? part->referencedObject : nullptr;
         if (!body || body->motionType == hkpRigidBody::kFixed)
             continue;
-        if (body->IsDynamic() && SteerBody(*part, {x, y, z}, {}))
+        if (body->IsDynamic() && SteerBody(*part, {}, {}))
             ++moved;
-        if (!aWake)
-            break;
     }
     if (!moved)
         return Error("no dynamic body in the world");
@@ -197,8 +191,8 @@ std::optional<Bodies::Json> BodyFixture(std::string_view aCommand, const Json& a
                 return Error("no such actor");
             return aCommand == "freeze" ? Freeze(*actor, aRequest.value("frozen", true)) : Bodies::Inspect(aCommand, *actor);
         }
-        if (aCommand == "wake" || aCommand == "body_velocity")
-            return Push(aRequest, aCommand == "wake");
+        if (aCommand == "wake")
+            return Wake(aRequest);
         if (aCommand == "body_trace")
             return Bodies::Trace(aRequest);
         if (aCommand == "jitter")

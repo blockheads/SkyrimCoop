@@ -27,7 +27,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <core/ProfileTypes.h>
 #include <new>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -419,7 +418,6 @@ MethodKind ClassifyMethod(BSScript::IFunction& aFunction, const BSScript::Object
 bool RunHere(ScriptCallbacks& aCalls, BSScript::IFunction& aFunction, BSScript::StackFrame& aTop,
              BSScript::Stack& aStack, BSScript::IVirtualMachine& aVm)
 {
-    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::scriptMethod);
     const auto* object = aTop.self.GetObject();
     const auto kind = ClassifyMethod(aFunction, object ? object->pType : nullptr);
     if (!aTop.pPrevious)

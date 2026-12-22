@@ -161,8 +161,8 @@ std::optional<Json> WorldFixture(std::string_view aCommand, const Json& aRequest
             return Scenery::WorldState(aRequest);
         if (aCommand == "objects")
             return Objects();
-        if (aCommand == "form_save" || aCommand == "form_load")
-            return Scenery::FormBuffer(aRequest, aCommand == "form_load");
+        if (aCommand == "form_save")
+            return Scenery::FormBuffer(aRequest);
         if (aCommand == "global")
         {
             const auto id = Number(aRequest.at("global"));

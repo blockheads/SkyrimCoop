@@ -1,6 +1,6 @@
 #include <TestHarness/Play/BaselineRecord.h>
-#include <TestHarness/Play/RecipeId.h>
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <format>
 #include <join/rules/PortableForm.h>
@@ -20,10 +20,34 @@ std::string Form(uint32_t aId)
 
 namespace
 {
+// Preserve the old diagnostic id across load orders with matching plugin indices.
+// Only the full native mixture is used by gameplay.
+uint32_t RecipeId(const Coop::Mixture& aMixture)
+{
+    std::vector<std::array<uint32_t, 5>> keys;
+    for (const auto& effect : aMixture.effects)
+    {
+        const auto form = static_cast<uint32_t>(effect.effect);
+        keys.push_back({form >> 24, form & 0xffffff, std::bit_cast<uint32_t>(effect.magnitude),
+                        static_cast<uint32_t>(effect.area), static_cast<uint32_t>(effect.duration)});
+    }
+    std::ranges::sort(keys);
+    uint32_t hash = 2166136261u;
+    const auto mix = [&](uint32_t aWord) {
+        for (unsigned shift = 0; shift < 32; shift += 8)
+            hash = (hash ^ ((aWord >> shift) & 0xff)) * 16777619u;
+    };
+    mix(aMixture.poison);
+    for (const auto& key : keys)
+        for (const auto word : key)
+            mix(word);
+    return hash;
+}
+
 std::string Item(const Coop::StackKey& aStack)
 {
     if (aStack.base == Coop::kBrewed && aStack.mixture)
-        return std::format("FFFFFFFE:{:X}", Items::RecipeId(*aStack.mixture));
+        return std::format("FFFFFFFE:{:X}", RecipeId(*aStack.mixture));
     return Form(static_cast<uint32_t>(aStack.base));
 }
 
@@ -132,7 +156,7 @@ Json Record(const Coop::CharacterSheet& aSheet, const Coop::Bag& aBag)
     {
         items[Item(stack)] += count;
         if (stack.mixture)
-            recipes.insert(Items::RecipeId(*stack.mixture));
+            recipes.insert(RecipeId(*stack.mixture));
     }
     const auto& own = aSheet.personal;
     return {{"name", aSheet.name}, {"level", aSheet.level}, {"base_bytes", aSheet.base.size()},

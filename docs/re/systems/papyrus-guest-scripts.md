@@ -120,8 +120,7 @@ host). Natives with a self are not read: they act on what they are given (below,
   holding its address (a `REL::Relocation`).
 - **Checked against IDA:** `scripts/re/papyrus_natives.py` reads the same rule over the database (663 natives, 143
   global; 65 reach one, depth 2 and 3 alike, depth 5-6 adds unrelated engine code: Havok constraints,
-  `DumpAliasData`). Its output is `docs/re/papyrus_natives.tsv`; scenario `natives-reach-matches-ida` asks the
-  plugin (harness `global_natives`) for every global native IDA lists and fails on any read otherwise.
+  `DumpAliasData`). Its output is `docs/re/papyrus_natives.tsv`.
 - **The 65, each right on the guest's game** (read 2026-10-22): its stats, skills, perks and achievements
   (`AdvanceSkill`, `IncrementSkill(By)`, `IncrementStat`, `QueryStat`, `AddPerkPoints`, `AddAchievement`,
   `CalculateFavorCost`, `GetPlayersLastRiddenHorse`); its menus (`ShowTrainingMenu`, the race menus, the title
