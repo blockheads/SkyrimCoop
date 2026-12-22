@@ -18,7 +18,7 @@ def closed_gate(rows, closed, compare):
     problems = compare_each(PLAYERS, lambda who: differences(rows.get(who), visible, f"[{who}] "))
     if problems:
         return problems
-    fields = compare(rows["host"], rows["guest"], strict=True)
+    fields = compare(rows["host"], rows["guest"])
     return [f"{key} {value}" for key, value in fields.items()]
 
 

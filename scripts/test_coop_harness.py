@@ -430,11 +430,11 @@ class Harness(unittest.TestCase):
     def test_the_result_counts_the_bodies_compared_loosely(self):
         session = self.runner_fixture()
         def compare(known_world, own_checks=False, host_moving=False):
-            session.loosened = ["C9FE7 (FLOR 38B0C)", "CA00F (MISC 318F3)"]
+            session.loosened = ["C9FE7 (FLOR 38B0C) unmoved", "C2CE8 (CONT 845) closed chest, other items"]
         session.comparison_checks = Mock(side_effect=compare)
         result = session.run_flow("first", {})
         self.assertFalse(result.failures)
-        self.assertIn("2 compared loosely, no game moved them (within 4 units, any turn): C9FE7 (FLOR 38B0C), CA00F (MISC 318F3)",
+        self.assertIn("2 compared loosely: C9FE7 (FLOR 38B0C) unmoved; C2CE8 (CONT 845) closed chest, other items",
                       result.notes)
 
     @unittest.skipIf(WINDOWS, "game users and ACLs")

@@ -7,7 +7,7 @@ from .physics import place_before, player_position
 from ..checks import bodies, recorded
 from ..checks.session import differences, field
 from ..common import DOOR_CLOSED, DOOR_MOVING, FORM_TYPE_NAMES, POSITION_TOLERANCE
-from ..comparisons import reference_differences
+from ..comparisons import field_differences
 from ..errors import cleanup
 from ..evidence import check, require_reading, sample, until
 
@@ -91,7 +91,7 @@ class Market:
                 place_before(ctx, "guest", door, gap, bearing=(bearing - 15) % 360)
                 until(ctx, f"both players see the same closed Whiterun door {door:X}",
                       lambda: {who: ctx.world_state(who, [door]).get(door) for who in market},
-                      lambda rows: bodies.closed_gate(rows, DOOR_CLOSED, reference_differences), 5)
+                      lambda rows: bodies.closed_gate(rows, DOOR_CLOSED, field_differences), 5)
         finally:
             for who, at in market.items():
                 with cleanup(ctx):

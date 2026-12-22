@@ -19,7 +19,6 @@ from .common import (
     ROOT,
     TEST_HOME,
     TEST_ITEMS,
-    UNMOVED_TOLERANCE,
 )
 from .checks import population
 from .errors import Inconclusive, TestFailure
@@ -391,8 +390,7 @@ class Runner:
                     log(note)
                     run.result.notes.append(note)
                 if loosened := list(getattr(ctx, "loosened", None) or []):
-                    note = (f"{len(loosened)} compared loosely, no game moved them (within {UNMOVED_TOLERANCE:g} units, any turn): "
-                            + ", ".join(loosened[:20]) + (f" (+{len(loosened) - 20} more)" if len(loosened) > 20 else ""))
+                    note = (f"{len(loosened)} compared loosely: " + "; ".join(loosened[:20]) + (f" (+{len(loosened) - 20} more)" if len(loosened) > 20 else ""))
                     log(note)
                     run.result.notes.append(note)
 

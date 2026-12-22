@@ -8,10 +8,14 @@ from coop_harness.checks import Missing
 from coop_harness.comparisons import actor_world
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
-from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, reference_differences, refused_replays, world_differences
+from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, reference_differences, refused_replays, world_differences, world_rows
 
 
 EXPL_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "EXPL")
+
+
+def compared(host, guest):
+    return [(row.label, row.fields, row.loosened) for row in world_rows({host["id"]: host}, {guest["id"]: guest})]
 
 
 class ContainerComparison(unittest.TestCase):
@@ -123,10 +127,8 @@ class ClosedContainers(unittest.TestCase):
 
     def test_the_hosts_stock_in_a_closed_chest_passes_while_both_show_loot_and_is_counted(self):
         # journey-dungeon-trip 20261220-060158: the host's cleanup refilled C2CE8; both copies still hold 434370.
-        loosened = []
         host, guest = self.chest({0x6A0C2: 1, 0x2E4E2: 1}, 0x8000020), self.chest({0x6A0C2: 1})
-        self.assertEqual(reference_differences(host, guest, loosened=loosened), {})
-        self.assertEqual(loosened, [True])
+        self.assertEqual(compare_reference(host, guest), ({}, ["closed chest, other items"]))
 
     def test_loot_on_one_game_and_an_empty_copy_on_the_other_is_still_a_difference(self):
         # two-players-race-for-horse 20261219-192204: barrel 13092, 4 of 64B3F on the host; the guest's prompt said Empty.
@@ -135,12 +137,11 @@ class ClosedContainers(unittest.TestCase):
         self.assertEqual(reference_differences(guest, host), {"items": "empty vs not empty"})
         self.assertEqual(reference_differences(self.chest({0x64B3F: 0}), guest), {})
 
-    def test_bodies_created_chests_and_strict_readings_still_compare_items(self):
+    def test_bodies_and_created_or_open_chests_still_compare_items(self):
         host, guest = self.chest({15: 3}), self.chest({15: 2})
         for change in (dict(type=62), dict(id=0xFF000123)):
             with self.subTest(change=change):
                 self.assertIn("items", reference_differences(dict(host, **change), dict(guest, **change)))
-        self.assertIn("items", reference_differences(host, guest, strict=True))
         # While a guest has a chest open, every chest is compared item for item.
         self.assertIn("items", reference_differences(host, guest, chests_open=True))
         self.assertIn("items", world_differences({0x13092: host}, {0x13092: guest}, chests_open=True)["13092 (CONT 845)"])
@@ -246,9 +247,7 @@ class Scenery(unittest.TestCase):
 
     def test_an_unmoved_body_within_four_units_any_turn_agrees_and_is_counted(self):
         host, guest = {**self.HANGING, "changes": 0x400}, {**self.hanging(236.2, turn=0.6), "changes": 0x400}
-        loosened = []
-        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
-        self.assertEqual(loosened, ["C9FE7 (FLOR 38B0C)"])
+        self.assertEqual(compared(host, guest), [("C9FE7 (FLOR 38B0C)", {}, ["unmoved"])])
 
     def test_a_reference_with_only_fixed_bodies_is_never_compared_loosely(self):
         fixed = [{**body, "motion": 5} for body in self.HANGING["collision"]]
@@ -257,9 +256,7 @@ class Scenery(unittest.TestCase):
         self.assertIn("collision", reference_differences(host, guest))
 
     def test_an_unmoved_body_that_agrees_strictly_is_not_counted(self):
-        loosened = []
-        self.assertEqual(world_differences({0xC9FE7: self.HANGING}, {0xC9FE7: dict(self.HANGING)}, loosened=loosened), {})
-        self.assertEqual(loosened, [])
+        self.assertEqual(compared(self.HANGING, dict(self.HANGING)), [("C9FE7 (FLOR 38B0C)", {}, [])])
 
     def test_an_unmoved_body_beyond_four_units_is_still_a_difference(self):
         far = self.hanging(229.0)
@@ -279,9 +276,8 @@ class Scenery(unittest.TestCase):
         for host_moved, guest_moved in ((True, False), (False, True), (True, True)):
             with self.subTest(host=host_moved, guest=guest_moved):
                 host, guest = {**self.HANGING, "moved": host_moved}, self.hanging(236.2, moved=guest_moved)
-                loosened = []
-                differences = world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened)
-                self.assertIn("collision", next(iter(differences.values())))
+                [(_, fields, loosened)] = compared(host, guest)
+                self.assertIn("collision", fields)
                 self.assertEqual(loosened, [])
 
     # world-changes-reach-guest 20261220-045743 and 050021: a created ladle at rest in one place on both games, its
@@ -299,16 +295,12 @@ class Scenery(unittest.TestCase):
 
     def test_a_body_asleep_on_both_games_may_turn_up_to_ten_degrees_and_is_counted(self):
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=7.0)
-        loosened = []
-        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
-        self.assertEqual(len(loosened), 1)
+        self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep"])])
 
     def test_a_body_asleep_on_both_games_may_lie_up_to_two_units_apart_and_is_counted(self):
         # warehouse_traps_hurt_both 20261221-003752: a log trap's rock asleep 1.4 units apart, bodies and place alike.
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, x=-312.6)
-        loosened = []
-        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
-        self.assertGreaterEqual(len(loosened), 1)
+        self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep"])])
         awake = self.ladle(0xFF000DBC, x=-312.6, awake=True)
         fields = next(iter(world_differences({host["id"]: host}, {awake["id"]: awake}).values()))
         self.assertIn("position", fields)
@@ -325,10 +317,9 @@ class Scenery(unittest.TestCase):
         for guest, expected in ((self.ladle(0xFF000DBC, degrees=7.0, awake=True), ("pose", "(asleep vs awake)")),
                                 (self.ladle(0xFF000DBC, degrees=7.0, x=-311.0), ("present", "host only"))):
             with self.subTest(expected=expected):
-                host, loosened = self.ladle(0xFF00083F), []
-                fields = next(iter(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened).values()))
+                (_, fields, loosened), *_ = compared(self.ladle(0xFF00083F), guest)
                 self.assertIn(expected[1], fields[expected[0]])
-                self.assertEqual(loosened, [])
+                self.assertFalse(loosened)
 
     def test_a_row_without_the_moved_reading_is_compared_strictly(self):
         host = {key: value for key, value in self.HANGING.items() if key != "moved"}
@@ -378,10 +369,7 @@ class HangingMace(unittest.TestCase):
     def test_two_solo_rest_angles_agree_after_the_swing_and_are_counted(self):
         # 20261221-002158, greatest and least y of ten solo swings. Each player lost 32.08 health.
         host, guest = self.mace(-5.64), self.mace(3.58)
-        counted = []
-        self.assertFalse(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=counted))
-        self.assertEqual(counted, ["2464D (ACTI 1B3C0)"])
-        self.assertIn("collision", reference_differences(host, guest, strict=True))
+        self.assertEqual(compared(host, guest), [("2464D (ACTI 1B3C0)", {}, ["unmoved"])])
 
     def test_only_a_complete_sleeping_mace_hanging_from_the_same_anchor(self):
         host = self.mace(-1.85)

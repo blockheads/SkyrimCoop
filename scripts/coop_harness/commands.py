@@ -42,6 +42,7 @@ from .reporting import deployed_hashes
 from .comparisons import (
     active_states,
     describe_world_differences,
+    differing,
 )
 from .utilities import (
     atomic_write,
@@ -295,7 +296,7 @@ class Commands:
             time.sleep(0.5)
 
     def command_world_diff(ctx, args):
-        differences = ctx.shared_world_differences()
+        differences = differing(ctx.shared_world_rows())
         if not differences:
             print("in sync: every reference in the loaded cells matches the host's")
             return

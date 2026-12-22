@@ -14,7 +14,7 @@ from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import held_bucket, leveled_loot, native_physics, ragdolls, world_changes
 from .common import FIREBOLT, WORLD_CHANGES
 from .commands import Commands
-from .comparisons import collision_difference
+from .comparisons import Row, collision_difference, differing, world_rows
 from .scenarios.combat import ragdoll_lies_as_host
 from .scenarios.items import guest_loots_hosts_roll, world_changes_reach_guest
 from .scenarios.physics import guest_holds_into_npc, native_physics as native_physics_scenario
@@ -475,12 +475,12 @@ class SharedWorld(unittest.TestCase):
     def test_known_fields_and_a_transient_difference_leave_only_the_persistent_one(self):
         ctx = context()
         quick = {"1": dict(hidden="yes", base="a"), "2": dict(lock="closed")}
-        ctx.shared_world_differences.side_effect = [quick, quick, {"1": dict(hidden="no", base="b"), "2": dict(items="late")}]
+        self.readings(ctx, [(quick, {}), (quick, {}), ({"1": dict(hidden="no", base="b"), "2": dict(items="late")}, {})])
         with patch.object(actions.time, "monotonic", side_effect=[1, 2, 5]):
             result = actions.PhysicsActions.check_world(ctx, {("1", "hidden")})
         self.assertEqual(result, {"1": dict(base="b")})
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["persistent"], result)
-        ctx.shared_world_differences.side_effect = [{}]
+        self.readings(ctx, [({}, {})])
         self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
 
     def test_world_diff_compares_only_the_cells_both_games_have_loaded(self):
@@ -489,21 +489,18 @@ class SharedWorld(unittest.TestCase):
         far = dict(near, id=0x21, cell=2)  # around the host's player only
         ctx.sample_worlds.return_value = ({0x20: near, 0x21: far}, {0x20: dict(near)}, [], [])
         ctx.game.return_value.read_status.return_value = {}
-        ctx.shared_world_differences = lambda: actions.PhysicsActions.shared_world_differences(ctx)
+        ctx.shared_world_rows = lambda: actions.PhysicsActions.shared_world_rows(ctx)
         with contextlib.redirect_stdout(io.StringIO()) as output:
             Commands.command_world_diff(ctx, Mock(details=0))
         self.assertIn("in sync", output.getvalue())
 
     def readings(self, ctx, rows):
-        """Each reading: (differences, {ref: (host awake, guest awake)}[, references compared loosely])."""
-        def read(idle_samples=None, awake=None, loosened=None):
+        """Each reading: (differences, {ref: (host awake, guest awake)}[, {ref: why it was compared loosely}])."""
+        def read(idle_samples=None):
             differences, state, *loose = rows.pop(0)
-            if awake is not None:
-                awake.update(state)
-            if loosened is not None and loose:
-                loosened.extend(loose[0])
-            return differences
-        ctx.shared_world_differences.side_effect = read
+            return [Row(ref, fields, state.get(ref, (False, False))) for ref, fields in differences.items()] + [
+                Row(ref, {}, loosened=reasons) for ref, reasons in (loose[0] if loose else {}).items()]
+        ctx.shared_world_rows.side_effect = read
 
     def test_a_falling_body_is_compared_once_it_sleeps_in_both_games(self):
         ctx = context()
@@ -579,21 +576,19 @@ class SharedWorld(unittest.TestCase):
         # An unmoved body (world_state's 'moved' False on both games) passes within UNMOVED_TOLERANCE: counted, not hidden.
         ctx = context()
         door = {"door": dict(lock="closed")}
-        self.readings(ctx, [(door, {}, ["C9FE7 (FLOR 38B0C)", "CA00F (MISC 318F3)"]), (door, {}, ["C9FE7 (FLOR 38B0C)"])])
+        self.readings(ctx, [(door, {}, {"C9FE7": ["unmoved"], "CA00F": ["both asleep"]}), (door, {}, {"C9FE7": ["unmoved"]})])
         with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), door)
-        self.assertEqual(ctx.loosened, ["C9FE7 (FLOR 38B0C)"])
-        self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 (FLOR 38B0C)"])
+        self.assertEqual(ctx.loosened, ["C9FE7 unmoved"])
+        self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 unmoved"])
 
     def test_a_door_opening_is_compared_once_it_rests_on_both_games(self):
         # faendal-letter, copies_follow_owners_graphs_in_town: an NPC's door read mid-swing (open state 2 vs 3).
         def door(state, changes=None):
             return dict(id=0x13423, base=0x29CB0, cell=1, type=29, flags=0, position=[0, 0, 0], open_state=state,
                         changes=changes)
-        awake = {}
-        differences = actions.world_differences({0x13423: door(2, 0x800000)}, {0x13423: door(3)}, awake=awake)
-        self.assertEqual(list(awake.values()), [(True, False)])
-        self.assertEqual(set(next(iter(differences.values()))), {"open_state", "changes"})
+        [row] = world_rows({0x13423: door(2, 0x800000)}, {0x13423: door(3)})
+        self.assertEqual((row.awake, set(row.fields)), ((True, False), {"open_state", "changes"}))
         ctx = context()
         swing = {"door": dict(open_state="2 vs 3", changes="0x800000 vs -")}
         self.readings(ctx, [(swing, {"door": (True, False)}), (swing, {"door": (True, False)}), ({}, {})])
@@ -615,10 +610,8 @@ class SharedWorld(unittest.TestCase):
             return dict(id=0x1019A9, base=0xEBE06, cell=1, type=28, flags=0, position=[0, 0, 0],
                         collision=[dict(node="Bone01", in_world=True, motion=3, awake=awake, position=[x, 0, 0],
                                         rotation=[0, 0, 0, 1])])
-        awake = {}
-        differences = actions.world_differences({0x1019A9: ref(True, 0)}, {0x1019A9: ref(False, 40)}, awake=awake)
-        self.assertEqual(list(awake.values()), [(True, False)])
-        self.assertEqual(list(awake), list(differences))
+        [row] = world_rows({0x1019A9: ref(True, 0)}, {0x1019A9: ref(False, 40)})
+        self.assertEqual((row.awake, set(row.fields)), ((True, False), {"collision"}))
 
     def test_collision_reports_membership_in_both_games_even_when_only_the_positions_differ(self):
         host = part(5095, node="RopeL06", in_world=True)
@@ -645,7 +638,7 @@ class SharedWorld(unittest.TestCase):
         rpc = ctx.game.return_value.rpc
         rpc.return_value = dict(ok=True, references=[found] if lookup else [])
         ctx.world_state.side_effect = lambda *a, **kw: actions.PhysicsActions.world_state(ctx, *a, **kw)
-        result = actions.PhysicsActions.shared_world_differences(ctx)
+        result = differing(actions.PhysicsActions.shared_world_rows(ctx))
         return result, ctx
 
     def test_a_drawn_wall_under_the_persistent_cell_is_compared_by_id_on_either_game(self):
@@ -700,7 +693,7 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(actions.PhysicsActions.world_state(ctx, "", [10]), {})
         ctx.sample_worlds.return_value = ({1: dict(cell=1)}, {2: dict(cell=2)}, [], [])
         with self.assertRaises(Inconclusive):
-            actions.PhysicsActions.shared_world_differences(ctx)
+            actions.PhysicsActions.shared_world_rows(ctx)
 
     def test_event_timeout_keeps_order_and_both_sides_without_rereading(self):
         ctx = context()

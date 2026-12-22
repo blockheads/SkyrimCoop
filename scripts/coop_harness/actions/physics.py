@@ -34,11 +34,13 @@ from ..evidence import check, observing, require_reading, sample, until
 from ..comparisons import (
     CreatedKey,
     describe_world_differences,
+    differing,
     first_body,
     near,
     persistent_static,
     reference_differences,
     world_differences,
+    world_rows,
 )
 from ..utilities import log
 from ..objects import FlightTrace
@@ -465,8 +467,8 @@ class PhysicsActions:
             return host, guest, host_again, guest_again
 
 
-    def shared_world_differences(ctx, idle_samples=IDLE_SAMPLES, awake=None, loosened=None):
-        """world_differences over the cells both games have loaded (the exterior grids around two players differ)."""
+    def shared_world_rows(ctx, idle_samples=IDLE_SAMPLES):
+        """world_rows over the cells both games have loaded (the exterior grids around two players differ)."""
         worlds = ctx.sample_worlds(idle_samples)
         cells = {r["cell"] for r in worlds[0].values()} & {r["cell"] for r in worlds[1].values()}
         if not cells:
@@ -483,8 +485,7 @@ class PhysicsActions:
         guest.update(persistent_statics(ctx, "client", worlds[1], host))
         # A chest the guest has open is compared item for item (it cannot say which, so all are).
         chests_open = "ContainerMenu" in ((ctx.game("client").read_status() or {}).get("menus") or [])
-        return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], awake=awake,
-                                 loosened=loosened, chests_open=chests_open)
+        return world_rows(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], chests_open)
 
 
     def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE, host_moving=False):
@@ -493,19 +494,23 @@ class PhysicsActions:
         in both games, then is compared the same way. One still awake after `settle` seconds fails as still moving.
         host_moving (a scene Skyrim itself keeps in motion, asked for by the scenario): one still awake on the host
         then is listed in ctx.not_compared instead; awake on the guest only, or asleep and apart, still fails.
-        ctx.loosened: the references the last reading let pass only because no game moved them."""
+        ctx.loosened: the references the last reading compared loosely, each with the reason."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
         ctx.not_compared, ctx.loosened = [], []
+
+        def read(**options):
+            rows = ctx.shared_world_rows(**options)
+            ctx.loosened = [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
+            return differing(rows), {row.label: row.awake for row in rows}
+
         try:
-            awake = {}
-            quick = ctx.shared_world_differences(idle_samples=0, awake=awake, loosened=ctx.loosened)
+            quick, awake = read(idle_samples=0)
             start = time.monotonic()
             streaks, held = bodies.settling(quick, known, awake, {}, start, first=True)
             while streaks or held:
                 for ref in held:
                     seen[ref].append(awake.get(ref, (False, False)))
-                awake, ctx.loosened = {}, []
-                current = ctx.shared_world_differences(awake=awake, loosened=ctx.loosened)
+                current, awake = read()
                 readings.append(current)
                 now = time.monotonic()
                 streaks, held = bodies.settling(current, known, awake, streaks, now, was_held=held)
