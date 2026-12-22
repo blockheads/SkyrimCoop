@@ -86,10 +86,8 @@ struct FakeDeath final : DeathPort
             copies.player->state.dead = true;
             copies.player->state.health.current = 0;
             // KillImpl 37896 empties every magic slot and the voice (38768, 38770, 38902, 38904).
-            auto& hands = copies.player->hands;
-            for (auto* magic : {&hands.leftSpell, &hands.rightSpell, &hands.voice})
-                if (!KeepHands(true, true))
-                    *magic = 0;
+            if (auto& hands = copies.player->hands; !KeepHands(true, true))
+                hands.leftSpell = hands.rightSpell = hands.voice = 0;
         }
     }
     void HoldReload(bool aHold) override
