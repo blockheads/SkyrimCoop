@@ -786,6 +786,11 @@ class PartyDeeds(unittest.TestCase):
         self.assertEqual([c.args[1] for c in self.ctx.console_on.call_args_list][:2],
                          ["0000004D.setallowflying 0", "0000004D.enable"])
 
+    def test_a_dragon_that_was_not_placed_is_inconclusive(self):
+        self.ctx.script_answer.return_value = None
+        with self.assertRaisesRegex(Inconclusive, "PlaceAtMe placed no dragon"), dragon_souls.grounded_dragon(self.ctx):
+            pass
+
     def test_a_dragon_that_never_dies_fails_at_its_death_and_is_cleared_away(self):
         with self.assertRaisesRegex(Failure, "the dragon dies.*4D dead False"):
             self.dragon(dies=False)

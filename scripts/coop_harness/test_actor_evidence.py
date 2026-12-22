@@ -27,7 +27,6 @@ def offline():
 
 class SpawnStaging(unittest.TestCase):
     def test_a_base_given_as_a_number_is_placed_by_its_hex_form_id(self):
-        # dragon-soul-reaches-party: ENC_DRAGON = 0x1CA03 went to the console as 117251, "Item '117251' not found".
         from .actions import actors as staging
         for base in (0x1CA03, "0001CA03"):
             ctx = Mock()

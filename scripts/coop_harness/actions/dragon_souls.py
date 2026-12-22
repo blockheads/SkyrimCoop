@@ -17,8 +17,10 @@ from ..evidence import check, until
 def grounded_dragon(ctx):
     """One dragon on the host, gone again afterwards. Skyrim puts off a flying dragon's death until it
     lands, so this one is placed disabled and grounded before its AI first runs."""
-    npc = ctx.script_answer("host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True],
-                            on=0x14)["form"]
+    placed = ctx.script_answer("host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
+    if not placed:
+        raise Inconclusive("PlaceAtMe placed no dragon")
+    npc = placed["form"]
     try:
         beast = Dragon(ctx, npc)
         for order in ("setallowflying 0", "enable"):
