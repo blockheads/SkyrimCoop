@@ -24,11 +24,6 @@ def ready(row):
     return differences(row, {"fade_state": 0}, "horse ")
 
 
-def offered(row):
-    """Skyrim's own test before a ride (38706). It drops a press on a horse that fails it."""
-    return differences(row, {"player_can_ride": True}, "horse ")
-
-
 def link_problems(row):
     return differences(row, dict(sit=3, riding=True, changing=False, ridden=True))
 
