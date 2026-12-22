@@ -4,6 +4,7 @@ from .source_tags import all_tags
 import argparse
 import contextlib
 import json
+import os
 import random
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from .common import (
     BOOT_OPTIONS,
     CLIENT_USER,
     HISTORY_FILE,
+    KILL_MOVES_VICTIMS,
     ROOT,
     TEST_HOME,
     TEST_ITEMS,
@@ -173,7 +175,7 @@ class Runner:
         directory = directory or result.directory
         flow = ctx.registry.get(result.name)
         partial = flow and flow.rounds and not result.rounds
-        complete = flow and (not flow.rounds or [r["name"] for r in result.rounds] ==
+        complete = flow and not os.getenv(KILL_MOVES_VICTIMS) and (not flow.rounds or [r["name"] for r in result.rounds] ==
                              [part.name for part in ctx.registry.required_launches(flow)])
         entry = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),

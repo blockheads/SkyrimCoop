@@ -606,9 +606,7 @@ class KillMoves(unittest.TestCase):
         self.assertEqual(len(combat.ragdoll_problems(rows, settled=True)), 4)
         self.assertTrue(combat.ragdoll_problems({"": [], "client": []}))
 
-    def test_plain_swing_and_crossed_death_are_distinct(self):
-        self.assertTrue(combat.strict_pair(dict(action=None, problems=[])))
-        self.assertFalse(combat.strict_pair(dict(action="pa_Test", problems=[])))
+    def test_a_crossed_exchange_has_exactly_one_winner(self):
         self.assertFalse(death.one_winner({"": True, "client": False}))
         for down in (True, False):
             self.assertTrue(death.one_winner({"": down, "client": down}))

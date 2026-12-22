@@ -2,6 +2,7 @@
 import copy
 import io
 import json
+import os
 from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from .common import KILL_MOVES_VICTIMS
 from .errors import Inconclusive, TestFailure
 from .evidence import sample
 from .fixtures import Fixtures
@@ -269,6 +271,9 @@ class Batch(unittest.TestCase):
         self.ctx._loaded_harness = None  # a new process
         self.run_case(shuffle=True)
         self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
+        with patch.dict(os.environ, {KILL_MOVES_VICTIMS: "wolf"}):  # a partial run
+            self.run_case(shuffle=True)
+        self.assertFalse(self.history()[-1]["gate_eligible"])
         self.ctx.checkout_dirty.return_value = True
         self.ctx._loaded_harness = None
         self.run_case(shuffle=True)

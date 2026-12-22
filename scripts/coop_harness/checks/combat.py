@@ -415,10 +415,6 @@ def both_dead(rows):
     return [p for game, dead in rows.items() for p in expected(dead, True, f"[{game or 'host'}] victim dead")]
 
 
-def strict_pair(report):
-    return ([] if report["action"] else ["no paired action"]) + report["problems"]
-
-
 def drag_started(row):
     if number(row.get("dragged"), "dragged") >= 5:
         return []

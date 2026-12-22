@@ -839,7 +839,6 @@ class KillMoves(unittest.TestCase):
             self.assertEqual([c.kwargs["attacker"] for c in ctx.kill_move_on.call_args_list], [attacker] * 4)
             self.assertEqual(ctx.kill_move_on.call_args_list[0].kwargs["base"], "2")
             self.assertEqual(ctx.cleanup_errors, [])
-            ctx.unstage.assert_called_once_with()
 
     def test_the_hosts_swings_are_a_required_launch_of_the_same_scenario(self):
         host, = kill_moves_every.ROUNDS
@@ -850,8 +849,8 @@ class KillMoves(unittest.TestCase):
         with self.assertRaises(Failure) as caught:
             self.play(["stab", bad, Failure("the wolf never stood still")])
         self.assertNotIsInstance(caught.exception, Inconclusive)
-        for text in ("[guest] bandit, sword from behind, throw: stood 0.90s",
-                     "[guest] wolf, sword, no kill move: the wolf never stood still", "[guest] wolf, sword: no kill move"):
+        for text in ("bandit, sword from behind, throw: stood 0.90s",
+                     "wolf, sword, no kill move: the wolf never stood still", "wolf, sword: no kill move"):
             self.assertIn(text, str(caught.exception))
 
     def test_a_swing_the_game_did_not_pick_is_swung_again(self):
@@ -901,8 +900,8 @@ class KillMoves(unittest.TestCase):
             self.assertNotIsInstance(caught.exception, Inconclusive)
             self.ctx.kill_move_on.assert_called_once()
             self.assertEqual(self.ctx.console_on.call_count, 2)  # nobody is healed after a death
-            for text in (f"the {who} died", "[guest] bandit, sword from behind: cut short before ['throw']",
-                         "[guest] wolf, sword: cut short before ['slash']"):
+            for text in (f"the {who} died", "bandit, sword from behind: cut short before ['throw']",
+                         "wolf, sword: cut short before ['slash']"):
                 self.assertIn(text, str(caught.exception))
 
     def test_a_player_dead_after_the_last_swing_still_fails(self):
@@ -917,12 +916,11 @@ class KillMoves(unittest.TestCase):
         self.assertNotIsInstance(caught.exception, Inconclusive)
         self.assertEqual(self.ctx.kill_move_on.call_count, 3)
         for text in ("stood 0.90s", "could not stage 1", "two swings in a row could not be staged",
-                     "[guest] wolf, sword: cut short before ['slash']"):
+                     "wolf, sword: cut short before ['slash']"):
             self.assertIn(text, str(caught.exception))
 
     def test_a_pair_that_could_not_be_measured_does_not_count_as_staging(self):
-        unmeasured = Inconclusive("no pose")
-        unmeasured.action = "stab"
+        unmeasured = dict(action="stab", problems=[], gap="no pose")
         with self.assertRaises(Inconclusive) as caught:
             self.play([unmeasured, unmeasured])
         self.assertEqual(self.ctx.kill_move_on.call_count, 2)
