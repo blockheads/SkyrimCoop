@@ -78,6 +78,7 @@ def late_save_sources():
 OLD_DLL_NAME = "SkyrimTogetherClient.dll"
 CGROUP_ROOT = Path("/sys/fs/cgroup/skyrimcoop-pack")
 
+from .pair_reuse import footprint, game_readings
 from .game import main_menu_ready, player_loaded, playing_as
 from .utilities import (
     atomic_write,
@@ -1306,21 +1307,11 @@ class Runtime:
 
     def report_game_memory(ctx):
         """Prints each of this pair's games' memory (resident + swapped) and warns when a restart is due."""
-        sizes = []
-        for status in [Path(f"/proc/{pid}/status") for game in ctx.games for pid in ctx.prefix_processes(_game=game)]:
-            try:
-                if "SkyrimSE.exe" not in (status.parent / "cmdline").read_bytes().decode(errors="replace"):
-                    continue
-                fields = dict(line.split(":", 1) for line in status.read_text().splitlines() if ":" in line)
-            except OSError:
-                continue
-            kb = sum(int(fields.get(key, "0 kB").split()[0]) for key in ("VmRSS", "VmSwap"))
-            if kb > 100 * 1024:  # not the launcher stubs that share the name
-                sizes.append(kb // 1024)
+        sizes = sorted(footprint(game) >> 20 for game in game_readings(ctx).values() if "pid" in game)
         if not sizes:
             return
-        print("Game memory: " + ", ".join(f"{mb}MB" for mb in sorted(sizes)))
-        if max(sizes) > GAME_MEMORY_LIMIT_MB:
+        print("Game memory: " + ", ".join(f"{mb}MB" for mb in sizes))
+        if sizes[-1] > GAME_MEMORY_LIMIT_MB:
             print(f"WARNING: a game is over {GAME_MEMORY_LIMIT_MB}MB from hot reloads; restart them "
                   f"(`stop`, then `duo --keep-running`)")
 
