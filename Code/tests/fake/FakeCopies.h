@@ -201,7 +201,7 @@ struct FakeCopies final : CopyPort
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     [[nodiscard]] bool Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait) override;
     std::vector<uint64_t> ownerWaits;
-    std::vector<std::pair<uint64_t, uint64_t>> lateAges; // a late copy's age when last checked, and when shown
+    std::vector<uint64_t> lateAges;
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;

@@ -219,7 +219,7 @@ bool FakeCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait
     if (!aWait.reason.empty())
     {
         warnings.emplace_back(aWait.reason);
-        lateAges.push_back({aWait.lastAge, aWait.age});
+        lateAges.push_back(aWait.age);
     }
     if (aWait.ownerAway)
         ownerWaits.push_back(aWait.ownerAway);

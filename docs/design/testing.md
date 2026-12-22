@@ -184,13 +184,7 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
 - The [runner](../../scripts/coop_harness/runner.py) checks `unverified_callers` and
   `copy_waits.timeouts` on both games. A nonzero counter fails the run. An absent
   counter makes it inconclusive. Both outcomes exit nonzero.
-  One late pose is noted instead: an outdoor NPC that its first overdue check found with the player already indoors.
-  `Copies::Reveal` looks at every hidden copy on each of its checks and shows it at the first overdue one. The log line
-  tells the copy's age now and at the previous check, whether its model was still hidden, NPC or player, and both cells
-  now. It does not tell where the player was at the previous check. The note needs a previous check above zero and
-  under one second, a hidden NPC outside, the player inside, and a line for every counted reveal. Anything else,
-  a missing or zero age or cell included, fails as before. No length of load or frame is allowed for.
-  A late pose is also noted when the copy waited for its turn in Skyrim's file line, which starts at most one load per
+  A late pose is noted instead when the copy waited for its turn in Skyrim's file line, which starts at most one load per
   update ([engine note](../re/systems/animation-file-loads.md)). `clip_waits` gives each copy's ask and finish, and
   when it was ready: it had played all that was due and one graph job held the rest. The copy's last wait is taken off,
   and the rest must fit in one second from being in place to ready. A copy that never asked, was never ready, asked late

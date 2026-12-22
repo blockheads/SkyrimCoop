@@ -398,7 +398,7 @@ TEST_CASE_METHOD(Reveal, "A drawn copy fitted off this player stays drawn and re
     CHECK(film.back() == spot);
 }
 
-TEST_CASE_METHOD(Reveal, "A late copy tells its age now and when it was last looked at",
+TEST_CASE_METHOD(Reveal, "One long frame of a load takes at most 100 ms of a copy's second",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
     GuardOnFarm();
@@ -409,7 +409,7 @@ TEST_CASE_METHOD(Reveal, "A late copy tells its age now and when it was last loo
     CHECK(awayActors.lateAges.empty());
     PlayFor(500);
     CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(awayActors.lateAges == std::vector<std::pair<uint64_t, uint64_t>>{{1896, 1900}});
+    CHECK(awayActors.lateAges == std::vector<uint64_t>{1900});
 }
 
 TEST_CASE_METHOD(Reveal, "An NPC reported from an unloaded place keeps the one-second deadline",

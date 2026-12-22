@@ -265,12 +265,11 @@ struct FirstFrameClock
     uint64_t running{}; // the game's running time since then, what the deadline counts
 };
 
-// A copy on its way to the screen: what it still lacks, its model's age now and when last looked at.
+// A copy on its way to the screen: what it still lacks and its model's age.
 struct FirstFrameWait
 {
     std::string_view reason;
     uint64_t age{};
-    uint64_t lastAge{};
     uint64_t ownerAway{}; // how long it waited for its owner to arrive from another place
 };
 

@@ -3,8 +3,7 @@ import unittest
 
 from .checks import reveals as rules
 
-UNSEEN = "(1305 ms after its model, 420 ms when last checked, hidden NPC, outside 9712, the player inside 133C6)"
-INSIDE = "(1010 ms after its model, 960 ms when last checked, hidden NPC, inside 133C6, the player inside 133C6)"
+TOLD = "(1010 ms after its model)"
 
 
 def reveal(when, reason="pose", told="", copy="FF000D00"):
@@ -36,38 +35,9 @@ class LateReveals(unittest.TestCase):
                 self.assertEqual(late, [] if excused else [f"{copy} after {reason}"])
                 self.assertEqual([f"{when - 12_000:+d} ms from resume" in note for note in notes], [True] * excused)
 
-    def test_an_outdoor_npc_whose_second_ran_out_behind_an_interior_door_is_noted(self):
-        self.assertEqual(self.judge(reveal(11_000, told=UNSEEN), reveal(11_000, told=UNSEEN, copy="FF000D01")),
-                         (["guest's player had gone inside before 2 outdoor NPCs could be shown unposed: FF000D00, FF000D01"], []))
-        for name, old, new in (
-                ("both outdoors", "player inside 133C6", "player outside 9712"),
-                ("both indoors", "outside 9712", "inside 133C6"),
-                ("going out", "outside 9712, the player inside 133C6", "inside 133C6, the player outside 9712"),
-                ("no cell for the copy", "outside 9712", "nowhere"),
-                ("no cell for the player", "inside 133C6", "nowhere"),
-                ("a zero cell for the copy", "outside 9712", "outside 0"),
-                ("a zero cell for the player", "inside 133C6", "inside 0"),
-                ("no previous check told", ", 420 ms when last checked", ""),
-                ("a player's copy", "hidden NPC", "hidden player"),
-                ("seen before", "hidden NPC", "visible NPC"),
-                ("an earlier overdue check", "420 ms when", "1000 ms when"),
-                ("no check since its model", "420 ms when", "0 ms when"),
-                ("not overdue", "1305 ms after", "999 ms after"),
-                ("no details", UNSEEN, "")):
-            with self.subTest(name):
-                self.assertIn(old, UNSEEN)
-                self.assertEqual(self.judge(reveal(11_000, told=UNSEEN.replace(old, new))), ([], ["FF000D00 after pose"]))
-        for reason in ("position", "state", "build"):
-            with self.subTest(reason):
-                self.assertEqual(self.judge(reveal(11_000, reason, UNSEEN)), ([], [f"FF000D00 after {reason}"]))
-        # A reveal the log lost leaves the whole count unexplained.
-        self.assertEqual(self.judge(reveal(11_000, told=UNSEEN), count=2)[1], ["FF000D00 after pose", "one no longer in the log"])
-        outside = reveal(11_000, told=UNSEEN.replace("player inside", "player outside"), copy="FF000D01")
-        self.assertEqual(self.judge(reveal(11_000, told=UNSEEN), outside)[1], ["FF000D01 after pose"])
-
     def test_a_copy_kept_waiting_by_the_engines_file_line_is_noted_and_our_own_delay_still_fails(self):
         good = dict(copy=0xFF000D00, asked=10_100, finished=11_200, ready=11_250, ahead=14, served=20, updates=24, passed_over=1)
-        late = reveal(11_010, told=INSIDE)
+        late = reveal(11_010, told=TOLD)
         self.assertEqual(self.judge(late, waits=[good]), (["guest had 1 late copies ready within a second of their own time, "
                                                            "after waiting in Skyrim's file line: FF000D00 1100 ms"], []))
         self.assertEqual(rules.describe_waits([late], [good, dict(good, ready=0)]), [
@@ -91,7 +61,7 @@ class LateReveals(unittest.TestCase):
                 self.assertEqual(self.judge(late, waits=waits), ([], ["FF000D00 after pose"]))
         for reason in ("position", "state", "build"):
             with self.subTest(reason):
-                self.assertEqual(self.judge(reveal(11_010, reason, INSIDE), waits=[good]), ([], [f"FF000D00 after {reason}"]))
+                self.assertEqual(self.judge(reveal(11_010, reason, TOLD), waits=[good]), ([], [f"FF000D00 after {reason}"]))
 
 
 if __name__ == "__main__":
