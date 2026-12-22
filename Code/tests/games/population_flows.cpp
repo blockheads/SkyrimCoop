@@ -1146,6 +1146,34 @@ TEST_CASE_METHOD(PlaybackGames, "A forced greeting on the host keeps its guest a
     CHECK(homeActors.CurrentScene(second.actor) == 0);
 }
 
+TEST_CASE_METHOD(Inn, "A conditional alias fill skips a guest player's copy as a scene spectator",
+                 "[ai][scene][copies][quests][req:party/who-the-player-is:R6]")
+{
+    constexpr uint32_t spectatorScene = 0x50CE6;
+    constexpr uint32_t kBystanderForm = 0x13487;
+    constexpr SubjectId kBystander{kBystanderForm};
+
+    awayActors.player = Dressed(second);
+    Scan();
+    REQUIRE(homeActors.created.at(second.actor) == CopyKind::Player);
+
+    // Host kills the nearby NPC (as in WIDragonKilled 0x50CE3), leaving only the host's own player and the guest's
+    // copy nearby. Conditional/closest-match alias fill (25160) must skip both players and cast no spectator.
+    homeActors.Kill(kOrgnar);
+    Scan();
+    const std::array soloCandidates{first.actor, kInnkeeper, second.actor};
+    CHECK(homeActors.FillConditionalScene(spectatorScene, first.actor, soloCandidates) == SubjectId{});
+    CHECK(homeActors.CurrentScene(second.actor) == 0);
+
+    // When a real living NPC bystander is present, the same fill skips both players and casts the NPC.
+    homeActors.population->push_back({kBystanderForm, 23, Dressed({})});
+    Scan();
+    const std::array withBystander{first.actor, second.actor, kBystander};
+    CHECK(homeActors.FillConditionalScene(spectatorScene, first.actor, withBystander) == kBystander);
+    CHECK(homeActors.CurrentScene(second.actor) == 0);
+    CHECK(homeActors.localScene[kBystander] == spectatorScene);
+}
+
 TEST_CASE_METHOD(Inn, "Race previews stay private and the latest finished face waits for a save",
                  "[copies][copy-looks][req:general/same-on-every-game:R4]")
 {

@@ -154,6 +154,18 @@ struct FillAliases : Detour<25048>
     }
 };
 
+// 25160 is the shared candidate visitor for conditional/closest-match/linked-ref alias fills (25063).
+// Skyrim skips g_thePlayer here and returns 1 (kContinue); skip player copies the same way.
+struct AliasCandidate : Detour<25160>
+{
+    static uint32_t Hook(void* apVisitor, TESObjectREFR* apCandidate)
+    {
+        if (apCandidate && s_calls.aliasCandidate && !s_calls.aliasCandidate(apCandidate))
+            return 1;
+        return Real(apVisitor, apCandidate);
+    }
+};
+
 struct EnsureStarted : Detour<25003>
 {
     static bool Hook(TESQuest* apQuest, bool* apStarted, bool aNow)
@@ -292,6 +304,7 @@ Initializer s_quests([] {
     Install<SetStage>();
     Install<UpdateCount>();
     Install<FillAliases>();
+    Install<AliasCandidate>();
     Install<Stage>();
     Install<Build>();
     Install<Visit>();

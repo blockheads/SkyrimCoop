@@ -4,6 +4,7 @@
 #include <copy/rules/Representation.h>
 #include <fake/FakeCopies.h>
 #include <kill_moves/PairCallbacks.h>
+#include <quests/rules/Journal.h>
 #include <utility>
 
 namespace Coop::Tests
@@ -28,6 +29,29 @@ void FakeCopies::BeginGuest()
     guest = true;
     for (const auto form : localModels)
         UpdateModel(form);
+}
+
+SubjectId FakeCopies::FillConditionalScene(uint32_t aScene, SubjectId aLocalPlayer,
+                                           std::span<const SubjectId> aCandidates)
+{
+    for (const auto id : aCandidates)
+    {
+        bool dead{};
+        if (const auto it = actors.find(id); it != actors.end())
+            dead = it->second.state.dead;
+        else if (population)
+            if (const auto npc = std::ranges::find(*population, static_cast<uint32_t>(id), &NpcObservation::form);
+                npc != population->end() && npc->actor)
+                dead = npc->actor->state.dead;
+        if (dead)
+            continue;
+        const bool playerCopy = created.contains(id) && created.at(id) == CopyKind::Player;
+        if (!AliasFillCandidate(id == aLocalPlayer, playerCopy))
+            continue;
+        localScene[id] = aScene;
+        return id;
+    }
+    return {};
 }
 
 bool FakeCopies::StartModel(uint32_t aForm)

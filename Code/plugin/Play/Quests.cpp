@@ -1,6 +1,8 @@
 #include <Intercepts/Quests.h>
 #include <Play/Inputs.h>
 #include <Play/Quests.h>
+#include <PlayerCharacter.h>
+#include <adapters/Actors/ActorCopies.h>
 #include <adapters/Quests/Journal.h>
 #include <adapters/Quests/Story.h>
 #include <game/GameInput.h>
@@ -11,6 +13,8 @@ namespace Coop::Runtime
 {
 namespace
 {
+const Native::ActorCopies* s_actors{};
+
 std::shared_ptr<QuestInput> HostInput()
 {
     const auto game = ActionInput();
@@ -43,6 +47,14 @@ bool RefuseWrite(uint32_t aQuest)
 {
     const auto game = ActionInput();
     return StageFor(aQuest, Native::Journal::Replaying(), game ? game->quests.load() : nullptr) == StageAction::Withhold;
+}
+
+bool AliasCandidate(const TESObjectREFR* apRef)
+{
+    if (!apRef || apRef->formType != Actor::Type)
+        return true;
+    const auto* actor = static_cast<const Actor*>(apRef);
+    return AliasFillCandidate(actor == PlayerCharacter::Get(), s_actors && s_actors->PlayerCopy(actor));
 }
 
 bool Stage(const TESQuestStageEvent& aEvent)
@@ -143,9 +155,10 @@ QuestPort& QuestJournal(Native::ActorCopies& aActors)
     return journal;
 }
 
-void ConnectQuests()
+void ConnectQuests(const Native::ActorCopies& aActors)
 {
-    Hooks::SetQuestCallbacks({&Changed, &QuestMoved, &Objective, &Stage, &RefuseWrite, &Reference, &Location,
-                              &Queued, &Visit});
+    s_actors = &aActors;
+    Hooks::SetQuestCallbacks({&Changed, &QuestMoved, &Objective, &Stage, &RefuseWrite, &AliasCandidate, &Reference,
+                              &Location, &Queued, &Visit});
 }
 } // namespace Coop::Runtime

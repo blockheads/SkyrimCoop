@@ -86,6 +86,11 @@ bool NewlyFilled(const QuestRole& aRole, const RoleAddress& aHere, const RoleAdd
     return aRole.kind == RoleKind::Reference && aHere.handle && (!apShown || *apShown != aHere);
 }
 
+bool AliasFillCandidate(bool aLocalPlayer, bool aPlayerCopy) noexcept
+{
+    return !aLocalPlayer && !aPlayerCopy;
+}
+
 namespace
 {
 bool ValidText(const QuestText& aText)

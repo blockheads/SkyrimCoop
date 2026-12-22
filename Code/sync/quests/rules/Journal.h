@@ -35,6 +35,9 @@ enum class JournalCopy : uint8_t
 [[nodiscard]] QuestRole NameRole(QuestRole aRole, ActorLife aActor, ObjectId aObject);
 // A role shown on a reference for the first time. An actor's alias runs its AI, which stays with the host.
 [[nodiscard]] bool NewlyFilled(const QuestRole& aRole, const RoleAddress& aHere, const RoleAddress* apShown);
+// Conditional/closest-match alias fills (25160) skip the local player (g_thePlayer).
+// A guest player's copy represents a player, never an NPC fill candidate.
+[[nodiscard]] bool AliasFillCandidate(bool aLocalPlayer, bool aPlayerCopy) noexcept;
 
 [[nodiscard]] FinishNotice FinishJournal(uint16_t aNow, uint16_t aAfter, bool aSnapshot);
 } // namespace Coop
