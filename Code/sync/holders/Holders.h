@@ -37,7 +37,7 @@ class Holders
     };
     void Send(const CopyView& aView, std::span<const ActorSource> aSources, const CreatedContainers& aCreated);
     void Present(const CopyView& aView, const CreatedContainers& aCreated);
-    void Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed, bool aSameReference = false);
+    void Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed, bool aSameReference);
     void CheckList(Replica& aRow, const HolderTarget& aTarget, const HolderRead& aSeen);
     [[nodiscard]] ItemId PresentBinding(const CopyView& aView, const CreatedContainers& aCreated);
     std::set<ObjectId> m_births;

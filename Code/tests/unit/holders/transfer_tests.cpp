@@ -592,8 +592,8 @@ TEST_CASE("A closed chest takes the result of this game's own press",
     const CopyView view;
     const HolderTarget open{{SubjectId{0xC2CE4}}, 0xC2CE4, 40};
     const HolderTarget took{{SubjectId{0xC2CE8}}, 0xC2CE8, 41};
-    CHECK(ShowContents(open.id, open, view));
-    CHECK_FALSE(ShowContents(took.id, open, view));
+    CHECK(ShowContents(open.id, open, view, {}));
+    CHECK_FALSE(ShowContents(took.id, open, view, {}));
     // journey-dungeon-trip 20261220-054700: Take All closed the menu before the host's result arrived.
     CHECK(ShowContents(took.id, std::nullopt, view, took));
     CHECK(ShowContents(took.id, open, view, took));

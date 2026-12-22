@@ -99,7 +99,7 @@ struct BodyView
 {
     BodyRead read{{{SubjectId{92}}, ActionId{4}, 1000, BodyPhase::Loose, {SubjectId{10}}, {{{3, 0, 0}}}}, 1};
     BodyTrack track{read.sample, PlayerId{1}, true};
-    BodyFrameFacts frame{PlayerId{2}, false, false, 1100, 1};
+    BodyFrameFacts frame{.here = PlayerId{2}, .now = 1100, .model = 1, .fresh = true};
 
     [[nodiscard]] BodyPlan Plan(BodyWatch aWatch, bool aKnown = true) const
     {
@@ -337,7 +337,7 @@ TEST_CASE_METHOD(BodyView, "A settling rest accepts a push off it only once this
                  "[physics][rest][req:features/physics:R1]")
 {
     // push_mixed 20261221-032028, 045212 (38.4 u), 071704 (14.6 u): a rest closing a pose this game was already on.
-    auto rest = track.latest;
+    const auto rest = track.latest;
     auto away = rest;
     away.parts.front().position.x += 50.f;
 

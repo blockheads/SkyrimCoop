@@ -808,7 +808,9 @@ TEST_CASE_METHOD(ActorGames, "A copy's name, magicka and mid-sheathe faults are 
     Settle();
     auto& copy = away.actors.at(guard.actor);
     const auto key = copy.key;
-    const auto compare = [&] { return DecideBuild(world, guard, &target, key, away.Observe(world, guard.actor)); };
+    const auto compare = [&] {
+        return DecideBuild(world, guard, &target, key, away.Observe(world, guard.actor), false, CopyKind::Player);
+    };
     REQUIRE(compare() == BuildStep::Ready);
     SECTION("A name from a different roll")
     {

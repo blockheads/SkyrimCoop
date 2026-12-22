@@ -75,21 +75,21 @@ TEST_CASE("A stationary grip refreshes after packet loss and rejects invalid ori
     const ActionId action{33};
     const LooseItem item{id, StackKey{ItemId{5}}, true, Grip{writer, action}, Pose{id, action, 4}};
     Pose read{id, {}, 0, 1, 2, 3};
-    const auto first = NextSample(&item, writer, read, {});
+    const auto first = NextSample(&item, writer, read, {}, 0, 0);
     REQUIRE(first);
     CHECK(first->action == action);
     CHECK(first->tick == 5);
-    CHECK_FALSE(NextSample(&item, writer, read, first, 249));
-    CHECK(NextSample(&item, writer, read, first, 250));
+    CHECK_FALSE(NextSample(&item, writer, read, first, 249, 0));
+    CHECK(NextSample(&item, writer, read, first, 250, 0));
     read.rotation = {1, 0, 0, 0};
-    const auto turned = NextSample(&item, writer, read, first);
+    const auto turned = NextSample(&item, writer, read, first, 0, 0);
     REQUIRE(turned);
     CHECK(turned->tick == 6);
-    CHECK_FALSE(NextSample(&item, PlayerId{3}, read, first));
+    CHECK_FALSE(NextSample(&item, PlayerId{3}, read, first, 0, 0));
     read.rotation = {0, 0, 0, 0};
-    CHECK_FALSE(NextSample(&item, writer, read, first));
+    CHECK_FALSE(NextSample(&item, writer, read, first, 0, 0));
     read.rotation = {0, 0, 0, 2};
-    CHECK_FALSE(NextSample(&item, writer, read, first));
+    CHECK_FALSE(NextSample(&item, writer, read, first, 0, 0));
 }
 
 TEST_CASE("A hand remembers the last press even when it is empty", "[physics][req:general/once:R1]")

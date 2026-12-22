@@ -17,8 +17,8 @@ enum class HandStep : uint8_t
                                                bool aDragging = false);
 // A held pose's tick is the writer's frame time (aNow), strictly increasing in one grip. A grant starts at 0.
 [[nodiscard]] std::optional<Pose> NextSample(const LooseItem* apItem, PlayerId aHere, Pose aPosition,
-                                             const std::optional<Pose>& aLast, uint64_t aElapsedMs = 0,
-                                             uint64_t aNow = 0);
+                                             const std::optional<Pose>& aLast, uint64_t aElapsedMs,
+                                             uint64_t aNow);
 [[nodiscard]] bool AcceptPose(const LooseItem* apItem, PlayerId aWriter, const Pose& aPose);
 // A pose of the hand while its claim waits for the grant, if it moved or a refresh is due.
 [[nodiscard]] bool KeepEarly(const EarlyHold& aEarly, const Pose& aPosition, uint64_t aNow);

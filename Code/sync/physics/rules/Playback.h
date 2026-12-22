@@ -26,8 +26,7 @@ inline constexpr float kExactAngle = 0.001f;
 // Joints that pull a group off its pose: a dead ragdoll, a loose group (a container's ragdoll). Never a living actor.
 [[nodiscard]] bool JointedGroup(const BodySample& aSample);
 [[nodiscard]] BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst,
-                                    bool aRest, bool aPlaced, uint64_t aElapsed,
-                                    bool aFinal = false);
+                                    bool aRest, bool aPlaced, uint64_t aElapsed, bool aFinal);
 // Whether a grip's hold plays a body now: the holder's own, or another game's from its first pose shown here. Before
 // that a copy keeps playing its body's record: nothing else holds it up (pile_carry_release, physics.md).
 [[nodiscard]] bool PlaysHold(bool aHeld, bool aHeldHere, bool aShown, bool aPlaying) noexcept;

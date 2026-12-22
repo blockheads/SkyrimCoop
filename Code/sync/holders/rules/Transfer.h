@@ -37,7 +37,7 @@ struct ContentsTarget
                                                             std::span<const ActorSource> aSources);
 // A chest's shared contents apply while it is open here, or after its menu closed to the chest this game pressed on.
 [[nodiscard]] bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView,
-                                const std::optional<HolderTarget>& aTook = {});
+                                const std::optional<HolderTarget>& aTook);
 // The host sends a chest's new contents to a viewer when they changed or it asks, and to the player whose own
 // press changed them even once its menu has closed.
 enum class GiftReady : uint8_t
