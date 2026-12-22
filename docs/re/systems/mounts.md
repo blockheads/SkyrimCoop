@@ -9,7 +9,8 @@ branch journal `docs/re/journal/1.7.104/agent-horse-riding.tsv` records each rea
 Actor::InitiateMountPackage (37905)            hooked: MountEvent (an own rider) -> a ride's HoldRequest, once started
   returns false for a refusal and for the at-once attach; true for the package
   mount null -> the rider's ExtraHorse (0x7B, 12033), else FindNearbyFreeHorse (38045)
-  Character::CanRide (38706) gates
+  Character::CanRide (38706) gates: false with the rider in midair or getting on or off; with the mount flying, dead,
+    about to be killed or ridden; past 3000 units; or with the player's 0xBEC bit 0x40
   low-process rider: MountInteraction (40345) attached at once (41532), no package   <- Actor::PutOnMount does this
   else: mount package (type 41), flags2 kGettingOnOffMount (8) on both, deferred kill on both
 the clip: PairedStopHandler (42868, sit state 2 -> 3); MountDismountEndHandler (42881) clears kGettingOnOffMount
@@ -70,6 +71,7 @@ ActivateHandler (42420) -> PlayerCharacter::ActivatePickRef (40548)
        ridden by another  -> nothing
 ```
 
+- The press acts on release, and does nothing at all while any menu's show message waits in the UI queue (82168).
 - A rider aiming at an NPC or another player activates that, and stays on: a scenario's rider looks clear first
   (`get_off`).
 - A copy runs no mount or dismount package, so `InitiateMountPackage` or `Dismount` on a copy leaves

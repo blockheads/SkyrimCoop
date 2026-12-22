@@ -665,8 +665,8 @@ Found by the 2026-11-08 playtest: the guest's crosshair never took Lucan's copy 
 
 A seated actor is picked only through its layer 33 bodies: 40063 turns its capsule's collision off (0x8000), which keeps
 the capsule out of the pick's cast (78553), and puts the bodies in instead. Measured on the duo (Lucan leaning, `ragdoll` readout): the
-host's Lucan had 18 keyframed bodies in the world; his copy on the guest had none, and no copy has any (they run no AI,
-so never 39912). Copies mirrored only the capsule's 0x8000 (`actor-movement.md`, "A copy in furniture"). Now a copy's
+host's Lucan had 18 keyframed bodies in the world; his copy on the guest had none (no AI, so 39912 never ran the
+entry). Copies mirrored only the capsule's 0x8000 (`actor-movement.md`, "A copy in furniture"). Now a copy's
 bodies and graphs mirror its owner's the same way: each movement snapshot carries `BodiesLayer` (the layer the owner's own
 bodies are on in the world, 0 when out of it: `Actor::BodiesLayer`) and `GraphsStepPhysics` (a graph of the owner's has a
 physics world: `GraphsStepPhysics` in `Havok/Ragdoll.h`), and the copy's are set to match in the engine's order (detach
