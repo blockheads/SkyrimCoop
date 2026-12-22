@@ -356,6 +356,39 @@ class RagdollChecks(unittest.TestCase):
         self.assertEqual([c.args[0] for c in npc.turn_to_host.call_args_list], ["front", "back", "front"])
         self.assertEqual(npc.expect_fell_and_rose_the_same.call_count, 3)
 
+    def hillside(self, **changes):
+        """The hillside round with Ralof beside the line of fire: who was where at each of the two shots, and the game."""
+        ctx, places, shots = offline(1), {7: [10, 130, 0], 8: [40, -60, 0]}, []
+        ctx.my_position.return_value, ctx.scene_spot.return_value = [0, 0, 0], [0, 450, 0]
+        ctx.nearby_shared.return_value = [dict(host=7), dict(host=8)]
+        ctx.floor_beneath.return_value = -300
+        ctx.stage_host_npc.side_effect = places.__setitem__
+        ctx.configure_mock(**changes)
+
+        def body(ctx, killer):
+            shots.append((killer, dict(places), ctx.freeze.call_count))
+            return MagicMock()
+
+        with patch.object(ragdoll_lies_as_host, "bandit_on_slope", body), \
+                patch.object(ragdoll_lies_as_host, "dies_the_same"):
+            ragdoll_lies_as_host.hillside(ctx)
+        return ctx, shots
+
+    def test_the_saves_companions_stand_out_of_both_fireballs_and_are_let_go(self):
+        ctx, shots = self.hillside()
+        self.assertEqual([killer for killer, *_ in shots], ["host", "guest"])
+        for killer, places, let_go in shots:
+            self.assertEqual(let_go, 0)
+            for npc, at in places.items():
+                with self.subTest(killer=killer, npc=npc):
+                    self.assertGreater(math.dist(at[:2], [0, 450]), ragdolls.BLAST_GAP + 320)  # Fireball's reach
+                    self.assertLess(at[1], -320)  # behind the host, who stands between them and the bandit
+        self.assertEqual(ctx.freeze.call_args_list, [call("", 7, False), call("", 8, False)])
+
+    def test_companions_without_a_place_to_stand_are_let_go_before_any_shot(self):
+        with self.assertRaisesRegex(Inconclusive, "no floor"):
+            self.hillside(**{"floor_beneath.return_value": None})
+
     def test_a_fallen_player_is_struck_once_and_gets_up_before_the_next_body(self):
         for killer, survivor, owner in (("host", "", "client"), ("guest", "client", "")):
             ctx = offline(1)
