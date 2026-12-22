@@ -195,17 +195,8 @@ class ActorsActions:
 
     def copy_of(ctx, instance, session_id, timeout=15):
         """The loaded copy in this game of the given session actor."""
-        def matches():
-            status = ctx.game(instance).read_status(live=True) or {}
-            copies = status.get("actors")
-            if not isinstance(copies, dict) or not isinstance(status.get("player"), dict):
-                raise Missing("no loaded player or copy list")
-            if any(not isinstance(row, dict) or type(row.get("session_id")) is not int for row in copies.values()):
-                raise Missing("missing copy session id")
-            return {form: row.get("has_3d") for form, row in copies.items() if row["session_id"] == session_id}
-
-        found = until(ctx, f"[{instance or 'host'}] shows actor {session_id:X}", matches, actors.loaded_copy, timeout)
-        return int(next(iter(found)))
+        return until(ctx, f"[{instance or 'host'}] shows actor {session_id:X}",
+                     lambda: session_copy_reading(ctx, instance, session_id, "has_3d"), lambda row: row["problems"], timeout)["form"]
 
     def stage_spot(ctx):
         """Where scenarios put their NPC: the middle of the hall behind the host (the two home spots are

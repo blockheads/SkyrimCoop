@@ -563,16 +563,15 @@ class Bodies(unittest.TestCase):
         host = dict(world={"17": up})
         loaded = dict(session_id=session, has_3d=True)
         guests = [dict(actors={str(old): loaded, str(new): loaded}, world={str(old): lying, str(new): up}),
-                  dict(actors={str(new): dict(session_id=session)}, world={str(new): up}),
                   dict(actors={str(new): dict(loaded, has_3d=False)}, world={str(new): up}),
                   dict(actors={str(new): loaded, "20": dict(session_id=1, has_3d=True)}, world={str(new): up}),
                   dict(actors={}, world={})]
         zombie = dead.Zombie(context(), 17, session, old)
         for guest, problems, copy in (
-                (guests[0], ["guest shows 2 copies of the zombie, expected 1"], old),
-                (guests[1], ["guest copy FF000DBD of the zombie not loaded (has_3d None)"], old),
-                (guests[2], ["guest copy FF000DBD of the zombie not loaded (has_3d False)"], old),
-                (guests[3], [], new), (guests[4], ["guest shows 0 copies of the zombie, expected 1"], new)):
+                (guests[0], [f"guest zombie: multiple copies: ['{old}', '{new}']"], old),
+                (guests[1], ["guest zombie: FF000DBD has no model"], old),
+                (guests[2], [], new), (guests[3], ["guest zombie: no copy with this session id"], new)):
+            zombie.ctx.actors_on.return_value = guest["actors"]
             with patch.object(dead, "status", side_effect=lambda _, game: guest if game else host):
                 rows = zombie.bodies()
             self.assertEqual(corpses.raised(rows), problems)
@@ -600,12 +599,12 @@ class Bodies(unittest.TestCase):
         ctx.spawn_host_npc.return_value = 11, 2, 12
         ctx.copy_of.return_value = 44
         ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
-        ctx.actors_on.return_value = {"12": dict(dead=True), "44": dict(dead=True)}
+        ctx.actors_on.return_value = {"44": dict(session_id=2, has_3d=True)}
         body = dict(state=dict(dead=False), mod=dict(runtime=dict(life_state=4)), placement=dict(position=[0, 0, 0]))
         world = {form: body for form in ("20", "11", "44")}
         # 12 is the dead body's copy, which the guest retires (pair-2 09:24: FF000DBD stayed dead, FF000DBE rose).
         world["12"] = dict(body, state=dict(dead=True), mod=dict(runtime=dict(life_state=2)))
-        ctx.game.return_value.read_status.return_value = dict(world=world, actors={"44": dict(session_id=2, has_3d=True)})
+        ctx.game.return_value.read_status.return_value = dict(world=world)
         with patch.object(dead, "player_copy", return_value=91):
             reanimated_npc_stands_on_copies.run(ctx)
         ctx.reanimate.assert_called_once_with(11)

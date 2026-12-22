@@ -1,5 +1,6 @@
 """Replay actor, follower and population observations through the scenario checks."""
 from contextlib import nullcontext
+from functools import partial
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
@@ -130,11 +131,12 @@ class ActorEvidence(unittest.TestCase):
 
     def test_absent_copy_is_a_difference_and_unreadable_status_is_a_gap(self):
         ctx = offline()
+        ctx.actors_on.side_effect = partial(InputActions.actors_on, ctx)
         read = ctx.game.return_value.read_status
         read.return_value = None
         with self.assertRaises(Inconclusive):
             ActorsActions.copy_of(ctx, "client", 9)
-        read.return_value = dict(player={"has_3d": True}, actors={})
+        read.return_value = dict(player={"has_3d": True}, actors={}, world={"20": {}})
         with self.assertRaisesRegex(TestFailure, "no copy with this session id"):
             ActorsActions.copy_of(ctx, "client", 9)
         read.return_value["actors"]["123"] = dict(session_id=9, has_3d=True)

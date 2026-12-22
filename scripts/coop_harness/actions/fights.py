@@ -19,7 +19,7 @@ FIGHTER = "00039CF4"  # a humanoid who can hold the sword
 def opponent(ctx, base, name):
     """A restrained NPC on the stage, owned by the host and shown to the guest."""
     with host_npc(ctx, base, restrained=True) as (npc, session, copy):
-        yield Opponent(ctx, npc, copy, name, session)
+        yield Opponent(ctx, npc, session, copy, name)
 
 
 @contextmanager
@@ -61,7 +61,7 @@ def fighter(ctx):
 
 
 class Opponent:
-    def __init__(self, ctx, npc, copy, name, session=None):
+    def __init__(self, ctx, npc, session, copy, name):
         self.ctx, self.npc, self.copy, self.name, self.session = ctx, npc, copy, name, session
         self.shown = (("host", npc), ("guest", copy))
 
@@ -182,13 +182,13 @@ class Opponent:
               lambda value: combat.expected(value, dead, "dead"), 10)
         description = f"[guest] its copy is {'dead' if dead else 'alive'}"
         problems = lambda value: combat.expected(value, dead, "copy dead")  # noqa: E731
-        if not dead and self.session is not None:
+        if not dead:
             # A revived NPC is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation);
             # its session finds the current one through the change.
             self.copy = wait_session_copy(self.ctx, description, self.session, "dead", problems, 15)
             self.shown = (("host", self.npc), ("guest", self.copy))
             return
-        wait_copy(self.ctx, description, self.copy, "dead", problems, 5 if dead else 15)
+        wait_copy(self.ctx, description, self.copy, "dead", problems, 5)
 
     def expect_alive(self):
         self.expect_dead(False)

@@ -1,7 +1,7 @@
 """Bodies the players loot, raise and drag. The host owns an NPC's, each player its own."""
 from contextlib import contextmanager
 
-from .actors import host_npc
+from .actors import host_npc, session_copy_reading
 from .combat import dead_on_both, party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
@@ -113,17 +113,11 @@ class Zombie(Corpse):
         for who in ("host", "guest"):
             state, form = status(self.ctx, INSTANCE[who]), self.npc
             if who == "guest":
-                # The copy its session has now: a raise retires the dead body's copy for a new one.
-                current = {int(f): row.get("has_3d") for f, row in (state.get("actors") or {}).items()
-                           if isinstance(row, dict) and row.get("session_id") == self.session}
-                if len(current) != 1:
-                    rows[who] = dict(problem=f"shows {len(current)} copies of the zombie, expected 1")
+                current = session_copy_reading(self.ctx, "client", self.session, "has_3d")
+                if current["problems"]:
+                    rows[who] = dict(problem="zombie: " + ", ".join(current["problems"]))
                     continue
-                (form, shown), = current.items()
-                if shown is not True:  # an absent flag is not a loaded copy
-                    rows[who] = dict(problem=f"copy {form:X} of the zombie not loaded (has_3d {shown!r})")
-                    continue
-                self.copy = form
+                self.copy = form = current["form"]
             actor = (state.get("world") or {}).get(str(form)) or {}
             rows[who] = dict(dead=(actor.get("state") or {}).get("dead"),
                              life=((actor.get("mod") or {}).get("runtime") or {}).get("life_state"),

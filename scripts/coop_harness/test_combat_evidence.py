@@ -87,7 +87,7 @@ class Hits(unittest.TestCase):
     def lydia(self, ctx, owner, copies):
         ctx.host_npc_health.side_effect = owner
         ctx.actors_on.side_effect = copies
-        return fights.Opponent(ctx, 11, 33, "Lydia")
+        return fights.Opponent(ctx, 11, 2, 33, "Lydia")
 
     def test_copy_damage_cannot_disappear_during_the_cast(self):
         ctx = context(2)
@@ -114,7 +114,7 @@ class Hits(unittest.TestCase):
         ctx.other_player.return_value = 7
         for casting, error in (([0, FLAMES, 0, 0], None), ([FLAMES, 0, 0, 0], Failure), (None, Inconclusive)):
             ctx.actors_on.return_value = {"7": {"casting": casting}}
-            lydia = fights.Opponent(ctx, 11, 33, "Lydia")
+            lydia = fights.Opponent(ctx, 11, 2, 33, "Lydia")
             with self.subTest(casting=casting):
                 if error is None:
                     lydia.expect_guest_seen_casting()
@@ -127,7 +127,7 @@ class Hits(unittest.TestCase):
         shown = {"host": [5], "guest": [5, 9]}
         ctx = context()
         ctx.actor_snapshot.side_effect = lambda who, actor: {"visuals": shown[who]}
-        lydia = fights.Opponent(ctx, 11, 33, "Lydia")
+        lydia = fights.Opponent(ctx, 11, 2, 33, "Lydia")
         lydia.expect_burning()
         with self.assertRaisesRegex(Failure, "still visible"):
             lydia.expect_fire_out()
@@ -175,7 +175,7 @@ class Hits(unittest.TestCase):
         ctx.client_on_host.return_value = 33
         ctx.host_world.return_value = dict(values=dict(health=42), state=dict(dead=False))
         ctx.game.return_value.rpc.return_value = dict(ok=True, in_kill_move=True)
-        self.assertTrue(fights.Opponent(ctx, 11, 20, "wolf").guest_strikes())
+        self.assertTrue(fights.Opponent(ctx, 11, 2, 20, "wolf").guest_strikes())
         ctx.game.return_value.rpc.assert_called_once_with(dict(cmd="kill_move_check", attacker=11, victim=33))
         ctx.attack.assert_called_once_with("client")
 
@@ -183,7 +183,7 @@ class Hits(unittest.TestCase):
         ctx = context()
         ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"33": dict(dead=True)}
-        wolf = fights.Opponent(ctx, 11, 33, "wolf")
+        wolf = fights.Opponent(ctx, 11, 2, 33, "wolf")
         wolf.expect_dead()
         self.assertEqual([c.args[2] for c in ctx.wait_for.call_args_list], [10, 5])
         ctx.actors_on.return_value = {"33": dict(dead=False)}
@@ -224,7 +224,7 @@ class Hits(unittest.TestCase):
             ctx.actor_snapshot.return_value = dict(mod=dict(runtime=dict(life_state=life_state)))
             ctx.game.return_value.rpc.return_value = dict(ok=True, bodies=[dict(awake=awake, position=[0, 0, 0])])
             with self.subTest(life_state=life_state, awake=awake):
-                bandit = fights.Opponent(ctx, 11, 33, "fighter")
+                bandit = fights.Opponent(ctx, 11, 2, 33, "fighter")
                 if error:
                     with self.assertRaisesRegex(Failure, error):
                         bandit.lies_still()
@@ -236,7 +236,7 @@ class Hits(unittest.TestCase):
         # still host was never detected (outside CalculateLOS's cone, 37768) and it never swung; in view it always did.
         ctx = context()
         ctx.host_world.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, math.radians(250)], has_3d=True))
-        npc = fights.Opponent(ctx, 11, 33, "fighter")
+        npc = fights.Opponent(ctx, 11, 2, 33, "fighter")
         with patch.object(fights, "AnimTrace"), npc.attacking_host():
             pass
         ctx.place_before.assert_called_once_with("host", 11, fights.MELEE_GAP, bearing=250)
@@ -250,7 +250,7 @@ class Hits(unittest.TestCase):
         # then retired it for a new one; a copy read once waited for DBC, already gone.
         ctx = context(times=3)
         ctx.actor_snapshot.return_value = dict(state=dict(dead=False))
-        npc = fights.Opponent(ctx, 11, 33, "fighter")
+        npc = fights.Opponent(ctx, 11, 2, 33, "fighter")
         npc.session = 2
         readings = iter([{"33": dict(dead=True, session_id=2, has_3d=True)},
                          {"33": dict(dead=True, session_id=2, has_3d=True), "34": dict(dead=False, session_id=2, has_3d=False)},
@@ -921,7 +921,7 @@ class PlayerKills(unittest.TestCase):
         spectator.view.side_effect = views
         spectator.view_problems.side_effect = lambda view, scene: [] if view == "clear" and scene == (33,) else [view]
         with patch.object(play, "graph_flag", side_effect=paired):
-            fights.Opponent(ctx, 11, 33, "wolf").expect_clear_view_of_kill_move(spectator)
+            fights.Opponent(ctx, 11, 2, 33, "wolf").expect_clear_view_of_kill_move(spectator)
 
     def test_every_view_during_the_kill_move_counts(self):
         self.watch([True, True, False], ["clear"] * 3)
