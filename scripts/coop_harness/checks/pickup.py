@@ -89,27 +89,3 @@ def session_problems(row, port=None):
 
 def port_problems(port):
     return [] if 0 < integer(port, "host port") <= 65535 else [f"Invalid host port: {port}"]
-
-
-# Other scenarios still poll these predicates directly, including native physics.
-def matches(problems, *args):
-    try:
-        return not problems(*args)
-    except Missing:
-        return False
-
-
-def readable(row):
-    return matches(bag, row, "player")
-
-
-def matches_stack(row, base, quantity):
-    return matches(stack, row, "player", base, quantity)
-
-
-def available(rows, quantity):
-    return matches(available_problems, rows, quantity)
-
-
-def taken(before, after, taker, quantity):
-    return matches(taken_problems, before, after, taker, quantity)

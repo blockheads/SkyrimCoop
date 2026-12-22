@@ -378,14 +378,6 @@ class WorldReadings(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(Missing):
                 world.package_problems(row | change, "host")
 
-    def test_critters_need_a_whole_matching_round_after_four_seconds(self):
-        host = {"A": 1, "B": 2}
-        self.assertFalse(world.critters(dict(host=host, guest=dict(host, C=1))))
-        row = dict(host=host, guest={"A": 1, "B": 2}, elapsed=4)
-        self.assertFalse(world.critters(row, exact=True))
-        self.assertTrue(world.critters(dict(row, elapsed=3.99), exact=True))
-        self.assertEqual(len(world.critters(dict(row, guest={"A": 2, "C": 1}), exact=True)), 3)
-
     def test_a_lost_form_reply_is_not_a_collected_reference(self):
         ctx = Mock()
         ctx.game.return_value.rpc.side_effect = [dict(ok=True), dict(ok=False, error="no such form"), None]

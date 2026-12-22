@@ -160,16 +160,9 @@ class GuestPick(unittest.TestCase):
         self.assertEqual(len(last["differences"]), 1)
         self.assertEqual(last["polls"], 1)
 
-    def test_gate_requires_a_goodbye_on_both_games_or_the_entire_ordered_next_list(self):
-        rows = dict(host=self.host, guest=self.guest)
-        self.assertEqual(rules.followed(rows, 71, 72), [])
-        for change in (dict(menu=False), dict(speaker=999), dict(swf=dict(state=1, allow_progress=0)),
-                       dict(options=list(reversed(self.guest["options"])))):
-            with self.subTest(change=change):
-                self.assertTrue(rules.followed(dict(rows, guest=dict(self.guest, **change)), 71, 72))
+    def test_a_conversation_has_ended_only_when_both_games_let_go_of_it(self):
         closed = dict(menu=False, speaker=0, shared=dict(id=0))
-        self.assertEqual(rules.followed(dict(host=closed, guest=closed), 71, 72), [])
-        self.assertEqual(len(rules.followed(dict(host=closed, guest=self.guest), 71, 72)), 2)
+        self.assertEqual(rules.ended(dict(host=closed, guest=closed), released=True), [])
         self.assertTrue(rules.ended(dict(host=closed, guest=dict(closed, shared=dict(id=1))), released=True))
         with self.assertRaises(Missing):
             rules.ended(dict(host=closed, guest=dict(menu=False)))

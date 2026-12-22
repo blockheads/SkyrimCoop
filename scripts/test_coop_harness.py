@@ -27,8 +27,8 @@ from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.game import Game
 from coop_harness.pairs import first_display
 from coop_harness.registry import Registry
-from coop_harness.checks import combat, dialogue
-from coop_harness.actions import arrival, carry, pickup
+from coop_harness.checks import Missing, combat, dialogue, pickup as pickup_checks
+from coop_harness.actions import carry, pickup
 from coop_harness.offline import polls
 from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
 from coop_harness.test_join_world import KEPT, heartbeat
@@ -76,31 +76,14 @@ class Harness(unittest.TestCase):
             session.dialogue = lambda instance, state=state: state
             self.assertEqual(session.menu_takes_pick('client'), ready, state)
 
-    def test_dialogue_pick_completion_requires_usable_matching_menus_or_a_complete_close(self):
+    def test_a_pick_is_answered_by_its_own_line_in_the_next_turn(self):
         option = dict(topic=0x1001, info=0x2001, quest=0, text="News?")
         host = dict(speaker=0x123, menu=False, options=[option], swf=dict(state=-1, allow_progress=-1))
-        guest = dict(speaker=0x456, menu=True, options=[option], swf=dict(state=1, allow_progress=1))
         turn = dict(id=8, step=2, target=6, participants=[6])
         for step, info in ((2, 0), (3, 0x2999), (3, option["info"])):
             answer = dict(host, shared=dict(turn, step=step), current_info=info)
             problems = dialogue.guest_line(answer, turn, host["speaker"], 6, {option["info"]})
             self.assertEqual(not problems, step == 3 and info == option["info"])
-        cases = [
-            ('unchanged usable list can be the next step', {}, {}, True),
-            ('hidden old list', {}, {'swf': {'state': 2, 'allow_progress': 1}}, False),
-            ('transitioning list', {}, {'swf': {'state': 3, 'allow_progress': 1}}, False),
-            ('visible list cannot accept input', {}, {'swf': {'state': 1, 'allow_progress': 0}}, False),
-            ('same topic with the wrong INFO', {}, {'options': [{**option, 'info': 0x2999}]}, False),
-            ('host menu is not usable', {'menu': True, 'swf': {'state': 2, 'allow_progress': 0}}, {}, False),
-            ('host menu still open after releasing its speaker', {'speaker': 0, 'menu': True},
-             {'speaker': 0, 'menu': False}, False),
-            ('closed menu still holds its speaker', {'speaker': 0}, {'menu': False}, False),
-            ('both conversations completely closed', {'speaker': 0}, {'speaker': 0, 'menu': False}, True),
-        ]
-        for name, host_changes, guest_changes, expected in cases:
-            with self.subTest(name=name):
-                pair = dict(host=dict(host, **host_changes), guest=dict(guest, **guest_changes))
-                self.assertEqual(not dialogue.followed(pair, host["speaker"], guest["speaker"]), expected)
 
     def runner_fixture(self, action=lambda session: None):
         session = self.session
@@ -1030,27 +1013,6 @@ class KeyboardCarry(unittest.TestCase):
                     checks.carrying_problems(after, before, 2)
 
 
-class NativeArrival(unittest.TestCase):
-    def test_waits_for_the_dawnguard_grants_in_the_fresh_inn_fixture(self):
-        before = {"perks": [[33590847, 1]], "spells": [94493, 94495]}
-        perk = {"perks": before["perks"] + [[0x0200D83A, 1]]}
-        spell = {"spells": before["spells"] + [0x02012CCC]}
-        self.assertFalse(arrival.initialized(before))
-        self.assertFalse(arrival.initialized(before | perk))
-        self.assertFalse(arrival.initialized(before | spell))
-        self.assertTrue(arrival.initialized(before | perk | spell))
-
-    def test_character_readback_needs_identity_equipment_and_statistics(self):
-        record = dict(name="Bryn", level=9, gold=42, worn=2, favorites=1, base_bytes=187, globals=3,
-                      base="a", race=54, perks=[[123, 1]], skills="c", spells=[456])
-        self.assertTrue(arrival.same_player(record, record | {"base_bytes": 192}))
-        for field, value in (("name", "Halla"), ("level", 10), ("gold", 0), ("worn", 1),
-                             ("favorites", 0), ("base_bytes", 0), ("globals", 0), ("base", "e"),
-                             ("perks", [[123, 2]]), ("skills", "g"), ("spells", [457]), ("race", 33)):
-            self.assertFalse(arrival.same_player(record, record | {field: value}))
-        self.assertFalse(arrival.same_player({}, {}))
-
-
 class NpcCopies(unittest.TestCase):
     guest_only = 0xFF000800
 
@@ -1365,20 +1327,27 @@ class PlacedPickup(unittest.TestCase):
     def test_requires_a_live_baseline_and_proof_on_both_games(self):
         before = dict(host=self.fresh, guest=self.fresh)
         after = dict(host=self.gone, guest=dict(self.gone, expected=23, carried=23, expected_base=25, carried_base=25))
-        self.assertTrue(pickup.available(before, 20))
-        self.assertTrue(pickup.taken(before, after, "guest", 20))
+
+        def passes(problems, *args):
+            try:
+                return not problems(*args)
+            except Missing:
+                return False
+
+        self.assertTrue(passes(pickup_checks.available_problems, before, 20))
+        self.assertTrue(passes(pickup_checks.taken_problems, before, after, "guest", 20))
         for who in before:
             for change in (dict(held=True), dict(native_present=None), dict(native_present=False),
                            dict(native_item=9), dict(native_quantity=19), dict(expected_base=6),
                            dict(carried=None), dict(carried_base=None), dict(known=True, present=False)):
                 with self.subTest(who=who, before=change):
-                    self.assertFalse(pickup.available({**before, who: {**before[who], **change}}, 20))
+                    self.assertFalse(passes(pickup_checks.available_problems, {**before, who: {**before[who], **change}}, 20))
             for change in (dict(known=False), dict(present=True), dict(native_present=None), dict(native_present=True),
                            dict(held=True), dict(item=9), dict(quantity=1), dict(expected=None), dict(carried=None),
                            dict(carried_base=None), dict(carried_base=after[who]["carried_base"] + 1)):
                 with self.subTest(who=who, after=change):
-                    self.assertFalse(pickup.taken(before, {**after, who: {**after[who], **change}}, "guest", 20))
-        self.assertFalse(pickup.taken(before, dict(host=self.gone, guest=self.gone), "guest", 20))
+                    self.assertFalse(passes(pickup_checks.taken_problems, before, {**after, who: {**after[who], **change}}, "guest", 20))
+        self.assertFalse(passes(pickup_checks.taken_problems, before, dict(host=self.gone, guest=self.gone), "guest", 20))
 
     def test_launch_waits_for_the_expected_menu_or_loaded_actor(self):
         ctx = self.ctx

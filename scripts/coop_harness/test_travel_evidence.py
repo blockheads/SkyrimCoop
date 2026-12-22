@@ -9,7 +9,7 @@ from .actions import dungeon, first_session, journeys, routes, town_visit, trave
 from .checks import Missing, followers, join, travel
 from .actions.chest import Chest, ChestMenu
 from .actions.theft import Arrest
-from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE, SWEETROLL
+from .common import FIREBOLT, GOLD, RIGHT_HAND, SWEETROLL
 from .errors import GameCrash, Inconclusive, TestFailure
 from .offline import offline
 from .scenarios.combat import journey_dungeon_trip
@@ -172,37 +172,6 @@ class Landing(unittest.TestCase):
                           "[host] follower shoved the guest 80.5 units off its spot, over 50"])
         with self.assertRaises(Missing):
             followers.shoved(dict(guest=None))
-
-
-class Water(unittest.TestCase):
-    def test_a_single_gasp_uses_max_duration_then_waits_for_both_queues_and_replays_health_and_package(self):
-        ctx = offline()
-        ctx.water.return_value = dict(head_under=True)
-        quiet = dict(seconds=0, callback=-1, sound=-1, duration_ms=0)
-        gasp = dict(seconds=1, callback=-1, sound=9, duration_ms=444)
-
-        def swimmer(form, voice, under=False):
-            water = dict(head_under=under, seconds_under=6 if under else 0)
-            actor = dict(values=dict(health=100), mod=dict(water=water, voice=voice, package_type=DO_NOTHING_PACKAGE))
-            return dict(world={"20": {}, str(form): actor})
-
-        ctx.game.return_value.read_status.side_effect = [
-            swimmer(20, quiet, True), swimmer(41, quiet, True),
-            swimmer(20, dict(gasp, duration_ms=0)), swimmer(41, dict(gasp, sound=99)),
-            swimmer(20, gasp), swimmer(41, dict(quiet, callback=3, sound=99)),
-            swimmer(20, quiet), swimmer(41, quiet)]
-        actions._dive(ctx, "client", "", 41, "guest")
-        self.assertEqual(ctx.game.return_value.read_status.call_count, 8)
-        self.assertEqual(ctx.press.call_count, 2)
-        self.assertEqual(ctx.release.call_count, 2)
-        final = ctx.samples[-1]["row"]
-        self.assertFalse(travel.dive(final, DO_NOTHING_PACKAGE, SURFACE_PACKAGE))
-        final["seen"].update(packages=[DO_NOTHING_PACKAGE, SURFACE_PACKAGE], healths=[95, 100])
-        final["seen"]["lines"]["copy"].append(dict(sound=100, duration_ms=444))
-        self.assertEqual(len(travel.dive(final, DO_NOTHING_PACKAGE, SURFACE_PACKAGE)), 3)
-        final["owner"]["water"] = {}
-        with self.assertRaises(Missing):
-            travel.surfaced(final)
 
 
 def stand_in(feature, **opened):

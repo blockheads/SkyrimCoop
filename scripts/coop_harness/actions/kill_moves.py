@@ -30,7 +30,7 @@ class KillMoves:
     def __init__(self, ctx, attacker):
         self.ctx, self.attacker = ctx, attacker
         victims = {name.strip() for name in os.getenv("KILL_MOVES_VICTIMS", "").split(",") if name.strip()}
-        # The swing verb equips one hand. As in kill_move_table, exclude dual swords.
+        # The swing verb equips one hand. Exclude dual swords.
         rows = [row for row in KILL_MOVE_TABLE if row["weapon"] in KILL_MOVE_WEAPONS]
         if unknown := victims - {row["victim"] for row in rows}:
             raise Inconclusive(f"unknown kill move victims: {sorted(unknown)}")

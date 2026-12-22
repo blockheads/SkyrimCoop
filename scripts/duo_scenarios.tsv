@@ -343,7 +343,7 @@ shared-wait-guest	keep	shared-wait-guest	world	gate	gate		Checks both games open
 shout-disintegrates-lying-host	keep	shout-disintegrates-lying-host	combat				Checks host plays TurnUnDisintegrate01FXS shader, dies, sets body_hidden, advances 120+ frames without freezing, and respawns alive with has_3d, alpha >= 0.99, and body_hidden restored.
 shrine-blesses-client	keep	shrine-blesses-client	combat				Checks each player's active blessings set equals only its own shrine's blessing and not the other player's.
 sneak-client-player	keep	sneak-client-player	movement	gate			Host copy of guest enters sneaking state, stays sneaking across 1s of Actor::Update ticks, and stands up when guest stands up.
-solo-save	cut						Astra: No session starts here. Keep solo Continue coverage outside the duo.
+solo-save	cut						Astra: No session starts here. A solo Continue is not covered anywhere.
 spectator-watches-kill-move	keep	spectator-watches-kill-move	combat				Guest enters spectating, camera stays third-person with unobstructed view of host throughout host bIsSynced kill move, wolf dies, and guest respawns.
 spike_wall_hurts_both	keep	spike_wall_hurts_both	combat			20261123-134158-spike-wall-hurts-guest.jsonl	expect_trap_hurts checks the stepping player loses > 0.5 health on its own game in all 4 of 4 rounds for both guest and host.
 stack-walk-stops-at-stub	cut			gate			Astra: This checks the crash reporter through a harness command.

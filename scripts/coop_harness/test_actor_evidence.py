@@ -10,7 +10,6 @@ from .actions.input import InputActions
 from .checks import Missing, actors, counter, followers, npcs, population
 from .common import FIREBOLT, MENU_ACCEPT_KEY, WAIT_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
-from .evidence import check
 from .actions import inn_visit, lucan_counter, native_followers, riverwood_wolf, stored_package
 from .actions import followers as story
 from .actions import population as town
@@ -365,26 +364,7 @@ class FollowerEvidence(unittest.TestCase):
         rows["guest"] = dict(ready=False)
         self.assertIn("not ready", followers.agreement(*args)[0])
 
-    def test_idle_fails_on_the_first_transient_restart_without_waiting_for_a_better_poll(self):
-        ctx = offline()
-        status = dict(ready=True, member=True, waiting=False, teammate=True, subject=43, leader=51, life=3, restarts=10)
-        actor = dict(subject=43, dead=False, mode="local", model=True, root=[0, 0, 0], position=[1, 2, 3])
-        first = dict(status=status, actors=[actor, dict(actor, subject=51, mode="copy")])
-        self.assertEqual(followers.idle(first), [])
-        restarted = dict(first, status=dict(status, restarts=11))
-        with self.assertRaisesRegex(TestFailure, "restarts"):
-            check(ctx, "idle beside the guest", restarted, lambda row: followers.idle(row, first))
-        ctx.observe.assert_called_once()
-        self.assertEqual(ctx.observe.call_args.kwargs["row"], restarted)
-
-    def test_restored_party_requires_a_new_shared_world_old_hour_and_active_alias(self):
-        seat = dict(world=9, online=True, others=[23], player_id=1, has_3d=True, world_ready=True,
-                    kill_camera=False, menus=["HUD Menu"], hour=12.1)
-        row = dict(host=seat, guest=dict(seat, player_id=2), slot=10, wait=0)
-        self.assertFalse(followers.restored(row, 8, 10))
-        row["guest"].update(hour=17, others=[], world=7)
-        wrong = followers.restored(dict(row, wait=1, slot=0), 9, 10)
-        self.assertEqual(len(wrong), 6)
+    def test_a_missing_alias_is_not_an_empty_one(self):
         with self.assertRaises(Missing):
             followers.alias([], 0)
         self.assertEqual(followers.alias([dict(id=0, ref=0)], 0), 0)

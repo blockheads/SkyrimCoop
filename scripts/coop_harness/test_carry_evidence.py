@@ -62,7 +62,6 @@ class PlacedEvidence(unittest.TestCase):
             before = dict(host=placed(), guest=dict(placed(), carried=value))
             with self.subTest(value=value), self.assertRaisesRegex(Missing, "guest carried"):
                 stack.available_problems(before, 1)
-            self.assertFalse(pickup.available(before, 1))
 
     def test_only_the_read_repeats_after_activation_and_failure_keeps_the_exact_pair(self):
         ctx = Mock(wait_for=polls(), failure=Failure)

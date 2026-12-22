@@ -95,15 +95,6 @@ def cursor(state):
     return field(field(state, "swf", dict), "cursor_index")
 
 
-def selection(state):
-    if not field(state, "menu", bool):
-        return ["dialogue menu closed before selection"]
-    index, shown = cursor(state), options(state)
-    if not 0 <= index < len(shown):
-        return [f"cursor {index} outside {len(shown)} options"]
-    return [] if shown[index]["info"] else [f"selected row {index} has no INFO"]
-
-
 def ended(rows, *, released=False):
     problems = []
     for who in ("host", "guest"):
@@ -113,19 +104,6 @@ def ended(rows, *, released=False):
         if released:
             problems += difference(f"{who} conversation", field(field(row, "shared", dict), "id"), 0)
     return problems
-
-
-def followed(rows, npc, copy):
-    """A goodbye clears both managers. Otherwise compare every field of the next list."""
-    host, guest = rows["host"], rows["guest"]
-    if not field(host, "speaker"):
-        return ended(rows)
-    problems = talking(host, npc, menu=None, listed=True)
-    problems += talking(guest, copy)
-    for who, row in rows.items():
-        if who == "guest" or field(row, "menu", bool):
-            problems += [f"{who} {p}" for p in movie(row)]
-    return problems + difference("guest next options", options(guest), options(host))
 
 
 def underway(state, speaker):

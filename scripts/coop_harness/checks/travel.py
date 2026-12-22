@@ -3,8 +3,7 @@ import math
 
 from . import Missing, compare_each, difference
 from .chest import item_counts
-from .dialogue import voice
-from .inventory import balances, equals, equipped, integer, number, point
+from .inventory import balances, equals, equipped, integer, point
 from .session import differences, field
 
 PLAYERS = ("host", "guest")
@@ -116,67 +115,6 @@ def races(found, frames):
             if field(actor, "copy", bool) and field(actor, "sweep", int) > frames:
                 problems.append(f"[{game}] copy {actor['id']} raced {actor['sweep']} frames, limit {frames}, "
                                 f"{actor['warps']} warps: {actor['race']}")
-    return problems
-
-
-def _lines(lines, current):
-    """Count a sound once it plays. The handle can outlive playback and its duration can arrive later."""
-    if field(current, "seconds", int, float) <= 0 or field(current, "sound", int) == -1:
-        return lines
-    sound, duration = current["sound"], field(current, "duration_ms", int)
-    found = {line["sound"]: line["duration_ms"] for line in lines}
-    found[sound] = max(found.get(sound, 0), duration)
-    return [dict(sound=s, duration_ms=d) for s, d in found.items()]
-
-
-def dive_sample(before, row):
-    """Return a new summary so later polls cannot change the saved earlier observation."""
-    package = field(row["copy"], "package", int)
-    health = round(field(row["copy"], "health", int, float))
-    return dict(lines={who: _lines(before["lines"][who], field(row[who], "voice", dict))
-                       for who in ("owner", "copy")},
-                packages=sorted(set(before["packages"]) | {package}),
-                healths=sorted(set(before["healths"]) | {health}))
-
-
-def submerged(row, seconds):
-    elapsed = field(row["owner"]["water"], "seconds_under", int, float)
-    return [] if elapsed >= seconds else [f"head under for {elapsed:.2f}s, expected at least {seconds}s"]
-
-
-def surfaced(row):
-    problems = differences(row["owner"]["water"], {"head_under": False}, "owner ")
-    if not row["seen"]["lines"]["owner"]:
-        problems.append("owner has not gasped")
-    return problems
-
-
-def lines_over(row):
-    problems = differences(row["copy"]["water"], {"head_under": False}, "copy ")
-    for who in ("copy", "owner"):
-        problems += [f"{who} {issue}" for issue in voice(row[who]["voice"], playing=False)]
-    return problems
-
-
-def dive(row, idle, surface):
-    seen = row["seen"]
-    owner, copy = (seen["lines"][who] for who in ("owner", "copy"))
-    problems = []
-    if len(owner) != 1:
-        problems.append(f"owner's lines {owner}, expected one gasp")
-    if len(copy) != 1 or not owner or copy[0]["duration_ms"] != owner[0]["duration_ms"]:
-        problems.append(f"copy's lines {copy}, expected just the owner's gasp {owner}")
-    if seen["packages"] != [idle]:
-        problems.append(f"copy's packages {seen['packages']}, expected only {idle} (Surface is {surface})")
-    health = row["owner"].get("health")
-    try:
-        problems += difference("copy health readings", seen["healths"], [round(number(health, "owner health"))])
-        if any(line["duration_ms"] <= 0 for line in owner + copy):
-            raise Missing("no measured gasp duration")
-    except Missing as error:
-        if not problems:
-            raise
-        problems.append(str(error))
     return problems
 
 

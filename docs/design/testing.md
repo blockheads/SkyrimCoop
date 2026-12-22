@@ -530,10 +530,7 @@ a populated favourites list, active effects or cooldowns.
 
 #### Solo save routes on Steam 1.7.104
 
-`solo-save` needs an empty Saves directory inside the isolated host prefix, a fresh Sleeping
-Giant Inn start and no network session. The scenario checks both file headers and rechecks the
-original pair before confirming an overwrite. It removes only the files it created and still
-recognises. Do not point this at a player's directory.
+The `solo-save` scenario was cut, and nothing covers a solo Continue now. Its last evidence:
 
 Run `20261212-073315-duo` passed on `5f58c2d75`. Journal New restored 140 gold, Overwrite
 replaced the first pair and restored 157, F5 then F9 restored 174, and Continue from the
@@ -662,7 +659,6 @@ selection. First establish Valdr in alias 3 at stage 10 before connecting a gues
 | `native-mounts` | The [watched ride](duo-investigations.md#watched-ride) passed both driver turns, both passenger releases and horse playback in `20261214-060231-review`. The horse hides part of the slide. A ledge, swimming and a delayed landing still have only offline coverage. |
 | `native-mounts-bank` | Both drives on the [original Riverwood route](duo-investigations.md#the-riverbank) passed in `20261214-055606-review`. Look for a logged capsule reset on a future early climb. The guest's drawn horse dipped 39.2 and 26.6 units below its reference for one frame each. |
 | `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
-| `native-images` | Join during a 165-second sequence, change a held fade's strength during transfer, check both clocks and strengths, exclude a three-second fade that ended, and clear each remaining form once. |
 | `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |
 | `native-tools` | Release W with a chat draft open and check the player stops. Count two wolves from the host's command and a third from the guest's command. Compare rendered copies, template ancestry, time and weather notices on both games. |
 | `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |

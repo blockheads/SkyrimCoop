@@ -203,10 +203,9 @@ def gift_list(ctx):
         return dict(menus=menus, entries=[ctx.menu_var("guest", "GiftMenu", f"{path}.{i}.text")
                                           for i in range(int(count))])
 
-    row = until(ctx, "[guest] gift list", listing, quests.gift_entries, 15)
+    until(ctx, "[guest] gift list", listing, quests.gift_entries, 15)
     check(ctx, "[host] stays out of guest's gift menu", open_menus(ctx, "host"),
           lambda menus: inventory.menu_state(menus, "GiftMenu", False))
-    print(f"[guest] gift list {row['entries']}")
 
 
 def host_stacks(ctx):
@@ -227,7 +226,6 @@ def host_gift_stack(ctx):
                                        for f in s["frames"])]
     check(ctx, "host waits for the gift selection",
           dict(calls=calls, count=len(stacks), related=related[:3] or stacks[:3]), quests.gift_stack_problems)
-    print(f"Host waiting for a gift selection {calls[0]}")
     return calls[0]["id"]
 
 

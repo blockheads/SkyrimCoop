@@ -8,20 +8,6 @@ from ..game import player_loaded
 from ..utilities import log
 
 
-def initialized(record):
-    try:
-        return not visits.grants(record)
-    except Missing:
-        return False
-
-
-def same_player(before, after):
-    try:
-        return not visits.character_problems(before, after)
-    except Missing:
-        return False
-
-
 def run(ctx):
     for who in ("host", "guest"):
         status = ctx.player_command(who, {"cmd": "status"})

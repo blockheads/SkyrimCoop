@@ -143,14 +143,3 @@ def package_problems(row, nearby):
         raise Missing(" | ".join(placement))
     near = nearby is not None
     return expected(row.get("near"), near, "near") + expected(row.get("far"), not near, "far")
-
-
-def critters(row, *, exact=False):
-    problems = []
-    for base in sorted(row["host"].keys() | row["guest"].keys()):
-        host, guest = row["host"].get(base, 0), row["guest"].get(base, 0)
-        if guest < host or (exact and guest != host):
-            problems.append(f"base {base} host +{host}, guest +{guest}")
-    if exact and row["elapsed"] < 4:
-        problems.append(f"only {row['elapsed']:.2f}s of 4s observed")
-    return problems

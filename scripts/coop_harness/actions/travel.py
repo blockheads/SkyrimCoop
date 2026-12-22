@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 from ..checks import Missing, dialogue, travel
 from ..checks.inventory import equals
-from ..common import DIVE_SECONDS, DO_NOTHING_PACKAGE, ON_GROUND, OUTDOOR_CELL, SURFACE_PACKAGE
+from ..common import ON_GROUND, OUTDOOR_CELL
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
@@ -79,14 +79,13 @@ def arrival_view(ctx, where):
           travel.same_view, 5)
 
 
-def through_door(ctx, leader, follower, door, where, *, wait_fade=True):
+def through_door(ctx, leader, follower, door, where):
     before = starting_cell(ctx, follower)
     ctx.look_apart()
     ctx.travel(leader, lambda: ctx.activate_on(leader, door), starting_cell(ctx, leader))
     ctx.follows(follower, before)
     ctx.players_together(where)
-    if wait_fade:
-        fade(ctx, follower)
+    fade(ctx, follower)
     arrival_view(ctx, where)
 
 
@@ -101,46 +100,6 @@ def forward(ctx, game):
             ctx.release(game, "forward")
         raise
     ctx.release(game, "forward")
-
-
-def _swimmer(ctx, game, form):
-    world = status(ctx, game).get("world")
-    if not isinstance(world, dict) or not isinstance(world.get("20"), dict):
-        raise Inconclusive(f"[{game or 'host'}] no player snapshot")
-    if str(form) not in world:
-        raise ctx.failure(f"[{game or 'host'}] lost swimmer {form:X}")
-    actor = world[str(form)]
-    mod = actor.get("mod") or {}
-    return dict(water=mod.get("water") or {}, voice=mod.get("voice"), package=mod.get("package_type"),
-                position=(actor.get("placement") or {}).get("position"), health=(actor.get("values") or {}).get("health"))
-
-
-def _dive(ctx, diver, observer, copy, label):
-    seen = dict(lines=dict(owner=[], copy=[]), packages=[], healths=[])
-
-    def watch():
-        nonlocal seen
-        row = dict(owner=_swimmer(ctx, diver, 0x14), copy=_swimmer(ctx, observer, copy))
-        seen = travel.dive_sample(seen, row)
-        return dict(row, seen=seen)
-
-    # Face south, where the bed is deepest. Hold Forward first down and then up.
-    ctx.console_on(diver, "player.setangle z 180")
-    ctx.console_on(diver, "player.setangle x 80")
-    with forward(ctx, diver):
-        for game, form, who in ((diver, None, "player"), (observer, copy, label)):
-            until(ctx, f"[{game or 'host'}] {who}'s head under water", lambda: ctx.water(game, form),
-                  lambda water: equals(water.get("head_under"), True, "head under"), 5)
-        until(ctx, f"[{diver or 'host'}] under for {DIVE_SECONDS}s", watch,
-              lambda row: travel.submerged(row, DIVE_SECONDS), DIVE_SECONDS + 5)
-
-    ctx.console_on(diver, "player.setangle x -80")
-    with forward(ctx, diver):
-        until(ctx, f"[{diver or 'host'}] surfaces and gasps", watch, travel.surfaced, 10)
-    ctx.console_on(diver, "player.setangle x 0")
-    final = until(ctx, f"[{observer or 'host'}] {label} surfaced and both lines ended", watch, travel.lines_over, 10)
-    check(ctx, "one shared gasp, no independent package or damage", final,
-          lambda row: travel.dive(row, DO_NOTHING_PACKAGE, SURFACE_PACKAGE))
 
 
 def _watched(ctx, game):
@@ -243,9 +202,6 @@ class TravelActions:
             raise
         ctx.console_on(instance, "tgm")
         return {"at": [x, y, z], "cell": ctx.player_cell(instance)}
-
-    def water(ctx, instance, form_id=None):
-        return _swimmer(ctx, instance, 0x14 if form_id is None else form_id)["water"]
 
     def travel(ctx, instance, how, cell_before):
         if type(cell_before) is not int or cell_before <= 0:

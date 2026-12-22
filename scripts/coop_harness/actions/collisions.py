@@ -263,17 +263,6 @@ def compact_pose(poses):
     return [[round(t, 6), *(round(q, 6) for q in rotation), *(round(w, 4) for w in spin)] for t, rotation, spin in poses]
 
 
-def baseline_runs(kind, rounds):
-    """A baseline sample's runs from its kept rounds ({"paths", "held_z"}): what collisions.json keeps for each."""
-    trial = TRIALS[kind]
-    runs = []
-    for kept in rounds:
-        paths = [[(t, [x, y, z], speed) for t, x, y, z, speed in path] for path in kept["paths"]]
-        keys, _ = round_metrics(trial, paths, kept.get("held_z"))
-        runs.append({i: {k: v for k, v in m.items() if k != "rest"} if m else None for i, m in keys.items()})
-    return runs
-
-
 def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
     trial = TRIALS[kind]
     result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},

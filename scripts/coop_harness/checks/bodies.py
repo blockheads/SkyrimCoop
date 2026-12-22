@@ -197,17 +197,6 @@ def reliable_rest(rows, released, high, final=None):
     return problems + turn_problems(host.get("rotation"), guest.get("rotation"), 0.05, "tankards differ by")
 
 
-def persistent(current, known, previous=None):
-    """Retain a difference only while the same reference and field keep disagreeing."""
-    result = {}
-    for ref, fields in current.items():
-        left = {field: text for field, text in fields.items() if (ref, field) not in known
-                and (previous is None or field in previous.get(ref, {}))}
-        if left:
-            result[ref] = left
-    return result
-
-
 # A body's place and its nodes' pose say where it lies only once it sleeps in both games.
 # A moving reference's rows that wait for it to rest: its bodies, its nodes, and a door's open state and record.
 SETTLING_FIELDS = ("collision", "pose", "open_state", "changes")

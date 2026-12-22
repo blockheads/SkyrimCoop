@@ -3,7 +3,6 @@ import math
 
 from . import Missing, findings, dialogue, join, population
 from .session import differences, field
-from .visits import grants
 
 PLAYERS = ("host", "guest")
 REASONS = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure",
@@ -166,11 +165,6 @@ def ready(row):
 
 def restored(row):
     return differences(row, {"gold": row["expected"]}) + ready(row)
-
-
-def startup(row):
-    field(row, "gold", int)
-    return ready(row) + grants(row)
 
 
 def exterior(pair, expected=None):

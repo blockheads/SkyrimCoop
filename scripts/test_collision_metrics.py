@@ -164,18 +164,6 @@ class AgainstOwner(unittest.TestCase):
         m = metrics.measure(flight())
         self.assertAlmostEqual(m["peak10"], m["peak"])
 
-class KeptPaths(unittest.TestCase):
-    def test_a_kept_round_scores_as_the_trial_measured_it(self):
-        from coop_harness.actions.collisions import TRIALS, baseline_runs, compact_path, round_metrics
-        trial = TRIALS["push_mixed"]
-        paths = [flight(speed=60.0 + 10 * n) for n in range(len(trial["items"]))]
-        measured, _ = round_metrics(trial, paths)
-        kept = baseline_runs("push_mixed", [{"paths": [compact_path(p) for p in paths], "held_z": None}])[0]
-        for key, m in measured.items():
-            for metric in ("moved", "seconds", "peak", "path"):
-                self.assertAlmostEqual(kept[key][metric], m[metric], delta=0.01, msg=f"{key} {metric}")
-
-
 class LevelStaging(unittest.TestCase):
     """A carried object is staged again until it rests level on the walker's game: a tilt of a few tenths of a degree
     moves the grab's pivot and the hold hangs about 10 units higher (20261221, carry_into_pile)."""

@@ -177,10 +177,7 @@ ordinary Apply, the last matching instance gives the current playback position.
 For the harness check, [ScreenStatus](../../../Code/harness/TestHarness/Play/ScreenStatus.cpp)
 copies form IDs and strengths at `TESLoadGameEvent` during the
 [main-thread load](save-game.md#loading). The command that reads this copy runs in
-[Poll](../../../Code/harness/TestHarness/TestHarness.cpp) on the main frame. The
-[offline check](../../../scripts/coop_harness/checks/images.py) first requires a
-new load and the earlier strength on the guest. Only then can sustained agreement at
-the replacement strength demonstrate a change to the restored effect.
+[Poll](../../../Code/harness/TestHarness/TestHarness.cpp) on the main frame.
 
 The [main-loop intercept](../../../Code/hooks/Intercepts/Frames.cpp) runs the list read
 and playback before 36564 releases the next [frame's jobs](lock-order.md#orders-the-frame-keeps-apart).
@@ -193,15 +190,11 @@ engine's frame boundary.
 The [smoke cases](../../../Code/tests/games/scene_flows.cpp) check arrival during and
 after playback, a simultaneous held fade and a new absorb by another script. The
 [rule cases](../../../Code/tests/unit/scenes/screen_tests.cpp) include the last key.
-The [archived observations](../../../scripts/coop_harness/test_native_images.py) use
-the installed Skyrim.esm DNAM records. FadeToBlackImod (000F756D) runs for three
+In the installed Skyrim.esm's DNAM records, FadeToBlackImod (000F756D) runs for three
 seconds. FadeToBlackHoldImod (000F756E) stays until Remove. TG05SequenceImod
 (000613A4) runs for 165 seconds. The packet describes the host's age at sampling
-and does not compensate for time in flight. Once the host sends the first save chunk,
-the check replaces the held fade at strength 0.1 with the same form at 0.25.
-Waiting and Transfer must be the only entry notices when the replacement appears
-on the host. Ready comes afterwards. Both games should show one matching instance
-of each active form. The counts alone cannot identify an instance across loads.
+and does not compensate for time in flight.
+The counts alone cannot identify an instance across loads.
 
 ### A story stages the local player
 

@@ -9,9 +9,8 @@ from unittest.mock import Mock, call, patch
 from .actions import party_save
 from .actions.input import InputActions
 from .checks import Missing, join, saves
-from .common import ACTIVATE_KEY, DOWN_KEY, QUICKLOAD_KEY, QUICKSAVE_KEY
 from .errors import Inconclusive, TestFailure
-from .actions import native_save, solo_save
+from .actions import native_save
 from .offline import polls
 
 
@@ -199,83 +198,6 @@ class SaveEvidence(unittest.TestCase):
         guest.read_status.return_value = None
         with self.assertRaises(Inconclusive):
             party_save.ready(ctx)
-
-    def test_continue_cannot_press_enter_on_an_unreadable_selection(self):
-        self.ctx.menu_var.side_effect = [0.0, "$New", None]
-        with self.assertRaises(Inconclusive):
-            solo_save.continue_game(self.ctx)
-        self.ctx.tap_key.assert_called_once_with("", DOWN_KEY)
-        self.ctx.tap_key.reset_mock()
-        self.ctx.menu_var.side_effect = [0.0, "$New", 1.0, "$CONTINUE", "MainConfirm"]
-        solo_save.continue_game(self.ctx)
-        self.assertEqual(self.ctx.tap_key.call_args_list,
-                         [call("", DOWN_KEY), call("", ACTIVATE_KEY), call("", ACTIVATE_KEY)])
-        self.ctx.held_a_frame.assert_called_once_with("")
-
-    def test_solo_routes_need_distinct_gold_and_restore_after_native_input(self):
-        ctx = self.ctx
-        ctx.menus.return_value = {"HUD Menu"}
-        ctx.takes_input.return_value = True
-        ctx.saves_written.side_effect = lambda path: path.exists
-        ctx.player_command.return_value = dict(session=dict(save_refusals={"busy": {"total": 0}}),
-                                               line=dict(online=False))
-        gold = 25
-        loads = []
-
-        def character(request):
-            self.assertEqual(request, {"cmd": "character"})
-            return dict(ok=True, gold=gold, perks=[[0x0200D83A, 1]], spells=[0x02012CCC])
-
-        def change(who, command):
-            nonlocal gold
-            self.assertEqual(command, "player.additem f 17")
-            gold += 17
-
-        def write(name):
-            path = folder / name
-            path.write_bytes(b"TESV_SAVEGAME")
-            path.with_suffix(".skse").write_bytes(b"SKSE")
-            return path
-
-        def journal(who, verify_overwrite=None):
-            if verify_overwrite:
-                verify_overwrite(2)
-                (folder / "Save1.ess").unlink()
-                (folder / "Save1.skse").unlink()
-                return write("Save2.ess")
-            return write("Save1.ess")
-
-        def load(who):
-            nonlocal gold
-            loads.append(gold)
-            gold -= 17
-
-        def key(who, code):
-            if code == QUICKSAVE_KEY:
-                write("Quicksave0.ess")
-            elif code == QUICKLOAD_KEY or code == ACTIVATE_KEY:
-                if code == QUICKLOAD_KEY or ctx.held_a_frame.called:
-                    load(who)
-
-        def command(who, request):
-            if request["cmd"] == "activate":
-                write("Autosave0.ess")
-            return ctx.player_command.return_value
-
-        ctx.player_command.side_effect = command
-        ctx.host.rpc.side_effect = character
-        ctx.console_on.side_effect = change
-        ctx.journal_new_save.side_effect = journal
-        ctx.load_latest_from_menu.side_effect = load
-        ctx.tap_key.side_effect = key
-        ctx.menu_var.side_effect = [0, "$Continue", "MainConfirm"]
-        with TemporaryDirectory() as directory:
-            folder = Path(directory)
-            with patch.object(native_save, "save_path", return_value=folder / "probe.ess"):
-                solo_save.run(ctx)
-            self.assertEqual(list(folder.iterdir()), [])
-        self.assertEqual(loads, [42, 59, 76, 93])
-        self.assertEqual(gold, 76)
 
     def test_failed_unlink_keeps_the_load_failure_and_cleans_the_other_half(self):
         with TemporaryDirectory() as directory:

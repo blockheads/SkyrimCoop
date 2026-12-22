@@ -26,7 +26,6 @@ from ..common import (
     TRUNK_BONES,
     MELEE_GAP,
     ON_GROUND,
-    TEST_HOME,
     UNRELENTING_FORCE,
     UNRELENTING_FORCE_WORDS,
     TURN_UN_DISINTEGRATE,
@@ -40,7 +39,6 @@ from ..objects import AnimTrace, DYNAMIC_MOTIONS, RagdollTrace
 # The kill move table (scripts/re/kill_moves.py --rows) and the weapons its rows name; dual wield is left out:
 # kill_move_on equips one hand.
 KILL_MOVE_TABLE = json.loads((Path(__file__).resolve().parents[1] / "kill_moves.json").read_text())
-KILL_MOVE_LOG = TEST_HOME / "kill-moves.jsonl"
 KILL_MOVE_WEAPONS = {"hands": 0, "dagger": 0x1397E, "sword": IRON_SWORD, "war axe": 0x13790, "mace": 0x13982,
                      "greatsword": 0x1359D, "battleaxe": 0x13980, "warhammer": 0x13981}
 BODY_LAYERS = (CHARACTER_LAYER, 32)  # characters and lying bodies
@@ -250,42 +248,6 @@ class CombatActions:
                 with cleanup(ctx):
                     ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
             discard_spawn(ctx, npc)
-
-    def kill_move_table(ctx, attacker, victims=(), tries=2):
-        """`attacker`'s player ("" the host, "client") swings through the kill move table (kill_moves.json, made by
-        scripts/re/kill_moves.py --rows: the kill moves a normal swing can pick per victim, weapon and side) with
-        kill_move_on, `victims` (names) or all. A row is swung until each of its kill moves played, `tries` swings per
-        kill move at most; each swing's report is appended to build/coop-test/kill-moves.jsonl. Returns {played: {event: [each time's problems]}, unpaired: rows that never paired, missed:
-        kill moves never picked}."""
-        played, unpaired = {}, []
-        KILL_MOVE_LOG.parent.mkdir(parents=True, exist_ok=True)
-        rows = [row for row in KILL_MOVE_TABLE if row["weapon"] in KILL_MOVE_WEAPONS and (not victims or row["victim"] in victims)]
-        rows.sort(key=lambda row: -len(row["events"]))  # the rows with most kill moves first: fewer rows left to swing
-        for row in rows:
-            what = f"{row['victim']}, {row['weapon']}{' from behind' if row['behind'] else ''}{' with perks' if row['perks'] else ''}"
-            swung = 0
-            while any(event not in played for event in row["events"]) and swung < tries * len(row["events"]):
-                swung += 1
-                try:
-                    report = ctx.kill_move_on(attacker=attacker, base=row["base"], weapon=KILL_MOVE_WEAPONS[row["weapon"]],
-                                              behind=row["behind"], perks=row["perks"])
-                except (Inconclusive, GameCrash):
-                    raise
-                except TestFailure as failure:  # one row's stop is said with the rest, not the table's end
-                    unpaired.append(f"{what}: {failure}")
-                    ctx.unstage()
-                    break
-                log(f"[{report['attacker']}] {what}: {report['action'] or 'no kill move'}, apart {report.get('apart')}, "
-                    f"problems {report['problems']}")
-                with KILL_MOVE_LOG.open("a") as out:  # each swing kept, also when the run is cut short
-                    out.write(json.dumps({"row": what, **report}) + "\n")
-                if report["action"]:
-                    played.setdefault(report["action"], []).append([f"{what}: {problem}" for problem in report["problems"]])
-                elif swung >= len(row["events"]) and not any(event in played for event in row["events"]):
-                    unpaired.append(f"{what} (check {report.get('check')})")
-                    break
-        missed = sorted({event for row in rows for event in row["events"]} - set(played))
-        return {"played": played, "unpaired": unpaired, "missed": missed}
 
     def combat_watch(ctx, npc, seconds=5.0, every=0.33, sight=None):
         """An NPC of the host's in a fight, over time: its gap to its target, how far the target's predicted place (what its
