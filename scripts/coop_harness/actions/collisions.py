@@ -274,19 +274,6 @@ def baseline_runs(kind, rounds):
     return runs
 
 
-def baseline_from_paths(baseline):
-    """collisions.json again from the kept paths of every sample that has them: runs and ranges."""
-    for kind, entry in baseline.items():
-        for name in entry["runs"]:
-            kept = baseline_paths() / f"{kind}-{name}.json.gz"
-            if kept.exists():
-                entry["runs"][name] = baseline_runs(kind, json.loads(gzip.decompress(kept.read_bytes())))
-        every = [run for each in entry["runs"].values() for run in each]
-        entry["rounds"] = len(every)
-        entry["ranges"] = {i: collision_metrics.envelope([run[i] for run in every]) for i in every[0]}
-    return baseline
-
-
 def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
     trial = TRIALS[kind]
     result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},

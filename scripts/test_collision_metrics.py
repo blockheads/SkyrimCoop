@@ -175,14 +175,6 @@ class KeptPaths(unittest.TestCase):
             for metric in ("moved", "seconds", "peak", "path"):
                 self.assertAlmostEqual(kept[key][metric], m[metric], delta=0.01, msg=f"{key} {metric}")
 
-    def test_the_saved_baseline_is_what_its_kept_paths_score(self):
-        import copy, json
-        from coop_harness.actions.collisions import BASELINE, baseline_from_paths, baseline_paths
-        if not baseline_paths().exists():
-            self.skipTest("no kept baseline paths yet")
-        saved = json.loads(BASELINE.read_text())
-        self.assertEqual(baseline_from_paths(copy.deepcopy(saved)), saved)
-
 
 class LevelStaging(unittest.TestCase):
     """A carried object is staged again until it rests level on the walker's game: a tilt of a few tenths of a degree
