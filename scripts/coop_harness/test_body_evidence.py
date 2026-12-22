@@ -136,6 +136,14 @@ class BucketChecks(unittest.TestCase):
                 bucket.expect_stays_there()
             self.assertIs(type(failure.exception), verdict)
 
+    def test_the_host_lets_go_of_the_bucket_it_carried(self):
+        # native-physics 20261221-194618: release() takes the held object since 5de1b5504.
+        ctx = context()
+        bucket = native_physics.Bucket(ctx, {"": 5, "client": 6})
+        with patch.object(native_physics, "grab"), patch.object(native_physics, "release") as release:
+            bucket.host_sets_down()
+        release.assert_called_once_with(ctx, "", 5)
+
     def test_a_thrown_ladle_is_judged_by_the_throwers_frames_and_rest(self):
         ctx = context()
         ctx.moves_and_watches.return_value = dict(object="1F", rest=[0, 0, 0], snaps=[])

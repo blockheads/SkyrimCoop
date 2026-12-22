@@ -71,7 +71,7 @@ class Bucket(LooseItem):
         ref = self.forms[""]
         grab(self.ctx, "", ref)
         self.ctx.carry("", ref, [], 1)
-        release(self.ctx, "")
+        release(self.ctx, "", ref)
 
     def expect_rests_on_both_games(self):
         ctx = self.ctx
