@@ -95,6 +95,15 @@ def cursor(state):
     return field(field(state, "swf", dict), "cursor_index")
 
 
+def highlighted(state, topic, info=None):
+    """The menu takes a pick, and its highlight is on that topic's line."""
+    index, rows = cursor(state), options(state)
+    if not 0 <= index < len(rows):
+        return pick_ready(state) + [f"highlight outside the list at {index}"]
+    problems = pick_ready(state) + difference("highlighted topic", rows[index]["topic"], topic)
+    return problems + (difference("highlighted info", rows[index]["info"], info) if info is not None else [])
+
+
 def ended(rows, *, released=False):
     problems = []
     for who in ("host", "guest"):

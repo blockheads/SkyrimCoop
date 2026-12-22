@@ -12,7 +12,7 @@ from .actions.input import InputActions
 from .checks import Missing, actors, counter, followers, npcs, population
 from .common import FIREBOLT, MENU_ACCEPT_KEY, WAIT_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
-from .actions import inn_visit, lucan_counter, native_followers, riverwood_wolf, stored_package
+from .actions import inn_visit, lucan_counter, riverwood_wolf, stored_package
 from .actions import followers as story
 from .actions import population as town
 from .offline import offline
@@ -336,16 +336,6 @@ class PartyAggro(unittest.TestCase):
 
 
 class FollowerEvidence(unittest.TestCase):
-    def test_a_moving_info_row_cannot_confirm_the_wrong_response_to_a_reused_topic(self):
-        ctx = offline()
-        options = [dict(topic=7, info=8), dict(topic=7, info=9)]
-        offered = dict(menu=True, speaker=42, speaker_talking=False, options=options,
-                       swf=dict(state=1, allow_progress=1, cursor=7, cursor_index=0))
-        ctx.dialogue.side_effect = [offered] + [dict(offered, options=options[::-1])] * 10
-        with self.assertRaisesRegex(TestFailure, "highlighted info"):
-            native_followers.pick_line(ctx, "guest", 42, 7, 8)
-        ctx.tap_key.assert_not_called()
-
     def test_trading_cannot_change_either_leader_or_open_the_witness_menu(self):
         row = dict(host=dict(player=41, leader=41), guest=dict(leader=41), menus=["HUD Menu"])
         self.assertEqual(followers.trade(row), [])

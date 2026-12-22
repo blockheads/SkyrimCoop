@@ -6,11 +6,11 @@ from ..checks.population import one, representative
 from . import pickup, population
 from .inventory import chest_list, open_menus
 from .menus import CONTAINER, opened
-from ..checks import PLAYERS, actors as bodies, followers, Missing, population as actors
+from ..checks import actors as bodies, followers, population as actors
 from ..checks.combat import moved, together
-from ..checks.dialogue import cursor, pick_ready, talking
+from ..checks.dialogue import pick_ready, talking
 from ..checks.session import differences, field
-from ..common import ACTIVATE_KEY, CREATED_ID, DOWN_KEY, HOME_CELL, LYDIA, TAB_KEY, UP_KEY
+from ..common import CREATED_ID, HOME_CELL, LYDIA
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check as judge, observing, until
 
@@ -47,10 +47,12 @@ class Companion:
 
     def tell(self, who, topic):
         """The player starts a conversation and picks the line with the keys."""
-        choose(self.ctx, who, self.forms, topic)
+        self.ctx.close_dialogues()
+        self.activate(who)
+        self.ctx.pick_with_keys(who, topic)
 
     def end_conversation(self):
-        close(self.ctx)
+        self.ctx.close_dialogues()
 
     def expect_conversation_over(self):
         """Her goodbye ends it. Nobody presses Tab."""
@@ -163,41 +165,3 @@ def check(ctx, forms, slot, leader=None, **flags):
 
     until(ctx, f"{slot} follows {leader} {flags}", pair,
           lambda row: followers.agreement(row, forms, slot, leader, row["target"], **flags), 20)
-
-
-def close(ctx):
-    for who in PLAYERS:
-        if ctx.dialogue(who).get("menu") is True:
-            ctx.tap_key(who, TAB_KEY)
-    until(ctx, "both players leave the conversation",
-          lambda: {who: ctx.dialogue(who) for who in PLAYERS}, followers.closed, 12)
-
-
-def choose(ctx, who, forms, topic):
-    close(ctx)
-    ctx.activate_on(who, forms[who])
-    pick_line(ctx, who, forms[who], topic)
-
-
-def pick_line(ctx, who, speaker, topic, info=None):
-    """Select an actual row by its keyboard highlight. A quest may reuse a topic for different speakers."""
-    choices = until(ctx, f"[{who}] dialogue offers topic {topic:X} (INFO {info})", lambda: ctx.dialogue(who),
-                    lambda state: followers.offers(state, speaker, topic, info), 15)
-    index = followers.option_index(choices, topic, info)
-    state = ctx.dialogue(who)
-    for _ in range(len(choices["options"]) + 1):
-        try:
-            old = cursor(state)
-            selected = field(state["swf"], "cursor", int)
-        except Missing as error:
-            raise Inconclusive(f"[{who}] highlight unreadable: {error}") from error
-        if selected == topic and (info is None or old == index):
-            # A menu rebuilding its list takes no pick for a moment (allow_progress 0): a player waits for it.
-            until(ctx, f"[{who}] confirms topic {topic:X}", lambda: ctx.dialogue(who),
-                  lambda row: followers.highlighted(row, speaker, topic, info), 3)
-            ctx.tap_key(who, ACTIVATE_KEY)
-            return
-        ctx.tap_key(who, DOWN_KEY if old < index else UP_KEY)
-        state = until(ctx, "the highlight moves", lambda: ctx.dialogue(who),
-                      lambda row: [] if cursor(row) != old else [f"highlight stayed on row {old}"], 5)
-    raise ctx.failure(f"[{who}] the highlight never reached {topic:X}")

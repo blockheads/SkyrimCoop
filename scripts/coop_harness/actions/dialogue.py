@@ -140,19 +140,17 @@ def start_claw(ctx, quest):
 
 
 def highlight(ctx, instance, index, state=None):
-    """Each W/S press has to move the actual highlight before the next input."""
-    if state is None:
-        state = ctx.dialogue(instance)
-    try:
-        rules.cursor(state)
-    except Missing as error:
-        raise Inconclusive(f"initial highlight: {error}") from error
-    while (here := rules.cursor(state)) != index:
+    """Each W/S press has to move the actual highlight before the next input. W and S do nothing while a list slides in
+    (DialogueMenu.as), and one sent again (a player leaving) slides in anew."""
+    state = state or wait_list(ctx, instance)
+    with require_reading():
+        here = rules.cursor(state)
+    while here != index:
         ctx.tap_key(instance, DOWN_KEY if here < index else UP_KEY)
         state = until(ctx, f"[{instance or 'host'}] the key moves the highlight toward {index}",
-                      lambda: ctx.dialogue(instance),
-                      lambda r: [f"highlight stayed on {here}"] if rules.cursor(r) == here else [], 5)
-    return state
+                      lambda: ctx.dialogue(instance), lambda r: rules.movie(r, progress=False) + (
+                          [f"highlight stayed on {here}"] if rules.cursor(r) == here else []), 5)
+        here = rules.cursor(state)
 
 
 def skipped_line(ctx, instance):
@@ -501,12 +499,15 @@ class DialogueActions:
     def pick_with_keys(ctx, instance, topic, info=None):
         """That game's player moves the highlight to the topic (W, S) and picks it (E), once the menu takes a pick. With
         info: that line of the topic (a topic with a line per player lists each, shared-dialogue.md)."""
-        if instance in ("", "host"):
-            host = ready(ctx, instance)
+        who = instance or "host"
+        if who == "host":
+            host = until(ctx, f"[host] the dialogue menu takes a pick of topic {topic:X}", lambda: ctx.dialogue(instance),
+                         lambda row: rules.pick_ready(row) + rules.offered(row, topic, info=info), 15)
         else:
             # The host's engine rebuilds the list as its line ends, and a pick on the list before that is refused (R5).
-            host = until(ctx, f"[{instance}] the dialogue menu takes a pick from the host's final list",
-                         lambda: dict(host=ctx.dialogue(""), guest=ctx.dialogue(instance)), rules.final_list, 10)["host"]
+            host = until(ctx, f"[{who}] the dialogue menu takes a pick of topic {topic:X} from the host's final list",
+                         lambda: dict(host=ctx.dialogue(""), guest=ctx.dialogue(instance)),
+                         lambda rows: rules.final_list(rows) + rules.offered(rows["guest"], topic, info=info), 15)["host"]
         speaker = host.get("speaker")
         if not ctx.FAILING and speaker:
             problems = [p for p in ctx.check_desync(samples=TURN_SAMPLES) if f"[host {speaker:08X}," in p]
@@ -514,11 +515,15 @@ class DialogueActions:
                 sample(ctx, "speaker desync before pick", {"speaker": speaker}, problems)
                 raise ctx.failure("desync in the conversation: " + " | ".join(problems))
         # A desync watch spans several frames. Select from the list actually present afterwards.
-        state = check(ctx, f"[{instance or 'host'}] select topic {topic:X}", ctx.dialogue(instance),
+        state = check(ctx, f"[{who}] select topic {topic:X}", ctx.dialogue(instance),
                       lambda row: rules.offered(row, topic, info=info))
         target = next(i for i, o in enumerate(state["options"]) if o["topic"] == topic and info in (None, o["info"]))
-        log(f"[{instance or 'host'}] picks {topic:X}" + (f" ({info:X})" if info else ""))
-        ctx.pick_line_with_keys(instance, target, state=state)
+        log(f"[{who}] picks {topic:X}" + (f" ({info:X})" if info else ""))
+        highlight(ctx, instance, target, state)
+        # A menu rebuilding its list takes no pick for a moment (allow_progress 0): a player waits for it.
+        until(ctx, f"[{who}] confirms topic {topic:X}", lambda: ctx.dialogue(instance),
+              lambda row: rules.highlighted(row, topic, info), 3)
+        ctx.tap_key(instance, ACTIVATE_KEY)
 
     def pick_line_with_keys(ctx, instance, target, *, state=None):
         """Move the highlight with W/S and press E once."""

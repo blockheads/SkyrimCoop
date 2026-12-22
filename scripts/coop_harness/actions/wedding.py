@@ -1,9 +1,9 @@
 """A wedding with Ysolda, from the ceremony's quest to the first conversation as a spouse."""
 from contextlib import contextmanager
 
-from . import native_followers, native_quests, pickup, population
+from . import native_quests, pickup, population
 from .native_quests import SharedQuest
-from ..checks import PLAYERS, followers, quests, story
+from ..checks import PLAYERS, dialogue, followers, quests, story
 from ..checks.population import players
 from ..checks.story import expected
 from ..common import HOME_CELL, INSTANCE
@@ -35,7 +35,7 @@ def announced(ctx):
         yield
     finally:
         with cleanup(ctx):
-            native_followers.close(ctx)
+            ctx.close_dialogues()
         native_quests.read(ctx, WEDDING, stop=True)
 
 
@@ -100,7 +100,7 @@ class Ceremony:
 
     def host_says_the_vows(self):
         """The priest's question holds both players in his conversation until one of them answers."""
-        native_followers.pick_line(self.ctx, "host", MARAMAL, I_DO)
+        self.ctx.pick_with_keys("host", I_DO)
         until(self.ctx, "the priest lets both players go after the vow",
               lambda: {who: self.ctx.dialogue(who) for who in PLAYERS}, followers.closed, 60)
 
@@ -130,15 +130,15 @@ class Wedding:
     def guest_moves_in_with_her(self):
         """She first asks where to live, and the conversation ends on the answer."""
         self.ctx.activate_on("guest", self.ysolda["guest"])
-        native_followers.pick_line(self.ctx, "guest", self.ysolda["guest"], LIVE_AT_HERS)
+        self.ctx.pick_with_keys("guest", LIVE_AT_HERS)
         self.marriage.expect("both journals have the home settled",
                              lambda rows: quests.settled(rows, HOME_CHOSEN))
-        native_followers.close(self.ctx)
+        self.ctx.close_dialogues()
 
     def expect_spouse_lines(self, who):
         """Only a spouse can be asked to cook."""
         speaker = self.ysolda[who]
         self.ctx.activate_on(who, speaker)
         until(self.ctx, f"[{who}] can ask her to cook", lambda: self.ctx.dialogue(who),
-              lambda state: followers.offers(state, speaker, COOK_FOR_ME, None), 15)
-        native_followers.close(self.ctx)
+              lambda state: dialogue.talking(state, speaker) + dialogue.pick_ready(state) + dialogue.offered(state, COOK_FOR_ME), 15)
+        self.ctx.close_dialogues()

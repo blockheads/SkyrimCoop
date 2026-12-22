@@ -12,7 +12,7 @@ from ..common import (
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
-from . import native_followers, pickup, population
+from . import pickup, population
 
 MOSS_MOTHER, VALDR, HEALING = 0x376EE, 0x411B9, 0x3EADD
 MOSS_MOTHER_LOCATION = 0x1927E
@@ -280,7 +280,7 @@ class PotionForValdr:
     def guest_offers_potion(self):
         """Valdr asks for help himself (B31F1 opens a blocking branch). The guest offers the potion."""
         self.ctx.activate_on("guest", self.copy)
-        native_followers.pick_line(self.ctx, "guest", self.copy, 0xB31F0, 0x40F7E)
+        self.ctx.pick_with_keys("guest", 0xB31F0, 0x40F7E)
 
     def expect_menu_only_for_guest(self):
         gift_list(self.ctx)
@@ -336,7 +336,7 @@ class SuppliesFromAlvor:
 
     def guest_asks(self):
         self.ctx.activate_on("guest", self.copy)
-        native_followers.pick_line(self.ctx, "guest", self.copy, 0x2D74B)
+        self.ctx.pick_with_keys("guest", 0x2D74B)
 
     def expect_menu_only_for_guest(self):
         gift_list(self.ctx)

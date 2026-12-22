@@ -320,22 +320,22 @@ class SharedStories(unittest.TestCase):
                 return dict(menu=False, speaker=0, shared=dict(id=0))
             offered = ([wedding.LIVE_AT_HERS] if not state["home"] else
                        guest_lines if who == "guest" else [wedding.COOK_FOR_ME])
-            return dict(menu=True, speaker=her[who], shared=dict(id=0), swf=dict(cursor=offered[0], state=1),
+            return dict(menu=True, speaker=her[who], shared=dict(id=0), speaker_talking=False,
+                        swf=dict(state=1, allow_progress=1),
                         options=[dict(topic=topic, info=7, text="") for topic in offered])
 
-        def picked(who, speaker, topic):
-            self.assertEqual((who, speaker, topic), ("guest", wedding.YSOLDA, wedding.LIVE_AT_HERS))
+        def picked(who, topic):
+            self.assertEqual((who, topic), ("guest", wedding.LIVE_AT_HERS))
             state.update(home=True, talking=None)
 
         ctx.player_command.side_effect = command
         ctx.dialogue.side_effect = lines
         ctx.activate_on.side_effect = lambda who, form: state.update(talking=who)
         ctx.script_answer.side_effect = lambda *_, **__: state.update(vows=True)
+        ctx.pick_with_keys.side_effect = picked
+        ctx.close_dialogues.side_effect = lambda: state.update(talking=None)
         patches = (patch.object(wedding.population, "fresh"),
-                   patch.object(wedding.native_quests, "guest_speaker", return_value=wedding.YSOLDA),
-                   patch.object(wedding.native_followers, "pick_line", side_effect=lambda _, *a: picked(*a)),
-                   patch.object(wedding.native_followers, "close", side_effect=lambda _: state.update(talking=None)),
-                   patch.object(wedding.followers, "offers", side_effect=offered_to))
+                   patch.object(wedding.native_quests, "guest_speaker", return_value=wedding.YSOLDA))
         for each in patches:
             each.start()
             self.addCleanup(each.stop)
@@ -383,13 +383,6 @@ class SharedStories(unittest.TestCase):
         rows = dict(host=journal(0, roles=role, native_roles=[]), guest=journal(0, roles=role, native_roles=[]))
         self.assertEqual(quests.about(rows, 0, dict(host=5, guest=5)),
                          ["[0, False, 5] in host native roles [] False, expected True"])
-
-
-def offered_to(state, speaker, topic, info):
-    """The menu's own highlight checks have their tests with the followers."""
-    if state["menu"] and state["speaker"] == speaker and any(o["topic"] == topic for o in state["options"]):
-        return []
-    return [f"no topic {topic:X}"]
 
 
 def registered():
@@ -938,13 +931,12 @@ class PartyScripts(unittest.TestCase):
         ctx.my_position.side_effect = [place for pair in places for place in pair]
         ctx.player_command.side_effect = lambda who, request: {} if request.get("arm") or request.get("stop") else journal(0)
         ctx.dialogue.return_value = {"shared": {"id": 0}}
-        with patch.object(wedding.native_followers, "close"), patch.object(wedding.population, "fresh") as fresh, \
-                patch.object(wedding.pickup, "connect") as connect, patch.object(wedding.population, "census"), \
-                patch.object(wedding.native_followers, "pick_line") as vow:
+        with patch.object(wedding.population, "fresh") as fresh, \
+                patch.object(wedding.pickup, "connect") as connect, patch.object(wedding.population, "census"):
             self.registry["greybeards-scene-casts-party"].run(ctx)
         fresh.assert_called_once_with(ctx, wedding.TEMPLE)
         connect.assert_called_once_with(ctx)
-        vow.assert_called_once_with(ctx, "host", wedding.MARAMAL, wedding.I_DO)
+        ctx.pick_with_keys.assert_called_once_with("host", wedding.I_DO)
         return ctx
 
     def test_the_wedding_scene_walks_both_players_and_lets_both_go(self):

@@ -98,7 +98,7 @@ class GuestPick(unittest.TestCase):
         # Belethor, 20261219-173712: the guest pressed on list 1 (INFO 806A4) as the host's line ended in list 2 (7F6BC).
         def rows(number, info, saying, *, shown=None):
             def state(listed):
-                return dict(speaker=0x1A672, menu=True, speaker_talking=False, current_info=saying, swf=dict(state=1, allow_progress=1),
+                return dict(speaker=0x1A672, menu=True, speaker_talking=False, current_info=saying, swf=dict(state=1, allow_progress=1, cursor_index=0),
                             options=[dict(topic=0x7F6BB, info=info, text="Sell?")], shared=dict(id=347, step=1, list=listed))
             return dict(host=state(number), guest=state(shown or number))
 
@@ -115,11 +115,36 @@ class GuestPick(unittest.TestCase):
             return now[0]["host" if who in ("", "host") else "guest"]
         ctx.dialogue.side_effect = dialogue
         talk.DialogueActions.pick_with_keys(ctx, "guest", 0x7F6BB)
-        ctx.pick_line_with_keys.assert_called_once()
-        self.assertEqual(ctx.pick_line_with_keys.call_args.kwargs["state"]["shared"]["list"], 2)
+        self.assertIs(now[0], final)
+        ctx.tap_key.assert_called_once_with("guest", ACTIVATE_KEY)
         self.assertIn("host's line", " ".join(rules.final_list(early)))
         self.assertIn("list", " ".join(rules.final_list(crossing)))
         self.assertFalse(rules.final_list(final))
+
+    def picks(self, *readings, info=None):
+        """The host picks topic 7 from these readings of its menu. The last one stays."""
+        ctx = Mock(failure=Failure, wait_for=polls(5), FAILING=True)
+        readings = list(readings)
+        ctx.dialogue.side_effect = lambda _: readings.pop(0) if len(readings) > 1 else readings[0]
+        talk.DialogueActions.pick_with_keys(ctx, "host", 7, info)
+        return ctx
+
+    @staticmethod
+    def listed(*infos, progress=1):
+        return dict(speaker=31, speaker_talking=False, options=[dict(topic=7, info=info, text="") for info in infos],
+                    swf=dict(state=1, allow_progress=progress, cursor_index=0))
+
+    def test_a_pick_waits_for_its_line_and_for_a_menu_that_rebuilds_its_list(self):
+        old, new = self.listed(11), self.listed(12)
+        ctx = self.picks(old, new, new, self.listed(12, progress=0), new, info=12)
+        ctx.tap_key.assert_called_once_with("host", ACTIVATE_KEY)
+
+    def test_a_menu_that_never_takes_the_pick_or_moves_its_row_is_not_pressed(self):
+        listed = self.listed(8, 9)
+        for later, reason in ((self.listed(8, 9, progress=0), "confirms topic 7.*allow progress"),
+                              (self.listed(9, 8), "highlighted info")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(Failure, reason):
+                self.picks(listed, listed, later, info=8)
 
     def test_the_ready_list_needs_one_press_and_both_voices(self):
         ctx, lydia = self.lydia(self.host, self.guest, self.answer)
@@ -181,7 +206,7 @@ class GuestPick(unittest.TestCase):
 
     def test_each_arrow_waits_for_its_own_highlight_before_e(self):
         ctx = Mock(wait_for=polls(1), failure=Failure)
-        ctx.dialogue.side_effect = [dict(self.guest, swf=dict(cursor_index=i)) for i in (-1, 0, 1)]
+        ctx.dialogue.side_effect = [dict(self.guest, swf=dict(state=1, cursor_index=i)) for i in (-1, 0, 1)]
         talk.DialogueActions.pick_line_with_keys(ctx, "client", 1)
         self.assertEqual(ctx.tap_key.call_args_list,
                          [call("client", key) for key in (DOWN_KEY, DOWN_KEY, ACTIVATE_KEY)])

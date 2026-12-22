@@ -1,7 +1,7 @@
 """Follower dialogue, native aliases, pathing and player positions."""
 import math
 
-from . import Missing, dialogue
+from . import Missing
 from .combat import moved
 from .inventory import menu_state, number, point
 from .population import one
@@ -44,33 +44,6 @@ def leader_form(actors, subject):
 def closed(rows):
     return [p for who in ("host", "guest")
             for p in differences(field(rows.get(who), "shared", dict), dict(id=0), f"[{who}] conversation ")]
-
-
-def option_index(state, topic, info):
-    for index, option in enumerate(field(state, "options", list)):
-        if field(option, "topic", int) == topic and (info is None or field(option, "info", int) == info):
-            return index
-
-
-def offers(state, speaker, topic, info):
-    problems = dialogue.talking(state, speaker) + dialogue.pick_ready(state)
-    if dialogue.cursor(state) < 0:
-        problems.append("no highlighted option")
-    if option_index(state, topic, info) is None:
-        problems.append(f"no topic {topic:X} (INFO {info})")
-    return problems
-
-
-def highlighted(state, speaker, topic, info):
-    problems = offers(state, speaker, topic, info)
-    index = dialogue.cursor(state)
-    options = field(state, "options", list)
-    if not 0 <= index < len(options):
-        return problems + [f"highlight outside the list at {index}"]
-    expected = dict(topic=topic)
-    if info is not None:
-        expected["info"] = info
-    return problems + differences(options[index], expected, "highlighted ")
 
 
 def trade(row):

@@ -2,6 +2,7 @@
 import collections
 import threading
 import time
+from . import dialogue
 from ..common import ACTIVATE_KEY, CLIENT_NETNS, CLIENT_USER, DOWN_KEY, PAIR, UP_KEY
 from ..errors import Inconclusive, TestFailure
 from ..pairs import PAIRS
@@ -154,14 +155,8 @@ class TogetherActions:
 
     def dialogue_highlight(ctx, instance, index):
         """That game's player moves its menu's highlight to option `index` with W and S."""
-        for _ in range(16):
-            ctx.wait_list_shown(instance)  # each key: a list sent again (a player leaving) slides in anew
-            here = ctx.cursor_index(instance)
-            if here == index:
-                return {"highlight": here}
-            ctx.tap_key(instance, DOWN_KEY if here < index else UP_KEY)
-            ctx.wait_for(f"[{instance or 'host'}] the key moves the highlight", lambda: ctx.cursor_index(instance) != here, 5)
-        raise ctx.failure(f"[{instance or 'host'}] the highlight never reached {index}: at {ctx.cursor_index(instance)}")
+        dialogue.highlight(ctx, instance, index)
+        return {"highlight": index}
 
     def dialogue_hover(ctx, instance, index):
         """That game's player puts the mouse over option `index` (its row on screen), without clicking."""

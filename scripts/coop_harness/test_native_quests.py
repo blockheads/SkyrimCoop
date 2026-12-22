@@ -18,15 +18,6 @@ class NativeQuests(unittest.TestCase):
         self.ctx.game.return_value.read_status.return_value = {"session": {"world_ready": True}}
         self.ctx.menu_var.return_value = 2  # an item menu's lists are shown
 
-    def test_pick_line_waits_for_the_next_list_even_when_the_last_one_takes_input(self):
-        def visible(info):
-            return dict(menu=True, speaker=31, speaker_talking=False, options=[dict(topic=20, info=info)],
-                        swf=dict(state=1, allow_progress=1, cursor=20, cursor_index=0))
-        self.ctx.dialogue.side_effect = [visible(11), visible(12), visible(12), visible(12)]
-        native_quests.native_followers.pick_line(self.ctx, "guest", 31, 20, 12)
-        self.assertEqual(self.ctx.dialogue.call_args_list, [call("guest")] * 4)  # the last: the confirm's own read
-        self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
-
     def test_valdr_must_be_the_host_quest_speaker_before_admission(self):
         host = dict(flags=1, native_roles=[[3, False, native_quests.VALDR]], stage=10, done=[10],
                     player_location=0x1927E)
