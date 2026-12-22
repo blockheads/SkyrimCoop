@@ -65,14 +65,6 @@ def refused(lines, before, reason):
     return [] if count > before else [f"no new line '{reason.strip()}' ({count} now, {before} before)"]
 
 
-def shown_since(reply, before, text):
-    """The harness's HUD lines (the last 32 and a running count): `text` among those shown after `before`."""
-    messages = require(reply.get("messages"), "HUD messages", list)
-    shown, before = integer(reply.get("shown"), "HUD lines shown"), integer(before, "HUD lines shown before")
-    new = messages[max(0, len(messages) - (shown - before)):] if shown > before else []
-    return [] if text in new else [f"no new HUD line '{text}' (new: {new})"]
-
-
 def wait_answer(native, owner, in_combat):
     """Who gets Skyrim's own Wait refusal near a party enemy (40443, 41402): every player on the game that owns the NPC,
     which answers 37534 for the party, and elsewhere a player the NPC copy's fight lists, which is that player's flag."""

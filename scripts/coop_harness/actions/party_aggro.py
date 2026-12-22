@@ -4,6 +4,7 @@ from time import monotonic
 
 from .actors import host_npc
 from .combat import npc_health, player_copy, wait_down
+from .crime import hud
 from .magic import frame, reading, status
 from .population import DELPHINE, ORGNAR
 from .world import menu_hours, open_rest, pick_hours
@@ -287,14 +288,11 @@ def bystander_cannot_wait(ctx, who):
     the guest, its own flag. Otherwise the menu opens, it confirms an hour and the party's gate (Rest.cpp) refuses it."""
     game = INSTANCE[who]
 
-    def hud():
-        return ctx.player_command(game, {"cmd": "hud_messages"})
-
-    shown = hud().get("shown")
+    shown = hud(ctx, game).get("shown")
     open_rest(ctx, game, False)
 
     def answer():
-        return dict(native=not fights.shown_since(hud(), shown, NATIVE_WAIT_REFUSAL),
+        return dict(native=NATIVE_WAIT_REFUSAL in crime.new_lines(hud(ctx, game), shown),
                     menu=menu_hours(ctx, game) is not None)
 
     row = until(ctx, f"[{who}] Wait answers", answer,

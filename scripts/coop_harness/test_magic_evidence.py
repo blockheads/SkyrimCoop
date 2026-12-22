@@ -346,13 +346,12 @@ class PartyFights(unittest.TestCase):
                 opened.assert_called_once_with(ctx, game, False)
                 self.assertEqual(pick.call_args_list, [call(ctx, game, 1)] if menu and not error else [])
 
-    def test_a_new_hud_line_is_one_shown_after_the_cursor(self):
-        line = foes.NATIVE_WAIT_REFUSAL
-        self.assertFalse(fights.shown_since(dict(messages=["a", line], shown=9), 8, line))
-        self.assertTrue(fights.shown_since(dict(messages=[line, "a"], shown=9), 8, line))
-        self.assertTrue(fights.shown_since(dict(messages=[line], shown=9), 9, line))
-        with self.assertRaises(Missing):
-            fights.shown_since(dict(messages=None, shown=9), 8, line)
+    def test_a_lost_hud_line_is_no_proof_that_skyrim_let_the_guest_wait(self):
+        ctx = context()
+        ctx.player_command.side_effect = [dict(messages=[], shown=3)] + [dict(messages=["later"] * 32, shown=40)] * 3
+        with patch.object(foes, "open_rest"), patch.object(foes, "menu_hours", return_value=1), \
+                self.assertRaisesRegex(Inconclusive, "HUD history lost"):
+            foes.bystander_cannot_wait(ctx, "guest")
         with self.assertRaises(Missing):
             fights.wait_answer(True, False, None)
 
