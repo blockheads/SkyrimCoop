@@ -72,7 +72,7 @@ Its `Revive` could equip a spell again but never found one. `native-death` showe
 folders were clean.
 
 For a session's player, own or copy, both magic steps are now refused while 37896 runs for that actor
-(`KeepMagic`). Choosing a spell or shout passes, in death too. Outside 37896 nothing is refused.
+(`KeepsMagic`, `KeepHands`). Choosing a spell or shout passes, in death too. Outside 37896 nothing is refused.
 The return still equips the spell: 40491 makes a process with empty hands, and `EquipSpell` 38928
 fills the hand (`0x1406DE708`) whether or not the spell is still selected.
 

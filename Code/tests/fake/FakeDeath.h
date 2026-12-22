@@ -88,7 +88,7 @@ struct FakeDeath final : DeathPort
             // KillImpl 37896 empties every magic slot and the voice (38768, 38770, 38902, 38904).
             auto& hands = copies.player->hands;
             for (auto* magic : {&hands.leftSpell, &hands.rightSpell, &hands.voice})
-                if (!KeepMagic(KeepHands(true, playing), true, true))
+                if (!KeepHands(true, playing))
                     *magic = 0;
         }
     }

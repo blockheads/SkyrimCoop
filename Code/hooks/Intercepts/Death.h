@@ -15,7 +15,6 @@ namespace Hooks
 struct DeathCallbacks
 {
     bool (*keepHands)(Actor*);
-    bool (*keepMagic)(Actor*, bool aDying, bool aEmptying);
     bool (*spareEffect)(ActiveEffect*, bool aDispelAll);
     void (*killed)(Actor*, Actor*);
     std::optional<float> (*mass)(const NiAVObject*);
