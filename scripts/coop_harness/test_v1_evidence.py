@@ -264,7 +264,9 @@ class Loot(unittest.TestCase):
         ctx.game_state.return_value = dict(online=True)
         ctx.race_panel.return_value = 0
         ctx.spawn_host_npc.return_value = 71, 1, 2
-        ctx.host_world.return_value = dict(ai=dict(combat_target=0x14), ai_state=dict(combat=1, in_combat=True))
+        ctx.stage_spot.return_value = [0, 0, 0]
+        ctx.host_world.return_value = dict(ai=dict(combat_target=0x14), ai_state=dict(combat=1, in_combat=True),
+                                           placement=dict(position=[0, 0, 0]))
         failures = {"00000047.disable": RuntimeError("disable")}
         ctx.console_on.side_effect = lambda game, line: (_ for _ in ()).throw(failures[line]) if line in failures else None
         ctx.activate_ref.side_effect = GameCrash("activation")

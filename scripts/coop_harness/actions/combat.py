@@ -13,6 +13,7 @@ from ..game import player_loaded
 from .actors import copy_reading, discard_spawn
 from .magic import counters, frame, reading, status
 from .physics import GAMES, dead_flag, pressing
+from ..checks.actors import staged
 from ..checks.pairs import KILL_MOVE_APART
 from ..common import (
     CAMERA_STATES,
@@ -755,9 +756,9 @@ def count_item(ctx, game, form):
 @contextmanager
 def party_held_in_combat(ctx, standing):
     """A frozen host wolf on the stage fights `standing`'s player, so a downed player stays down (HostDeath)."""
-    target = 0x14 if standing == "" else ctx.client_on_host()
+    target, stage = 0x14 if standing == "" else ctx.client_on_host(), ctx.stage_spot()
     with host_unseen(ctx) if standing else nullcontext():
-        npc, _, _ = ctx.spawn_host_npc(WOLF, restrained=True)
+        npc, _, _ = ctx.spawn_host_npc(WOLF)  # free: a restrained one never enters combat
         try:
             # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
             ctx.console_on("", f"{npc:X}.stopcombat")
@@ -765,13 +766,19 @@ def party_held_in_combat(ctx, standing):
 
             def engagement():
                 wolf, fighter = ctx.host_world(npc), ctx.host_world(target)
-                return dict(target=(wolf.get("ai") or {}).get("combat_target"),
+                return dict(position=(wolf.get("placement") or {}).get("position"),
+                            target=(wolf.get("ai") or {}).get("combat_target"),
                             wolf_combat=(wolf.get("ai_state") or {}).get("combat"),
                             in_combat=(fighter.get("ai_state") or {}).get("in_combat"))
 
             until(ctx, "the wolf fights the standing player", engagement,
                   lambda row: combat.respawn_hold(row, target), 5, setup=True)
             ctx.freeze("", npc)
+            # It ran at its target meanwhile. setpos leaves its fight alone; every MoveTo stops it (56626, 37313).
+            for axis, value in zip("xyz", stage):
+                ctx.console_on("", f"{npc:X}.setpos {axis} {value:.0f}")
+            until(ctx, "the frozen wolf still fights, back on the stage", engagement,
+                  lambda row: combat.respawn_hold(row, target) + staged(row["position"], stage, vertical=True), 5, setup=True)
         except BaseException:
             release_combat(ctx, npc)
             raise

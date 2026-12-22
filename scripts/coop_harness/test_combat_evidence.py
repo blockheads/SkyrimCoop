@@ -354,40 +354,65 @@ class Hits(unittest.TestCase):
 
 
 class PartyHeldInCombat(unittest.TestCase):
-    WOLF, GUEST = 0xAAA, 0xFE
+    WOLF, GUEST, STAGE = 0xAAA, 0xFE, [450.0, 0.0, 100.0]
 
-    def held(self, standing, *readings):
-        """A session whose wolf and standing player read `readings` (wolf's state, player in combat) in turn."""
-        ctx = context(len(readings))
-        ctx.client_on_host.return_value = self.GUEST
+    def held(self, standing, *, fights=True, ends_when_moved=False, moves=True):
+        """A free wolf fights from its second reading on, and has run at its target by then."""
+        ctx = context(4)
+        ctx.client_on_host.return_value, ctx.stage_spot.return_value = self.GUEST, self.STAGE
         ctx.player_command.return_value = dict(level=0)
         ctx.spawn_host_npc.return_value = self.WOLF, 7, 0xBBB
         fighter = self.GUEST if standing else 0x14
-        ctx.host_world.side_effect = [row for wolf, player in readings for row in (
-            dict(ai=dict(combat_target=fighter), ai_state=dict(combat=wolf)), dict(ai_state=dict(in_combat=player)))]
+        wolf = dict(at=[60.0, 0.0, 100.0], reads=0, frozen=False, on=True)
+
+        def world(form):
+            wolf["reads"] += form == self.WOLF
+            on = fights and wolf["on"] and wolf["reads"] > 1
+            if form == fighter:
+                return dict(ai_state=dict(in_combat=on))
+            return dict(ai=dict(combat_target=fighter if on else 0), ai_state=dict(combat=int(on)),
+                        placement=dict(position=list(wolf["at"])))
+
+        def console(who, line):
+            if ".setpos" in line and moves:
+                self.assertTrue(wolf["frozen"])
+                axis, value = line.split()[1:]
+                wolf["at"]["xyz".index(axis)] = float(value)
+                wolf["on"] = not ends_when_moved
+
+        ctx.host_world.side_effect, ctx.console_on.side_effect = world, console
+        ctx.freeze.side_effect = lambda who, npc: wolf.update(frozen=True)
+        self.wolf = wolf
         return ctx
 
     def lines(self, ctx):
         return [c.args[1] for c in ctx.console_on.call_args_list]
 
-    def test_the_wolf_is_frozen_on_the_stage_once_the_standing_player_fights_and_leaves_at_the_end(self):
+    def test_the_wolf_fights_free_then_stands_frozen_on_the_stage_and_leaves_at_the_end(self):
         for standing in ("", "client"):
-            ctx = self.held(standing, (0, False), (1, False), (1, True))
+            ctx = self.held(standing)
             with play.party_held_in_combat(ctx, standing):
-                self.assertEqual(ctx.host_world.call_count, 6)
-                ctx.spawn_host_npc.assert_called_once_with(play.WOLF, restrained=True)
-                ctx.freeze.assert_called_once_with("", self.WOLF)
+                ctx.spawn_host_npc.assert_called_once_with(play.WOLF)
+                self.assertTrue(self.wolf["frozen"])
+                self.assertEqual(self.wolf["at"], self.STAGE)
                 self.assertNotIn("00000AAA.disable", self.lines(ctx))
             self.assertEqual(self.lines(ctx)[-3:], ["00000AAA.disable", "00000AAA.markfordelete", "player.stopcombat"])
 
+    def test_a_move_that_ends_the_fight_or_leaves_the_wolf_near_the_blow_proves_nothing(self):
+        for story, error in ((dict(ends_when_moved=True), "wolf combat state 0"), (dict(moves=False), "from stage")):
+            ctx = self.held("", **story)
+            with self.subTest(story=story), self.assertRaisesRegex(Inconclusive, error), play.party_held_in_combat(ctx, ""):
+                self.fail("the wolf does not hold the fight on the stage")
+            self.assertIn("00000AAA.markfordelete", self.lines(ctx))
+
     def test_only_a_standing_guest_needs_the_host_unseen_and_only_while_the_wolf_picks(self):
         for standing, expected in (("", []), ("client", ["player.setav invisibility 1", "player.setav invisibility 0"])):
-            ctx = self.held(standing, (1, True))
+            ctx = self.held(standing)
             with play.party_held_in_combat(ctx, standing):
                 self.assertEqual([line for line in self.lines(ctx) if "invisibility" in line], expected)
 
     def test_a_player_who_never_fights_leaves_no_wolf_and_no_hidden_host(self):
-        ctx = self.held("client", (1, False), (1, False))
+        ctx = self.held("client", fights=False)
         with self.assertRaisesRegex(Inconclusive, "standing player in combat"), play.party_held_in_combat(ctx, "client"):
             self.fail("the party is not in combat")
         ctx.freeze.assert_not_called()

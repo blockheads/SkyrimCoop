@@ -433,3 +433,5 @@ time	op	id	rva	item
 2026-12-22T16:43:04Z	comment	37552	0x68f730	{"addr": "0x14068f730", "comment": "Ends a dialogue package (type 28) on both its actors, whichever of them is asked: clears the run-once slot, or restores the package stored in extra data (39187). Virtual 0xDA; an NPC to NPC talk reaches it from the package procedures (48 and 11), which only UpdateAI 37347 runs."}
 2026-12-22T16:53:26Z	read	47297	0x867ca0	{"name": "Actor::sub_47297"}
 2026-12-22T16:53:27Z	read	47273	0x866600	{"name": "TESObjectREFR::sub_47273"}
+2026-12-22T17:03:41Z	read	22046	0x350220	{"name": "GameFunc::handler::SetPos"}
+2026-12-22T17:03:44Z	read	22053	0x3508d0	{"name": "TESObjectREFR::SetPositionOnAxis"}
