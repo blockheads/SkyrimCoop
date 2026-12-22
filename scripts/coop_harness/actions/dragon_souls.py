@@ -62,7 +62,7 @@ class Dragon:
         until(self.ctx, "the dragon's death sequence ends",
               lambda: script_frames(self.ctx, "MQKillDragonScript.DeathSequence"),
               lambda frames: expected(frames, [], "death sequence frames"), 30)
-        check(self.ctx, "each gained one soul and the guest saw the streams", dict(art=gained["art"], souls=self.souls()),
+        check(self.ctx, "each gained one soul and both screens showed the streams", dict(art=gained["art"], souls=self.souls()),
               lambda row: story.absorption(row, self.before, self.copy))
 
 

@@ -388,7 +388,7 @@ TEST_CASE_METHOD(Inn, "A late guard arrives crouching, blocking and down, then s
     CHECK_FALSE(awayActors.noBleedoutRecovery.contains(kOrgnar));
 }
 
-TEST_CASE_METHOD(Inn, "A kneeling NPC's copy stays in bleed-out until its owner stands up, dies or is released",
+TEST_CASE_METHOD(Inn, "A kneeling NPC's copy stays in bleed-out until its owner stands up or dies",
                  "[copies][actor-state][req:general/same-on-every-game:R4]")
 {
     Scan();
