@@ -364,19 +364,14 @@ std::optional<int32_t> PlacedItems::CountStack(const StackKey& aItem)
     return found == bag->end() ? 0 : found->second;
 }
 
-OpenBag PlacedItems::OpenMenu() const
-{
-    return OpenItemMenu();
-}
-
 bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought)
 {
+    if (!CanCollect(OpenItemMenu(), aBought))
+        return false;
     auto* player = PlayerCharacter::Get();
     // An open shop lists this bag. Its UI pass finishes first and the list is rebuilt after (51031).
     const ItemMenuWatch::Change listed(player);
-    const auto menu = OpenItemMenu();
-    if (menu == OpenBag::Other || (menu == OpenBag::Barter && !aBought) || CountStack(aStack.item) != aObserved ||
-        Held() == aObject)
+    if (CountStack(aStack.item) != aObserved || Held() == aObject)
         return false;
     auto* object = ResolvePlacedItem(aObject);
     // 40533 adds even a deleted item. Do the last check at the call and retain no pointers past it.

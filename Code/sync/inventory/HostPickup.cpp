@@ -65,7 +65,6 @@ std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, cons
 
     auto& taken = std::get<Taken>(result);
     taken.bought = aBought;
-    taken.theft = taken.theft && !aBought;
     // Bindings take precedence over keys. Resolve their names only after the native move commits.
     auto form = item->item.HasBinding() ? ItemInfo{} : aLocal.m_port.DescribeItem(item->item.base, ItemNames::Keys);
     const auto grant = ClassifyGrant({item->item, form.key});

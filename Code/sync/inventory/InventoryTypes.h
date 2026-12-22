@@ -171,6 +171,9 @@ enum class OpenBag : uint8_t
     Barter,
     Other
 };
+
+// Whether a pickup may run with this menu open.
+[[nodiscard]] bool CanCollect(OpenBag aMenu, bool aBought);
 enum class PickupStep : uint8_t
 {
     Wait,

@@ -189,10 +189,6 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::optional<int32_t> CountStack(const StackKey& aItem) override;
     std::optional<Bag> ReadStacks(ItemId aBase) override;
     OpenBag menu{};
-    [[nodiscard]] OpenBag OpenMenu() const override
-    {
-        return menu;
-    }
     bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought) override;
     int32_t Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
 };
