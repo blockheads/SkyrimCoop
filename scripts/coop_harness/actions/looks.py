@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .join import base_view, face_view
-from ..checks import join, player_body
+from ..checks import join
 from ..checks.session import differences
 from ..common import NORD_VAMPIRE_RACE, RACE_MENU
 from ..errors import cleanup
@@ -60,7 +60,7 @@ class GuestLooks:
             if copy:
                 row.update(guest=ctx.player_snapshot("client").get("identity"),
                            host=ctx.actor_snapshot("", copy).get("identity"),
-                           base=player_body.looks_of(base_view(ctx, copy)), face=face_view(ctx, copy))
+                           base=base_view(ctx, copy), face=face_view(ctx, copy))
             return row
 
         until(ctx, f"[host] shows the guest's looks after {stage}", read, join.looks_problems, 30)
