@@ -2,6 +2,7 @@
 #include <array>
 #include <core/rules/ImageSubject.h>
 #include <fake/ChestGames.h>
+#include <fake/FakeWorld.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
 #include <initializer_list>
@@ -9,6 +10,7 @@
 #include <join/PartyArchive.h>
 #include <join/rules/SaveRequests.h>
 #include <party/rules/Ownership.h>
+#include <world/rules/Console.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -802,4 +804,90 @@ TEST_CASE("A guest drops one brewed dose and the host picks up its exact recipe"
     CHECK(p.authority.CountStack(ben, fortify) == 0);
     CHECK(p.home.loose.empty());
     CHECK(p.away.loose.empty());
+}
+
+TEST_CASE("Console deletion of a released bucket keeps the host's save gate and published records open",
+          "[drops][drop-save][console][req:features/session:R3][req:features/items:R2]")
+{
+    constexpr uint32_t bucket = 0x747fb;
+    constexpr SubjectId stolenCup{0x00064b3d};
+    const StackKey stolenItem{ItemId{0x64b3d}};
+    const bool hostHolds = GENERATE(false, true);
+    const bool collected = GENERATE(false, true);
+    CAPTURE(hostHolds, collected);
+
+    FakeWorld homeWorld, awayWorld;
+    homeWorld.sites[first.actor] = inn;
+    homeWorld.items.insert(bucket);
+    SaveGames games({.objects = &homeWorld}, {.objects = &awayWorld});
+    games.Arrive();
+    PartyArchive archive;
+    REQUIRE(archive.Publish(games.host));
+
+    const auto place = ConsoleEdit("PlaceAtMe", "player.placeatme 747FB 1", 0x14);
+    REQUIRE(place);
+
+    auto runRound = [&](bool deleteGuestTwin) {
+        std::set<SubjectId> before;
+        for (const auto& [id, _] : games.homeBag.twins)
+            before.insert(id);
+        REQUIRE(games.host.Objects().Inputs()->Console(*place, false));
+        games.Frame(6);
+        SubjectId id{};
+        for (const auto& [candidate, _] : games.homeBag.twins)
+            if (!before.contains(candidate))
+                id = candidate;
+        REQUIRE(id != SubjectId{});
+        REQUIRE(games.awayBag.twins.contains(id));
+
+        auto& holderBag = hostHolds ? games.homeBag : games.awayBag;
+        holderBag.positions[id] = Pose{id, {}, 0, 10, 20, 30};
+        REQUIRE(holderBag.TryGrab(id));
+        games.Frame(3);
+        holderBag.positions[id] = Pose{id, {}, 0, 15, 25, 35};
+        games.Frame(2);
+        // Release the bucket, then console-delete while it settles (~1 frame later, before tail/rest finishes).
+        holderBag.held.reset();
+        games.Frame(1);
+        games.homeBag.DeleteDrop(id, collected);
+        if (deleteGuestTwin)
+            games.awayBag.DeleteDrop(id, collected);
+        games.Frame(4);
+        return id;
+    };
+
+    const auto firstBucket = runRound(collected);
+    if (!collected)
+        CHECK_FALSE(games.awayBag.objects.at(firstBucket));
+
+    // A second placement reuses the freed FF form number when GC collected the first (13739 -> 13740).
+    const auto secondBucket = runRound(true);
+    if (collected)
+        CHECK(games.homeBag.twins.at(secondBucket).form == games.homeBag.twins.at(firstBucket).form);
+
+    // Guest takes a placed item (like pickpocketing 0:64B3D); published records and ordinary saves must accept it.
+    games.host.HostItems()->Place({stolenCup, stolenItem, true});
+    games.homeBag.objects[stolenCup] = games.awayBag.objects[stolenCup] = true;
+    games.homeBag.stacks[stolenCup] = games.awayBag.stacks[stolenCup] = {stolenItem, 1};
+    games.Frame(2);
+    REQUIRE(games.guest.Items().PickUp(stolenCup));
+    games.Frame(6);
+    REQUIRE(games.host.HostItems()->CountStack(ben, stolenItem) == 1);
+
+    const auto published = archive.Publish(games.host);
+    REQUIRE(published);
+    const auto opened = archive.Open();
+    REQUIRE(opened);
+    if (!collected)
+        CHECK(opened->inventory.objects.empty());
+    else
+        CHECK(opened->inventory.objects.size() <= 1);
+    const auto guestRow = std::ranges::find(opened->characters, guestId, &Character::id);
+    REQUIRE(guestRow != opened->characters.end());
+    CHECK(guestRow->bag.contains(stolenItem));
+    CHECK(guestRow->bag.at(stolenItem) == 1);
+
+    const auto saved = OrdinarySave(games, archive);
+    CHECK_FALSE(saved.game.empty());
+    CHECK(games.host.SavePoint().has_value());
 }

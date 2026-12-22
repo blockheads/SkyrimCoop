@@ -18,6 +18,8 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     }
     std::map<NativeDrop, GroundStack> loose;
     std::map<SubjectId, NativeDrop> twins;
+    // 13739 rewinds TESDataHandler::nextID when a deleted created reference is collected; 13740 reuses that form.
+    std::vector<uint32_t> freeForms;
     DropNames dropNames;
     // A quest's alias can keep its item's reference through a pickup. The next drop lays that one down again.
     bool aliasKeeps{};
@@ -25,8 +27,11 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     void ForgetDrops() // A load
     {
         twins.clear();
+        freeForms.clear();
         dropNames = {};
     }
+    // Console disable + markfordelete on a created drop. When collected, GC frees its handle and rewinds its form.
+    void DeleteDrop(SubjectId aObject, bool aCollected = false);
     bool attached{true}, cannotMake{};
     bool sameDropSpace{true};
     int created{}, releasedDrops{}, boundDrops{}, reclaimedDrops{};
@@ -46,6 +51,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
         return aliases ? this : nullptr;
     }
     std::map<SubjectId, bool> objects;
+    std::set<SubjectId> removed;
     std::map<SubjectId, Quantity> stacks;
     std::set<SubjectId> leveled;
     int rolled{}; // MatchRoll writes

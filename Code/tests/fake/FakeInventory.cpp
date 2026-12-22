@@ -44,7 +44,13 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
             ++created;
         const auto n = static_cast<uint32_t>(created + boundDrops);
         const bool returned = stack.item.HasBinding() && back != kept.end();
-        const auto made = returned ? back->second : NativeDrop{0xff003000 + n, 12 + n};
+        uint32_t form = 0xff003000 + n;
+        if (!returned && !freeForms.empty())
+        {
+            form = freeForms.back();
+            freeForms.pop_back();
+        }
+        const auto made = returned ? back->second : NativeDrop{form, 12 + n};
         loose[made] = {stack, origin.site};
         if (returned)
             dropNames.Return(made);
@@ -65,6 +71,7 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
     });
     twins[aItem.object] = *aOriginal;
     objects[aItem.object] = true;
+    removed.erase(aItem.object);
     stacks[aItem.object] = stack;
     return {DropState::Bound, aOriginal->form};
 }
@@ -152,6 +159,7 @@ LocalObject FakeInventory::Observe(SubjectId aObject)
     if (stacks.contains(aObject))
         seen.stack = stacks.at(aObject);
     seen.leveled = leveled.contains(aObject);
+    seen.removed = removed.contains(aObject);
     return seen;
 }
 
@@ -176,6 +184,29 @@ void FakeInventory::ReleaseGrip(NativeGrip aGrip)
         reenter();
 }
 
+void FakeInventory::DeleteDrop(SubjectId aObject, bool aCollected)
+{
+    if (held == aObject)
+        held.reset();
+    supported.erase(aObject);
+    if (const auto it = twins.find(aObject); it != twins.end())
+    {
+        loose.erase(it->second);
+        if (aCollected)
+            freeForms.push_back(it->second.form);
+    }
+    if (aCollected)
+    {
+        objects.erase(aObject);
+        removed.erase(aObject);
+    }
+    else if (objects.contains(aObject))
+    {
+        objects.at(aObject) = false;
+        removed.insert(aObject);
+    }
+}
+
 void FakeInventory::RemoveFromWorld(SubjectId aObject)
 {
     ++deletes;
@@ -183,6 +214,7 @@ void FakeInventory::RemoveFromWorld(SubjectId aObject)
     if (twins.contains(aObject))
         loose.erase(twins.at(aObject));
     objects.at(aObject) = false;
+    removed.insert(aObject);
     if (reenter)
         reenter();
 }

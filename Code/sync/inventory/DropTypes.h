@@ -16,6 +16,7 @@ struct DropNames
         // A single drop can return through both 19689 and 40454.
         if (Object(aRef) == SubjectId{})
             return false;
+        EvictForm(aRef);
         Return(aRef);
         m_names.emplace(aRef, SubjectId{});
         return true;
@@ -34,6 +35,7 @@ struct DropNames
         const auto it = m_names.find(aRef);
         if (aPending ? it == m_names.end() || it->second != SubjectId{} : it != m_names.end() && !m_image.erase(aRef))
             return false;
+        EvictForm(aRef);
         m_names.insert_or_assign(aRef, aObject);
         return true;
     }
@@ -62,6 +64,15 @@ struct DropNames
     }
 
   private:
+    // 13739/13740 can reuse a deleted created form number under a new handle. Only the new handle is live.
+    void EvictForm(NativeDrop aRef)
+    {
+        if (!aRef.form)
+            return;
+        std::erase_if(m_names, [&](const auto& aRow) { return aRow.first.form == aRef.form && aRow.first != aRef; });
+        std::erase_if(m_image, [&](const NativeDrop& aOld) { return aOld.form == aRef.form && aOld != aRef; });
+    }
+
     std::map<NativeDrop, SubjectId> m_names;
     std::set<NativeDrop> m_image; // Named by NameImage: a drop's own binding replaces these.
 };

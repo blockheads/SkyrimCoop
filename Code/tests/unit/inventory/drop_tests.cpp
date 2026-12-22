@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 #include <core/rules/ImageSubject.h>
 #include <core/rules/NpcSubject.h>
+#include <inventory/DropTypes.h>
 #include <inventory/rules/Drops.h>
 #include <limits>
 
@@ -139,4 +140,68 @@ TEST_CASE("A save-created item has one image name that no drop, placed item or a
     CHECK_FALSE(SessionDrop(name));
     CHECK_FALSE(ImageSubject(DropId(ActionId{(1ULL << 55) - 1})));
     CHECK(name != DropId(ActionId{spoon}));
+}
+
+TEST_CASE("A disabled, deleted or form-reused drop retires without touching unloaded or pending drops",
+          "[Items][drops][drop-save][req:features/session:R3][req:features/items:R2]")
+{
+    const auto first = DropId(ActionId{10});
+    const auto second = DropId(ActionId{11});
+    constexpr uint32_t form = 0xff000837;
+    LooseItem drop{first, StackKey{ItemId{0x747fb}}, true, {}, {first}, 1, DropOrigin{{0x13487}}};
+
+    CHECK_FALSE(DropGone(drop, false, false));
+    CHECK(DropGone(drop, true, false));
+    CHECK_FALSE(DropGone(drop, true, true));
+
+    CHECK(DropImage(drop, form) == form);
+    CHECK(DropImage(drop, 0) == 0);
+    CHECK(ReusedDropImage(first, drop, form, second, form));
+    CHECK_FALSE(ReusedDropImage(first, drop, form, first, form));
+    CHECK_FALSE(ReusedDropImage(first, drop, form, second, 0x000747fb));
+    CHECK_FALSE(ReusedDropImage(first, drop, form, second, form + 1));
+
+    // A drop restored from a save carries its ESS form before its cell binds locally.
+    drop.drop->image = form;
+    CHECK(DropImage(drop, 0) == form);
+    CHECK(ReusedDropImage(first, drop, 0, second, form));
+
+    // A consumed drop or a placed plugin item never triggers drop retirement.
+    drop.present = false;
+    CHECK_FALSE(DropGone(drop, true, false));
+    CHECK(DropImage(drop, form) == 0);
+    CHECK_FALSE(ReusedDropImage(first, drop, form, second, form));
+
+    LooseItem placed{SubjectId{0x00012345}, StackKey{ItemId{0x747fb}}, true, {}, {SubjectId{0x00012345}}, 1};
+    CHECK_FALSE(DropGone(placed, true, false));
+    CHECK(DropImage(placed, form) == 0);
+    CHECK_FALSE(ReusedDropImage(placed.object, placed, form, second, form));
+}
+
+TEST_CASE("DropNames evicts a dead handle when Skyrim reuses its created form number",
+          "[Items][drops][req:features/items:R2]")
+{
+    DropNames names;
+    const auto first = DropId(ActionId{1});
+    const auto second = DropId(ActionId{2});
+    const auto third = DropId(ActionId{3});
+    constexpr NativeDrop oldRef{0xff000837, 0x10ff36};
+    constexpr NativeDrop reusedSpawn{0xff000837, 0x20ff36};
+    constexpr NativeDrop reusedDrop{0xff000837, 0x30ff36};
+
+    REQUIRE(names.Bind(oldRef, first, false));
+    CHECK(names.Reference(first) == oldRef);
+
+    REQUIRE(names.Bind(reusedSpawn, second, false));
+    CHECK_FALSE(names.Object(oldRef));
+    CHECK_FALSE(names.Reference(first));
+    CHECK(names.Object(reusedSpawn) == second);
+    CHECK(names.Reference(second) == reusedSpawn);
+
+    REQUIRE(names.Capture(reusedDrop));
+    CHECK_FALSE(names.Object(reusedSpawn));
+    CHECK_FALSE(names.Reference(second));
+    REQUIRE(names.Bind(reusedDrop, third, true));
+    CHECK(names.Object(reusedDrop) == third);
+    CHECK(names.Reference(third) == reusedDrop);
 }

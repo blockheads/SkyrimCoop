@@ -180,6 +180,8 @@ void Inventory::OnObject(const LooseItem& aItem)
     switch (update->action)
     {
     case ObjectAction::Keep:
+        if (!aItem.present)
+            m_objects.erase(id);
         return;
     case ObjectAction::Remove:
         m_objects[id] = {RemoveReference{}};
