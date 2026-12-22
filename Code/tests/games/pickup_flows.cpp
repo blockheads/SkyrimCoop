@@ -596,16 +596,6 @@ TEST_CASE_METHOD(LeveledParty,
     }
 }
 
-TEST_CASE_METHOD(LeveledParty, "A guest who joins after the host's pick has it from the host's image",
-                 "[physics][req:features/items:E1][req:general/arriving-later:R1]")
-{
-    // The pick marks CHANGE_REFR_BASEOBJECT, which the save carries: the joiner loads the host's base, no message.
-    away.stacks.at(plate).item.base = hostPick;
-    Settle();
-    CHECK(Shown() == hostPick);
-    CHECK(away.pickups.empty());
-}
-
 TEST_CASE_METHOD(LeveledParty, "A host's pick changes nothing once the item is taken, held or tracked",
                  "[physics][req:features/items:E1]")
 {
@@ -637,7 +627,8 @@ TEST_CASE_METHOD(LeveledParty, "A guest's own pick is never published", "[physic
     CHECK(Shown() == guestPick);
 }
 
-TEST_CASE("A pick still waiting for its cell ends with the guest's session", "[physics][req:features/items:E1]")
+TEST_CASE("A pick still waiting for its cell ends with the guest's session",
+          "[physics][req:features/items:E1][req:general/arriving-later:R1]")
 {
     FakeInventory home, away;
     FakeHolders homeHolders{home}, awayHolders{away};
