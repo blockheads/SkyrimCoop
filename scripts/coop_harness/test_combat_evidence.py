@@ -899,21 +899,6 @@ class DraggedPlayer(unittest.TestCase):
             self.fail("nothing is held")
         ctx.hold_key.assert_not_called()
 
-    def test_drag_once_measures_the_pelvis_until_the_grip_breaks(self):
-        frames = [dict(bodies=[dict(position=[x, 0, 0])]) for x in (0, 12)]
-        for error, held in ((None, 1.0), (Failure("carries 1F (0.40 s): holding broke"), 0.4)):
-            ctx, trace = context(), MagicMock()
-            trace.return_value.__enter__.return_value.frames.return_value = frames
-            trace.return_value.__exit__.return_value = False
-            ctx.other_player.return_value = 31
-            ctx.carry.side_effect = error
-            seen = dict(actors={}, world={"31": dict(state=dict(dead=True))})
-            with self.subTest(held=held), patch.multiple(play, RagdollTrace=trace, status=Mock(return_value=seen), body_asleep=Mock(),
-                                                         pelvis=Mock(return_value=[0, 0, 0])):
-                self.assertEqual(play.CombatActions.drag_once(ctx), dict(held=held, pelvis_moved=12))
-                ctx.hold_key.assert_called_once_with("", "e", 0.1)
-
-
 class PlayerKills(unittest.TestCase):
     def watch(self, paired, views):
         ctx = context(len(paired))

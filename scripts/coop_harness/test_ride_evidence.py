@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from .actions.mounts import landing_pose
+from .actions import mounts as mount_actions
 from .checks import Missing, mounted_join, rides
 from .common import ACTIVATE_KEY, HOME_CELL, HORSE, INN_DOOR_OUTSIDE
 from .errors import Inconclusive, TestFailure
@@ -114,18 +114,15 @@ class RideEvidence(unittest.TestCase):
             with self.assertRaises(Missing):
                 rides.off(bad)
 
-    def test_negative_prompt_requires_an_actual_string_and_positive_prompt_keeps_the_last_text(self):
+    def test_a_prompt_that_must_lack_a_word_has_to_be_an_actual_string(self):
         ctx = self.ctx
-        ctx.player_command = Mock(side_effect=[dict(text=""), {}, dict(text="Talk"), dict(text="Ride Horse")])
+        ctx.player_command = Mock(side_effect=[dict(text=""), {}, dict(text="Talk")])
         self.assertEqual(ctx.expect_prompt_lacks("", "horse"), {"prompt": ""})
         with self.assertRaises(Inconclusive):
             ctx.expect_prompt_lacks("", "horse")
-        with self.assertRaisesRegex(Failed, "Talk") as error:
-            ctx.prompt_offers("client", "horse")
+        with self.assertRaisesRegex(TestFailure, "Talk") as error:
+            ctx.expect_prompt_lacks("client", "horse")
         self.assertEqual(error.exception.verdict, "FAIL")
-        self.assertEqual(ctx.observe.call_args.kwargs["row"], "Talk")
-        ctx.prompt_offers("client", "horse")
-        self.assertEqual(ctx.player_command.call_count, 4)
 
     def test_get_off_clears_a_foreign_target_and_waits_for_a_still_horse_before_one_press(self):
         ctx = self.ctx
@@ -160,18 +157,6 @@ class RideEvidence(unittest.TestCase):
             ctx.passenger_seated("client", "horse")
         self.assertEqual(bad.exception.verdict, "FAIL")
 
-    def test_both_copy_distances_are_horizontal_and_missing_coordinates_never_pass(self):
-        self.host["31"]["placement"]["position"] = [4080, 200, 500]
-        self.ctx.riders_with_horse("horse")
-        for snapshot in (self.host, self.guest):
-            snapshot["31"]["placement"]["position"] = [4081, 200, 0]
-        with self.assertRaisesRegex(Failed, "host.*81.*guest.*81"):
-            self.ctx.riders_with_horse("horse")
-        self.host["31"]["placement"]["position"] = None
-        self.guest["31"]["placement"]["position"] = [4000, 200, 8]
-        with self.assertRaises(Inconclusive):
-            self.ctx.riders_with_horse("horse")
-
     def test_forward_compares_both_3d_distances_and_a_lost_rider_ends_the_drive(self):
         ctx = self.ctx
         ctx.worlds = Mock(side_effect=[(view(False), view(True)), (view(False, x=4300), view(True, x=4300))])
@@ -197,27 +182,22 @@ class RideEvidence(unittest.TestCase):
             self.ctx.drives("", "horse")
         self.ctx.hold_key.assert_not_called()
 
-    def test_ride_out_uses_the_six_horse_rays_and_releases_forward_on_failure(self):
+    def test_the_six_rays_ahead_of_a_horse_follow_the_slope(self):
         ctx = self.ctx
-        ctx.act, ctx.press, ctx.release = Mock(), Mock(), Mock(side_effect=TestFailure("release failed"))
         ctx.guest.rpc.side_effect = [dict(ok=True, ray=dict(hit=False)) for _ in range(6)]
         ctx.floor_under = Mock(side_effect=lambda game, at: [at[0], at[1], 58])  # 50 units up the slope
-        with self.assertRaisesRegex(Failed, "rode 0.0 units"):
-            ctx.ride_out("client", "horse")
+        self.assertIsNone(mount_actions.way_blocked(ctx, "client", [4000, 200, 8], 0, 300))
         rays = [request.args[0] for request in ctx.guest.rpc.call_args_list]
         self.assertEqual([round(ray["to"][2], 3) for ray in rays], [88, 158] * 3)
         for ray, height in zip(rays, [38, 108] * 3, strict=True):
             self.assertTrue(height < ray["from"][2] < height + 25)
-        ctx.press.assert_called_once_with("client", "forward")
-        ctx.release.assert_called_once_with("client", "forward")
-        self.assertEqual([str(error) for error in ctx.cleanup_errors], ["release failed"])
 
     def test_landing_pose_uses_measured_floor_gap_not_a_default_height(self):
         rider = actor(2, player=True)
-        self.assertEqual(landing_pose(rider), dict(pelvis=68, sit=0, riding=False))
+        self.assertEqual(mount_actions.landing_pose(rider), dict(pelvis=68, sit=0, riding=False))
         del rider["pose"]["floor_gap"]
         with self.assertRaises(Missing):
-            landing_pose(rider)
+            mount_actions.landing_pose(rider)
 
     def test_landing_needs_two_still_positions_at_horse_height_and_a_nearby_copy(self):
         self.assertFalse(rides.landed(dict(before=[3, 4, 18], after=[3, 4, 19]), 0))

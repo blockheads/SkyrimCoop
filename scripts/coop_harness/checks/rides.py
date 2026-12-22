@@ -18,12 +18,10 @@ def party_horse(row, owner):
     return differences(row, {"owner": owner}) + unranked
 
 
-def prompt(text, word, *, offered=True):
+def prompt_lacks(text, word):
     if not isinstance(text, str):
         raise Missing("no activation text")
-    if (word in text) == offered:
-        return []
-    return [f"prompt {text!r} should {'offer' if offered else 'omit'} {word!r}"]
+    return [f"prompt {text!r} should omit {word!r}"] if word in text else []
 
 
 def clear_target(row):
@@ -144,24 +142,6 @@ def copies_ready(rows):
             if gap > 20:
                 problems.append(f"[{here}] copy {gap:.1f} units from {other}, expected at most 20")
     return problems
-
-
-def with_horse(rows, within):
-    problems = []
-    aboard = False
-    for who in SCREENS:
-        copy, horse = rows[who]["copy"], rows[who]["horse"]
-        if copy is None:
-            problems.append(f"[{who}] rider copy absent")
-        elif field(copy, "riding", bool):
-            aboard = True
-            if horse is None:
-                problems.append(f"[{who}] horse absent")
-                continue
-            gap = math.dist(position(copy, "rider")[:2], position(horse, "horse")[:2])
-            if gap > within:
-                problems.append(f"[{who} {copy['form']:X}] {gap:.1f} units from its horse, expected at most {within}")
-    return problems if aboard else problems + ["neither copy rides the horse"]
 
 
 def identity(actor):

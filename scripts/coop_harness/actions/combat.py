@@ -505,102 +505,6 @@ class CombatActions:
         return moved
 
 
-    def lift_measure(ctx, instance, body, seconds=1.0):
-        """Holding `body`, `instance`'s player looks up (pitch -20) and holds it there `seconds`, traced: how high its
-        bones rose at most, and whether the grab held."""
-        trace = RagdollTrace(ctx, "lift", {instance: {body: "the lifted body"}})
-        held = True
-        with trace:
-            try:
-                ctx.turn_to(instance=instance, pitch=-20, rate=20, keep=[{"holding": body}])
-                ctx.act(instance, {"name": "holds it up", "ready": ["takes_input"], "until": [{"for": seconds}],
-                                   "seconds": seconds + 2, "keep": [{"holding": body}]})
-            except (Inconclusive, GameCrash):
-                raise
-            except TestFailure as error:
-                if "holding broke" not in str(error):
-                    raise
-                held = False
-        frames = trace.frames(instance, body)
-        if not frames or not frames[0].get("bodies"):
-            raise Inconclusive("lift trace has no bodies")
-        start = [b["position"][2] for b in frames[0]["bodies"]]
-        rose = max(b["position"][2] - start[i] for f in frames for i, b in enumerate(f["bodies"]) if i < len(start))
-        return {"held": held, "rose": round(rose, 1)}
-
-
-    def drag_once(ctx, dragger="", back=1.0, lift=False):
-        """`dragger`'s player, standing beside the other player, kills it (its own game's damage) and at once grabs its
-        body by the pelvis and walks back for `back` s, traced: how far the dragged copy's pelvis moved and for how long
-        the grab held (the respawn 10 s after is left to come)."""
-        victim = "client" if dragger == "" else ""
-        copy = player_copy(ctx, dragger)
-        ctx.place_before(dragger, copy, MELEE_GAP)
-        ctx.console_on(victim, "player.damageav health 100000")
-        # Its death makes a new copy: found again once dead.
-        def dead_copy():
-            row = status(ctx, dragger)
-            form = ctx.other_player(row.get("actors") or {})
-            actor = (row.get("world") or {}).get(str(form)) or {}
-            return dict(form=form, dead=(actor.get("state") or {}).get("dead"))
-
-        copy = until(ctx, f"[{dragger or 'host'}] the copy dies", dead_copy,
-                     lambda row: combat.expected(row["dead"], True, "copy dead"), 5)["form"]
-        body_asleep(ctx, victim, 0x14, 8)
-
-        ctx.turn_to(instance=dragger, face=pelvis(ctx, dragger, copy))
-        with grabbing(ctx, dragger, copy):
-            if lift:
-                return ctx.lift_measure(dragger, copy)
-            held, frames = carry_body(ctx, dragger, copy, back, "drag-once", "the dragged copy")
-        return {"held": held, "pelvis_moved": round(pelvis_travel(frames), 1)}
-
-
-    def drag_npc_corpse(ctx, base="00013BA1", back=1.0, dragger="", lift=False, alone=False, strip=False):
-        """drag_once's baseline on a host NPC: the host spawns one of `base` beside the host's player and kills it; after
-        its fall `dragger`'s player (the host's own corpse, or the guest's copy of it) grabs it by the pelvis and walks
-        back for `back` s, traced: how far the pelvis moved and for how long the grab held. `alone`: the same in one game
-        with no session (vanilla_start(plugin=true)). `strip`: its armor and weapons taken first."""
-        if alone:
-            npc = spawn_alone(ctx, base)
-        else:
-            npc = ctx.spawn_host_npc(base, restrained=True)[0]
-        try:
-            if strip:
-                ctx.console_on("", f"{npc:X}.removeallitems")
-            ctx.console_on("", f"{npc:X}.kill")
-            actor_dead(ctx, "", npc, f"[host] {npc:X} dies", 5)
-            body = npc if dragger == "" else ctx.copy_of(dragger, ctx.host_npc_state(npc)["session_id"])
-            actor_dead(ctx, dragger, body, f"[{dragger or 'host'}] its body is dead", 5)
-            body_asleep(ctx, dragger, body, 15)
-            ctx.place_before(dragger, body, MELEE_GAP)
-            ctx.turn_to(instance=dragger, face=pelvis(ctx, dragger, body))
-            with grabbing(ctx, dragger, body):
-                if lift:
-                    return ctx.lift_measure(dragger, body)
-                held, frames = carry_body(ctx, dragger, body, back, "drag-npc", "the dragged corpse")
-                moved = pelvis_travel(frames)
-                mass = reading(ctx, dragger, "ragdoll", actor=body).get("mass")
-                if not isinstance(mass, dict):
-                    raise Inconclusive("missing corpse mass")
-                result = dict(held=held, pelvis_moved=round(moved, 1), mass=mass)
-                if moved < 5:  # still held: what its bones meet
-                    result["contacts"] = ctx.ragdoll_contacts(dragger, body)
-                return result
-        finally:
-            discard(ctx, "", npc)
-
-
-    def drag_rounds(ctx, dragger="", rounds=3, back=1.0, lift=False):
-        """`rounds` of drag_once, each after the victim is up again: what each moved and how long it held."""
-        victim = "client" if dragger == "" else ""
-        results = []
-        for _ in range(rounds):
-            wait_down(ctx, victim, f"[{victim or 'host'}] the victim is up", 30, False)
-            results.append(ctx.drag_once(dragger=dragger, back=back, lift=lift))
-        return results
-
-
     def body_report(ctx, instance):
         """That game's player's body, as both games show it: where the actor stands, how its skeleton stands over the
         floor (pose), its ragdoll's bodies, its knock state and death; then its copy's on the other game."""
@@ -1437,28 +1341,6 @@ def grabbing(ctx, game, body):
     finally:
         with cleanup(ctx):
             ctx.hold_key(game, "e", 0.1)
-
-
-def carry_body(ctx, dragger, body, back, label, name):
-    held = back
-    with RagdollTrace(ctx, label, {dragger: {body: name}}) as trace:
-        try:
-            ctx.carry(instance=dragger, held=body, buttons=["back"], seconds=back)
-        except (Inconclusive, GameCrash):
-            raise
-        except TestFailure as failure:
-            found = re.search(r"\(([0-9.]+) s\): holding broke", str(failure))
-            if not found:
-                raise
-            held = float(found.group(1))
-    return held, trace.frames(dragger, body)
-
-
-def pelvis_travel(frames):
-    if not frames or not frames[0].get("bodies") or not frames[-1].get("bodies"):
-        raise Inconclusive("drag trace missing pelvis")
-    with require_reading():
-        return math.dist(*(combat.point((frame["bodies"][0] or {}).get("position")) for frame in (frames[0], frames[-1])))
 
 
 def body_asleep(ctx, game, form, seconds, after_fall=False):

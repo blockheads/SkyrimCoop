@@ -1,6 +1,5 @@
 """Actions for the co-op harness."""
 import re
-import time
 from ..common import (
     TURN_SAMPLES,
     ACTIVATE_KEY,
@@ -263,20 +262,6 @@ class DialogueActions:
         """Every game's conversation ended: no speaker on either game and no dialogue menu open (a host conversation run
         without its menu holds its speaker until its engine ends it)."""
         until(ctx, "[both] the conversation is over", lambda: pair(ctx), rules.ended, seconds)
-
-    def watch_pick_lock(ctx, instance, seconds=8):
-        """That game's menu read for `seconds`: each change of its speaker voicing a line, the SWF's bAllowProgress and
-        eMenuState, with the game frame it was read on (dialogue.md, "A press after a line's end")."""
-        changes, last, end = [], None, time.monotonic() + seconds
-        while time.monotonic() < end:
-            state = ctx.dialogue(instance)
-            swf = state.get("swf") or {}
-            now = (state.get("speaker_talking"), swf.get("allow_progress"), swf.get("state"))
-            if now != last:
-                changes.append({"frame": state.get("frame"), "talking": now[0], "allow": now[1], "state": now[2]})
-                last = now
-        return changes
-
 
     def close_dialogues(ctx):
         """Every open conversation ends as its players leave it (Tab): a menu hidden from outside skips the SWF's close,

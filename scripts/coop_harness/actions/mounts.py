@@ -131,16 +131,6 @@ def way_blocked(ctx, game, feet, bearing, least):
                     return f"{bearing + side}: {field(ray, 'distance', float, int) + 130:.0f}"
 
 
-def clear_bearing(ctx, game, feet, heading, least):
-    hits = []
-    for turn in range(0, 360, 45):
-        bearing = round(heading + turn) % 360
-        if not (blocked := way_blocked(ctx, game, feet, bearing, least)):
-            return bearing
-        hits.append(blocked)
-    raise Inconclusive(f"[{screen(game)}] no way out {least} units clear from the horse, first hits {hits}")
-
-
 def landing(ctx, npc, ref, goal):
     def here():
         state = ctx.host_npc_state(ref)
@@ -203,11 +193,6 @@ class MountsActions:
         ctx.name_handle(handle, {"host": horse, "guest": copy})
         return handle
 
-    def seated_on_mount(ctx, game):
-        """The seat is ready after the rider and every ridden horse finish the entry pair."""
-        with observing("rider seat"):
-            return not rides.seated(seat(ctx, game))
-
     def npc_beside_rider(ctx, instance, npc, horse, right=0.0, ahead=0.0):
         """Land and freeze a target beside a mounted player, then wait for its copy."""
         ref = ctx.resolve(npc, "")
@@ -253,18 +238,6 @@ class MountsActions:
         ctx.tap_key(instance, ACTIVATE_KEY)
         ctx.wait_off(instance)
 
-    def ride_out(ctx, instance, horse, least=300):
-        """Ride away from the stable wall so Skyrim has room for the dismount."""
-        view = world(ctx, instance)
-        with observing("horse and rider leaving the stall"):
-            rider = body(view, 0x14)
-            start = rides.position(rider, "rider")
-            heading = math.degrees(point(rider["rotation"], "rotation")[2])
-            feet = rides.position(body(view, ctx.resolve(horse, instance)), "horse")
-        bearing = clear_bearing(ctx, instance, feet, heading, least)
-        forward(ctx, instance, bearing, f"[{screen(instance)}] rides {least} units out along {bearing}",
-                lambda at, before: rides.distance_ridden(at, before, least), 10, start=start)
-
     def wait_off(ctx, instance):
         until(ctx, f"[{screen(instance)}] player standing off the horse",
               lambda: body(world(ctx, instance), 0x14), rides.off, 15)
@@ -284,10 +257,6 @@ class MountsActions:
             reply = ctx.player_command(instance, {"cmd": "activate_text", "ref": ctx.resolve(target, instance)})
             return field(reply, "text", str)
 
-    def prompt_offers(ctx, instance, target, word="Ride"):
-        until(ctx, f"[{screen(instance)}] prompt for {target} offers {word}", lambda: ctx.prompt_text(instance, target),
-              lambda text: rides.prompt(text, word), 5)
-
     def name_data(ctx, target):
         """Each game's name and ExtraTextDisplayData for the target."""
         return {game or "host": ctx.player_command(game, {"cmd": "name_data", "ref": ctx.resolve(target, game)})
@@ -296,7 +265,7 @@ class MountsActions:
     def expect_prompt_lacks(ctx, instance, target, word="Talk"):
         return check(ctx, f"[{screen(instance)}] prompt for {target} omits {word}",
                      dict(prompt=ctx.prompt_text(instance, target)),
-                     lambda row: rides.prompt(row["prompt"], word, offered=False))
+                     lambda row: rides.prompt_lacks(row["prompt"], word))
 
     def drives(ctx, instance, horse, seconds=2.5, least=300):
         """Hold W once. A rider lost along the way cannot be replaced by a later seat."""
@@ -313,10 +282,6 @@ class MountsActions:
         until(ctx, f"[{screen(instance)}] drives {least}+ units on both games", moved,
               lambda now: rides.driven(before, now, least), 5)
 
-    def riders_with_horse(ctx, horse, within=80.0):
-        until(ctx, "each riding copy's reference is at its horse", lambda: riders(ctx, horse),
-              lambda rows: rides.with_horse(rows, within), 5)
-
     def watch_riders(ctx):
         """Exclude the staging move, then follow each player and its copy through the transition."""
         rows = until(ctx, "each player's copy caught up before recording", lambda: riders(ctx), rides.copies_ready, 10,
@@ -327,11 +292,6 @@ class MountsActions:
     def riders_smooth(ctx, step, most=40.0, snap=0.0, forbid=(), pop=0.0):
         """Allow a measured instant seat only during boarding. Check every body and clip on both screens."""
         judge_riders(ctx, step, most, snap, forbid, pop)
-
-    def mount_readout(ctx, actors):
-        """Diagnostic state for requested actors, grouped by live screen."""
-        views = {who: world(ctx, who) for who in dict.fromkeys(screen(game) for game, _ in actors)}
-        return "; ".join(describe(ctx, game, views[screen(game)], ctx.resolve(form, game)) for game, form in actors)
 
     def ride_once(ctx, instance, horse, gap=130, settle=0.0):
         """Mount with Activate and measure the pose after a dismount at a chosen delay."""
@@ -394,15 +354,3 @@ def landing_pose(actor):
     height = number(pose.get("pelvis"), "pelvis") - number(pose.get("floor_gap"), "floor gap")
     return dict(pelvis=round(height), sit=field(actor.get("state"), "sit_sleep", int),
                 riding=field(actor.get("placement"), "riding", bool))
-
-
-def describe(ctx, game, view, form):
-    label = f"[{screen(game)} {form:X}]"
-    row = body(view, form)
-    if row is None:
-        return f"{label} absent"
-    place = reading(ctx, game, "actor_place", actor=form)
-    return (f"{label} {row['role']} riding={row['riding']} ridden={row['ridden']} getting_on_off={row['changing']} "
-            f"sit={row['sit']} process={place.get('process_level')} package={place.get('package')} "
-            f"point_clear={place.get('mount_point_clear')} synced={place.get('synced')} "
-            f"at {row['position']} rotation={row['rotation']}")

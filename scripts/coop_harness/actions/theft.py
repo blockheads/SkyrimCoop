@@ -26,7 +26,6 @@ TOPICS = {"fine": 0x267DB, "jail": 0x267DD, "resist": 0x267DC}
 MISTAKE = 0x2A37F
 FINE_IN_PLACE = 0x3ADAE
 LOCKPICK = 0xA
-PRISON_CLOTHES = (0x13105, 0x13106)
 CONTAINER_MENU, LOCK_MENU = "ContainerMenu", "Lockpicking Menu"
 ROLLS, COINS = 3, 100  # what the owner keeps in the chest
 PURSE = 500  # each player can pay its share of any fine here

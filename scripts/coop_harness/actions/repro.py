@@ -218,18 +218,6 @@ class ReproActions:
 
     # --- Handles: a repro's names for what it staged, per game ---
 
-    def graph_watch(ctx, seconds=60.0, every=0.25, lasting=2.0, limit=10, ids=()):
-        """Owner against copy, both read live, for NPCs on both games: the runs apart for `lasting` s or more (`scenario`
-        runs this watch over each flow). `ids`: owner form ids; else the first `limit` pairs at each look."""
-        wanted = {int(i, 16) if isinstance(i, str) else i for i in ids}
-        watch = ctx.graph_watch_start(every, lasting, wanted, limit)
-        watch["stop"].wait(seconds)
-        watch["stop"].set()
-        watch["thread"].join(10)
-        apart, start = watch["apart"], watch["started"]
-        return {"actors": [f"{owner:X}" for owner in sorted(watch["actors"])], "samples": apart.samples,
-                "apart": [{**run, "actor": f"{run['actor']:X}", "at": round(run["at"] - start, 1)} for run in apart.finish(time.time())]}
-
     def handles(ctx):
         if not hasattr(ctx, "REPRO_HANDLES"):
             ctx.REPRO_HANDLES = {}
