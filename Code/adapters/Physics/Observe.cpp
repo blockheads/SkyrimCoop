@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <sync/core/Lookup.h>
 
 namespace Coop::Native
 {
@@ -253,14 +254,19 @@ bool Simulation::PlaceKeyframed(SubjectId aObject, const KeyframedPose& aPose)
 
 void Simulation::ReadStranded(BodyScene& aScene)
 {
-    std::lock_guard guard(m_stranded.lock);
-    std::erase_if(m_stranded.items, [&](const auto& aRow) {
+    // FollowNode takes the lock under Skyrim's own, so ask the engine nothing while holding it.
+    std::map<uint32_t, Stranded::Item> done;
+    {
+        std::lock_guard guard(m_stranded.lock);
+        done = m_stranded.items;
+    }
+    std::erase_if(done, [&](const auto& aRow) {
         const auto& [form, item] = aRow;
         auto* found = TESForm::GetById(form);
         auto* object = found && found->formType == FormType::Reference ? static_cast<TESObjectREFR*>(found) : nullptr;
         const auto id = !object ? std::nullopt : form < 0xFF000000 ? std::optional{SubjectId{form}} : PlacedId(object);
         if (!id || KeyframedItem(*id) != object)
-            return true;
+            return false;
         const auto* cell = object->GetParentCellEx();
         auto* world = cell->worldspace;
         const auto* ground = world ? world->FindCellAt(item.x, item.y) : nullptr;
@@ -279,7 +285,14 @@ void Simulation::ReadStranded(BodyScene& aScene)
                                                   {cell->formID, {hangs.x, hangs.y, hangs.z}, {turn.x, turn.y, turn.z}},
                                                   {cell->formID, {start.x, start.y, start.z}, {angle.x, angle.y, angle.z}},
                                                   ground && ground->IsFullyLoaded()});
-        return false;
+        return true;
+    });
+    if (done.empty())
+        return;
+    std::lock_guard guard(m_stranded.lock);
+    std::erase_if(m_stranded.items, [&](const auto& aRow) {
+        const auto* row = Find(done, aRow.first);
+        return row && *row == aRow.second;
     });
 }
 

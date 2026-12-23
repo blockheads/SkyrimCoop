@@ -59,6 +59,7 @@ class Simulation final : public BodyPort
         {
             uint32_t motion{}; // the motion type before
             int32_t x{}, y{};  // the grid cell it fell into
+            bool operator==(const Item&) const = default;
         };
         std::map<uint32_t, Item> items;
     };
