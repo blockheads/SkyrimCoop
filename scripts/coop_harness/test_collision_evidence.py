@@ -359,8 +359,8 @@ class FloorKeptApart(unittest.TestCase):
             sample = {"id": 7, "t": 0, "position": [0, 0, 0], "position_3d": [0, 0, 0]}
             (trace / "bodies.json").write_text(json.dumps({"objects": [{"": 7}], "samples": {"": [sample]}}))
             ctx = offline(1)
-            ctx.collision_trial.return_value = {"host": {"0": {"moved": 1.0, "seconds": 1.0, "peak": 1.0, "jump": 0.0}},
-                                                "trace": str(trace)}
+            run = {"host": {"0": {"moved": 1.0, "seconds": 1.0, "peak": 1.0, "jump": 0.0}}, "trace": str(trace)}
+            ctx.collision_trial.side_effect = [run, actions.Again("a frame took 38 ms"), run]  # A slow round costs only itself.
             baseline = Mock()
             with patch.object(actions, "ROOT", home), patch.object(actions, "baseline_paths", lambda: home / "paths"), \
                  patch.object(actions, "BASELINE", baseline):
