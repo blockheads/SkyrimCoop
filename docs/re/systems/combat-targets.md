@@ -61,7 +61,7 @@ guest `LOST` and undetected `ChooseTarget` answered nobody. `Fighting::Select` w
 leaves a pick that is no candidate alone. A hidden pick still gives nobody.
 
 What it took: Skyrim's pick is the dead host, and the guest neither detected nor in the memory of a recent hit. A guest who
-had hit the NPC within 30 s was chosen in plain sight, which is why blows hid it.
+had hit the NPC within 30 s was chosen in plain sight, so the scenario strikes nobody.
 
 This fits the failing `host-dies-guest-still-fought` (nobody had struck, both `LOST`, and the host was coming back 10.1 s
 after its death, so the fight had ended with it). That run holds no reading of the pick itself, so the link is inferred.

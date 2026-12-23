@@ -190,7 +190,6 @@ def orgnar_between_players(ctx):
             ctx.console_on(who, f"player.moveto {ORGNAR:X} {side} 0 0")
         for who in INSTANCE:
             ctx.console_on("host", f"{ORGNAR:X}.startcombat {player_on_host(ctx, who):X}")
-            ctx.equip_weapon(INSTANCE[who], 0)
         yield orgnar
     finally:
         with cleanup(ctx):
@@ -214,13 +213,6 @@ def expect_fights_both(foe):
     players = {who: player_on_host(ctx, who) for who in INSTANCE}
     until(ctx, "both players are the NPC's targets", lambda: reading(ctx, "", "combat_targets", actor=foe.npc),
           lambda row: fights.fought(row, players), 15)
-
-
-def both_strike_back(foe):
-    """The guest's blow makes it a foe the NPC goes on with once the host is dead. The host's keep it on the host."""
-    foe.struck_by("guest", swings=1)
-    foe.struck_by("host", swings=3)
-    foe.expect_targets("host")
 
 
 def host_dies(ctx):
