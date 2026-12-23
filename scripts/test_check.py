@@ -9,16 +9,17 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
-# Records its call (`tests ` first for the Windows tests' build); `f` exits with $STUB_F, a build fails so no test
+# Records its call (`tests ` first for the Windows tests' build, `sanitize ` for Linux's); `f` exits with $STUB_F, a build fails so no test
 # binary is needed.
 STUB = """#!/usr/bin/env bash
-echo "${COOP_MSVC_TESTS:+tests }$(basename "$0") $*" >> "$(dirname "$0")/calls"
+echo "${COOP_MSVC_TESTS:+tests }${COOP_SANITIZE:+sanitize }$(basename "$0") $*" >> "$(dirname "$0")/calls"
 [[ $1 == f ]] && exit "${STUB_F:-0}"
 exit 1
 """
 # The native tests' build: scripts/xmake-linux.sh on Linux, the plugin's clang-cl in its own config on Windows.
 WINDOWS = sys.platform == "win32"
-NATIVE = "tests xmake-msvc.sh" if WINDOWS else "xmake-linux.sh"
+NATIVE = "tests xmake-msvc.sh" if WINDOWS else "sanitize xmake-linux.sh"
+PEER = NATIVE if WINDOWS else "xmake-linux.sh"
 NATIVE_CONFIG = "windows-tests-config" if WINDOWS else "linux-sanitize-config"
 # The PATH's bash (Git's on Windows): a bare "bash" there is System32's WSL launcher.
 BASH = shutil.which("bash") or "bash"
@@ -36,6 +37,8 @@ class Configure(unittest.TestCase):
             stub = self.root / 'scripts' / name
             stub.write_bytes(STUB.encode())  # LF: bash reads a \r as part of the command
             stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+
+        self.configure('linux-config')
 
     def configure(self, config):
         conf = self.root / 'build' / config / '.xmake' / 'linux' / 'x86_64' / 'xmake.conf'
@@ -82,8 +85,9 @@ class Configure(unittest.TestCase):
     def test_native_gate_includes_tools_and_ui(self):
         calls = self.run_check('--rewrite', '--no-dll')
         self.assertEqual(calls, [f'{NATIVE} f', *(f'{NATIVE} build -j8 {name}' for name in
-                                                 ('UnitTests', 'HostAuthorityTests', 'TPTests', 'GameTests',
-                                                  'coop_peer', 'SaveTransferBench', 'UiWorkbench'))])
+                                                 ('UnitTests', 'HostAuthorityTests', 'TPTests', 'GameTests')),
+                                 f'{PEER} build -j8 coop_peer',
+                                 *(f'{NATIVE} build -j8 {name}' for name in ('SaveTransferBench', 'UiWorkbench'))])
         self.assertIn("check affected tags", self.output)
         self.assertIn("FAILED", self.output)
 

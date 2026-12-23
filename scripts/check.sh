@@ -15,9 +15,12 @@ HOST_OS=$(uname -s)
 case "$HOST_OS" in
     MINGW*|MSYS*)
         native() { COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh "$@"; }
+        peer() { native build -j8 coop_peer; }
         PLATFORM=Windows NATIVE_CONFIG="build/windows-tests-config" BIN="build/windows/x64/debug" EXE=".exe" ;;
     *)
         native() { COOP_SANITIZE=1 scripts/xmake-linux.sh "$@"; }
+        # The build the duo starts (common.py, PEER) is not the sanitized one.
+        peer() { { configured build/linux-config || scripts/xmake-linux.sh f; } && scripts/xmake-linux.sh build -j8 coop_peer; }
         PLATFORM=Linux NATIVE_CONFIG="build/linux-sanitize-config" BIN="build/sanitize/linux/x86_64/debug" EXE="" ;;
 esac
 PY=scripts/py  # python3, or python in Git Bash
@@ -130,7 +133,7 @@ if (( ! ${#FAILED[@]} )); then
     step "check sections" "$PY" scripts/check_sections.py "$LOGS"/run-{UnitTests,HostAuthorityTests,TPTests,GameTests}.log
 fi
 step "rewrite coverage" "$PY" scripts/rewrite_coverage.py --gate
-step "build coop_peer" native build -j8 coop_peer
+step "build coop_peer" peer
 step "build SaveTransferBench" native build -j8 SaveTransferBench
 step "build UiWorkbench" native build -j8 UiWorkbench
 if [[ " ${FAILED[*]-} " != *" build UiWorkbench "* ]]; then
