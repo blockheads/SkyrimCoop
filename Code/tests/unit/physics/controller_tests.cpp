@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <cmath>
 #include <movement/MovementTypes.h>
 #include <movement/rules/Motion.h>
 #include <movement/rules/Path.h>
@@ -6,44 +7,81 @@
 
 using namespace Coop;
 
+namespace
+{
+// Its controller put it there. Nothing lowers it onto its feet.
+FootPlacement At(float aX, float aY, float aZ)
+{
+    return {aX, aY, aZ, aZ, 1.f / 60};
+}
+} // namespace
+
 TEST_CASE("A stepped copy keeps small height differences off the capsule",
           "[physics][copy-step][req:features/movement:E3]")
 {
     const Location goal{SubjectId{8}, 0, 0, 100};
-    CHECK(StepHeight(0, 0, 99, goal).height == 100);
-    CHECK(StepHeight(0.04f, 0, 100.6f, goal).height == 100);
-    CHECK(StepHeight(3, 0, 99, goal).height == 99);
-    CHECK(StepHeight(0, 0, 80, goal).height == 80);
-    CHECK(StepHeight(0, 0, 96, goal).height == 96);
-    CHECK(StepHeight(0.5f, 0, 99, goal).height == 99);
+    CHECK(StepHeight(At(0, 0, 99), goal).height == 100);
+    CHECK(StepHeight(At(0.04f, 0, 100.6f), goal).height == 100);
+    CHECK(StepHeight(At(3, 0, 99), goal).height == 99);
+    CHECK(StepHeight(At(0, 0, 80), goal).height == 80);
+    CHECK(StepHeight(At(0, 0, 96), goal).height == 96);
+    CHECK(StepHeight(At(0.5f, 0, 99), goal).height == 99);
+}
+
+TEST_CASE("A copy's own feet decide its height on a slope at any frame rate",
+          "[physics][copy-step][req:features/movement:E9]")
+{
+    const Location goal{SubjectId{8}, 0, 0, 100};
+    for (const float seconds : {0.1f, 1.f / 30, 1.f / 60, 1.f / 144})
+    {
+        // Riverwood: 43690 went 16% of the way in a frame of 1/60 s.
+        const float part = 1 - std::exp(-10.5f * seconds);
+        const auto stand = [&](float aGround) {
+            float z = goal.z;
+            for (float t = 0; t < 2; t += seconds)
+            {
+                const float next = StepHeight({0, 0, z, z + (aGround - z) * part, seconds}, goal).height;
+                CHECK(next <= z); // It never comes back up.
+                z = next;
+            }
+            return z;
+        };
+        CAPTURE(seconds);
+        CHECK(stand(98.5f) == goal.z);
+        CHECK(stand(95) == goal.z);
+        CHECK(stand(90) == Approx(90).margin(0.1));
+        CHECK(stand(78) == Approx(78).margin(0.1));
+    }
+    // The driver's horse already stands on its feet.
+    CHECK(StepHeight({0, 0, 100, 96.5f, 1.f / 60}, goal, true).height == goal.z);
 }
 
 TEST_CASE("The Riverwood horse's vertical sway exceeds a controller floor correction",
           "[mounts][bank][copy-step][req:features/movement:E3]")
 {
     const Location goal{SubjectId{8}, 0, 0, -256.17f};
-    CHECK(StepHeight(-0.06f, 0.07f, -241.52f, goal).height == -241.52f);
-    CHECK(StepHeight(0.5f, 0, -241.52f, goal).height == -241.52f);
-    CHECK(StepHeight(0, 0, goal.z + 64, goal, true).height == goal.z + 64);
+    CHECK(StepHeight(At(-0.06f, 0.07f, -241.52f), goal).height == -241.52f);
+    CHECK(StepHeight(At(0.5f, 0, -241.52f), goal).height == -241.52f);
+    CHECK(StepHeight(At(0, 0, goal.z + 64), goal, true).height == goal.z + 64);
 }
 
 TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playback",
           "[mounts][bank][copy-step][req:general/close-enough:R2]")
 {
     Location goal{SubjectId{8}, 18086, 0, -152};
-    const auto early = StepHeight(18090, 0, -36.5f, goal, true);
+    const auto early = StepHeight(At(18090, 0, -36.5f), goal, true);
     CHECK(early.height == goal.z);
     CHECK(early.earlyClimb);
-    CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, false).earlyClimb);
-    CHECK(StepHeight(18090, 0, -36.5f, goal, false).height == -36.5f);
-    CHECK_FALSE(StepHeight(18090, 0, goal.z + 64, goal, true).earlyClimb);
-    CHECK_FALSE(StepHeight(18090, 0, goal.z - 115, goal, true).earlyClimb);
-    CHECK_FALSE(StepHeight(18170, 0, -36.5f, goal, true).earlyClimb);
-    const auto floor = StepHeight(18086, 0, goal.z + 1, goal, true);
+    CHECK_FALSE(StepHeight(At(18090, 0, -36.5f), goal, false).earlyClimb);
+    CHECK(StepHeight(At(18090, 0, -36.5f), goal, false).height == -36.5f);
+    CHECK_FALSE(StepHeight(At(18090, 0, goal.z + 64), goal, true).earlyClimb);
+    CHECK_FALSE(StepHeight(At(18090, 0, goal.z - 115), goal, true).earlyClimb);
+    CHECK_FALSE(StepHeight(At(18170, 0, -36.5f), goal, true).earlyClimb);
+    const auto floor = StepHeight(At(18086, 0, goal.z + 1), goal, true);
     CHECK(floor.height == goal.z);
     CHECK_FALSE(floor.earlyClimb);
     goal.grounded = false;
-    CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, true).earlyClimb);
+    CHECK_FALSE(StepHeight(At(18090, 0, -36.5f), goal, true).earlyClimb);
 }
 
 TEST_CASE("Foot placement cannot ground an airborne horse at its driver's mark",
@@ -51,28 +89,28 @@ TEST_CASE("Foot placement cannot ground an airborne horse at its driver's mark",
 {
     Location flight{SubjectId{8}, 18216.5f, -46723.33f, -39.06f};
     flight.grounded = false;
-    const auto dip = StepHeight(flight.x, flight.y, -77.77f, flight, true);
+    const auto dip = StepHeight(At(flight.x, flight.y, -77.77f), flight, true);
     CHECK(dip.height == flight.z);
     CHECK_FALSE(dip.earlyClimb);
-    CHECK(StepHeight(flight.x, flight.y, -77.77f, flight, false).height == -77.77f);
-    CHECK(StepHeight(flight.x + 0.9f, flight.y, -77.77f, flight, true).height == flight.z);
+    CHECK(StepHeight(At(flight.x, flight.y, -77.77f), flight, false).height == -77.77f);
+    CHECK(StepHeight(At(flight.x + 0.9f, flight.y, -77.77f), flight, true).height == flight.z);
     flight.grounded = true;
-    CHECK(StepHeight(flight.x, flight.y, -47.06f, flight, true).height == -47.06f);
+    CHECK(StepHeight(At(flight.x, flight.y, -47.06f), flight, true).height == -47.06f);
 }
 
 TEST_CASE("A stopped horse can stand on the rock with its feet below the capsule",
           "[mounts][bank][stopped-ride][req:general/close-enough:R2]")
 {
     const Location goal{SubjectId{8}, 18278.2f, -46676.05f, -165.02f};
-    const auto high = StepHeight(18278.18f, -46676.09f, -131.09f, goal, true, true);
+    const auto high = StepHeight(At(18278.18f, -46676.09f, -131.09f), goal, true, true);
     CHECK(high.height == goal.z);
     CHECK_FALSE(high.earlyClimb);
-    CHECK(StepHeight(goal.x, goal.y, -131.09f, goal, true, false).height == -131.09f);
-    CHECK(StepHeight(goal.x, goal.y, -131.09f, goal, false, true).height == -131.09f);
-    CHECK(StepHeight(goal.x + 0.5f, goal.y, -131.09f, goal, true, true).height == -131.09f);
-    CHECK(StepHeight(goal.x, goal.y, goal.z + 16, goal, true, true).height == goal.z + 16);
-    CHECK(StepHeight(goal.x, goal.y, goal.z - 34, goal, true, true).height == goal.z - 34);
-    CHECK(StepHeight(goal.x, goal.y, goal.z + 65, goal, true, true).earlyClimb);
+    CHECK(StepHeight(At(goal.x, goal.y, -131.09f), goal, true, false).height == -131.09f);
+    CHECK(StepHeight(At(goal.x, goal.y, -131.09f), goal, false, true).height == -131.09f);
+    CHECK(StepHeight(At(goal.x + 0.5f, goal.y, -131.09f), goal, true, true).height == -131.09f);
+    CHECK(StepHeight(At(goal.x, goal.y, goal.z + 16), goal, true, true).height == goal.z + 16);
+    CHECK(StepHeight(At(goal.x, goal.y, goal.z - 34), goal, true, true).height == goal.z - 34);
+    CHECK(StepHeight(At(goal.x, goal.y, goal.z + 65), goal, true, true).earlyClimb);
 }
 
 TEST_CASE("The controller takes the displacement in its own frame and ignores sub-unit jitter",

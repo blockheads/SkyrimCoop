@@ -12,7 +12,6 @@
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
-#include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
@@ -409,29 +408,24 @@ void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
     RefreshOverlaps();
 }
 
-bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
+void ActorCopies::FeetPlaced(Actor* apActor, float aFrom) const
 {
-    static thread_local bool writing{};
-    if (writing)
-        return false;
     const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->MovementBody(apActor) : nullptr;
     if (!body || !body->goal || !apActor->parentCell || body->goal->place.cell != PlaceKey(*apActor) ||
         apActor->actorState.GetKnockState() || apActor->actorState.GetSitSleepState() || apActor->IsInKillMove() ||
         apActor->IsDead())
-        return false;
-    auto at = aPosition;
+        return;
+    auto at = apActor->position;
     const auto& goal = *body->goal;
-    const auto result = StepHeight(at.x, at.y, at.z, goal.place, goal.ride != nullptr, goal.stoppedRide);
-    at.z = result.height;
-    if (at.z == aPosition.z)
-        return false;
-    // 37998 still needs the landing flag. Never move the capsule from its own physics callback.
+    const auto result = StepHeight({at.x, at.y, aFrom, at.z, FrameTimer::Seconds()}, goal.place, goal.ride != nullptr,
+                                   goal.stoppedRide);
     if (result.earlyClimb)
         goal.ride->earlyClimb.store(true);
-    const ScopedSet guard(writing, true);
-    apActor->SetPosition(at, false);
-    return true;
+    if (at.z == result.height)
+        return;
+    at.z = result.height;
+    apActor->SetPosition(at, false); // The capsule stays where physics left it.
 }
 
 // Called in Skyrim's movement job. Actor::Move takes a displacement in local coordinates.

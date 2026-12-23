@@ -78,11 +78,9 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     // A body that overlaps the world is pushed out at the 50 m/s cap (79188).
     static constexpr float kThrowSpeed = 3500.f;
     std::vector<float> throws;
-    // Horses over sloping ground. One carried through the air by placement alone keeps the tilt its feet had on the
-    // ground (43690), and its long capsule comes down with an end in the slope (native-mounts-bank, 2026-12-22).
-    std::set<SubjectId> slopes;
-    std::set<SubjectId> bent;
+    // Where Skyrim's foot placement puts a standing body this frame (43690).
     std::map<SubjectId, float> footPlacement;
+    void PlaceFeet(SubjectId aActor, Location& aAt, std::span<const DriveTarget> aTargets);
     std::map<SubjectId, ActorKey> earlyClimbs;
     std::vector<TravelStep> moves;
     std::vector<ActorKey> falls;

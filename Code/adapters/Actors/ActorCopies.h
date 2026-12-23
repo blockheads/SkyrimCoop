@@ -193,7 +193,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] Simulation ReadSimulation(const Actor* apActor) const;
     void KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
-    [[nodiscard]] bool FootHeight(Actor* apActor, const NiPoint3& aPosition) const;
+    void FeetPlaced(Actor* apActor, float aFrom) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void PlayerArrived(const Location& aPlace);
     void RiderLanded(const ActorKey& aRider, ActorLife aHorse, bool aLocal);

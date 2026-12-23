@@ -158,11 +158,13 @@ TEST_CASE_METHOD(BodyGames, "A controller on a copy stops a plate in the local h
     CHECK(home.native.At(saucer).sample.parts.front().position.x == 0);
 }
 
-TEST_CASE("A standing guest copy keeps the owner's foot height across repeated controller steps",
-          "[physics][copy-step][req:features/movement:E3]")
+TEST_CASE("A standing guest's copy takes its owner's height on a floor and its own on a slope",
+          "[physics][copy-step][req:features/movement:E3][req:features/movement:E9]")
 {
     BodyGames games(true);
     auto& guest = games.away.game;
+    auto& playback = games.home.playback;
+    playback.frameSeconds = 1.f / 60;
     guest.Actors().Report(Dressed(second));
     games.Frame(6);
     guest.Movement().Change({MotionChange::Start, {second, {}, games.now, {hall, 20, 10, 272.6f}}});
@@ -173,12 +175,27 @@ TEST_CASE("A standing guest copy keeps the owner's foot height across repeated c
     rest.tick = games.now;
     guest.Movement().Change({MotionChange::Rest, rest});
     games.Frame(8);
-    for (int i = 0; i < 4; ++i)
+    REQUIRE(playback.targets.contains(second.actor));
+    const auto& shown = playback.positions.at(second.actor);
+    SECTION("Its controller rests half a unit lower on the same floor")
     {
+        playback.floor[second.actor] = 272.07f;
+        for (int i = 0; i < 4; ++i)
+        {
+            games.Frame();
+            CHECK(shown.z == Approx(272.6f));
+        }
+        playback.floor[second.actor] = 260;
         games.Frame();
-        REQUIRE(games.home.playback.targets.contains(second.actor));
-        const auto& goal = games.home.playback.targets.at(second.actor);
-        CHECK(StepHeight(19.96f, 10, 272.07f, goal).height == Approx(272.6f));
-        CHECK(StepHeight(19.96f, 10, 260, goal).height == 260);
+        CHECK(shown.z == 260);
+    }
+    SECTION("The owner is in first person on a bank, where no body of its own is lowered")
+    {
+        for (int i = 0; i < 60; ++i)
+        {
+            playback.footPlacement[second.actor] = shown.z + (250.6f - shown.z) * 0.16f;
+            games.Frame();
+        }
+        CHECK(shown.z == Approx(250.6f).margin(0.1));
     }
 }

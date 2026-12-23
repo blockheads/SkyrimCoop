@@ -74,8 +74,6 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
             enteringHigh[aKey.body.actor] = highDelay;
         // A warp leaves the controller on whatever it stood on. Only its next step finds out (78275).
         const bool grounded = it == positions.end() || it->second.grounded;
-        if (grounded && !aPlace.grounded)
-            bent.insert(aKey.body.actor);
         positions[aKey.body.actor] = aPlace;
         positions[aKey.body.actor].grounded = grounded;
         if (aArrival && onLanding)
@@ -88,12 +86,6 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
     targets.clear();
     sliding.clear();
     earlyClimbs.clear();
-    // The contact solver pushes a capsule out of whatever it overlaps, at its cap (79188).
-    const auto thrown = [&](float& aAxis) {
-        const float push = kThrowSpeed * (frameSeconds > 0.f ? frameSeconds : .021f);
-        aAxis += push;
-        throws.push_back(push);
-    };
     for (const auto& [key, place, hasDriver, slides, shortStep, stoppedRide] : aTargets)
     {
         if (!Live(key))
@@ -101,9 +93,8 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         targets[key.body.actor] = place;
         if (!place.grounded)
         {
-            // The step leaves the ground, unless this game's still reaches the horse, and turns it to the slope below.
+            // The step leaves the ground, unless this game's still reaches the horse.
             positions[key.body.actor].grounded = floor.contains(key.body.actor);
-            bent.erase(key.body.actor);
             continue;
         }
         if (slides)
@@ -119,35 +110,39 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
             if (controller->second == LocalStep{})
                 continue;
         }
+        const float shown = positions[key.body.actor].z;
         positions[key.body.actor] = place;
         positions[key.body.actor].collides = collided || !seated;
         if (seated && collided)
         {
-            // Its seated branch places the capsule in the furniture.
-            thrown(positions[key.body.actor].x);
+            // Its seated branch places the capsule in the furniture. The contact solver pushes it out at its cap (79188).
+            const float push = kThrowSpeed * (frameSeconds > 0.f ? frameSeconds : .021f);
+            positions[key.body.actor].x += push;
+            throws.push_back(push);
         }
-        if (bent.erase(key.body.actor) && slopes.contains(key.body.actor))
-            thrown(positions[key.body.actor].z);
-        // The controller writes back its own floor after a grounded step.
-        if (const auto stands = floor.find(key.body.actor); stands != floor.end())
-        {
-            const auto step = StepHeight(place.x, place.y, stands->second, place, hasDriver, stoppedRide);
-            positions[key.body.actor].z = step.height;
-            if (step.earlyClimb)
-                earlyClimbs.emplace(key.body.actor, key);
-        }
+        // A grounded step writes back the controller's own height, or keeps the body's while its feet are placed (43691).
+        if (footPlacement.contains(key.body.actor))
+            positions[key.body.actor].z = shown;
+        else if (const auto stands = floor.find(key.body.actor); stands != floor.end())
+            positions[key.body.actor].z = stands->second;
     }
-    // 43690 fits the feet of a horse whose controller is on the ground.
-    for (const auto& [id, height] : footPlacement)
-    {
-        auto& at = positions.at(id);
-        if (!at.grounded)
-            continue;
-        const auto goal = std::ranges::find_if(aTargets, [id](const DriveTarget& t) { return t.key.body.actor == id; });
-        at.z = goal != aTargets.end() && Resolve(id) == goal->key
-                   ? StepHeight(at.x, at.y, height, goal->place, goal->hasDriver, goal->stoppedRide).height
-                   : height;
-    }
+    for (auto& [id, at] : positions)
+        if (at.grounded && (floor.contains(id) || footPlacement.contains(id)))
+            PlaceFeet(id, at, aTargets);
+}
+
+void FakePlayback::PlaceFeet(SubjectId aActor, Location& aAt, std::span<const DriveTarget> aTargets)
+{
+    const float from = aAt.z;
+    if (const auto feet = footPlacement.find(aActor); feet != footPlacement.end())
+        aAt.z = feet->second;
+    const auto goal = std::ranges::find(aTargets, aActor, [](const DriveTarget& aTarget) { return aTarget.key.body.actor; });
+    if (goal == aTargets.end() || Resolve(aActor) != goal->key)
+        return;
+    const auto step = StepHeight({aAt.x, aAt.y, from, aAt.z, frameSeconds}, goal->place, goal->hasDriver, goal->stoppedRide);
+    aAt.z = step.height;
+    if (step.earlyClimb)
+        earlyClimbs.emplace(aActor, goal->key);
 }
 
 std::optional<NativeGraph> FakePlayback::ObserveGraph(WorldId, ActorLife aBody) const

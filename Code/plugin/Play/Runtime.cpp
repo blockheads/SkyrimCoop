@@ -611,7 +611,11 @@ void ConnectHooks()
              [](Actor* apActor, float aDelta) {
                  return CanAct() && !Riding::Driving(apActor) && s_live->actors.Step(apActor, aDelta, &Paired);
              },
-         .height = [](Actor* actor, const NiPoint3& at) { return CanAct() && s_live->actors.FootHeight(actor, at); },
+         .feetPlaced =
+             [](Actor* apActor, float aFrom) {
+                 if (CanAct())
+                     s_live->actors.FeetPlaced(apActor, aFrom);
+             },
          .refuseModel = [](TESObjectREFR* apReference) { return s_live->actors.RefuseModel(apReference); },
          .loaded = [](uint32_t aHandle) { s_live->actors.FinishedLoading(aHandle); },
          .queueDelete = [](const void* apJob, uint32_t aHandle) { s_live->actors.QueueDelete(apJob, aHandle); },

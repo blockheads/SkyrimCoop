@@ -204,3 +204,8 @@ time	op	id	rva	item
 2026-12-22T18:33:05Z	comment	37318	0x677c40	{"addr": "0x140677C40", "comment": "37318: true while the actor's process has a kill queued (ActorProcess::IsKillQueued)"}
 2026-12-22T18:33:05Z	comment	35672	0x61e9e0	{"addr": "0x14061E9E0", "comment": "not on any path read for the ride or the console: opened while looking for callers"}
 2026-12-22T18:33:05Z	comment	62447	0xb985e0	{"addr": "0x140B985E0", "comment": "not on any path read for the ride or the console: opened while looking for callers"}
+2026-12-22T19:14:34Z	read	41375	0x783d20	{"name": "sub_140783D20"}
+2026-12-22T19:19:51Z	comment	43690	0x7dd0f0	{"addr": "0x1407dd0f0", "comment": "The frame's last write of a standing actor's height, after physics. With foot IK: reference + the graph's error translation (on a 36 degree bank 16% of what is left a frame at 60 fps). Without: toward the controller's place by min(15 * Misc::seconds, 1). SkyrimCoop: PlaceFeet (Intercepts/Actors.cpp) then gives a copy its owner's height on the same floor (StepHeight)."}
+2026-12-22T19:19:51Z	comment	41375	0x783d20	{"addr": "0x140783D20", "comment": "41375: the same steps as UpdateRagdollPostPhysics (41447) for a handle passed by pointer: foot placement (43690) unless hidden, seated or in ragdoll, then 37480."}
+2026-12-22T19:19:52Z	name	41375	0x783d20	{"addr": "0x140783D20", "name": "coop_UpdateRagdollPostPhysics_ByHandlePtr"}
+2026-12-22T19:22:41Z	read	60898	0xb4cef0	{"name": "hkpRigidBody::setPositionAndRotation"}

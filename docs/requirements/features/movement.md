@@ -82,6 +82,10 @@ From `docs/re/systems/actor-movement.md` unless another file is named.
 - **E8. Skyrim itself places NPCs at once around a load:** 37313 (followers through a door 37648, followers 37434,
   package locations 37472, sandbox 29002, fast travel 40445) and 37618 (an actor placed for its package). *Read
   (IDA, noted 2026-11-25); not measured: in the arrivals watched no host NPC moved so.*
+- **E9. On a slope Skyrim lowers a standing body until its feet reach the ground.** `applyFootIKErrorFeedback` 43690
+  does it after physics, up to 32 units from the controller, part of the way each frame. It skips an actor whose 3D is
+  hidden, so a player in first person stands higher there than anyone on show. *Read 2026-12-22 (IDA, 1.7.104).
+  Measured the same day on the bank in Riverwood: 20 to 22 units, 16% of the way in a frame at 60 fps.*
 
 Not listed: where the movement job falls in the frame (the order within a frame is inferred, not read), what a
 culled actor's skeleton shows (animation's E8), what a standing capsule does to the objects beside it (physics' E2
