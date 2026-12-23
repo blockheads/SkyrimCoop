@@ -388,6 +388,10 @@ gain 5 units/s upward in one frame, more than 1.5 s after the death):
 | Split (ours until then) | 4.9 | 4.9 s |
 | Skyrim's (hook left out) | 1.3 | 3.9 s |
 | The shorter of the frame and 1/60 | 1.1 | 3.3 s |
+| Always the frame | 3.1 | 4.4 s |
+
+So the step stays constant and a longer frame leaves a remainder. A body is then shown up to a step behind its capsule:
+`CopyTranslation` allows for that.
 
 One body in 30 can stay awake far longer (7 s with Skyrim's step, 16 s with ours): wait for a corpse to lie still, never
 for its bodies to sleep.
