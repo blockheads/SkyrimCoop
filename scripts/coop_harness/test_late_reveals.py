@@ -3,12 +3,9 @@ import unittest
 
 from .checks import reveals as rules
 
-INSIDE = dict(id=0x133C6, interior=True)
 
-
-def reveal(ms, copy=0xFF000D00, reason="pose", **row):
-    return dict(dict(ms=ms, copy=copy, reason=reason, player=False, hidden=True, age=1010, last_age=960, cell=INSIDE,
-                     player_cell=INSIDE), **row)
+def reveal(ms, copy=0xFF000D00, reason="pose", age=1010):
+    return dict(ms=ms, copy=copy, reason=reason, age=age)
 
 
 class LateReveals(unittest.TestCase):

@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 
 from . import expectations
+from .travel import visiting
 from ..errors import cleanup
 
 LETTER_QUEST = "FreeformRiverwood01"
@@ -11,16 +12,14 @@ ASKED_TO_HELP = ["problem with Sven", "hope", 0]  # the two lines by their words
 @contextmanager
 def faendal(ctx):
     """Both players beside Faendal in Riverwood, with the clock stopped."""
-    try:
-        ctx.scene(at="coc Riverwood")
-        ctx.go_to("", "faendal", 150.0)
-        ctx.go_to("client", "faendal", 250.0)
-        yield Faendal(ctx)
-    finally:
-        with cleanup(ctx):
-            ctx.close_dialogues()
-        with cleanup(ctx):
-            ctx.unstage()
+    with visiting(ctx, "coc Riverwood"):
+        try:
+            ctx.go_to("", "faendal", 150.0)
+            ctx.go_to("client", "faendal", 250.0)
+            yield Faendal(ctx)
+        finally:
+            with cleanup(ctx):
+                ctx.close_dialogues()
 
 
 class Faendal:

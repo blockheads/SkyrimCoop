@@ -3,20 +3,11 @@ from contextlib import contextmanager
 
 from .inventory import chest_list, guest_record
 from .physics import GAMES
+from .travel import party_in
 from ..checks import bodies, chest
-from ..common import BASE_PICKED, CREATED_ID, FORM_DISABLED, HOME_CELL, INN, SINKHOLE
-from ..errors import Inconclusive, cleanup
+from ..common import BASE_PICKED, CREATED_ID, FORM_DISABLED, INN, SINKHOLE
+from ..errors import Inconclusive
 from ..evidence import check, until
-
-
-@contextmanager
-def party_in(ctx, cell):
-    try:
-        ctx.both_go(cell)
-        yield
-    finally:
-        with cleanup(ctx):
-            ctx.both_go(HOME_CELL)
 
 
 @contextmanager

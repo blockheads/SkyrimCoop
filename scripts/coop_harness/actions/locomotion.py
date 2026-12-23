@@ -41,8 +41,7 @@ def movement_course(ctx, mover):
     try:
         ctx.player_command(mover, {"cmd": "third_person"})
         ctx.act_start(watcher, {"name": "faces the copy", "turn": {"face": copy, "rate": 720}, "seconds": 120})
-        with AnimTrace(ctx, f"course-{mover}", actors, bools=("bInJumpState",), video=False,
-                       floats=LOCOMOTION) as trace:
+        with AnimTrace(ctx, f"course-{mover}", actors, bools=("bInJumpState",), floats=LOCOMOTION) as trace:
             yield MovementCourse(ctx, trace, mover, watcher)
     finally:
         with cleanup(ctx):
@@ -57,7 +56,7 @@ class MovementCourse:
         self.legs = {}
 
     @contextmanager
-    def _leg(self, name):
+    def leg(self, name):
         start = time.time()
         yield
         self.legs[name] = (start, time.time())
@@ -70,14 +69,14 @@ class MovementCourse:
 
     def jump_three_times(self):
         self.ground = self.ctx.player_rests(self.mover)[2]
-        with self._leg("jump"):
+        with self.leg("jump"):
             for jump in (1, 2, 3):
                 press_jump(self.ctx, self.trace, self.mover, self.ground, jump)
 
     def strafe(self):
         """Slowly, then quickly. Each way back covers the same ground."""
         self.ctx.console_on(self.mover, f"player.setangle z {STRAFE_HEADING[self.mover]}")
-        with self._leg("strafe"):
+        with self.leg("strafe"):
             for seconds, times in ((0.8, 3), (0.3, 6)):
                 for _ in range(times):
                     self.ctx.hold_key(self.mover, "d", seconds)
@@ -85,11 +84,11 @@ class MovementCourse:
 
     def walk(self):
         self.ctx.console_on(self.mover, f"player.setangle z {HALL_HEADING}")
-        with self._leg("walk"):
+        with self.leg("walk"):
             self.ctx.hold_key(self.mover, "shift+w", 2.5)
 
     def run(self):
-        with self._leg("run"):
+        with self.leg("run"):
             self.ctx.hold_key(self.mover, "w", 2.5)
 
     def sprint_back(self):
@@ -98,7 +97,7 @@ class MovementCourse:
         ctx.console_on(mover, f"player.setangle z {HALL_HEADING + 180}")
         start = ctx.player_rests(mover)
         # Send both on the same keyboard. Separate input dispatches lose Forward when Alt goes down.
-        with self._leg("sprint"), held_key(ctx, mover, "w"):
+        with self.leg("sprint"), held_key(ctx, mover, "w"):
             until(ctx, f"[{mover}] running before Sprint", lambda: ctx.my_position(mover),
                   lambda at: combat.moved(at, start, SPRINT_AFTER), 3, setup=True)
             with held_key(ctx, mover, "Alt_L"):
@@ -106,7 +105,7 @@ class MovementCourse:
 
     def curve(self):
         yaw = math.degrees(self.ctx.local_player(self.mover)["rotation"][2])
-        with self._leg("curve"):
+        with self.leg("curve"):
             self.ctx.act(self.mover, {"name": "runs in a curve", "ready": ["takes_input"], "buttons": ["forward"],
                                       "turn": {"yaw": (yaw + 170) % 360, "rate": 90}, "seconds": 3}, expect=None)
 
@@ -164,3 +163,26 @@ def press_jump(ctx, trace, jumper, rest, jump):
           lambda row: movement.landed(row, ON_GROUND if row["landed"] else None), 5)
     until(ctx, f"[{watcher}] copy rises and lands with jump {jump}", lambda: progress(watcher, "copy"),
           movement.landed, 5)
+
+
+def measure_smoothness(ctx, mover):
+    """Walk, run, strafe and a running curve. The copy's measures in each, and what the games sent meanwhile."""
+    def wire():
+        return {who: smoothness.wire_sample(ctx, game) for who, game in INSTANCE.items()}
+
+    with movement_course(ctx, mover) as course:
+        before = wire()
+        with course.leg("walk"):
+            ctx.hold_key(mover, "shift+w", 2.5)
+        course.run()
+        with course.leg("strafe"):
+            for key in ("d", "a", "d", "a"):
+                ctx.hold_key(mover, key, 0.6)
+        course.curve()
+        wait_frames(ctx, course.watcher, "the copy has a second to finish", 30, 5)
+        after = wire()
+    segments = [(name, *span) for name, span in course.legs.items()]
+    return {"trace": str(course.trace.dir),
+            "measures": smoothness.measure(course.trace.entries, INSTANCE[mover], INSTANCE[course.watcher], segments),
+            "wire": {who: {**smoothness.message_bytes(before[who], after[who]),
+                           "on the wire": smoothness.wire_rate(before[who], after[who])} for who in INSTANCE}}

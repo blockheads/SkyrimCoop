@@ -55,7 +55,7 @@ class SaddleFight:
         if copy is None:
             raise Inconclusive("[host] no copy of the guest to watch")
         watched = {"client": {0x14: "guest"}, "": {copy: "guest copy"}}
-        with AnimTrace(ctx, "riders-swing", watched, video=False) as trace:
+        with AnimTrace(ctx, "riders-swing", watched) as trace:
             yield
             until(ctx, "[host] the last swing is over", lambda: ctx.graph_bools("", "IsAttacking")["IsAttacking"],
                   lambda swinging: equals(swinging, False, "attacking"), 3)

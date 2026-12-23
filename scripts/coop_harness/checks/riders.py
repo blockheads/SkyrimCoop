@@ -20,13 +20,12 @@ class RideReport:
     notes: list[str] = field(default_factory=list)
 
 
-def step_limit(seconds, most=STEP_FLOOR):
-    """The existing riders_smooth limit. Neither boarding exception applies on exit."""
-    return max(most, 1500.0 * seconds)
+def step_limit(seconds):
+    return max(STEP_FLOOR, 1500.0 * seconds)
 
 
-def bad_clip_spans(name, clips, longest=0.1):
-    """Each actor's span of samples with no clip playing or clips not loaded (a T-pose) lasting longest seconds or
+def bad_clip_spans(name, clips):
+    """Each actor's span of samples with no clip playing or clips not loaded (a T-pose) lasting 0.1 seconds or
     more, or still bad at the trace's end: one problem each."""
     problems, bad = [], {}  # actor -> (since, what), kept from its first bad sample until a good one
     for entry in clips:
@@ -36,7 +35,7 @@ def bad_clip_spans(name, clips, longest=0.1):
         unloaded = [clip for clip, detail in (entry.get("detail") or {}).items() if not detail.get("loaded")]
         if unloaded or not entry.get("clips"):
             bad.setdefault(actor, (entry["t"], f"clips not loaded {unloaded}" if unloaded else "no clip playing"))
-        elif (since := bad.pop(actor, None)) and (entry["t"] - since[0]) / 1e6 >= longest:
+        elif (since := bad.pop(actor, None)) and (entry["t"] - since[0]) / 1e6 >= 0.1:
             problems.append(f"[{name} {actor:X}] {since[1]} for {(entry['t'] - since[0]) / 1e6:.2f} s")
     return problems + [f"[{name} {actor:X}] {what} to the end" for actor, (_, what) in bad.items()]
 

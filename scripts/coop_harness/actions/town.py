@@ -62,7 +62,8 @@ class Market:
         check(ctx, "[host] does not show Aela", ctx.actor_place("host", AELA),
               lambda row: differences(row, dict(has_3d=False)), setup=True)
         ctx.player_command("guest", {"cmd": "move_actor", "actor": AELA, "position": BESIDE_GUEST})
-        sample(ctx, "[guest] Aela after the move", ctx.actor_place("guest", AELA))
+        check(ctx, "[guest] Aela stands beside the guest", ctx.actor_place("guest", AELA),
+              lambda row: bodies.nearby(row.get("position"), BESIDE_GUEST, POSITION_TOLERANCE), setup=True)
 
     def guest_rejoins(self):
         self.ctx.disconnect_client()

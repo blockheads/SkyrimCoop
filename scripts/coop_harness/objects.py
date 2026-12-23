@@ -24,12 +24,10 @@ class GodMode:
     """Both players invulnerable for the scenario (toggled back afterwards)."""
     def __enter__(self):
         ctx = self.session
-        _game = ctx.host
         for instance in ("", "client"):
             ctx.console_on(instance, "tgm")
     def __exit__(self, *exc):
         ctx = self.session
-        _game = ctx.host
         for instance in ("", "client"):
             ctx.console_on(instance, "tgm")
 
@@ -49,8 +47,7 @@ class AnimTrace:
     Leaves build/coop-test/traces/<time>-<name>/: timeline.txt (host left, client right), trace.json,
     host.mp4 / client.mp4, and strip-*.png (both screens side by side) at moments asked for with mark()."""
 
-    def __init__(self, ctx, name, actors, bools=("bIsSynced",), video=True, floats=(), ints=()):
-        _game = ctx.host
+    def __init__(self, ctx, name, actors, bools=("bIsSynced",), video=False, floats=(), ints=()):
         self.session = ctx
         # COOP_TRACE_VIDEO=1 records both screens for every trace, also those that ask for none (a demo's recording).
         video = video or os.environ.get("COOP_TRACE_VIDEO") == "1"
@@ -95,36 +92,26 @@ class AnimTrace:
                 trace.entries.sort(key=lambda entry: entry["time"])
 
     def who(self, game, form_id):
-        ctx = self.session
-        _game = ctx.host
         return "game" if form_id == 0 else self.actors.get(game, {}).get(form_id, f"{form_id:X}")
 
     def _add(self, game, entries):
-        ctx = self.session
-        _game = ctx.host
         for entry in entries:
             entry.update(game=game, who=self.who(game, entry.get("actor", 0)), time=entry["t"] / 1e6)
             self.entries.append(entry)
 
     def take(self):
         """Pulls what both games recorded so far."""
-        ctx = self.session
-        _game = ctx.host
         for game in self.actors:
             self._pull(game, {"cmd": "anim_trace"})
 
     def find(self, game, who, event=None, kind="graph", after=0.0):
         """The first entry of that game's actor (by its name here) of that kind (graph event name, or action
         event), after a wall-clock time."""
-        ctx = self.session
-        _game = ctx.host
         return next((e for e in self.entries if e["game"] == game and e["who"] == who and e["kind"] == kind
                      and e["time"] >= after and (event is None or e.get("event") == event)), None)
 
     def action_before(self, entry):
         """The last action that entry's actor took up to it (what put it in that state)."""
-        ctx = self.session
-        _game = ctx.host
         return next((e for e in reversed(self.entries) if e["game"] == entry["game"] and e["who"] == entry["who"]
                      and e["kind"] == "action" and e["time"] <= entry["time"]), None)
 
@@ -152,16 +139,12 @@ class AnimTrace:
     def mark(self, label, host=None, client=None):
         """Both screens side by side into strip-<n>.png: each game's at its wall-clock time (now by default;
         the client's at the host's unless given, e.g. at the same moment of a replayed animation)."""
-        ctx = self.session
-        _game = ctx.host
         host = host if host is not None else time.time()
         self.marks.append((label, {"": host, "client": client if client is not None else host}))
 
     def layout(self, game, who, other, at):
         """Where the other actor is from this one at a wall-clock time: (distance, bearing from its heading,
         heading difference), degrees."""
-        ctx = self.session
-        _game = ctx.host
         def nearest(name):
             return min((e for e in self.entries if e["kind"] == "pos" and e["game"] == game and e["who"] == name),
                        key=lambda e: abs(e["time"] - at))
@@ -173,7 +156,6 @@ class AnimTrace:
 
     def __exit__(self, *exc):
         ctx = self.session
-        _game = ctx.host
         others = [trace for trace in ctx.__dict__.get("OPEN_TRACES", []) if trace is not self]
         failed = []
         for game in self.actors:  # the recorder stops with the last trace open on that game
@@ -204,7 +186,6 @@ class AnimTrace:
         """The plugin logs' lines in the trace's window naming a traced actor (by its hex form id; the
         player's 14 is too common a number to match)."""
         ctx = self.session
-        _game = ctx.host
         for game, ids in self.actors.items():
             names = {f"{i:X}": n for i, n in ids.items() if i != 0x14}
             if not names:
@@ -227,8 +208,6 @@ class AnimTrace:
     def timeline(self, everything=False):
         """One line per entry, host's on the left and the client's on the right, at ms from the start.
         Positions are left out; noise (steps, sounds, the first-person graph) unless everything."""
-        ctx = self.session
-        _game = ctx.host
         width = 70
         lines = [f"{'ms':>8}  {'host':<{width}}  client"]
         for entry in self.entries:
@@ -258,14 +237,10 @@ class AnimTrace:
 
     def gap(self, first, second):
         """Milliseconds from one entry to another."""
-        ctx = self.session
-        _game = ctx.host
         return (second["time"] - first["time"]) * 1000
 
     def strip(self, path, times, label=""):
         """Both games' screens side by side, each at its wall-clock time ({game: time})."""
-        ctx = self.session
-        _game = ctx.host
         frames = []
         for game, (_, video, started) in self.captures.items():
             if started is None:
@@ -318,13 +293,10 @@ class StandInHost:
 class Watch:
     """A condition with the value a press changes (for press_until)."""
     def __init__(self, ctx, value, test):
-        _game = ctx.host
         self.session = ctx
         self.watch, self.test = value, test
 
     def __call__(self):
-        ctx = self.session
-        _game = ctx.host
         return self.test(self.watch())
 
 
@@ -341,7 +313,6 @@ class FlightTrace:
 
 
     def __init__(self, ctx, name, refs):
-        _game = ctx.host
         self.session = ctx
         self.name, self.refs = name, sorted(refs)
         self.samples = {"": [], "client": []}
@@ -375,8 +346,6 @@ class FlightTrace:
 
     def path(self, game, ref):
         """[(seconds, 3D position, first body's motion, awake)] of that game's reference, in order."""
-        ctx = self.session
-        _game = ctx.host
         return [(e["t"] / 1e6, e["position_3d"], (e["bodies"] or [{}])[0].get("motion"), (e["bodies"] or [{}])[0].get("awake"))
                 for e in self.samples[game] if e["id"] == ref and not e.get("rendered")]
 
@@ -401,8 +370,6 @@ class FlightTrace:
 
     def measure(self, ref):
         """How the client's 3D followed the host's flight of that reference (see the class), or None without one."""
-        ctx = self.session
-        _game = ctx.host
         host, guest = self.path("", ref), self.path("client", ref)
         moving = [t for (t, p, *_), (_, q, *_) in zip(host, host[1:]) if math.dist(p, q) > 0.05]
         if not moving or not guest:
@@ -436,8 +403,6 @@ class FlightTrace:
                 "snap": math.dist(before[-1], host[-1][1]) if before else float("nan"), "flickers": flickers}
 
     def report(self, ref):
-        ctx = self.session
-        _game = ctx.host
         m = self.measure(ref)
         if not m:
             return f"{ref:X}: no flight traced"
@@ -453,7 +418,6 @@ class FlightTrace:
 
     def check(self, ref):
         ctx = self.session
-        _game = ctx.host
         m = self.measure(ref)
         if m and (m["flickers"] or m["jump"][0] > self.MAX_JUMP):
             raise ctx.failure(f"[client] its playback of {self.report(ref)}")
@@ -481,7 +445,6 @@ class RagdollTrace:
     FRAME = 0.05         # seconds: a longer frame's step is taken as so much of it
 
     def __init__(self, ctx, name, actors):
-        _game = ctx.host
         self.session = ctx
         self.name, self.actors = name, actors
         self.samples = {game: [] for game in actors}
@@ -514,14 +477,10 @@ class RagdollTrace:
         (self.folder / "ragdoll.json").write_text(json.dumps(self.samples))
 
     def frames(self, game, actor):
-        ctx = self.session
-        _game = ctx.host
         return [e for e in self.samples[game] if e["id"] == actor and not e.get("rendered")]
 
     def series(self, frames):
         """{name: [(seconds, position or None)]}: each ragdoll body, then the pelvis and head nodes."""
-        ctx = self.session
-        _game = ctx.host
         out = {}
         count = max((len(f["bodies"]) for f in frames), default=0)
         for index in range(count):
@@ -551,8 +510,6 @@ class RagdollTrace:
     worst_second = staticmethod(collision_metrics.worst_second)
 
     def measure(self, game, actor):
-        ctx = self.session
-        _game = ctx.host
         frames = self.frames(game, actor)
         if len(frames) < 3:
             return None
@@ -577,8 +534,6 @@ class RagdollTrace:
                 "series": per}
 
     def describe(self, game, actor, label):
-        ctx = self.session
-        _game = ctx.host
         m = self.measure(game, actor)
         if not m:
             return f"[{game or 'host'}] {label}: not traced"
@@ -599,8 +554,6 @@ class RagdollTrace:
         """The copy against its owner as a person sees them, with the copy's playback delay taken out (the delay at
         which their pelvises lie closest): the stretches where the copy's skeleton faces away from the owner's (a spin,
         then a snap back), and when each began to get up (knock state 5). None without both traced."""
-        ctx = self.session
-        _game = ctx.host
         own = [f for f in self.frames(owner_game, owner) if f.get("pelvis") and f.get("head")]
         cop = [f for f in self.frames(copy_game, copy) if f.get("pelvis") and f.get("head")]
         if len(own) < 3 or len(cop) < 3:
@@ -648,8 +601,6 @@ class RagdollTrace:
         """Its skeleton's snaps: a frame where its bones jump and come back within a few frames (what a person sees as
         a pop or a quick spin), each with what else changed in that frame: [{t, frames, jump, ref, heading, bodies,
         knock}], t in seconds from its first frame."""
-        ctx = self.session
-        _game = ctx.host
         frames = [f for f in self.frames(game, actor) if f["bodies"] and any(f["bodies"]) and f.get("pelvis")]
         def apart(a, b, key):
             gaps = [math.dist(x[key], y[key]) for x, y in zip(a["bodies"], b["bodies"]) if x and y and x.get(key) and y.get(key)]
@@ -672,8 +623,6 @@ class RagdollTrace:
 
     def copy_snaps(self, owner_game, owner, copy_game, copy):
         """The copy's snaps its owner does not have (Skyrim's own show on both, its playback delay apart)."""
-        ctx = self.session
-        _game = ctx.host
         c = self.compare(owner_game, owner, copy_game, copy)
         delay = (c["delay"] if c else 300) * 1000
         owners = [s["wall"] for s in self.snaps(owner_game, owner)]
@@ -692,15 +641,12 @@ class RagdollTrace:
                 and owners_jump(s["wall"]) < self.SNAP_SHARE * s["jump"]]
 
     def report(self):
-        ctx = self.session
-        _game = ctx.host
         return "\n".join(self.describe(game, actor, label) for game, actors in self.actors.items() for actor, label in actors.items()) + \
             f"\n(samples: {self.folder.name})"
 
     def check(self, games=None):
         """Fails on the traced games' jitter (`games`: only those, say a copy's; the owner's own is Skyrim's)."""
         ctx = self.session
-        _game = ctx.host
         problems = []
         for game, actors in self.actors.items():
             if games is not None and game not in games:

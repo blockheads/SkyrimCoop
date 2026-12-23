@@ -1,6 +1,7 @@
 """What a player's crosshair finds, and the prompt Skyrim writes for it."""
 from contextlib import contextmanager
 
+from .travel import visiting
 from ..errors import cleanup
 
 LUCAN = "lucan_valerius"  # the scene names the NPCs around by their own names
@@ -10,14 +11,10 @@ LEANING = 3  # Actor sit state: in its furniture
 @contextmanager
 def lucans_counter(ctx):
     """The party in the Riverwood Trader with the clock stopped, so Lucan's schedule keeps him at his counter."""
-    try:
-        ctx.scene(at="coc RiverwoodRiverwoodTrader")
+    with visiting(ctx, "coc RiverwoodRiverwoodTrader"):
         ctx.stage(dict(players=dict(host=dict(near=LUCAN, gap=110, bearing=30),
                                     guest=dict(near=LUCAN, gap=110, bearing=90))))
         yield Crosshairs(ctx)
-    finally:
-        with cleanup(ctx):
-            ctx.unstage()
 
 
 @contextmanager

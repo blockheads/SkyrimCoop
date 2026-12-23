@@ -129,7 +129,6 @@ class Commands:
     def command_reload(ctx, args):
         """Swaps the current build into both running games (the loader unloads the old client and
         loads the new one between two frames), then hosts and joins again. No game restart."""
-        _game = ctx.game()
         started = time.monotonic()
         ctx.reload_games(args.seconds)
         landed = ""

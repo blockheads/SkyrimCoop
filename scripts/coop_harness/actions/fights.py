@@ -217,7 +217,7 @@ class Opponent:
         # In its view: a still player behind it is never detected (the view cone in CalculateLOS, 37768).
         self.ctx.place_before("host", self.npc, MELEE_GAP, bearing=self.heading())
         actors = {"": {self.npc: "fighter"}, "client": {self.copy: "fighter"}}
-        with AnimTrace(self.ctx, "fighter-attacks", actors, video=False) as self.trace:
+        with AnimTrace(self.ctx, "fighter-attacks", actors) as self.trace:
             self.ctx.console_on("host", f"{self.npc:X}.setrestrained 0")
             self.ctx.console_on("host", f"{self.npc:X}.startcombat player")
             yield

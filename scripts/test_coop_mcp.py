@@ -178,9 +178,9 @@ class NestedTraces(unittest.TestCase):
 
         ctx, recorder = self.ctx, Recorder()
         ctx.host.rpc.side_effect = recorder.rpc
-        with AnimTrace(ctx, "outer", {"": {0x14: "player"}}, video=False) as outer:
+        with AnimTrace(ctx, "outer", {"": {0x14: "player"}}) as outer:
             recorder.record(0x14, "before")
-            with AnimTrace(ctx, "inner", {"": {0x14: "me", 0x99: "other"}}, video=False) as inner:
+            with AnimTrace(ctx, "inner", {"": {0x14: "me", 0x99: "other"}}) as inner:
                 recorder.record(0x14, "during")
                 recorder.record(0x99, "other's")
                 inner.take()
@@ -237,7 +237,7 @@ class NestedTraces(unittest.TestCase):
         ctx.guest.rpc.side_effect = [dict(ok=False, error="animation trace holder unavailable"),
                                      dict(ok=False, error="animation trace inactive")]
         state = registered(ctx)
-        with AnimTrace(ctx, "outer", {"": {20: "hero"}}, video=False) as outer:
+        with AnimTrace(ctx, "outer", {"": {20: "hero"}}) as outer:
             result = mcp_tools.TOOLS["trace_start"](["hero"])
             self.assertEqual(result, dict(ok=False, failure="[client] anim_trace: animation trace holder unavailable"))
             self.assertIsNone(state["trace"])

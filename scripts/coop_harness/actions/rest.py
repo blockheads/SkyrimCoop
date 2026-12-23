@@ -2,15 +2,33 @@
 from contextlib import contextmanager
 
 from .story import script_frames
-from .world import calendars, dismiss_rest, finish_rest, original_owner, set_owner
+from .world import BED, calendars, dismiss_rest, finish_rest
 from ..checks import PLAYERS, world
 from ..checks.story import expected
-from ..common import HOME_CELL, INN
+from ..common import HOME_CELL, INN, INSTANCE
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
 SLEEP_QUEST, SCRIPT = 0xFC1A2, "PlayerSleepQuestScript"
 OWN_BED = 7  # the player's base form
+
+
+def bed_owner(ctx, game):
+    return ctx.player_command(game, {"cmd": "form", "form": BED}).get("owner")
+
+
+def original_owner(ctx):
+    owner = bed_owner(ctx, "")
+    if type(owner) is not int or owner < 0:
+        raise Inconclusive(f"cannot restore unreadable bed owner {owner!r}")
+    return owner
+
+
+def set_owner(ctx, owner, *, setup=False):
+    ctx.console_on("", f"{BED:08X}.setownership {owner:08X}")
+    until(ctx, f"both games show bed owner {owner:X}",
+          lambda: {who: bed_owner(ctx, game) for who, game in INSTANCE.items()},
+          lambda row: world.both(row, owner), 5, setup=setup)
 
 
 @contextmanager

@@ -45,7 +45,7 @@ class VisitQuit(unittest.TestCase):
         ctx.tap_key = Mock()
         ctx.menu_var = Mock(side_effect=[1, 1, 9])
         stack.enter_context(patch.object(quit, "open_quit_panel"))
-        stack.enter_context(patch.object(quit, "move_quit_cursor"))
+        stack.enter_context(patch.object(quit, "journal_cursor"))
         ctx.system_chat = Mock(side_effect=[["joined"], ["joined", "Rin left the party."]])
         ctx.log_mark = Mock(return_value=71)
         ctx.ui_element = Mock(return_value=dict(shown=True, text="Lost connection to the host."))

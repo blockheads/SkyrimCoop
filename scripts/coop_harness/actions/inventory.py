@@ -73,7 +73,7 @@ def container_lists(ctx, game, wanted):
           lambda row: chest.lists(row["state"], (2,)) or menus.names_entry(row["names"], wanted), 5)
 
 
-def quantity_asked(ctx, game, menu, seconds=2):
+def quantity_asked(ctx, game, menu):
     """Whether the item card asks how many, read a frame after the press. No number is no answer, never a no."""
     def readable(alpha):
         menus.asks_how_many(alpha)
@@ -81,7 +81,7 @@ def quantity_asked(ctx, game, menu, seconds=2):
 
     ctx.held_a_frame(game)
     return menus.asks_how_many(until(ctx, f"[{game or 'host'}] quantity prompt",
-                               lambda: ctx.menu_var(game, menu, QUANTITY_PROMPT), readable, seconds))
+                               lambda: ctx.menu_var(game, menu, QUANTITY_PROMPT), readable, 2))
 
 
 def wait_count(ctx, description, game, holder, item, expected, seconds, *, setup=False):
@@ -176,13 +176,13 @@ class InventoryActions:
         return stacks
 
 
-    def alias_item(ctx, item, quest=0x39645, alias=16, stage=10, taker=None):
-        """The quest starts over at `stage`, its reference alias holding an `item` placed before the host's player (MS13's
-        ArvelsJournal alias by default): the reference, and the guest's twin of it; `taker` (host or guest) picks it up."""
+    def alias_item(ctx, item, quest=0x39645, alias=16):
+        """The quest starts over at stage 10, its reference alias holding an `item` placed before the host's player (MS13's
+        ArvelsJournal alias by default): the reference, and the guest's twin of it."""
         ctx.run_console(f"resetquest {quest:X}")
-        ctx.run_console(f"setstage {quest:X} {stage}")
+        ctx.run_console(f"setstage {quest:X} 10")
         until(ctx, "[host] the quest runs", lambda: ctx.quest_stage("", quest),
-              lambda n: equals(n, stage, "stage"), 10, setup=True)
+              lambda n: equals(n, 10, "stage"), 10, setup=True)
         lying = {g: set(placed_refs(ctx, g, item, enabled=False)) for g in ("", "client")}
         ctx.run_console(f"player.placeatme {item:X} 1")
         ref = until(ctx, "[host] the item lies in its world",
@@ -193,9 +193,6 @@ class InventoryActions:
         # The host looks at a quest's created items once a second. No player takes one before that.
         until(ctx, "[guest] its item is the quest's", lambda: ctx.world_state("client", [twin]).get(twin, {}),
               lambda row: inventory.named_by_alias(row, quest, alias), 5)
-        if taker is not None:
-            game = "" if taker in ("", "host") else "client"
-            ctx.player_command(game, {"cmd": "activate", "object": twin if game else ref})
         return {"ref": ref, "twin": twin}
 
 

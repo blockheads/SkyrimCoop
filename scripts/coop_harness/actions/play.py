@@ -45,18 +45,14 @@ class PlayActions:
                               + (f" (watched {ctx.describe_watched(outcome)})" if outcome.get("watched") else ""))
         return outcome
 
-    def act_both(ctx, specs, *, expect="done"):
-        """Checked actions in several games at once ({instance: spec}), e.g. one game acting while another watches
+    def act_both(ctx, specs):
+        """Several games at once ({instance: spec}), e.g. one game acting while another watches
         what it shows: {instance: outcome}, each with its series stamped by the wall clock (one machine)."""
         started = {instance: ctx.act_start(instance, spec) for instance, spec in specs.items()}
         outcomes = {}
         for instance, action_id in started.items():
             spec = specs[instance]
             outcomes[instance] = ctx.act_finish(instance, action_id, spec.get("ready_seconds", 5) + spec.get("seconds", 20) + 10)
-        for instance, outcome in outcomes.items():
-            if expect and outcome["status"] != expect:
-                raise ctx.failure(f"[{_name(instance)}] {specs[instance].get('name', 'acts')}: {outcome['status']}"
-                                  + (f", {outcome['reason']}" if outcome.get("reason") else ""))
         return outcomes
 
     def describe_watched(ctx, outcome):
@@ -89,7 +85,7 @@ class PlayActions:
 
     # --- Verbs ---
 
-    def turn_to(ctx, instance, *, yaw=None, pitch=None, face=None, rate=60, keep=(), watch=(), seconds=10, name=None):
+    def turn_to(ctx, instance, *, yaw=None, pitch=None, face=None, rate=60, keep=(), seconds=10, name=None):
         """The player turns by mouse to a heading and pitch, or toward a reference, at most `rate` degrees a second,
         until it aims there within half a degree. `face`: a form id, a handle name or a point."""
         if isinstance(face, str):
@@ -99,7 +95,7 @@ class PlayActions:
             if value is not None:
                 turn[key] = value
         return ctx.act(instance, {"name": name or "turns", "ready": ["takes_input"], "turn": turn, "until": ["aimed"],
-                                  "keep": list(keep), "watch": list(watch), "seconds": seconds})
+                                  "keep": list(keep), "seconds": seconds})
 
     def kill(ctx, target):
         """The host's game kills `target` (a handle or form id) at once, as the console's kill, and waits until the
@@ -110,13 +106,13 @@ class PlayActions:
         dead_on_both(ctx, npc, copy)
         body_asleep(ctx, "client", copy, 20, after_fall=True)
 
-    def reanimate(ctx, target, spell="16C3F"):
-        """The host's player casts a target-actor Reanimate spell (default Dread Zombie, 16C3F) on dead `target` and
+    def reanimate(ctx, target):
+        """The host's player casts Dread Zombie (16C3F) on dead `target` and
         waits until the host's NPC is up and alive (life state 4 at its GetUpEnd, docs/re/systems/reanimate.md)."""
         npc = ctx.resolve(target, "")
         life = lambda: ctx.actor_snapshot("", npc).get("mod", {}).get("runtime", {}).get("life_state")
         finished_dying(ctx, npc)
-        ctx.console_on("", f"player.cast {spell} {npc:08X} left")
+        ctx.console_on("", f"player.cast 16C3F {npc:08X} left")
         ctx.wait_for(f"[host] {npc:X} gets up reanimated", lambda: life() == 4, 15)
 
     def grab(ctx, instance, target):
@@ -136,10 +132,10 @@ class PlayActions:
                                  lambda: ctx.local_player(instance).get("grabbed") == 0, 4)
             raise
 
-    def carry(ctx, instance, held, buttons, seconds, *, keep=(), watch=()):
+    def carry(ctx, instance, held, buttons, seconds):
         """The player walks with `held` for that long (`buttons`: forward, back, strafes), failing on the frame it is
         no longer held. `held`: a form id or a handle name."""
         held = ctx.resolve(held, instance)
         return ctx.act(instance, {"name": f"carries {held:X} ({' '.join(buttons)} {seconds:g} s)", "ready": ["takes_input"],
                                   "buttons": list(buttons), "until": [{"for": seconds}], "seconds": seconds + 2,
-                                  "keep": [{"holding": held}, *keep], "watch": list(watch)})
+                                  "keep": [{"holding": held}]})

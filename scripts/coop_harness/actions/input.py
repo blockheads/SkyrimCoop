@@ -206,7 +206,7 @@ class InputActions:
         """Ready Weapon on a mount: the rider's graph sets no IsEquipping, takes no attack until its draw's clip sends
         attackStop (weaponDraw, then attackStop 0.9 s later; a click between is not taken), and
         no Ready Weapon until its sheathe's sends Unequip_Out. Read in a trace of its own player, nested in any open."""
-        with AnimTrace(ctx, "ready-weapon-riding", {instance: {0x14: "me"}}, video=False) as trace:
+        with AnimTrace(ctx, "ready-weapon-riding", {instance: {0x14: "me"}}) as trace:
             pressed = time.time()
             ctx.tap(instance, "ready")
             if state == WEAPON_DRAWN:

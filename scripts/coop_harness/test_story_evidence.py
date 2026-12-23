@@ -10,7 +10,8 @@ from .checks.inventory import after_payment, balances
 from .common import (
     CR03_QUEST,
     ACTIVATE_KEY, ALL_CONTROLS, CREATED_ID, CREATE_YES, DOWN_KEY, EMBERSHARD_REFS, ENC_DRAGON,
-    FADE_TO_BLACK_IMOD, GOLD, LUTE_QUEST, SHRINES, STONE_CANCEL, STORY_NODE_PASSED, VILKAS, VOLUNRUUD_AXE,
+    FADE_TO_BLACK_IMOD, GOLD, LUTE_QUEST, SHRINES, STONE_CANCEL, STORY_NODE_PASSED, TAB_KEY, VILKAS,
+    VOLUNRUUD_AXE,
 )
 from .errors import Inconclusive
 from .registrations import register_flows
@@ -477,8 +478,8 @@ class Smithing(unittest.TestCase):
     def lesson(self, *, host_gain=0, record=1, stage=20, stories=(1, 0), enabled=True, guest=None):
         ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.side_effect = lambda **_: dict(
-            session=dict(world_ready=True), menus=["MessageBoxMenu"] if state["asking"] else ["Crafting Menu"])
-        state = dict(panel=2, category=1, asking=False, made=0, armed=False)
+            session=dict(world_ready=True), menus=["MessageBoxMenu"] if state["asking"] else ["Crafting Menu"] if state["open"] else [])
+        state = dict(open=True, panel=1, category=1, row=0, cycled=0, asking=False, made=0)
 
         def command(who, request):
             if request["cmd"] == "form":
@@ -495,19 +496,27 @@ class Smithing(unittest.TestCase):
         def key(who, code):
             self.assertEqual(who, "guest")
             if state["panel"] == 1 and code == DOWN_KEY:
-                self.assertLessEqual(ctx.tap_key.call_count, 3, "cycled through the categories twice")
-                state["category"] = 3 - state["category"]
+                state.update(category=3 - state["category"], cycled=state["cycled"] + 1)
+                self.assertLessEqual(state["cycled"], 2, "cycled through the categories twice")
             elif code == forge.MENU_LEFT_KEY:
                 state["panel"] = 1
             elif state["panel"] == 1 and code == ACTIVATE_KEY:
                 state["panel"] = 2
+            elif code == DOWN_KEY:
+                state["row"] += 1
+            elif code == TAB_KEY:
+                state["open"] = False
             else:
                 state["asking"] = True
 
         def menu(who, name, path):
+            if path.endswith("selectedIndex"):
+                return float(state["row"])
+            if "entryList" in path:
+                return entry(path[path.index("entryList"):])
             return float(state["category"] if path.endswith("flag") else state["panel"])
 
-        def entry(who, path):
+        def entry(path):
             if path == "entryList.length":
                 return float(len(self.ENTRIES))
             _, index, key = path.split(".")
@@ -516,23 +525,16 @@ class Smithing(unittest.TestCase):
         ctx.player_command.side_effect = command
         ctx.tap_key.side_effect = key
         ctx.menu_var.side_effect = menu
-        ctx.crafting_entries.side_effect = entry
+        ctx.sit_state.return_value = 0
         ctx.presses_box_button.side_effect = lambda *_: state.update(asking=False, made=1)
         ctx.item_count.side_effect = lambda who, holder, item: state["made"] * (1 if who == "guest" else host_gain)
         ctx.quest_fragments.side_effect = lambda who, quest: dict(zip(("host", "guest"), stories))[who]
         run(ctx, "guest-craft-raises-story")
         return ctx
 
-    def test_one_crafting_list_and_one_press_per_observed_change(self):
-        ctx = Mock(wait_for=polls(), failure=Failure)
-        ctx.crafting_entries.side_effect = [3.0, 0, 0, 1, 2]
-        StoryActions.select_crafting_entry(ctx, "guest", 2)
-        self.assertEqual(ctx.tap_key.call_args_list, [call("guest", DOWN_KEY)] * 2)
-        self.assertEqual(ctx.crafting_entries.call_args_list.count(call("guest", "entryList.length")), 1)
-        ctx.crafting_entries.side_effect = [2, "false"]
-        with self.assertRaises(Inconclusive):
-            StoryActions.select_crafting_entry(ctx, "guest", 1)
-        self.assertEqual(ctx.tap_key.call_count, 2)
+    @staticmethod
+    def keys(ctx):
+        return [press.args[1] for press in ctx.tap_key.call_args_list]
 
     def test_the_dagger_can_be_first_or_after_two_greyed_recipes(self):
         dagger = self.ENTRIES[2]
@@ -541,7 +543,7 @@ class Smithing(unittest.TestCase):
             with self.subTest(index=index):
                 self.ENTRIES = [*others[:index], dagger, *others[index:]]
                 ctx = self.lesson()
-                ctx.select_crafting_entry.assert_called_once_with("guest", index, count=3)
+                self.assertEqual(self.keys(ctx)[-index - 2:], [DOWN_KEY] * index + [ACTIVATE_KEY, TAB_KEY])
 
     def test_an_unreadable_dagger_flag_cannot_start_a_craft(self):
         self.ENTRIES = (*self.ENTRIES[:2], dict(self.ENTRIES[2], enabled="false"))
@@ -555,11 +557,9 @@ class Smithing(unittest.TestCase):
 
     def test_the_guest_finds_the_dagger_in_its_category_and_the_lesson_moves_on_once(self):
         ctx = self.lesson()
-        self.assertEqual([c.args[1] for c in ctx.tap_key.call_args_list],
-                         [forge.MENU_LEFT_KEY, DOWN_KEY, ACTIVATE_KEY, ACTIVATE_KEY])
-        ctx.select_crafting_entry.assert_called_once_with("guest", 2, count=3)
+        self.assertEqual(self.keys(ctx), [ACTIVATE_KEY, forge.MENU_LEFT_KEY, DOWN_KEY, ACTIVATE_KEY,
+                                          DOWN_KEY, DOWN_KEY, ACTIVATE_KEY, TAB_KEY])
         ctx.presses_box_button.assert_called_once_with("guest", CREATE_YES)
-        ctx.leave_crafting_station.assert_called_once_with("guest", "forge")
         self.assertFalse(ctx.cleanup_errors)
 
     def test_a_wrong_owner_journal_or_second_story_fails(self):

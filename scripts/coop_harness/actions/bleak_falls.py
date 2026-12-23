@@ -1,26 +1,15 @@
 """Bleak Falls Barrow's pillar lever and the word wall at its end."""
 from contextlib import contextmanager
 
-from ..errors import cleanup
+from .travel import visiting
 
 PILLAR_LEVER = 0xAA8C3  # the same placed reference in both games
 WALL, WORD, DRAUGR_TRIGGER = 0x709D4, 0x13E22, 0x493B7
 
 
 @contextmanager
-def barrow(ctx, cell):
-    """Both players in one part of the barrow with the clock stopped."""
-    try:
-        ctx.scene(at=f"coc {cell}")
-        yield
-    finally:
-        with cleanup(ctx):
-            ctx.unstage()
-
-
-@contextmanager
 def pillar_room(ctx):
-    with barrow(ctx, "BleakFallsBarrow01"):
+    with visiting(ctx, "coc BleakFallsBarrow01"):
         ctx.name_handle("pillar_lever", {"host": PILLAR_LEVER, "guest": PILLAR_LEVER})
         ctx.place_before("guest", PILLAR_LEVER, 120)
         ctx.place_before("host", PILLAR_LEVER, 250)
@@ -36,7 +25,7 @@ def pull_lever(ctx, who):
 @contextmanager
 def word_wall(ctx):
     """The wall before anyone has read it, saved so that another reader can start over."""
-    with barrow(ctx, "BleakFallsBarrow02"):
+    with visiting(ctx, "coc BleakFallsBarrow02"):
         ctx.checkpoint("wall-before")
         yield WordWall(ctx)
 

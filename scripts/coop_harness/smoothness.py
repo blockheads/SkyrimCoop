@@ -1,10 +1,9 @@
 """How smoothly a player's copy follows it (docs/design/copy-clock.md, "Measuring smoothness"): a fixed course by real
 input (walk, run, strafe, a running curve), each actor's speed per engine frame, and the copy's roughness against its
-owner's. Pure measures below; run_course drives the duo."""
+owner's. actions/locomotion.py drives the course."""
 import math
 import time
 from . import probes
-from .actions.magic import wait_frames
 from .errors import TestFailure
 
 MOVING = 40.0  # units/s: slower is standing, not measured
@@ -206,41 +205,3 @@ def run_fight(ctx, wolves, seconds):
                                "graph_points": {key: messages[key] for key in ("RequestGraphPoint", "NotifyGraphPoint")
                                                 if key in messages}}
     return out
-
-
-def run_course(ctx, mover, trace_type):
-    """Drives the mover's player through the course by real input while both games trace; returns the measures.
-    The mover is in third person and the watcher faces its copy throughout, so both bodies are drawn and posed."""
-    watcher = "client" if mover == "" else ""
-    copy = ctx.player_copy(watcher)
-    if copy is None:
-        raise ctx.failure(f"[{watcher or 'host'}] no copy of the other player")
-    segments = []
-
-    def segment(name, run):
-        start = time.time()
-        run()
-        segments.append((name, start, time.time()))
-
-    def curve():
-        yaw = math.degrees(ctx.local_player(mover)["rotation"][2])
-        ctx.act(mover, {"name": "runs in a curve", "ready": ["takes_input"], "buttons": ["forward"],
-                        "turn": {"yaw": (yaw + 170) % 360, "rate": 90}, "seconds": 3}, expect=None)
-
-    try:
-        ctx.player_command(mover, {"cmd": "third_person"})
-        ctx.act_start(watcher, {"name": "faces the copy", "turn": {"face": copy, "rate": 720}, "seconds": 60})
-        with trace_type(ctx, f"smoothness-{mover or 'host'}", {mover: {0x14: "owner"}, watcher: {copy: "copy"}}, video=False) as trace:
-            wire_before = {game: wire_sample(ctx, game) for game in ("", "client")}
-            segment("walk", lambda: ctx.hold_key(mover, "shift+w", 2.5))
-            segment("run", lambda: ctx.hold_key(mover, "w", 2.5))
-            segment("strafe", lambda: [ctx.hold_key(mover, key, 0.6) for key in ("d", "a", "d", "a")])
-            segment("curve", curve)
-            wait_frames(ctx, watcher, "the copy has a second to finish", 30, 5)
-            wire_after = {game: wire_sample(ctx, game) for game in ("", "client")}
-    finally:
-        ctx.player_command(watcher, {"cmd": "act_cancel"})
-        ctx.player_command(mover, {"cmd": "first_person"})
-    perf = {game or "host": {**message_bytes(wire_before[game], wire_after[game]),
-                             "on the wire": wire_rate(wire_before[game], wire_after[game])} for game in ("", "client")}
-    return {"trace": str(trace.dir), "measures": measure(trace.entries, mover, watcher, segments), "wire": perf}

@@ -2,12 +2,12 @@
 from contextlib import contextmanager
 
 from .actors import host_npc
-from .inventory import chest_list, open_menus, wait_menu
+from .inventory import open_menus
 from .keyboard import press_r
-from ..checks import Missing, chest, equipment as rules, inventory, join
+from ..checks import Missing, equipment as rules, inventory, join
 from ..checks.inventory import equals, ready
 from ..common import (
-    ACTIVATE_KEY, IRON_SWORD, ITEM_LISTS, LYDIA, MENU_RIGHT_KEY, TAB_KEY, WEAPON_DRAWN, WEAPON_SHEATHED,
+    ACTIVATE_KEY, IRON_SWORD, ITEM_LISTS, LYDIA, TAB_KEY, WEAPON_DRAWN, WEAPON_SHEATHED,
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
@@ -98,7 +98,6 @@ class Character:
     def equip_from_inventory(self, item, *, instead_of):
         """The player opens the inventory with Tab, picks the piece under Apparel and closes it again."""
         with inventory_menu(self.ctx, self.owner) as menu:
-            menu.open_apparel()
             menu.activate(NAMES[item])
             until(self.ctx, f"[{self.owner}] wears {NAMES[item]}", self.worn_by_owner,
                   lambda row: inventory.worn(row, item, instead_of), 5)
@@ -195,7 +194,7 @@ class Character:
 
 @contextmanager
 def inventory_menu(ctx, who):
-    """The player's inventory through the character menu. Both close at the end."""
+    """The apparel in the player's inventory, through the character menu. Both close at the end."""
     menu = InventoryMenu(ctx, who)
     try:
         menu.open()
@@ -212,20 +211,7 @@ class InventoryMenu:
     def open(self):
         ctx = self.ctx
         until(ctx, f"[{self.who}] takes input", lambda: ctx.takes_input(self.who), ready, 10, setup=True)
-        ctx.tap_key(self.who, TAB_KEY)
-        wait_menu(ctx, self.who, "TweenMenu", True, 5)
-        ctx.tap_key(self.who, MENU_RIGHT_KEY)
-        ctx.tap_key(self.who, ACTIVATE_KEY)
-        wait_menu(ctx, self.who, "InventoryMenu", True, 5)
-        chest_list(ctx, self.who, menu="InventoryMenu")
-
-    def open_apparel(self):
-        ctx = self.ctx
-        ctx.select_entry(self.who, "InventoryMenu", ITEM_LISTS + ".CategoriesList", "$Apparel")
-        ctx.tap_key(self.who, MENU_RIGHT_KEY)
-        until(ctx, f"[{self.who}] the apparel list opens",
-              lambda: ctx.menu_var(self.who, "InventoryMenu", ITEM_LISTS + ".currentState"),
-              lambda state: chest.lists(state, (2,)), 5)
+        ctx.open_inventory(self.who, "$Apparel")
 
     def activate(self, name):
         self.ctx.select_entry(self.who, "InventoryMenu", ITEM_LISTS + ".ItemsList", name)

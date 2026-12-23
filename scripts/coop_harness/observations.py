@@ -361,7 +361,6 @@ class Observations:
 
     def save_game(ctx, instance, name):
         """`save <name>` in that game; returns where its .ess lands (wait for it with saves_written)."""
-        _game = ctx.game()
         path = ctx.save_file(instance, name)
         for stale in (path, path.with_suffix(".skse")):
             stale.unlink(missing_ok=True)
@@ -382,7 +381,6 @@ class Observations:
     def save_both(ctx, name, noise_seconds, save_diff, guest_leaves=False):
         """Both games saved as `name`, and with `noise_seconds` the host's noise (save_diff.noise_from). A guest in a
         session saves nothing (SaveService): with guest_leaves it leaves first and saves its world as it left it."""
-        _game = ctx.game()
         if ctx.game_state("client").get("online"):
             if not guest_leaves:
                 raise ctx.failure("[client] a guest saves nothing in a session (SaveService): leave first to compare saves")
