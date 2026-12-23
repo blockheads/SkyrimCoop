@@ -404,6 +404,10 @@ So the step stays constant and a longer frame leaves a remainder. A body is then
 One body in 30 can stay awake far longer (7 s with Skyrim's step, 16 s with ours): wait for a corpse to lie still, never
 for its bodies to sleep.
 
+Such a corpse really moves until it sleeps, so its owner cannot hand it over as still any earlier. In 243 traces of killed
+wolves and bandits (2026-12-18 to 23, on the owner's game) it slept after 4.0 s (bandits) or 5.5 s (wolves) at the
+median, 14.4 s at most, and 5 of them after more than 10 s. None kept every bone within 3 units for 3 s before that.
+
 The frame has to be the unscaled one (`BSTimer` +0x1C). 77850 gets +0x18, already times the clock's multiplier, and
 multiplies the step again. With the step taken from +0x18, physics at speed 0.2 ran at 0.6 to 0.8 of game time (measured:
 3 steps of frame × 0.04) and the rest is carried over (read). From +0x1C it keeps up (measured).
