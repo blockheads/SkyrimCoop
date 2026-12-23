@@ -49,6 +49,7 @@ every other section needs the duo.
 - [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 - [A settled body asleep off its rest loses a poll to moved](#a-settled-body-asleep-off-its-rest-loses-a-poll-to-moved): small, no duo
+- [A warehouse pot lay asleep 6 units apart](#a-warehouse-pot-lay-asleep-6-units-apart): small
 - [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
 - [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
 
@@ -682,6 +683,23 @@ Agent task: add a `UnitTests` case on `PlanBody` (`stage == Settled`, `!aRead.aw
 `Repair` before `moved` when `!aRead.awake`).
 
 Size: small. Needs: UnitTests and GameTests only.
+
+### A warehouse pot lay asleep 6 units apart
+
+After the traps of the warehouse one pot lay in another place on the guest and stayed there. Seen once, not reproduced.
+
+Agent task: trace pot `78EF1` through the logs in `warehouse_traps_hurt_both` until it ends apart again, and read how
+often the guest had put it back by then.
+
+Size: small. Needs: the duo, then GameTests.
+
+- **Measured** (2026-12-23, `20261223-133712-warehouse_traps_hurt_both`): `78EF1` (MSTT `3BC3E`) at (5675, -530, -121) on
+  the host and (5671, -531, -125) on the guest, turned 8.6 degrees apart, asleep on both. It lay right in 4 traced rounds
+  after that.
+- Theory, not shown: logs still push the pot after its rest, and the guest runs out of tries: `kRestCorrections` (2)
+  within the window, then `kRestRepairs` (3). After those it stays where it was left.
+- Related: [a settled body asleep off its rest loses a poll to moved](#a-settled-body-asleep-off-its-rest-loses-a-poll-to-moved)
+  is about the same repairs. It delays one, it does not use one up.
 
 ## Party scripts
 
