@@ -161,8 +161,8 @@ def strafe(row):
     problems, gaps = [], []
     if not lags:
         gaps.append("no measurable Direction flips at strafe turns")
-    elif sum(lags) / len(lags) > 16 or max(lags) > 34:
-        problems.append(f"animation flips {sorted(lags)} ms after movement turns, limits 16 mean and 34 max")
+    elif not (-35 <= sum(lags) / len(lags) <= 16 and -80 <= min(lags) and max(lags) <= 34):
+        problems.append(f"animation flips {sorted(lags)} ms after movement turns, limits -35 to 16 mean and -80 to 34 each")
     if field(row, "judged", int) < 30:
         gaps.append(f"only {row['judged']} steady frames, need 30")
     if field(row, "stutters", list):

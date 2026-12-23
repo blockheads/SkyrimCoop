@@ -109,6 +109,9 @@ class MovementEvidence(unittest.TestCase):
         late = observe(3)
         self.assertEqual(late["lags"], [50])
         self.assertEqual(len(movement.strafe(dict(late, stutters=[[1, 300, 600]]))), 2)
+        self.assertEqual(len(movement.strafe(observe(-6))), 1)
+        for lags, fine in (([-66, -25, 0], True), ([-60, -50], False), ([-100, 0, 0, 0], False)):
+            self.assertEqual(not movement.strafe(dict(late, lags=lags)), fine, lags)
         for gap in (dict(lags=[]), dict(lags=[16], judged=29), dict(tracking=None)):
             with self.assertRaises(Missing):
                 movement.strafe(dict(late, **gap))
