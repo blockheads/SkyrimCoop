@@ -189,6 +189,19 @@ TEST_CASE("A standing guest's copy takes its owner's height on a floor and its o
         games.Frame();
         CHECK(shown.z == 260);
     }
+    SECTION("Its controller rests lower and nobody looks at it")
+    {
+        playback.floor[second.actor] = 270.85f;
+        playback.outOfView.insert(second.actor);
+        for (int i = 0; i < 4; ++i)
+        {
+            games.Frame();
+            CHECK(shown.z == Approx(272.6f));
+        }
+        playback.outOfView.clear();
+        games.Frame();
+        CHECK(shown.z == Approx(272.6f));
+    }
     SECTION("The owner is in first person on a bank, where no body of its own is lowered")
     {
         for (int i = 0; i < 60; ++i)
@@ -197,5 +210,26 @@ TEST_CASE("A standing guest's copy takes its owner's height on a floor and its o
             games.Frame();
         }
         CHECK(shown.z == Approx(250.6f).margin(0.1));
+    }
+    SECTION("Nobody looks at it on a bank until later")
+    {
+        // The owner in first person stands at its controller's height, any other owner with its feet on the ground.
+        const bool firstPerson = GENERATE(true, false);
+        const float controller = firstPerson ? 270.85f : 292.f;
+        const float ground = firstPerson ? 250.6f : 272.6f;
+        playback.floor[second.actor] = controller;
+        playback.outOfView.insert(second.actor);
+        for (int i = 0; i < 4; ++i)
+        {
+            games.Frame();
+            CHECK(shown.z == Approx(firstPerson ? 272.6f : controller));
+        }
+        playback.outOfView.clear();
+        for (int i = 0; i < 60; ++i)
+        {
+            playback.footPlacement[second.actor] = shown.z + (ground - shown.z) * 0.16f;
+            games.Frame();
+        }
+        CHECK(shown.z == Approx(ground).margin(0.1));
     }
 }

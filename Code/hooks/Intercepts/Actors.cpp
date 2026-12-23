@@ -86,7 +86,7 @@ struct WritePosition : Detour<19790>
     static constexpr bool kRecorded = false;
     static char Hook(Actor* apActor, NiPoint3& aPosition)
     {
-        if (s_callbacks.placeRidden && s_callbacks.placeRidden(apActor, aPosition))
+        if (s_callbacks.holdHeight && s_callbacks.holdHeight(apActor, aPosition))
             return 1;
         return Real(apActor, aPosition);
     }

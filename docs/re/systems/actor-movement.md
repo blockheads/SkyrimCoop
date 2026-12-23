@@ -435,6 +435,20 @@ correction only on the ground (state 0) with controller flag 0x20000 clear, up t
   place (`TESObjectREFR::SetPosition` 19790), not at 43690: its riders take their seats from it between the two. Set at
   43690 only, a passenger sat 15 units over the saddle on the bank (`native-mounts-bank`).
 
+### A body out of view (read in the 1.7.104 executable, 2026-12-23)
+
+- Both jobs after physics (41447 at `0x140789464`, 41375) test the 3D's flag 0x100000 (`kNotVisible`) and pass over
+  43690 when it is set. The move-finish write (43691 -> 19790) is then the last: the controller's own height.
+- With the correction on 43690 alone, a copy its watcher did not look at stood at its capsule's height, on QASmoke's
+  floor 6974.60 under its owner's 6976.35. Of 1778 stored pairs since that change 70 were 1.75 low, 62 of them more than
+  75 degrees off the watcher's heading. Of 12042 before it, none.
+- Measured live (`QASmoke`, the owner walking a few steps): 84 of 84 readings of a copy out of view were 1.75 low, 8 of 8
+  in view were level. A copy already at rest kept its height out of view (60 of 60), likely because 43691 keeps it.
+- An explosion placed at such a copy starts under the floor. Its height also kept the copy stepping (physics.md, "A copy
+  lower than its owner never stood still").
+- `HeldAtWrite`: a copy out of view is held at the write (19790), as a ridden horse is. In view 43690 decides.
+- On a slope a body out of view keeps its controller's height until it is seen. Then its feet come down.
+
 ## A walk over an outdoor cell border (2026-12-18)
 
 Skyrim changes a walking actor's cell without moving it: `Character::UpdateCellAttachment` (37352, from 37360 for high

@@ -52,7 +52,8 @@ From `docs/re/systems/actor-movement.md` unless another file is named.
 - **E3. A player and an NPC stand on different controllers, at different heights.** An NPC's capsule is a simulated
   rigid body (`bUseCharacterRB`, `Character` 37171), the player's and some races' a proxy. *Read 2026-11-05 (IDA,
   1.7.104).* On one floor a player's feet read 0.4 units over it, NPCs' 0.7 to 1.5 under. *Measured 2026-11-23
-  (body readouts on the duo).*
+  (body readouts on the duo).* Out of view nothing fits its feet to the ground: 41447 and 41375 skip 43690. *Read
+  2026-12-23 (executable, 1.7.104).*
 - **E4. Furniture turns an actor's capsule collision off, and its step with it.** `AIProcess::SetSitSleepState`
   39912 calls 40063 (filter bit 0x8000); at a sit state other than 0 `Move` steps nothing and places the capsule,
   and at 0 it clears the bit before its step (37006). *Read 2026-11-05 (IDA, 1.7.104). Measured the same day: a

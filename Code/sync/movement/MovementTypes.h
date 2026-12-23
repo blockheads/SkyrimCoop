@@ -101,6 +101,12 @@ enum class DriveKind : uint8_t
     return aKind == DriveKind::Ride || aKind == DriveKind::StoppedRide;
 }
 
+// Skyrim fits no feet to the ground on a body out of view (41447), so the write of its place is its last (19790).
+[[nodiscard]] constexpr bool HeldAtWrite(DriveKind aKind, bool aInView)
+{
+    return Ridden(aKind) || !aInView;
+}
+
 struct DriveTarget
 {
     ActorKey key;

@@ -11,6 +11,7 @@
 #include <Havok/Ragdoll.h>
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
+#include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -404,21 +405,27 @@ const ActorCopies::StepGoal* ActorCopies::StandingGoal(const Body* apBody, const
     return stands ? &*apBody->goal : nullptr;
 }
 
-bool ActorCopies::PlaceRidden(Actor* apActor, const NiPoint3& aPosition) const
+bool ActorCopies::HoldHeight(Actor* apActor, const NiPoint3& aPosition) const
 {
     const auto jobs = m_jobs.Pin();
     const auto* goal = jobs ? StandingGoal(jobs->MovementBody(apActor), *apActor) : nullptr;
-    if (!goal || !goal->ride)
+    const auto* model = goal ? apActor->GetNiNode() : nullptr;
+    const bool inView = model && !(model->flags & NiAVObject::kNotVisible);
+    if (!goal || !HeldAtWrite(goal->kind, inView))
         return false;
-    const auto result =
-        RideHeight(aPosition.x, aPosition.y, aPosition.z, goal->place, goal->kind == DriveKind::StoppedRide);
-    if (result.height == aPosition.z)
-        return false;
-    if (result.earlyClimb)
-        goal->ride->earlyClimb.store(true);
-    // 37998 still needs the landing flag. Never move the capsule from its own physics callback.
     auto at = aPosition;
-    at.z = result.height;
+    if (goal->ride)
+    {
+        const auto result = RideHeight(at.x, at.y, at.z, goal->place, goal->kind == DriveKind::StoppedRide);
+        if (result.earlyClimb)
+            goal->ride->earlyClimb.store(true);
+        at.z = result.height;
+    }
+    else
+        at.z = StandingHeight({at.x, at.y, at.z, at.z, FrameTimer::Seconds()}, goal->place);
+    if (at.z == aPosition.z)
+        return false;
+    // 37998 still needs the landing flag. Never move the capsule from its own physics callback.
     apActor->SetPosition(at, false);
     return true;
 }

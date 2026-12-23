@@ -136,7 +136,7 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
             WriteHeight(key.body.actor, positions[key.body.actor], stands->second, &target);
     }
     for (auto& [id, at] : positions)
-        if (at.grounded && (floor.contains(id) || footPlacement.contains(id)))
+        if (at.grounded && !outOfView.contains(id) && (floor.contains(id) || footPlacement.contains(id)))
         {
             const auto goal = std::ranges::find(aTargets, id, [](const DriveTarget& t) { return t.key.body.actor; });
             PlaceFeet(at, goal != aTargets.end() && Resolve(id) == goal->key ? &*goal : nullptr, id);
@@ -146,8 +146,13 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
 void FakePlayback::WriteHeight(SubjectId aActor, Location& aAt, float aHeight, const DriveTarget* apGoal)
 {
     aAt.z = aHeight;
-    if (!apGoal || !Ridden(apGoal->kind))
+    if (!apGoal || !HeldAtWrite(apGoal->kind, !outOfView.contains(aActor)))
         return;
+    if (!Ridden(apGoal->kind))
+    {
+        aAt.z = StandingHeight({aAt.x, aAt.y, aHeight, aHeight, frameSeconds}, apGoal->place);
+        return;
+    }
     const auto ride = RideHeight(aAt.x, aAt.y, aHeight, apGoal->place, apGoal->kind == DriveKind::StoppedRide);
     aAt.z = ride.height;
     if (ride.earlyClimb)
