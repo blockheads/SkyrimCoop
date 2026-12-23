@@ -71,18 +71,23 @@ def frame_speeds(path, lengths=None):
 
 
 def strafe_stutters(owner, copy, delay, tolerance=0.35, settle=0.1, owner_lengths=None, copy_lengths=None,
-                    max_frame=0.025, max_gap=0.030):
+                    max_frame=0.025, max_gap=0.030, max_owner_gap=0.050,
+                    catch_up=0.6):
     """The copy's frames that move more than `tolerance` faster or slower than its owner did then, where the owner
     moved steadily for `settle` seconds either side (a turn blends over a snapshot interval) and the copy and its
-    neighbours ran evenly (`dt <= max_frame`, `gap <= max_gap`): ([(time, owner's speed, copy's speed)], frames judged)."""
+    neighbours ran evenly (`dt <= max_frame`, `gap <= max_gap`), and the owner's game did not stop for more than
+    `max_owner_gap`: that leaves the copy nothing to play, and its clock pays the delay back within `catch_up`: ([(time, owner's speed, copy's speed)], frames judged)."""
     copy_lengths = copy_lengths or {}
     theirs, found, judged = frame_speeds(owner, owner_lengths), [], 0
     steps = [(t0, t1, (x1 - x0) / copy_lengths.get(t0, 1 / 60), copy_lengths.get(t0, 1 / 60), t1 - t0)
              for (t0, x0), (t1, x1) in zip(copy, copy[1:]) if t1 > t0]
+    stops = [t1 for (t0, _), (t1, _) in zip(owner, owner[1:]) if t1 - t0 > max_owner_gap]
     for i, (t0, t1, speed, _, _) in enumerate(steps):
         if any(dt > max_frame or gap > max_gap for _, _, _, dt, gap in steps[max(0, i - 1):i + 2]):
             continue
         at = (t0 + t1) / 2 - delay
+        if any(-settle <= at - stop <= catch_up for stop in stops):
+            continue
         near = [v for tt, v in theirs if abs(tt - at) <= settle]
         if len(near) < 5:
             continue

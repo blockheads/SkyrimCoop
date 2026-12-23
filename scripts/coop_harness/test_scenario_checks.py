@@ -192,6 +192,13 @@ class TestAuditScenarioFixes(unittest.TestCase):
         self.assertEqual(
             strafe_stutters(owner, stalled, 0.0, owner_lengths=owner_lengths, copy_lengths=stalled_lengths)[0], [],
         )
+        # The owner's game stopped for 60 ms just before, so no sample came. One it made 0.7 s earlier excuses nothing.
+        for stop, excused in ((40, True), (2, False)):
+            hitched = [(t if i < stop else t + 0.06, x) for i, (t, x) in enumerate(owner)]
+            late = [(t + 0.06, x) for t, x in copy]
+            found, _ = strafe_stutters(hitched, late, 0.0, owner_lengths={t: dt for t, _ in hitched},
+                                       copy_lengths={t: dt for t, _ in late})
+            self.assertEqual(not found, excused)
         # A copy at 25 fps has no even frame: nothing found, and nothing judged either, which the scenario fails on.
         slow = [(i * 0.04, 0.0) for i in range(40)]
         self.assertEqual(strafe_stutters(owner, slow, 0.0, owner_lengths=owner_lengths,
