@@ -398,23 +398,44 @@ void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
     RefreshOverlaps();
 }
 
+const ActorCopies::StepGoal* ActorCopies::StandingGoal(const Body* apBody, const Actor& aActor)
+{
+    const bool stands = apBody && apBody->goal && aActor.parentCell && apBody->goal->place.cell == PlaceKey(aActor) &&
+                        !aActor.actorState.GetKnockState() && !aActor.actorState.GetSitSleepState() &&
+                        !aActor.IsInKillMove() && !aActor.IsDead();
+    return stands ? &*apBody->goal : nullptr;
+}
+
+bool ActorCopies::PlaceRidden(Actor* apActor, const NiPoint3& aPosition) const
+{
+    const auto jobs = m_jobs.Pin();
+    const auto* goal = jobs ? StandingGoal(jobs->MovementBody(apActor), *apActor) : nullptr;
+    if (!goal || !goal->ride)
+        return false;
+    const auto result =
+        RideHeight(aPosition.x, aPosition.y, aPosition.z, goal->place, goal->kind == DriveKind::StoppedRide);
+    if (result.height == aPosition.z)
+        return false;
+    if (result.earlyClimb)
+        goal->ride->earlyClimb.store(true);
+    // 37998 still needs the landing flag. Never move the capsule from its own physics callback.
+    auto at = aPosition;
+    at.z = result.height;
+    apActor->SetPosition(at, false);
+    return true;
+}
+
 void ActorCopies::FeetPlaced(Actor* apActor, float aFrom) const
 {
     const auto jobs = m_jobs.Pin();
-    const auto* body = jobs ? jobs->MovementBody(apActor) : nullptr;
-    if (!body || !body->goal || !apActor->parentCell || body->goal->place.cell != PlaceKey(*apActor) ||
-        apActor->actorState.GetKnockState() || apActor->actorState.GetSitSleepState() || apActor->IsInKillMove() ||
-        apActor->IsDead())
+    const auto* goal = jobs ? StandingGoal(jobs->MovementBody(apActor), *apActor) : nullptr;
+    if (!goal || goal->ride)
         return;
     auto at = apActor->position;
-    const auto& goal = *body->goal;
-    const auto result = StepHeight({at.x, at.y, aFrom, at.z, FrameTimer::Seconds()}, goal.place, goal.ride != nullptr,
-                                   goal.kind == DriveKind::StoppedRide);
-    if (result.earlyClimb)
-        goal.ride->earlyClimb.store(true);
-    if (at.z == result.height)
+    const float height = StandingHeight({at.x, at.y, aFrom, at.z, FrameTimer::Seconds()}, goal->place);
+    if (at.z == height)
         return;
-    at.z = result.height;
+    at.z = height;
     apActor->SetPosition(at, false); // The capsule stays where physics left it.
 }
 

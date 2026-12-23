@@ -81,6 +81,17 @@ struct ApplyMovement : Detour<37356>
     }
 };
 
+struct WritePosition : Detour<19790>
+{
+    static constexpr bool kRecorded = false;
+    static char Hook(Actor* apActor, NiPoint3& aPosition)
+    {
+        if (s_callbacks.placeRidden && s_callbacks.placeRidden(apActor, aPosition))
+            return 1;
+        return Real(apActor, aPosition);
+    }
+};
+
 // The last write of a standing actor's height in a frame, after physics.
 struct PlaceFeet : Detour<43690>
 {
@@ -295,7 +306,10 @@ Initializer s_actors([] {
     Install<UpdateAI>();
     Install<ApplyMovement>();
     if constexpr (SkyrimRuntime::PhysicsSites)
+    {
+        Install<WritePosition>();
         Install<PlaceFeet>();
+    }
     Install<CompareFilterInfo>();
     Install<StartCombat>();
     Install<CheckForNewPackage>();

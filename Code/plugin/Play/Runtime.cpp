@@ -584,6 +584,8 @@ void ConnectHooks()
              [](Actor* apActor, float aDelta) {
                  return CanAct() && !Riding::Driving(apActor) && s_live->actors.Step(apActor, aDelta, &Paired);
              },
+         .placeRidden =
+             [](Actor* apActor, const NiPoint3& aAt) { return CanAct() && s_live->actors.PlaceRidden(apActor, aAt); },
          .feetPlaced =
              [](Actor* apActor, float aFrom) {
                  if (CanAct())

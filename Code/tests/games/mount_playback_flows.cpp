@@ -107,6 +107,7 @@ TEST_CASE_METHOD(BankRide, "A ridden horse climbs a rock once even when the copy
         Frame();
         CHECK(passenger.targets.contains(bay.actor));
         CHECK(passenger.positions.at(bay.actor) == driver);
+        CHECK(passenger.seats.at(bay.actor) == driver.z);
         now += 15;
         Frame();
         CHECK_FALSE(passenger.targets.contains(bay.actor)); // Put the capsule back, too.
@@ -188,6 +189,7 @@ TEST_CASE_METHOD(BankRide, "The horse stays at its driver's height after the pas
         Frame();
         REQUIRE(passenger.targets.contains(bay.actor));
         CHECK(passenger.positions.at(bay.actor) == cyGame.playback.positions.at(bay.actor));
+        CHECK(passenger.seats.at(bay.actor) == passenger.positions.at(bay.actor).z);
         CHECK_FALSE(passenger.earlyClimbs.contains(bay.actor));
     }
     passenger.floor[bay.actor] = -150.37f;

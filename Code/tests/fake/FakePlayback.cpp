@@ -86,8 +86,9 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
     targets.clear();
     sliding.clear();
     earlyClimbs.clear();
-    for (const auto& [key, place, kind] : aTargets)
+    for (const auto& target : aTargets)
     {
+        const auto& [key, place, kind] = target;
         if (!Live(key))
             continue;
         targets[key.body.actor] = place;
@@ -125,26 +126,35 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         if (footPlacement.contains(key.body.actor))
             positions[key.body.actor].z = shown;
         else if (const auto stands = floor.find(key.body.actor); stands != floor.end())
-            positions[key.body.actor].z = stands->second;
+            WriteHeight(key.body.actor, positions[key.body.actor], stands->second, &target);
     }
     for (auto& [id, at] : positions)
         if (at.grounded && (floor.contains(id) || footPlacement.contains(id)))
-            PlaceFeet(id, at, aTargets);
+        {
+            const auto goal = std::ranges::find(aTargets, id, [](const DriveTarget& t) { return t.key.body.actor; });
+            PlaceFeet(at, goal != aTargets.end() && Resolve(id) == goal->key ? &*goal : nullptr, id);
+        }
 }
 
-void FakePlayback::PlaceFeet(SubjectId aActor, Location& aAt, std::span<const DriveTarget> aTargets)
+void FakePlayback::WriteHeight(SubjectId aActor, Location& aAt, float aHeight, const DriveTarget* apGoal)
 {
+    aAt.z = aHeight;
+    if (!apGoal || !Ridden(apGoal->kind))
+        return;
+    const auto ride = RideHeight(aAt.x, aAt.y, aHeight, apGoal->place, apGoal->kind == DriveKind::StoppedRide);
+    aAt.z = ride.height;
+    if (ride.earlyClimb)
+        earlyClimbs.emplace(aActor, apGoal->key);
+}
+
+void FakePlayback::PlaceFeet(Location& aAt, const DriveTarget* apGoal, SubjectId aActor)
+{
+    seats[aActor] = aAt.z;
     const float from = aAt.z;
     if (const auto feet = footPlacement.find(aActor); feet != footPlacement.end())
-        aAt.z = feet->second;
-    const auto goal = std::ranges::find(aTargets, aActor, [](const DriveTarget& aTarget) { return aTarget.key.body.actor; });
-    if (goal == aTargets.end() || Resolve(aActor) != goal->key)
-        return;
-    const auto step = StepHeight({aAt.x, aAt.y, from, aAt.z, frameSeconds}, goal->place, Ridden(goal->kind),
-                                 goal->kind == DriveKind::StoppedRide);
-    aAt.z = step.height;
-    if (step.earlyClimb)
-        earlyClimbs.emplace(aActor, goal->key);
+        WriteHeight(aActor, aAt, feet->second, apGoal);
+    if (apGoal && !Ridden(apGoal->kind))
+        aAt.z = StandingHeight({aAt.x, aAt.y, from, aAt.z, frameSeconds}, apGoal->place);
 }
 
 std::optional<NativeGraph> FakePlayback::ObserveGraph(WorldId, ActorLife aBody) const

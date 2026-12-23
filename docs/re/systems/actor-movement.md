@@ -430,9 +430,10 @@ correction only on the ground (state 0) with controller flag 0x20000 clear, up t
   limit of 4. In 103 of 104 recorded stands the copy was put back each frame and hung in the air with both feet level.
   When a change of pose made one step larger, it sank the whole way and stayed down.
 - Now the rule asks where the feet belong: `from + (to - from) / min(15 x seconds, 1)`. Within 4 units of the owner's
-  height that is the same floor. Further off, Skyrim's own foot placement decides. A ridden horse is left out: it is
-  always on show, so its driver's game has already lowered it.
-- One detour on 43690 replaces the one on `TESObjectREFR::SetPosition` (19790), which every reference passes.
+  height that is the same floor. Further off, Skyrim's own foot placement decides (a detour on 43690).
+- A ridden horse is always on show, so its driver's game has already lowered it. Its height is set at each write of its
+  place (`TESObjectREFR::SetPosition` 19790), not at 43690: its riders take their seats from it between the two. Set at
+  43690 only, a passenger sat 15 units over the saddle on the bank (`native-mounts-bank`).
 
 ## A walk over an outdoor cell border (2026-12-18)
 

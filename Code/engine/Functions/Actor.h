@@ -237,6 +237,7 @@ ENGINE_SIGNATURE(41533, void(Actor*)); // Actor::OnInteractionSeated
 ENGINE_SIGNATURE(42420, void(ActivateHandler*, ButtonEvent*, PlayerControlsData*)); // ActivateHandler::ProcessButton
 ENGINE_SIGNATURE(42704, void(ActorKnowledge*, CrimeEngine::DetectionState*)); // ActorKnowledge__SetDetectionState
 ENGINE_SIGNATURE(42705, void(ActorKnowledge*, CrimeEngine::DetectionState*)); // ActorKnowledge__SetDetectionStateKeepQueued
+ENGINE_SIGNATURE(19790, char(Actor*, NiPoint3& acPosition)); // TESObjectREFR::SetPosition
 ENGINE_SIGNATURE(43690, char(Actor*)); // applyFootIKErrorFeedback
 ENGINE_SIGNATURE(47272, Actor*(Actor*, float, void*)); // Actor_PickSwingTarget
 ENGINE_SIGNATURE(47297, bool(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData, float aConeMult, float* apAngle, bool aIgnoreAngleOffset)); // Actor::IsInAttackCone

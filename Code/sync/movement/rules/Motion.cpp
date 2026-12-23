@@ -10,6 +10,7 @@ namespace
 {
 constexpr float kPlaceDistance = 64.f;
 constexpr float kBankSway = 16.f;
+constexpr float kSameSpot2 = 0.25f;
 // A player's controller and an NPC's rest up to this far apart on one floor.
 constexpr float kFloorGap = 4.f;
 // 43690 goes this share of the way each second.
@@ -19,6 +20,16 @@ float WhereFeetBelong(const FootPlacement& aFeet)
 {
     const float share = std::min(kFootRate * aFeet.seconds, 1.f);
     return share > 0.f ? aFeet.from + (aFeet.to - aFeet.from) / share : aFeet.to;
+}
+
+float Distance2(float aX, float aY, const Location& aGoal)
+{
+    return (aGoal.x - aX) * (aGoal.x - aX) + (aGoal.y - aY) * (aGoal.y - aY);
+}
+
+bool SameFloor(float aX, float aY, float aZ, const Location& aGoal)
+{
+    return Distance2(aX, aY, aGoal) < kSameSpot2 && std::abs(aGoal.z - aZ) < kFloorGap;
 }
 } // namespace
 
@@ -55,26 +66,26 @@ bool StoppedRide(const Location& aPrevious, const Location& aGoal)
            aPrevious.y == aGoal.y;
 }
 
-StepHeightResult StepHeight(const FootPlacement& aFeet, const Location& aGoal, bool aHasDriver, bool aStopped)
+float StandingHeight(const FootPlacement& aFeet, const Location& aGoal)
 {
-    const auto dx = aGoal.x - aFeet.x;
-    const auto dy = aGoal.y - aFeet.y;
-    const auto distance2 = dx * dx + dy * dy;
+    // On a slope the feet decide. A player in first person has no body to lower, so the goal is too high there.
+    return SameFloor(aFeet.x, aFeet.y, aFeet.to, aGoal) && SameFloor(aFeet.x, aFeet.y, WhereFeetBelong(aFeet), aGoal)
+               ? aGoal.z
+               : aFeet.to;
+}
+
+RideHeightResult RideHeight(float aX, float aY, float aZ, const Location& aGoal, bool aStopped)
+{
     // This game's horse can still touch the ground.
-    if (aHasDriver && !aGoal.grounded)
+    if (!aGoal.grounded)
         return {aGoal.z};
     // The horse's controller can clear a rock before the driver. A step this far off the path
     // already requires placement. Keep it out of the picture until the main loop moves the capsule.
-    if (aHasDriver && aGoal.grounded && distance2 < kPlaceDistance * kPlaceDistance &&
-        aFeet.to - aGoal.z > kPlaceDistance)
+    if (Distance2(aX, aY, aGoal) < kPlaceDistance * kPlaceDistance && aZ - aGoal.z > kPlaceDistance)
         return {aGoal.z, true};
     // Both capsules can rest above the feet. Keep the reference at the driver's height without moving the capsule.
-    if (aHasDriver && aStopped && distance2 < 0.25f && aFeet.to - aGoal.z > kBankSway)
-        return {aGoal.z};
-    // On a slope the feet decide. A player in first person has no body to lower, so the goal is too high there.
-    const auto level = [&](float aHeight) { return std::abs(aGoal.z - aHeight) < kFloorGap; };
-    const bool sameFloor = distance2 < 0.25f && level(aFeet.to) && (aHasDriver || level(WhereFeetBelong(aFeet)));
-    return {sameFloor ? aGoal.z : aFeet.to};
+    const bool overFeet = aStopped && Distance2(aX, aY, aGoal) < kSameSpot2 && aZ - aGoal.z > kBankSway;
+    return {overFeet || SameFloor(aX, aY, aZ, aGoal) ? aGoal.z : aZ};
 }
 
 Location PlaceFor(const Location& aTarget, const Controller& aSeen)

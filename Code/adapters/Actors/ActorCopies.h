@@ -192,6 +192,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] Simulation ReadSimulation(const Actor* apActor) const;
     void KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
+    [[nodiscard]] bool PlaceRidden(Actor* apActor, const NiPoint3& aPosition) const;
     void FeetPlaced(Actor* apActor, float aFrom) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void PlayerArrived(const Location& aPlace);
@@ -250,6 +251,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         uint32_t form;
         const TESNPC* base;
     };
+    // Where a copy that stands or carries riders is driven to, in the cell it is in.
+    [[nodiscard]] static const StepGoal* StandingGoal(const Body* apBody, const Actor& aActor);
     // Identity checks only. Always obtain live pointers from the checked reference.
     struct PerkBinding
     {

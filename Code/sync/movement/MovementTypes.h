@@ -55,13 +55,14 @@ struct FootPlacement
     float from{}, to{};
     float seconds{};
 };
-struct StepHeightResult
+[[nodiscard]] float StandingHeight(const FootPlacement& aFeet, const Location& aGoal);
+struct RideHeightResult
 {
     float height{};
     bool earlyClimb{};
 };
-[[nodiscard]] StepHeightResult StepHeight(const FootPlacement& aFeet, const Location& aGoal, bool aHasDriver,
-                                          bool aStopped);
+// A ridden horse at any write of its place (19790). Its riders take their seats from it before the frame ends.
+[[nodiscard]] RideHeightResult RideHeight(float aX, float aY, float aZ, const Location& aGoal, bool aStopped);
 // A goal published before the pair began never moves a body in it, a victim's above all.
 [[nodiscard]] bool KeepsToClip(bool aPaired, bool aSlides);
 
