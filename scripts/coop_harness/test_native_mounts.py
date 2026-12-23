@@ -1035,6 +1035,11 @@ class DismountChecks(unittest.TestCase):
             return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000, boarding="driver")
 
         self.assertFalse(board().failures or board().missing)
+        # On a slope the copy stands on its feet. The owner in first person does not.
+        with patch.dict(self.bodies["host"][0], position_3d=[193, 0, -22], pelvis=[193, 0, 50]):
+            self.assertFalse(board().failures)
+        with patch.dict(self.bodies["host"][0], position_3d=[193, 0, -35], pelvis=[193, 0, 37]):
+            self.assertIn("[host] guest pelvis step", " ".join(board().failures))
         with patch.dict(self.bodies["host"][1], position_3d=[50, 0, 0]):
             self.assertIn("[host] guest pelvis step", " ".join(board().failures))
         with patch.dict(self.bodies["host"][1], pelvis=[0, 0, 143]):

@@ -9,6 +9,7 @@ from .mounts import MAX_SIDEWAYS, PLAYERS
 STEP_FLOOR = 40.0
 SEAT_RISE_LIMIT = 10.0  # Same allowance as a stopped horse's total displacement.
 MIN_STANDING_HEIGHT = 40.0  # Pelvis above root. Riverwood measured 0 seated and 68–71 standing.
+FOOT_REACH = 32.0  # Skyrim lowers a standing body up to this far to put its feet on a slope (43690).
 FIRST_PERSON, RETURN_TO_PLAYER = 0, 6  # TESCameraState
 
 
@@ -40,6 +41,11 @@ def bad_clip_spans(name, clips, longest=0.1):
     return problems + [f"[{name} {actor:X}] {what} to the end" for actor, (_, what) in bad.items()]
 
 
+def stands_with(owner, copy, within):
+    """The copy may stand lower on a slope: a player in first person shows no body for Skyrim to lower."""
+    return math.dist(owner[:2], copy[:2]) <= within and -within <= owner[2] - copy[2] <= max(within, FOOT_REACH)
+
+
 def drawn(row):
     # BodyTrace samples this root and the pelvis together. The actor's frustum bit can be stale.
     return not row["flags_3d"] & (1 << 20)  # NiAVObject::kNotVisible
@@ -69,8 +75,8 @@ def seat_lift(events, horse, pressed):
 
 def matches_mark(mark, previous, current):
     # Use the same 12-unit root agreement as the approach. A vertical jump is a separate fault.
-    return all("position_3d" in row and math.dist(point, row["position_3d"]) < 12
-               for point, row in zip(mark, (previous, current)))
+    return ("position_3d" in previous and "position_3d" in current
+            and stands_with(mark[0], previous["position_3d"], 12) and math.dist(mark[1], current["position_3d"]) < 12)
 
 
 def check_steps(report, label, frames, pressed, *, passenger_boarding=False, mark=None, seat=None):

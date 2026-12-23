@@ -3,7 +3,7 @@ import math
 
 from . import Missing, compare_each
 from .inventory import number, point
-from .riders import RideReport, bad_clip_spans, step_limit
+from .riders import RideReport, bad_clip_spans, stands_with, step_limit
 from .session import differences, field
 from .terrain import STOP_DISTANCE
 
@@ -138,9 +138,9 @@ def copies_ready(rows):
         if copy is None:
             problems.append(f"[{here}] no copy of {other}")
         elif not field(copy, "riding", bool):
-            gap = math.dist(position(copy, f"[{here}] copy"), position(rows[other]["player"], other))
-            if gap > 20:
-                problems.append(f"[{here}] copy {gap:.1f} units from {other}, expected at most 20")
+            shown, place = position(copy, f"[{here}] copy"), position(rows[other]["player"], other)
+            if not stands_with(place, shown, 20):
+                problems.append(f"[{here}] copy {math.dist(place, shown):.1f} units from {other}, expected at most 20")
     return problems
 
 
