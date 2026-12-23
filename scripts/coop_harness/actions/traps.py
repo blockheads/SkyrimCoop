@@ -48,7 +48,7 @@ FLAME_JETS = Site("flame jets", at=dict(host=(-1345, -40, 230), guest=(-1345, -4
 FIRE_PLATE = Site("fire plate", at=dict(host=(3328, -480, -128), guest=(3328, -480, -128)),
                   away=dict(host=(3100, -380, -128), guest=(3100, -480, -128)), seconds=5)
 ROCKS = Site("falling rocks", at=dict(host=(5115, -3048, -121), guest=(5120, -2491, -121)),
-             away=dict(host=(5110, -2800, -121), guest=(5110, -2280, -121)),
+             away=FIRE_PLATE.away,  # A player against a fallen rock keeps the rocks and the tripwire's rope awake.
              parts=(0x79922, 0x79923))
 MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D")
 LOGS = Site("log pile", at=dict(guest=(5500, -650, -128)), away=dict(guest=(5300, -700, -128)), trigger="78EE0")

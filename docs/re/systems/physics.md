@@ -152,6 +152,14 @@ stood there too, and its physics lay elsewhere (33 units in another run). `Physi
 rested in an awake island watched (its rest sent once), until its island sleeps: a nudge sends frames and a new rest,
 and its node is repaired (GameTests "A bucket at rest in an island kept awake is nudged again").
 
+**A player standing against one of the rocks keeps the island awake, and that is Skyrim's own** (measured 2026-12-23,
+`warehouse-rocks-hurt-host`, activation stacks on both games). The fallen rocks and the tripped tripwire's rope share an
+island. Left alone it sleeps 7.5 to 11 s after the trap (3 of 3). With the host's player put 52 units from rock 7997E it
+was awake 95 % of 20 s in both rounds, though nothing moved, and slept within two frames of the player leaving. The
+caller is the player's own move: `Actor::Move` 37507, `CharacterStep` 78275, `StepProxy` 79149,
+`hkpCharacterProxy::updateRigidBodyInteractions` 62648, `hkpEntity::Activate` 60849. The guest's copies are awake because
+they play the host's. A scenario that compares bodies at rest has its players stand clear of them first.
+
 ## A script's motion type (read and measured, 2026-11-24)
 
 `ObjectReference.SetMotionType` (56232) queues a `SetMotionTypeFunctor` after render; its run (56332) calls
