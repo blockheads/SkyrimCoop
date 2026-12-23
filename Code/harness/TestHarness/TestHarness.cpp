@@ -634,9 +634,9 @@ Json Command(const Json& aRequest)
     return {{"ok", true}};
 }
 
-CommandServer::Reply Dispatch(const std::string& aLine)
+std::string Dispatch(const std::string& aLine)
 {
-    return {DumpCommandReply(aLine, Command), {}};
+    return DumpCommandReply(aLine, Command);
 }
 } // namespace
 

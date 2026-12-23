@@ -1489,9 +1489,8 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 capture still records nothing there ("no Tracy capture ()", 2026-11-18); the plugin's readouts and `--stacks` work.
 
 The first finding is in [breadcrumbs-cost](../re/systems/breadcrumbs-cost.md).
-[Harness cost](../re/systems/harness-cost.md) records the older `Command::Gather` path.
-Current [dispatch](../../Code/harness/TestHarness/TestHarness.cpp) builds and serializes replies
-in the poll. Include polling and reply sizes when investigating frame costs.
+A [reply](../re/systems/harness-cost.md) is built and written in the game's frame. Include polling and
+reply sizes when investigating frame costs.
 
 ## Python ownership
 
