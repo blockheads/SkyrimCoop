@@ -8,7 +8,7 @@ import traceback
 from . import controls
 from .common import BOOT_FILE
 from .errors import GameCrash, Inconclusive, TestFailure
-from .observations import check_lock_orders, fresh_orders
+from .observations import check_lock_orders, fresh_orders, fresh_waits
 from .reporting import FlowResult, deployed_hashes
 from .utilities import atomic_write, log
 from .video import review
@@ -82,6 +82,7 @@ class Attempt:
         self.boot = {}
         self.prior_crashes = {game: set(paths) for game, paths in ctx.KNOWN_CRASHES.items()}
         self.known_locks = {}
+        self.known_waits = {}
         self.interrupted = None
 
     def finding(self, phase, error):
@@ -157,7 +158,8 @@ class Attempt:
         samples = {game.name: self.step("status", final_status, ctx, game) for game in games}
         live = {instance: row for instance, row in samples.items() if row}
         if live:
-            self.step("copies", ctx.check_copy_waits, live, self.result.notes)
+            fresh = {instance: fresh_waits(row, self.known_waits.get(instance, {})) for instance, row in live.items()}
+            self.step("copies", ctx.check_copy_waits, fresh, self.result.notes)
         for instance, row in live.items():
             self.step("locks", self.locks, instance, row)
         self.step("crashes", self.crashes)
