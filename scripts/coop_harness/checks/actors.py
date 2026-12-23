@@ -1,7 +1,7 @@
 """Native NPC, AI and animation job observations."""
 import math
 
-from . import Missing
+from . import Missing, compare_each
 from .inventory import integer, point
 from .session import differences, field
 
@@ -76,6 +76,14 @@ def follows_home(row):
     if gap >= 64:
         problems.append(f"guest {gap:.1f} from host, expected under 64")
     return problems
+
+
+def taken_away(rows):
+    return compare_each(rows, lambda who: differences(rows[who], dict(disabled=True, has_3d=False), f"{who} "))
+
+
+def shown_again(rows):
+    return compare_each(rows, lambda who: differences(rows[who], dict(disabled=False, has_3d=True, copy=who == "guest"), f"{who} "))
 
 
 def faded(rows):
