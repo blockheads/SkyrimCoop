@@ -217,8 +217,9 @@ Where the player stands across the swing decides the hit (traced on the guest, 2
 same way every time, along x = 1538, and passes the player at about 310 units a second.
 
 - Walked there along the navmesh (10 rounds): the way passes beside the mace, so the player stood 38 to 43 units off that
-  plane and was grazed, then pushed out to 47 to 50. All ten hit. The one missed round of the scenario was not traced;
-  its player ended 48 units off, never hit, so that the mace passed it by is inferred.
+  plane and was grazed, then pushed out to 47 to 50. All ten hit. The one missed round of the scenario was not traced:
+  its player ended 48 units off, with two trap contacts on each game and no hit (`docs/bugs.md`, "The mace touched a
+  guest and did not hurt them").
 - Run there in a straight line (6 rounds): within 3 units of the plane, standing before the mace comes. All six hit.
 
 ## Darts carry their damage (read in IDA and measured, 2026-11-23)

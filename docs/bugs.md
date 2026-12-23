@@ -76,6 +76,7 @@ every other section needs the duo.
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
 - [A kneeling NPC's copy is not bleeding out](#a-kneeling-npcs-copy-is-not-bleeding-out): small
 - [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
+- [The mace touched a guest and did not hurt them](#the-mace-touched-a-guest-and-did-not-hurt-them): small
 - [A guest's own script explosion stays on its game](#a-guests-own-script-explosion-stays-on-its-game): small
 - [A dragon a guest kills in the air is the host's kill](#a-dragon-a-guest-kills-in-the-air-is-the-hosts-kill): small
 
@@ -889,6 +890,22 @@ Size: small. Needs: no duo first (GameTests).
   - Start: `HostCombat::OnTrapHit`, `HoldService::OnHoldEnd`.
   - 2026-12-09: the wait is gone (the host's game takes the horse as its hold ends, `hold-parts.md`), so the window
     is at most the host's own `NotifyHoldEnd` on its in-process route. Check it still exists before fixing.
+
+### The mace touched a guest and did not hurt them
+
+WarehouseTraps' mace swung at a guest and took no health (`20261223-093740-warehouse_traps_hurt_both`, once; the other
+25 stored rounds hit). The guest had walked there along the navmesh and stood 48 units beside the plane the mace swings
+in, where it only grazes a player. Both games recorded two contacts of a trap with that guest and no hit on either.
+Nothing traced the contacts' speed or which trap they were with (the tripwire is one too).
+
+Likely Skyrim's own: `PhysicsTrapHit` ignores a contact whose velocity squared is under 6 (`docs/re/systems/traps.md`, "A physics
+trap's hit is the contact's speed"), and a graze is slow. Not shown, so a hit the guest's game lost is not ruled out.
+The scenario now runs the guest into the middle of the swing, where every round has hit, so it no longer meets this.
+
+Agent task: if a mace or another swinging trap spares a player it touched, trace that game's trap contacts with their
+speed (`TESTrapHitEvent`): over the threshold and no hit is our bug, under it is Skyrim's.
+
+Size: small. Needs: the duo.
 
 ## Found by the playthrough flow
 
