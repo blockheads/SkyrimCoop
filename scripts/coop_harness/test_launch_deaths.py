@@ -77,6 +77,15 @@ class LaunchDeaths(unittest.TestCase):
         self.assertIsNone(ctx.launch_death(launcher, _game=self.game))  # SKSE ran: not before our DLL
         self.assertIsNone(ctx.launch_death(Mock(), _game=self.game))  # a launcher without its start record
 
+    def test_only_the_games_own_wine_server_is_raised(self):
+        ctx = self.ctx
+        ctx.prefix_processes, ctx.sudo = Mock(return_value=[11, 12, 13]), Mock(return_value=Mock(returncode=0))
+        names = {11: "Main", 12: "wineserver", 13: "services.exe"}
+        with patch.object(Path, "exists", return_value=True), \
+             patch.object(Path, "read_text", autospec=True, side_effect=lambda path: names[int(path.parent.name)] + "\n"):
+            ctx.raise_wine_server(_game=self.game)
+        ctx.sudo.assert_called_once_with("renice", "-n", "-10", "-p", "12")
+
     def test_the_heartbeat_wait_stops_at_once_on_the_loaders_failure(self):
         ctx, launcher = self.ctx, self.launcher()
         self.write(self.game.my_games / "SKSE/skse64_loader.log", LOADER_LOG)

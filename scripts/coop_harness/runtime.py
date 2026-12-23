@@ -10,7 +10,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import threading
 import time
 import uuid
 from local_paths import setting
@@ -98,11 +97,12 @@ class Runtime:
     def sudo(ctx, *command):
         return subprocess.run(["sudo", "-n", *command], capture_output=True, text=True)
 
-    def go_first(ctx):
-        """This thread, and the game and Wine server it starts, ahead of the machine's other work, which can take a game
-        from 55 frames a second to 15."""
-        if not WINDOWS and ctx.sudo("renice", "-n", str(PRIORITY), "-p", str(threading.get_native_id())).returncode != 0:
-            log("warning: the game runs at normal priority")
+    def raise_wine_server(ctx, *, _game=None):
+        """Gives the game's Wine server the game's priority: it sets its own back to normal as it starts."""
+        servers = [str(pid) for pid in ctx.prefix_processes(_game=_game)
+                   if (comm := Path(f"/proc/{pid}/comm")).exists() and comm.read_text().strip() == "wineserver"]
+        if not servers or ctx.sudo("renice", "-n", str(PRIORITY), "-p", *servers).returncode != 0:
+            log("warning: the Wine server runs at normal priority")
 
     @contextlib.contextmanager
     def shared_setup(ctx, name):
@@ -1025,7 +1025,6 @@ class Runtime:
         ctx.deploy_crash_logger()
         main_menu = getattr(args, "main_menu", False)
         command = None if main_menu else f"load {args.save}" if args.save else f"coc {args.cell}"
-        ctx.go_first()
         ctx.prepare_prefix(plugins=duo_plugins(args), _game=_game)
         if args.save and not main_menu:
             ctx.bring_late_save(args.save, _game=_game)
@@ -1060,6 +1059,8 @@ class Runtime:
                           args.boot_timeout, launcher, _game=_game)
         ctx.pending_launches.pop(_game.name, None)  # our DLL runs: no longer a launch death
         log(f"Plugin alive in Skyrim (Windows PID {status['pid']})")
+        if not WINDOWS:
+            ctx.raise_wine_server(_game=_game)
 
         def arrived():
             sample = _game.read_status() or {}
@@ -1171,6 +1172,9 @@ class Runtime:
                 'exec "${@:2}"',
                 "_", str(cg_path), *command,
             ]
+        # Ahead of the machine's other work, which can take a game from 55 frames a second to 15.
+        command = ["bash", "-c", 'sudo -n renice -n "$1" -p $$ >/dev/null || echo "warning: the game runs at normal priority" >&2; '
+                   'exec "${@:2}"', "_", str(PRIORITY), *command]
         started = time.time()
         launcher = subprocess.Popen(
             command,
