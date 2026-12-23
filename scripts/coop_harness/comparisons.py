@@ -415,6 +415,11 @@ class Row(NamedTuple):
     fields: dict
     awake: tuple = (False, False)
     loosened: tuple = ()
+    far_apart: bool = False  # its two places, by more than a body still moving explains
+
+
+def far_apart(host, guest):
+    return not near(*(ref.get("position_3d") or ref["position"] for ref in (host, guest)), POSITION_TOLERANCE)
 
 
 def world_differences(*worlds, **options):
@@ -451,7 +456,7 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
             if fields.keys() == {"cell"} or (fields.keys() == {"cell", "changes"}
                     and wall.get("changes") == CHANGES_ENCOUNTER_ZONE and not original.get("changes")):
                 continue
-        rows.append(Row(reference_label(ref), fields, (moving(ref), moving(other)), loosened))
+        rows.append(Row(reference_label(ref), fields, (moving(ref), moving(other)), loosened, far_apart(ref, other)))
     rows += [Row(reference_label(ref), {"present": "client only"}) for ref_id, ref in guest.items()
              if ref_id < CREATED_ID and ref_id not in host]
     # A created reference deleted is gone (the engine frees it): only a living one is compared. A cast's projectiles
@@ -471,7 +476,7 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
         if own_created_activator(twin) and own_created_activator(ref):
             twin = dict(twin, base=ref["base"])  # each game's own created base (same_created)
         fields, loosened = compare_reference(held_node_view(ref, twin), held_node_view(twin, ref))
-        rows.append(Row(label, fields, (moving(ref), moving(twin)), loosened))
+        rows.append(Row(label, fields, (moving(ref), moving(twin)), loosened, far_apart(ref, twin)))
     return rows + [Row(reference_label(ref, "client"), {"present": "client only"}) for ref in unpaired]
 
 

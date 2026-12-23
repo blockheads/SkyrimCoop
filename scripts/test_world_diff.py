@@ -129,7 +129,7 @@ class ClosedContainers(unittest.TestCase):
 
     @staticmethod
     def chest(items, changes=0x20, ref_id=0x13092, kind=28):
-        return {"id": ref_id, "type": kind, "base": 0x845, "items": items, "changes": changes}
+        return {"id": ref_id, "type": kind, "base": 0x845, "position": [0, 0, 0], "items": items, "changes": changes}
 
     def test_the_hosts_stock_in_a_closed_chest_passes_while_both_show_loot_and_is_counted(self):
         # The host's cleanup refilled C2CE8; both copies still hold 434370.

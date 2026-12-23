@@ -513,7 +513,7 @@ class SharedWorld(unittest.TestCase):
 
     def test_world_diff_compares_only_the_cells_both_games_have_loaded(self):
         ctx = offline(1)
-        near = dict(id=0x20, base=0x30, cell=1, type=34, flags=0, has_3d=True)
+        near = dict(id=0x20, base=0x30, cell=1, type=34, flags=0, position=[0, 0, 0], has_3d=True)
         far = dict(near, id=0x21, cell=2)  # around the host's player only
         ctx.sample_worlds.return_value = ({0x20: near, 0x21: far}, {0x20: dict(near)}, [], [])
         ctx.game.return_value.read_status.return_value = {}
@@ -525,11 +525,11 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(output.getvalue().count("in sync"), 2)
         self.assertIn("1 compared loosely: chest closed chest, other items", output.getvalue())
 
-    def readings(self, ctx, rows):
+    def readings(self, ctx, rows, far=()):
         """Each reading: (differences, {ref: (host awake, guest awake)}[, {ref: why it was compared loosely}])."""
         def read(idle_samples=None):
             differences, state, *loose = rows.pop(0)
-            return [Row(ref, fields, state.get(ref, (False, False))) for ref, fields in differences.items()] + [
+            return [Row(ref, fields, state.get(ref, (False, False)), far_apart=ref in far) for ref, fields in differences.items()] + [
                 Row(ref, {}, loosened=reasons) for ref, reasons in (loose[0] if loose else {}).items()]
         ctx.shared_world_rows.side_effect = read
 
@@ -561,6 +561,19 @@ class SharedWorld(unittest.TestCase):
                     self.assertEqual(result, {})
                 else:
                     self.assertRegex(result["corpse"]["position"], expected)
+
+    def test_a_copy_far_from_its_moving_corpse_fails_in_a_moving_scene_too(self):
+        def corpse(x):
+            return dict(id=0x1019F2, base=1, cell=1, type=29, flags=0, position=[0, 0, 0], position_3d=[x, 0, 0])
+        for gap, far in ((49, False), (51, True)):
+            with self.subTest(gap=gap):
+                [row] = world_rows({0x1019F2: corpse(0)}, {0x1019F2: corpse(gap)})
+                self.assertEqual(row.far_apart, far)
+        ctx = offline(1)
+        self.readings(ctx, [({"corpse": dict(position_3d="0 vs 72")}, {"corpse": (True, True)})] * 2, far=("corpse",))
+        with patch.object(actions.time, "monotonic", side_effect=[0, 16]):
+            result = actions.PhysicsActions.check_world(ctx, host_moving=True)
+        self.assertRegex(result["corpse"]["position_3d"], "still moving after 15 s .awake in both games.: 0 vs 72")
 
     def test_only_the_moving_references_body_rows_wait(self):
         ctx = offline(1)
@@ -686,7 +699,7 @@ class SharedWorld(unittest.TestCase):
                 self.assertEqual(request["ids"], [0x89F60])
 
     def test_statics_listed_in_different_attached_cells_still_differ(self):
-        wall = dict(id=0x89F60, base=0x89FE9, cell=0x1A27F, type=34, flags=0, has_3d=True)
+        wall = dict(id=0x89F60, base=0x89FE9, cell=0x1A27F, type=34, flags=0, position=[0, 0, 0], has_3d=True)
         result = actions.world_differences({wall["id"]: wall}, {wall["id"]: dict(wall, cell=0x1A274)})
         self.assertEqual(result, {"89F60 (STAT 89FE9)": {"cell": "1A27F vs 1A274"}})
 

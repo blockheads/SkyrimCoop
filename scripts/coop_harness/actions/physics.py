@@ -443,14 +443,17 @@ class PhysicsActions:
         """Compare shared cells. Ignore known fields and keep only differences lasting the full window. A body or node
         pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
         in both games, then is compared the same way. One still awake after WORLD_SETTLE seconds fails as still moving.
-        host_moving (a scene Skyrim itself keeps in motion): one still awake on the host then is noted instead.
+        host_moving (a scene Skyrim itself keeps in motion): one still awake on the host then is noted instead,
+        unless its copy lies far away.
         notes: takes what was left out and what the last reading compared loosely."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
-        not_compared, loosened = [], []
+        not_compared, loosened, far = [], [], set()
 
         def read(**options):
             rows = ctx.shared_world_rows(**options)
             loosened[:] = bodies.loosened(rows)
+            far.clear()
+            far.update(row.label for row in rows if row.far_apart)
             return differing(rows), {row.label: row.awake for row in rows}
 
         try:
@@ -474,7 +477,7 @@ class PhysicsActions:
                     for (ref, field), (_, text) in streaks.items():
                         persistent[ref][field] = text
                     if host_moving:
-                        not_compared = sorted(ref for ref in held if seen[ref][-1][0])
+                        not_compared = sorted(ref for ref in held if seen[ref][-1][0] and ref not in far)
                     moving = {ref: fields for ref, fields in held.items() if ref not in not_compared}
                     for ref, fields in bodies.still_moving(moving, seen, WORLD_SETTLE).items():
                         persistent[ref].update(fields)
