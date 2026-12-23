@@ -158,8 +158,10 @@ class Body:
         self.ctx.ragdoll_lies_as_owner(*self.pair, trace=self.trace)
 
     def turn_to_host(self, side):
-        """The host and the guest stand clear, the NPC shows the host its front or its back."""
+        """Back on the stage, where both games see it, the NPC shows the host its front or its back. The players stand
+        clear."""
         ctx, (_, npc, _, copy) = self.ctx, self.pair
+        ctx.stage_host_npc(npc, frozen=False)
         ctx.place_before("", npc, 250, bearing=0)
         ctx.place_before("client", copy, 300, bearing=90)
         with require_reading():
