@@ -118,6 +118,8 @@ TEST_CASE("The controller takes the displacement in its own frame and ignores su
     constexpr float right = std::numbers::pi_v<float> / 2;
     CHECK(CopyTranslation(0.04f, 0, 0, 0, {}) == LocalStep{});
     CHECK(CopyTranslation(0, 0.3f, -0.3f, 1, {}) == LocalStep{});
+    CHECK(CopyTranslation(0.02f, 0, 1.75f, 0, {}) == LocalStep{}); // Two controllers on one floor.
+    CHECK(CopyTranslation(0, 0, 10, 0, {}) == LocalStep{0, 0, 10});
     CHECK(CopyTranslation(0, 10, 0, 0, {}) == LocalStep{0, 10, 0});
     const auto forward = CopyTranslation(10, 0, 2, right, {});
     CHECK(forward.x == Approx(0).margin(0.0001));
