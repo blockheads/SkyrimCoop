@@ -130,10 +130,10 @@ class Envelope(unittest.TestCase):
         self.assertTrue(any(line.startswith("jump") for line in metrics.outside(metrics.measure(snapped), ranges)))
 
 
-    def test_speed_and_time_to_rest_take_a_quarter_of_the_bound_and_the_rest_a_tenth(self):
+    def test_time_to_rest_takes_a_quarter_of_the_bound_and_the_rest_a_tenth(self):
         runs = [dict(peak=400.0, seconds=4.0, moved=100.0), dict(peak=420.0, seconds=4.2, moved=104.0)]
         ranges = metrics.envelope(runs)
-        self.assertEqual(ranges["peak"], [300.0, 525.0])
+        self.assertEqual(ranges["peak"], [360.0, 462.0])
         self.assertEqual([round(x, 2) for x in ranges["seconds"]], [3.0, 5.25])
         self.assertEqual([round(x, 1) for x in ranges["moved"]], [90.0, 114.4])
 
@@ -148,21 +148,31 @@ class Envelope(unittest.TestCase):
 
 
 class AgainstOwner(unittest.TestCase):
-    def test_a_copy_within_a_quarter_of_its_owner_over_ten_frames_passes(self):
-        owners = [dict(moved=40.0, peak10=128.0)]
-        self.assertEqual(metrics.against_owner([dict(moved=40.0, peak10=97.0)], owners), [])
-        self.assertEqual(metrics.against_owner([dict(moved=40.0, peak10=95.1)], owners),
-                         ["peak over ten frames 95.1 in round 1 (its owner's game 128.0, 32.0 either way)"])
+    @staticmethod
+    def judged(*pairs, group=False, moved=40.0):
+        return metrics.against_owner([dict(speed=copy) for copy, _ in pairs],
+                                     [dict(moved=moved, speed=owner) for _, owner in pairs], group=group)
+
+    def test_a_copy_within_a_quarter_of_its_owner_in_the_middle_round_passes(self):
+        self.assertEqual(self.judged((97.0, 128.0)), [])
+        self.assertEqual(self.judged((95.0, 128.0), (128.0, 128.0), (120.0, 128.0)), [])
+        self.assertEqual(self.judged((95.0, 128.0), (128.0, 128.0), (94.0, 128.0)),
+                         ["speed over 1/6 s more than a quarter off its owner's in the middle round: "
+                          "95 for 128, 128 for 128, 94 for 128"])
 
     def test_a_round_its_owner_did_not_move_in_is_not_judged(self):
         # The owner's object went nowhere (a 0.3 s blip), its copy stayed still.
-        self.assertEqual(metrics.against_owner([dict(moved=0.0, peak10=0.1)], [dict(moved=0.0, peak10=49.8)]), [])
-        self.assertEqual(metrics.against_owner([dict(moved=0, peak10=0.1)], [dict(moved=0, peak10=49.8)], group=True), [])
-        self.assertTrue(metrics.against_owner([dict(moved=1, peak10=0.1)], [dict(moved=1, peak10=49.8)], group=True))
+        self.assertEqual(self.judged((0.1, 49.8), moved=0.0), [])
+        self.assertEqual(self.judged((0.1, 49.8), moved=0, group=True), [])
+        self.assertTrue(self.judged((0.1, 49.8), moved=1, group=True))
 
-    def test_ten_frames_reads_a_steady_speed_as_five_do(self):
-        m = metrics.measure(flight())
-        self.assertAlmostEqual(m["peak10"], m["peak"])
+    def test_a_game_that_draws_fewer_frames_reads_the_same_speed(self):
+        def thrown(rate):
+            return [(n / rate, [400.0 * (1 - math.exp(-3 * n / rate)), 0.0, 0.0], 0.0) for n in range(2 * rate)]
+
+        self.assertAlmostEqual(metrics.speed_over(thrown(60)), metrics.speed_over(thrown(35)), delta=2.0)
+        self.assertGreater(metrics.peak_over(thrown(60), 10), 1.1 * metrics.peak_over(thrown(35), 10))
+
 
 class LevelStaging(unittest.TestCase):
     """A carried object is staged again until it rests level on the walker's game: a tilt of a few tenths of a degree

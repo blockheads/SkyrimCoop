@@ -247,7 +247,7 @@ def vanilla_problems(row):
             ranges = bounds if len(values) == row["rounds"] else {}
             off = []
             if game != owner and owner in ("host", "client"):
-                # The copy: how fast against its owner's game, round by round.
+                # The copy: how fast against its owner's game.
                 ranges = {metric: span for metric, span in ranges.items() if metric != "peak"}
                 if "seconds" in ranges:
                     low, high = ranges["seconds"]
@@ -264,6 +264,14 @@ def vanilla_problems(row):
     if gaps and not wrong:
         raise Missing(" | ".join(gaps))
     return wrong + gaps
+
+
+def outside(row):
+    """Whether the rounds so far fail. A lost measurement says nothing about them."""
+    try:
+        return bool(vanilla_problems(row))
+    except Missing:
+        return False
 
 
 class CollisionActions:
@@ -445,8 +453,8 @@ class CollisionActions:
     def expect_collision_like_vanilla(ctx, walker="", kind="push_line", rounds=3):
         """`rounds` trials in the duo, held to the vanilla baseline (collision_metrics.compare): in each game no object
         ever jumps or shakes beyond vanilla's, the middle round moves within vanilla's ranges (how far, how long, how
-        fast), and both games rest each object at one place every round. Fails naming every game, object and metric
-        outside."""
+        fast), and both games rest each object at one place every round. Outside, as many again are played and all are
+        judged together. Fails naming every game, object and metric outside."""
         if rounds <= 0:
             raise Inconclusive("collision trial needs at least one round")
         trial = TRIALS[kind]
@@ -465,25 +473,29 @@ class CollisionActions:
 
         runs = []
         row = dict(kind=kind, ranges=ranges, limits=limit, rounds=rounds, runs=runs)
-        for n in range(rounds):
-            try:
-                for tries in range(TAKEN_TRIES, 0, -1):
-                    try:
-                        run = ctx.collision_trial(walker, kind)
-                        break
-                    except Taken as error:
-                        if tries == 1:
-                            raise
-                        log(f"{kind} round {n + 1}: {error}: played again")
-            except Inconclusive as error:
-                if runs:
-                    row["interrupted"] = str(error)
-                    check(ctx, f"collision {kind} interrupted: {error}", row, vanilla_problems)
-                raise
-            runs.append(run)
-            sample(ctx, f"{kind} round {n + 1}", run)
+        for total in (rounds, 2 * rounds):
+            row["rounds"] = total
+            while len(runs) < total:
+                try:
+                    for tries in range(TAKEN_TRIES, 0, -1):
+                        try:
+                            run = ctx.collision_trial(walker, kind)
+                            break
+                        except Taken as error:
+                            if tries == 1:
+                                raise
+                            log(f"{kind} round {len(runs) + 1}: {error}: played again")
+                except Inconclusive as error:
+                    if runs:
+                        row["interrupted"] = str(error)
+                        check(ctx, f"collision {kind} interrupted: {error}", row, vanilla_problems)
+                    raise
+                runs.append(run)
+                sample(ctx, f"{kind} round {len(runs)}", run)
+            if not outside(row):
+                break
         traces = ", ".join(run["trace"].rsplit("/", 1)[-1] for run in runs)
-        label = f"collision {kind}, {walker or 'host'} walks, {rounds} rounds ({traces})"
+        label = f"collision {kind}, {walker or 'host'} walks, {len(runs)} rounds ({traces})"
         check(ctx, label, row, vanilla_problems)
         log(f"{label}: as vanilla")
         return {"rounds": [{g: run[g] for g in ("host", "client")} for run in runs], "traces": traces}

@@ -1,4 +1,5 @@
 """Replay collision rounds and trap observations without an engine."""
+import contextlib
 import copy
 import json
 import unittest
@@ -36,7 +37,7 @@ class VanillaTrials(unittest.TestCase):
 
     def run_trial(self, kind, runs):
         ctx = offline(1)
-        ctx.collision_trial.side_effect = runs
+        ctx.collision_trial.side_effect = runs * 2  # Three that fail are played again.
         return actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", kind)
 
     def play_matrix(self, spoil):
@@ -47,7 +48,7 @@ class VanillaTrials(unittest.TestCase):
             runs = self.runs(kind)
             spoil(walker, kind, runs)
             rows.append((walker, kind))
-            ctx.collision_trial.side_effect = runs
+            ctx.collision_trial.side_effect = runs * 2
             actions.CollisionActions.expect_collision_like_vanilla(ctx, walker, kind)
 
         ctx.expect_collision_like_vanilla.side_effect = trials
@@ -66,6 +67,32 @@ class VanillaTrials(unittest.TestCase):
         self.assertEqual(ctx.collision_trial.call_count, 3 * len(self.rows))
         event = ctx.observe.call_args.kwargs
         self.assertEqual(actions.vanilla_problems(json.loads(json.dumps(event["row"]))), event["differences"])
+
+    def test_three_rounds_outside_are_judged_with_three_more(self):
+        for more, wrong in ((1.0, False), (0.5, True)):
+            ctx, runs = offline(1), self.runs("tavern") + self.runs("tavern")
+            for n, run in enumerate(runs):
+                for game in ("host", "client"):
+                    run[game]["all"]["peak"] *= 0.5 if n < 2 else more if n > 2 else 1.0
+            ctx.collision_trial.side_effect = runs
+            with self.subTest(more=more), self.assertRaises(Failed) if wrong else contextlib.nullcontext():
+                actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", "tavern")
+            self.assertEqual(ctx.collision_trial.call_count, 6)
+            self.assertEqual(len(ctx.observe.call_args.kwargs["row"]["runs"]), 6)
+
+    def test_a_habit_of_a_quarter_slower_or_a_third_further_fails(self):
+        def habit(**scale):
+            def spoil(walker, kind, runs):
+                for run in runs:
+                    for key, row in [(key, row) for game in ("host", "client") for key, row in run[game].items()]:
+                        for metric, by in scale.items():
+                            if (key, metric) != ("all", "moved"):  # a pile's is a count
+                                row[metric] *= by
+            return spoil
+
+        for scale, metric in ((dict(peak=0.75), "peak"), (dict(moved=4 / 3, path=4 / 3), "moved")):
+            with self.subTest(metric=metric), self.assertRaisesRegex(Failed, metric):
+                self.play_matrix(habit(**scale))
 
     def test_a_copy_may_run_its_lag_past_vanillas_longest_and_no_further(self):
         # The guest's bucket moved 1.37 s in the middle round, its copy on the host 1.61 s.

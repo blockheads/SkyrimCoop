@@ -33,8 +33,8 @@ class Lane:
         self.failures = []
 
     def expect_like_vanilla(self, player, move):
-        """Three tries. Nothing jumps or shakes, the middle try moves as far, long and fast as vanilla's, and every
-        object rests within 2 units on both games."""
+        """Three tries, or six if the first three fail. Nothing jumps or shakes, the middle try moves as far, long and
+        fast as vanilla's, and every object rests within 2 units on both games."""
         try:
             self.ctx.expect_collision_like_vanilla("client" if player == "guest" else "", MOVES[move])
         except GameCrash:
