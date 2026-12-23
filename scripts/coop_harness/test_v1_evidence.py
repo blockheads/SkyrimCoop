@@ -26,6 +26,7 @@ class Quit(unittest.TestCase):
         ctx.game.side_effect = {"client": guest_game, "": host_game}.__getitem__
         guest_game.read_status.return_value = dict(menus=["Journal Menu"])
         host_game.read_status.side_effect = host
+        ctx.menus.return_value = {"Journal Menu"}
         ctx.menu_var.side_effect = [2, 0, "$SAVE", 1, "$QUIT", 8, 1, 0, 9]
         ctx.game_state.return_value = dict(main_menu=True, online=online)
         ctx.other_player.side_effect = lambda actors: next(map(int, actors), None)
@@ -56,7 +57,7 @@ class Quit(unittest.TestCase):
 
     def test_unreadable_quit_category_cannot_advance_or_confirm(self):
         ctx = offline()
-        ctx.game.return_value.read_status.return_value = dict(menus=["Journal Menu"])
+        ctx.menus.return_value = {"Journal Menu"}
         ctx.menu_var.side_effect = [2, None]
         with self.assertRaisesRegex(Inconclusive, "category"):
             quit.quit_to_menu(ctx, "client")

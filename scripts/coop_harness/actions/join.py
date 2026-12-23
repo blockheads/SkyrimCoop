@@ -26,6 +26,8 @@ from ..common import (
     KILLED_GAME_DROP,
     HEAD_CATEGORY,
     JOURNAL_ROOT,
+    WINDOW_SIZE,
+    WINDOWS,
     JOURNAL_SYSTEM,
     KHAJIIT_RACE,
     MENU_RIGHT_KEY,
@@ -85,19 +87,25 @@ def _close_journal(ctx, instance):
     ctx.wait_for("control returns after closing the Journal", lambda: ctx.takes_input(instance), 10)
 
 
-def _journal_category(ctx, instance, category):
+def journal_cursor(ctx, instance, point):
+    """A point of the 1280 by 720 layout, in the pixels of this game's window."""
+    width, height = WINDOW_SIZE if WINDOWS else (1280, 720)
+    ctx.move_cursor(instance, (round(point[0] * width / 1280), round(point[1] * height / 720)))
+
+
+def journal_category(ctx, instance, category):
     def value(path):
         return ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + path)
 
     ctx.tap_key(instance, ESCAPE_KEY)
     ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(instance), 5)
-    ctx.move_cursor(instance, (910, 100))
+    journal_cursor(ctx, instance, (910, 100))
     ctx.click(instance)
     until(ctx, "the system tab opens", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab"),
           lambda tab: [] if tab == 2 else [f"current tab {tab}"], 5)
-    ctx.move_cursor(instance, (700, 300))
+    journal_cursor(ctx, instance, (700, 300))
+    selected = value("CategoryList.selectedIndex")
     for _ in range(12):
-        selected = value("CategoryList.selectedIndex")
         if not join.index(selected):
             raise Inconclusive(f"Unreadable Journal category {selected}")
         text = value(f"CategoryList.entryList.{int(selected)}.text")
@@ -107,8 +115,8 @@ def _journal_category(ctx, instance, category):
             ctx.tap_key(instance, ACTIVATE_KEY)
             return value
         ctx.tap_key(instance, DOWN_KEY)
-        until(ctx, "the category highlight moves", lambda: value("CategoryList.selectedIndex"),
-              lambda now: join.highlight_problems(now, selected), 5)
+        selected = until(ctx, "the category highlight moves", lambda: value("CategoryList.selectedIndex"),
+                         lambda now: join.highlight_problems(now, selected), 5)
     raise ctx.failure(f"{category} is absent from the system menu")
 
 
@@ -148,7 +156,7 @@ def _select_save(ctx, instance, value, row):
     until(ctx, "the save list opens",
           lambda: dict(page=value("iCurrentState"), length=value(JOURNAL_LIST + "entryList.length")),
           lambda r: join.list_problems(r, row), 10)
-    ctx.move_cursor(instance, (700, 150))
+    journal_cursor(ctx, instance, (700, 150))
     for _ in range(40):
         selected = value(JOURNAL_LIST + "selectedIndex")
         if not join.index(selected):
@@ -788,14 +796,14 @@ class JoinActions:
 
     def open_journal_load(ctx, instance):
         """The player opens the Journal's System tab and presses Load; the System page's menu variables."""
-        return _journal_category(ctx, instance, "$LOAD")
+        return journal_category(ctx, instance, "$LOAD")
 
 
     def confirm_overwrite(ctx, instance, value, verify):
         until(ctx, "the overwrite confirmation opens", lambda: value("iCurrentState"),
               lambda page: [] if page == 2 else [f"Journal page {page}"], 5)
         # The list can enter state 2 before its prompt starts accepting confirmation.
-        ctx.move_cursor(instance, (683, 561))
+        journal_cursor(ctx, instance, (683, 561))
         ctx.held_a_frame(instance)
         check(ctx, "the overwrite prompt stays open for confirmation", value("iCurrentState"),
               lambda page: [] if page == 2 else [f"Journal page {page}"])
@@ -809,7 +817,7 @@ class JoinActions:
         folder = ctx.save_file(instance, "menus").parent
         before = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
         try:
-            value = _journal_category(ctx, instance, "$SAVE")
+            value = journal_category(ctx, instance, "$SAVE")
             _select_save(ctx, instance, value, 1 if verify_overwrite else 0)
             if only_new:
                 check(ctx, "Expected only New Save in the Journal", value(JOURNAL_LIST + "entryList.length"),
@@ -857,7 +865,7 @@ class JoinActions:
         ctx.tap_key(instance, ACTIVATE_KEY)
         until(ctx, "the load confirmation opens", lambda: value("iCurrentState"),
               lambda page: [] if page == 2 else [f"Journal page {page}"], 5)
-        ctx.move_cursor(instance, (700, 560))  # the confirmation's Yes button
+        journal_cursor(ctx, instance, (700, 560))  # the confirmation's Yes button
         ctx.click(instance)
 
 
