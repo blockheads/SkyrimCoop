@@ -366,7 +366,7 @@ class ActivateAims(unittest.TestCase):
         ctx.actor_row.return_value = dict(state=dict(dead=dead))
         ctx.reach.return_value = closer or {}
         ctx.place_of.return_value, ctx.my_position.return_value = [100, 0, 0], [0, 0, 0]
-        ctx.body_of.return_value = dict(position=[110, 5, 10])
+        ctx.ragdoll_of.return_value = [dict(position=[110 + n, 5, 10]) for n in range(9)]
         ctx.crosshair_stays = lambda *args: play_verbs.PlayerVerbs.crosshair_stays(ctx, *args)
         with patch.object(play_verbs, "time", Mock(monotonic=lambda: now)):
             try:
@@ -380,7 +380,7 @@ class ActivateAims(unittest.TestCase):
         self.assertEqual(self.activate([7, 7, 0], [7]), [7, [100, 0, 100], "press"])
 
     def test_a_corpse_is_looked_for_where_its_body_lies(self):
-        self.assertEqual(self.activate([0], [7], dead=True), [7, [110, 5, 10], "press"])
+        self.assertEqual(self.activate([0], [7], dead=True), [[110, 5, 10], [114, 5, 10], "press"])
 
     def test_a_player_without_a_prompt_steps_closer_and_looks_again(self):
         looked = self.activate(*[[0]] * 5, [7], closer=dict(moved=46))

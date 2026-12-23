@@ -80,16 +80,20 @@ USE_SECONDS = 5.0  # what an activation changes shows by then
 
 def aims(ctx, instance, ref):
     """Where a player looks for the prompt of `ref`, the likeliest first."""
-    yield ref  # an actor's chest, an object's origin
     row = ctx.actor_row(instance, ref)
+    if row and (row.get("state") or {}).get("dead"):
+        parts = ctx.ragdoll_of(instance, ref)  # from its pelvis outwards: it can lie well off its reference
+        yield from (part["position"] for part in parts[::4])
+        return
+    yield ref  # an actor's chest, an object's origin
     x, y, z = ctx.place_of(instance, ref)
-    if row and not (row.get("state") or {}).get("dead"):
+    if row:
         # Above and below its chest, then its front and rump: a rider covers a horse's middle.
         yaw = ((row.get("placement") or {}).get("rotation") or [0, 0, 0])[2]
         for along, height in ((0, 100), (0, 60), (70, 90), (-70, 90)):
             yield [x + math.sin(yaw) * along, y + math.cos(yaw) * along, z + height]
         return
-    # A corpse lies below an actor's chest. An object's origin can lie off its body (a lever's is at its floor).
+    # An object's origin can lie off its body (a lever's is at its floor).
     if body := (ctx.body_of(instance, ref) or {}).get("position"):
         yield list(body)
     for height in (40, 80, 120):
