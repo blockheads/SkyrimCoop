@@ -68,7 +68,7 @@ class Batch(unittest.TestCase):
         ctx.git_head = Mock(return_value="different-checkout")
         for name, value in dict(upgrade_home=None, collect_logs=None, known_lock_patterns=set(),
                                 load_order_file=None, head_track_one_sided_line="", settle_baseline=[], save_baseline=None,
-                                check_world={}, world_sync_problems=[], check_dialogue_trace=[], replay_refusals_line="",
+                                check_world={}, sample_worlds=[{}, {}], world_sync_problems=[], check_dialogue_trace=[], replay_refusals_line="",
                                 replay_refusals_mark={}, trail_marks={"host": 1}, failure_digest="what happened",
                                 crash_logs=[], forget_scene=None).items():
             setattr(ctx, name, Mock(return_value=value))

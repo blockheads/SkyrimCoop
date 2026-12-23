@@ -647,6 +647,7 @@ class HarnessControls(unittest.TestCase):
             return []
 
         ctx.settle_baseline = cleanup
+        ctx.sample_worlds = Mock(return_value=[{}, {}])
         machine = dict(mem_available_kb=12, swap_used_kb=34)
         own_history(self)
         with tempfile.TemporaryDirectory() as temp, patch.object(runner, "TEST_HOME", Path(temp)), \

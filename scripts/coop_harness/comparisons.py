@@ -491,6 +491,17 @@ def loose_items_apart(pairs):
                    and LOOSE_ITEM_TYPES & set(re.findall(r"[A-Z]{4}", label))}
 
 
+def lost_items(start, end):
+    """The loose items that had a body in both games at the start and are without 3D in both now, which no comparison
+    of the two games shows. start, end: each game's world. Not one a player took (the host's NotifyTaken, "taken_by"),
+    nor one whose cell is no longer loaded."""
+    def lost(host, guest):
+        return not (host["has_3d"] or guest["has_3d"] or "taken_by" in host)
+    return [reference_label(row) for i, row in sorted(start[0].items())
+            if i in start[1] and i in end[0] and i in end[1] and loose_object(row) and loose_object(start[1][i])
+            and lost(end[0][i], end[1][i])]
+
+
 def describe_world_differences(differences, limit=None):
     """One line per reference: 'label: field host vs guest; ...'."""
     return [f"{label}: " + "; ".join(f"{field} {text}" for field, text in fields.items())

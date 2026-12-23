@@ -194,6 +194,8 @@ struct Snapshot
                  {"cell", aCell}, {"flags", aRef.formFlags}, {"position", Point(aRef.position)},
                  {"rotation", Point(aRef.rotation)}, {"scale", static_cast<float>(aRef.scale) / 100.f},
                  {"has_3d", node != nullptr}};
+        if (const auto taker = Coop::LocalPlay::TakenBy(Coop::SubjectId{aRef.formID}))
+            row["taken_by"] = static_cast<uint64_t>(*taker);
         if (node)
             Model(aRef, *node, details, row);
         if (const auto* lock = aRef.GetLock())

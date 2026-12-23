@@ -8,6 +8,7 @@
 #include <memory>
 #include <network/ConnectionQuality.h>
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 #include <world/ObjectTypes.h>
@@ -74,6 +75,8 @@ struct ObjectProgress
     uint64_t statesSent{};
 };
 [[nodiscard]] ObjectProgress ReadObjects();
+// The player this host's NotifyTaken gave a placed or dropped item to, this session.
+[[nodiscard]] std::optional<PlayerId> TakenBy(SubjectId aObject);
 struct PairProgress
 {
     PairTotals totals;
