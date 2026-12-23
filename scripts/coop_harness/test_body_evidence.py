@@ -534,6 +534,21 @@ class SharedWorld(unittest.TestCase):
         with patch.object(actions.time, "monotonic", side_effect=[0, 2, 4, 6]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), {"corpse": dict(collision="turned")})
 
+    def test_a_moving_bodys_place_waits_for_its_rest_as_its_pose_does(self):
+        slide = {"corpse": dict(position="0 vs 8", position_3d="0 vs 8", collision="apart")}
+        for state, moving, expected in (
+                ((True, True), True, None), ((False, True), True, "awake on the guest only"),
+                ((True, True), False, "awake in both games"), ((False, False), True, "^0 vs 8$")):
+            with self.subTest(state=state, host_moving=moving):
+                ctx = offline(1)
+                self.readings(ctx, [(slide, {"corpse": state})] * 3)
+                with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+                    result = actions.PhysicsActions.check_world(ctx, host_moving=moving)
+                if expected is None:
+                    self.assertEqual(result, {})
+                else:
+                    self.assertRegex(result["corpse"]["position"], expected)
+
     def test_only_the_moving_references_body_rows_wait(self):
         ctx = offline(1)
         first = {"corpse": dict(collision="turned", flags="1 vs 2"), "door": dict(lock="closed")}

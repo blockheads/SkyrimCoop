@@ -194,14 +194,14 @@ def reliable_rest(rows, released, high, final=None):
 
 
 # A body's place and its nodes' pose say where it lies only once it sleeps in both games.
-# A moving reference's rows that wait for it to rest: its bodies, its nodes, and a door's open state and record.
-SETTLING_FIELDS = ("collision", "pose", "open_state", "changes")
+# A moving reference's rows that wait for it to rest: its place, bodies and nodes, and a door's open state and record.
+SETTLING_FIELDS = ("position", "position_3d", "collision", "pose", "open_state", "changes")
 
 
 def settling(current, known, awake, streaks, now, was_held=(), first=False):
     """One world reading folded into the end comparison: (streaks, held). streaks: {(ref, field): (since, text)} of
     differences in every reading since `since`; only the first reading starts one, or a reference held in the reading
-    before (was_held) that has come to rest. held: {ref: {field: text}}, a body or node pose of a reference awake in
+    before (was_held) that has come to rest. held: {ref: {field: text}}, a place or pose of a reference awake in
     either game (awake: {ref: (host, guest)}), which waits for the next reading."""
     held, result = {}, {}
     for ref, fields in current.items():
