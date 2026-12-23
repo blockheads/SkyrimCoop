@@ -502,6 +502,9 @@ class RiderTraces(unittest.TestCase):
 
         stall = (52, 91, 11.2)  # the host's game, with the guest's horse at a gallop
         self.assertFalse(jumps(stall, (24, 21, 41.1)))
+        load = (171, 171, 11)  # the next cells came in, and its copy was placed three frames later
+        self.assertFalse(jumps(load, (28, 28, 0), (33, 33, 0), (18, 18, 123)))
+        self.assertEqual(len(jumps(load, (28, 28, 0), (33, 33, 0), (18, 18, 0), (18, 18, 123))), 1)
         for label, frames in dict(border=((16, 17, 6.7), (18, 16, 63.7)), too_far=(stall, (24, 21, 140)),
                                   recovered=(stall, (24, 21, 41.1), (18, 22, 45))).items():
             with self.subTest(label):

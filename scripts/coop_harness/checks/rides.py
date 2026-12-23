@@ -1,5 +1,6 @@
 """Rider, horse and movement checks for the round trips and recorded verbs."""
 import math
+from collections import deque
 
 from . import Missing, compare_each
 from .inventory import number, point
@@ -8,6 +9,7 @@ from .session import differences, field
 from .terrain import STOP_DISTANCE
 
 SCREENS = ("host", "guest")
+STALL = 0.1  # a frame this long is a load, in which the copy fell behind
 # What a landed blow plays on its victim's graph.
 REACTIONS = frozenset(("staggerStart", "recoilStart", "recoilLargeStart", "StaggerPlayer"))
 
@@ -280,15 +282,16 @@ def smooth_riders(forms, bodies, events):
 
 
 def check_steps(report, label, track, began):
-    """track: time, place and the game's clock in ms, a frame. A body shows what its game made of the frame before, so the
-    way of a stalled frame comes in the next one."""
-    last = 0.0
+    """track: time, place and the game's clock in ms, a frame. A body shows what its game made of the frame before, and
+    a game that stalled places a copy left too far behind up to three frames later."""
+    ticks = deque([0.0], maxlen=4)
     for (previous, start, before), (now, end, clock) in zip(track, track[1:]):
         if now <= previous:
             report.missing.append(f"{label} body time did not advance")
             continue
         ticked = (clock - before) / 1e3
-        seconds, last = max((now - previous) / 1e6, ticked, last), ticked
+        ticks.append(ticked)
+        seconds = max((now - previous) / 1e6, *list(ticks)[-2:], *(tick for tick in ticks if tick > STALL))
         moved = math.dist(start, end)
         limit = step_limit(seconds)
         if moved > limit:
