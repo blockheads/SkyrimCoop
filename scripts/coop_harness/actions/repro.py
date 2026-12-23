@@ -547,16 +547,22 @@ class ReproActions:
             return near[0][1] if near else None
         return ctx.wait_for(f"[{instance or 'host'}] a twin of {host_row.get('id', 0):X}", find, seconds)
 
-    def place_object(ctx, base):
-        """The host places a new object at its player's feet; returns its id and its twin's in the guest's game."""
-        base = int(base, 16) if isinstance(base, str) else base
-        before = {game: set(ctx.world_state(game)) for game in ("", "client")}
+    def new_object(ctx, base):
+        """The host places a new object at its player's feet; returns its id."""
+        before = set(ctx.world_state(""))
         ctx.console_on("", f"player.placeatme {base:X} 1")
         # The world makes objects too: a skirmish far off drops its own.
         host = ctx.wait_for("[host] the new object", lambda: next((ref for ref, row in ctx.world_state("").items()
-                                                                  if ref not in before[""] and row["base"] == base), None), 5)
+                                                                  if ref not in before and row["base"] == base), None), 5)
         ctx.staged().append(("object", host))
-        guest = ctx.twin_in("client", before["client"], ctx.world_state("", [host])[host])
+        return host
+
+    def place_object(ctx, base):
+        """The host places a new object at its player's feet; returns its id and its twin's in the guest's game."""
+        base = int(base, 16) if isinstance(base, str) else base
+        before = set(ctx.world_state("client"))
+        host = ctx.new_object(base)
+        guest = ctx.twin_in("client", before, ctx.world_state("", [host])[host])
         ctx.staged().append(("guest-object", guest))
         return {"host": host, "guest": guest}
 

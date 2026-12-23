@@ -311,11 +311,7 @@ class CollisionActions:
                 ctx.staged().append(("put_back", ctx.where_now([ref])))  # the cell's own: off the lane again after
                 objects.append({"": ref, "client": ref})
             elif alone:
-                before = set(ctx.world_state(""))
-                ctx.console_on("", f"player.placeatme {base} 1")
-                host = next(iter(ctx.wait_for(f"[host] the new {base}", lambda: set(ctx.world_state("")) - before, 5)))
-                ctx.staged().append(("object", host))
-                objects.append({"": host})
+                objects.append({"": ctx.new_object(int(base, 16))})
             else:
                 placed = ctx.place_object(base)
                 objects.append({"": placed["host"], "client": placed["guest"]})
