@@ -756,7 +756,9 @@ item bases out), so their disabled flag is not sent. `HostInventory::Deleted` fo
 Agent task: where to start: `Changed` in `Code/plugin/Play/ObjectInput.cpp`, where the host already sees
 `CHANGE_FORM_FLAGS` on a placed item. A disable, unlike a deletion, can be undone (the gem's `onReset` enables it), so it
 must not consume the record for good: decide first how an enable brings the item back on every game. Then a `GameTests`
-flow beside "A placed item the host's game deletes leaves every game" (`pickup_flows.cpp`), with the enable.
+flow beside "A placed item the host's game deletes leaves every game" (`pickup_flows.cpp`), with the enable. The fix must
+also cover the lost-item check (`lost_items` in `scripts/coop_harness/comparisons.py`): the gem gives itself to the
+player by script, so no `NotifyTaken` names it, and once it is gone from both games the check calls it lost.
 
 Related: [the console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game).
 
