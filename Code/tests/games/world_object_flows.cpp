@@ -1,3 +1,4 @@
+#include <Messages/ObjectMessages.h>
 #include <copy/rules/Population.h>
 #include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
@@ -1787,6 +1788,24 @@ TEST_CASE_METHOD(ObjectGames, "The host's console gives a new loose stack one sh
         CHECK(stack.stack == Quantity{StackKey{ItemId{cheese}}, 2});
         CHECK(stack.site == site);
     }
+}
+
+TEST_CASE_METHOD(ObjectGames, "The host's log names each console line it did not run",
+                 "[dev-commands][console][req:features/tools:R6]")
+{
+    // Cheese that nobody can stand to place, a box that does not exist, and a line from an earlier life.
+    const WorldCommand nowhere{first, WorldOp::Place, 0x64b33}, missing{first, WorldOp::Disable, 0x1a0ff};
+    const WorldCommand stale{{second.actor, LifeId{9}}, WorldOp::Place, 0x64b33};
+    for (const auto& line : {nowhere, missing})
+        REQUIRE(host.Objects().Inputs()->Console(line, false));
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<RequestWorldCommand>(stale));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    Frame(2);
+    CHECK(std::ranges::is_permutation(home.refused, std::vector{nowhere, missing, stale}));
+    CHECK(home.spawned.empty());
+    CHECK(a.twins.empty());
 }
 
 TEST_CASE_METHOD(ObjectGames, "A trap placed by the host's console stands once on both games",

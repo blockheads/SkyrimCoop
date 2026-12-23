@@ -321,8 +321,11 @@ TEST_CASE("Only compiled world console operations produce bounded numeric guest 
     CHECK_FALSE(ConsoleEdit("UnlockWord", "player.unlockword 13E22", 0x14));
     auto edit = *place;
     edit.player = {SubjectId{77}, LifeId{1}};
-    const ActorFacts player{edit.player, PlayerId{2}, true, true};
+    ActorFacts player{edit.player, PlayerId{2}, true, true};
     REQUIRE(MayEdit(PlayerId{2}, player, edit));
+    player.alive = false;
+    CHECK_FALSE(MayEdit(PlayerId{2}, player, edit));
+    player.alive = true;
     CHECK_FALSE(MayEdit(PlayerId{3}, player, edit));
     ++edit.count;
     edit.player.life = LifeId{2};

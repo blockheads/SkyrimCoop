@@ -37,6 +37,8 @@ struct WorldPort
     [[nodiscard]] virtual std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) = 0;
     [[nodiscard]] virtual bool MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, const NpcMove& aMove) = 0;
     virtual void Spawn(uint32_t aBase, const DropSite& aSite) = 0;
+    // A console line the host did not run: its player is dead, or the player or the object is not here.
+    virtual void Refused(const WorldCommand& aCommand) = 0;
     // Only a base this game knows as an explosion (EXPL), placed by 13723 where this game has the cell loaded.
     virtual void PlaceBlast(const ScriptBlast& aBlast) = 0;
     virtual void SetVariable(uint32_t aForm, float aValue) = 0;

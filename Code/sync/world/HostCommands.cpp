@@ -26,23 +26,30 @@ void HostObjects::DisablePlaced(GameLoop, WorldPort& aPort, ObjectId aId)
 
 void HostObjects::Command(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, WorldCommand aCommand)
 {
-    if (MayEdit(aSender, aPlayer, aCommand))
-        m_commands.push_back(aCommand);
+    (MayEdit(aSender, aPlayer, aCommand) ? m_commands : m_refused).push_back(aCommand);
 }
 
 std::vector<GroundStack> HostObjects::Commands(GameLoop, WorldPort& aPort)
 {
     std::vector<GroundStack> drops;
+    for (const auto& command : std::exchange(m_refused, {}))
+        aPort.Refused(command);
     for (const auto& command : std::exchange(m_commands, {}))
     {
         const auto* player = Find(m_players, command.player.actor);
         if (!player || player->first != command.player)
+        {
+            aPort.Refused(command);
             continue;
+        }
         if (command.op == WorldOp::Place)
         {
             const auto point = aPort.SpawnLocation(command.player, player->second == m_here, command.form);
             if (!point || !point->site.WellFormed())
+            {
+                aPort.Refused(command);
                 continue;
+            }
             if (point->loose)
                 drops.push_back({{StackKey{ItemId{command.form}}, command.count}, point->site});
             else
@@ -54,7 +61,10 @@ std::vector<GroundStack> HostObjects::Commands(GameLoop, WorldPort& aPort)
         const ObjectId id{command.form};
         const auto object = Read(aPort, id);
         if (!object || !object->base || object->state.flags.deleted)
+        {
+            aPort.Refused(command);
             continue;
+        }
         ObjectReport desired{id, object->base, {}, ObjectFlags, object->state};
         desired.state.flags.disabled = command.op == WorldOp::Disable;
         aPort.Apply(object->address, desired, {ObjectFlags});

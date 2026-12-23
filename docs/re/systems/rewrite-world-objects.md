@@ -95,8 +95,12 @@ These are the limits of the world console path for [tools R6](../../requirements
 * `player.placeatme` accepts a numeric plugin base and an optional count of 1–8: an item, an NPC, or an object
   `Placeable` allows (an activator such as the bear trap 7144D, a door, a container, furniture).
   The host uses the issuing actor's current position. It creates a loose stack or calls 13723
-  for each NPC or object. The normal item, population and created-object paths publish them. This skips the placement
-  offsets of 22511. An unloaded actor or an unsupported base can give no result.
+  for each NPC or object. The normal item, population and created-object paths publish them. This matches
+  22511 for the first object: it stands exactly at the player's position. Only a second one and later use the
+  handler's `Distance` and `Direction` (22104's arguments after `Count`) and the ring of eight points 100 units
+  around that spot. An item made so stands inside the player and hurts them: about 8 buckets, each deleted at once, killed a
+  level 1 player in Skyrim alone and 5 did with the mod. A dead player's line, an unloaded actor or an unsupported
+  base gives no object, and the host logs it (`Console: refused operation`).
 * `enable` and `disable` on a placed physical reference use its stable form number. Only these
   operations and the numeric placement above have a world console request. No text goes over the wire.
 * Other lines run in the issuing game. On a guest, `kill`, `moveto`, `additem` on a selected

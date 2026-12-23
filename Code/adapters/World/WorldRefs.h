@@ -47,6 +47,7 @@ class WorldRefs final : public WorldPort
     [[nodiscard]] std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) override;
     [[nodiscard]] bool MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, const NpcMove& aMove) override;
     void Spawn(uint32_t aBase, const DropSite& aSite) override;
+    void Refused(const WorldCommand& aCommand) override;
     void PlaceBlast(const ScriptBlast& aBlast) override;
     void SetVariable(uint32_t aForm, float aValue) override;
     [[nodiscard]] std::vector<uint32_t> Attached(ObjectScan aScan) const override;
