@@ -5,7 +5,7 @@ How health, magicka and stamina regenerate, and why copies must not (1.6.1170, v
 | ID | Name (ours) | What |
 |---|---|---|
 | 38451 / 38453 / 38452 | `Actor::UpdateHealthRegen` / `UpdateMagickaRegen` / `UpdateStaminaRegen` | Per frame, `(actor, deltaSecs)`. Each checks the process and `38461(actor, av)`, then calls 38459 with its actor value (24 / 25 / 26). |
-| 38459 | `Actor::RegenerateActorValue` | `(actor, av, deltaSecs)`. Gets the rate from 38460; if the value is damaged, restores `rate * deltaSecs` into the damage modifier (`ActorValueOwner` vfunc +0x30). **We hook it**: `Regenerate` in `Code/hooks/Intercepts/Actors.cpp`, which asks `SuppressRegeneration` in `Code/plugin/Play/Runtime.cpp`: every actor that is not local skips it. |
+| 38459 | `Actor::RegenerateActorValue` | `(actor, av, deltaSecs)`. Gets the rate from 38460; if the value is damaged, restores `rate * deltaSecs` into the damage modifier (`ActorValueOwner` vfunc +0x30). **We hook it**: `Regenerate` in `Code/hooks/Intercepts/Actors.cpp`, which asks `SuppressLocalAction` in `Code/plugin/Play/Runtime.cpp`: every actor that is not local skips it. |
 | 38460 | `Actor::GetActorValueRegenRate` | `(actor, av)` → per-second amount: `HealRate`/`MagickaRate`/`StaminaRate` percent of the maximum, times the combat multipliers (`CombatHealthRegenMultiply`, `fCombatMagickaRegenRateMult`, ...), perk entries, and the `...RateMult` value. Also called when an attack's stamina cost empties stamina (38603). |
 
 ## When a pool may regenerate (1.7.104, read in IDA 2026-11-23)
@@ -61,7 +61,7 @@ delay is unread.
 `ActorProcess::GetActorValueRegenDelay` (0x140700140) has three callers:
 
 - `Actor::TickActorValueRegenDelay` (38461) counts the delay down and gates 38459. A copy never runs 38459: the
-  `Regenerate` hook (`Intercepts/Actors.cpp`) skips it for every actor that `SuppressRegeneration` (`Play/Runtime.cpp`)
+  `Regenerate` hook (`Intercepts/Actors.cpp`) skips it for every actor that `SuppressLocalAction` (`Play/Runtime.cpp`)
   finds is not local.
 - `Actor::SendActorValueUpdate` (38470) compares it only to keep the longer delay on a loss.
 - 42350 (PlayerControls, when an action is refused) reads stamina's delay for the player's controlling actor (the player,
@@ -115,7 +115,7 @@ and sends `DragonSoulsGained`.
 
 The owner sends every actor value (`ActorValueService::BroadcastActorValues`, health also through `RunHealthUpdates`); copies force health,
 magicka and stamina onto the damage modifier. A copy that also regenerated would drift upward between
-updates, so for a copy the hook (`Regenerate`, `Intercepts/Actors.cpp`, through `SuppressRegeneration` in
+updates, so for a copy the hook (`Regenerate`, `Intercepts/Actors.cpp`, through `SuppressLocalAction` in
 `Play/Runtime.cpp`) skips 38459 for all three values.
 
 ## History: the 37448 hook

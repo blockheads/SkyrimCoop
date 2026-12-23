@@ -60,6 +60,8 @@ It crashed or hung a game in four known ways:
 
 Our detours of 442673 and 52952 do nothing at the engine's own calls. [Frames.cpp](../../../Code/hooks/Intercepts/Frames.cpp)
 runs both queues at the entry of 36564, where no job runs. The lines keep their order and run at most one frame later.
+52952 is also called from the loading screen's loop (39039) and from 52216. A line typed during a load now waits for the
+next main loop frame.
 `load` only queues its request (22941 → 35728), so its timing does not change.
 
 ## What the console prints (1.6.1170, read 2026-10-21)

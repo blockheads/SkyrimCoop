@@ -195,33 +195,6 @@ TEST_CASE_METHOD(BankRide, "The horse stays at its driver's height after the pas
     CHECK(passenger.positions.at(bay.actor).z == -150.37f);
 }
 
-TEST_CASE_METHOD(BankRide, "A horse that jumps down a slope lands with its driver and is not thrown out of it",
-                 "[mounts][bank][airborne-ride][req:general/close-enough:R2][req:features/movement:E2]")
-{
-    auto& driver = MountWithPassenger();
-    auto& passenger = benGame.playback;
-    driver = {hall, 18168, -46750, -24};
-    Frame(8);
-    // native-mounts-bank, W1: the horse leaves a rock and comes down on the bank.
-    passenger.slopes.insert(bay.actor);
-    driver.grounded = false;
-    const auto ride = [&](float aHeight) {
-        driver.x += 9;
-        driver.z = aHeight;
-        now += 15;
-        Frame();
-    };
-    for (const float height : {-29.f, -44.f, -66.f, -93.f})
-        ride(height);
-    REQUIRE_FALSE(passenger.positions.at(bay.actor).grounded);
-    driver.grounded = true;
-    for (int i = 0; i < 8; ++i)
-        ride(-124.f);
-    CHECK(passenger.throws.empty());
-    CHECK(passenger.positions.at(bay.actor) == cyGame.playback.positions.at(bay.actor));
-    CHECK(passenger.positions.at(bay.actor).grounded);
-}
-
 TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",
                  "[mounts][bank][req:features/movement:E3][req:features/mounts:R2]")
 {

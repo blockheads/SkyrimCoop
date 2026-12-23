@@ -485,7 +485,7 @@ Vanilla does the same when a player walks off the arrest.
   `BGSRelationship::RELATIONSHIP_LEVEL`), and 4 (acquaintance) makes no record and removes an existing one
   (`0x1403A4CD0`, `0x1403A4D0A`). 54759 maps its rank first through 24074 (`0x140A029ED`), which looks it up in the
   table at `0x14209A548` (4, 3, 2, 1, 0, -1, -2, -3, -4) and answers the index, 4 for a rank not listed. A story rank
-  the guest's game applies itself goes through the same mapping (`RelationshipLevel`, `Code/sync/party/rules`):
+  the guest's game applies itself goes through the same mapping (`4 - count`, `Code/adapters/Scripts/Rewards.cpp`):
   passed as it was, a wedding's rank 4 was level 4 and did nothing (20261220-055326-marriage-is-the-partys). *Read
   2026-12-20 from the unpacked executable's disassembly. Not journaled: IDA closed.*
 - **Stolen items a quest holds are passed over.** 16120 skips an extra list with no owner (`0x14023B31E`) or with a

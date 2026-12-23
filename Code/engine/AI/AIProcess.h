@@ -1,7 +1,5 @@
 #pragma once
 
-#include <array>
-
 #include <Actor.h>
 #include <Primitives.h>
 
@@ -95,8 +93,6 @@ struct HighProcessData
 
     // SetHeadtrackTarget (39783): a slot's target, none clears it.
     void SetHeadTrackTarget(HeadTrackType aType, TESObjectREFR* apTarget) noexcept;
-    // Every slot's target as a form id, 0 for none.
-    [[nodiscard]] std::array<uint32_t, kHeadTrackTypes> GetHeadTrackTargets() const noexcept;
 
     uint8_t pad0[0x1C];
     // Seconds before each pool regenerates again (ActorProcess::GetActorValueRegenDelay 39534).

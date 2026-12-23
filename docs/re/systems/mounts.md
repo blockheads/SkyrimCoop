@@ -268,7 +268,8 @@ to whatever its feet found. Measured in `native-mounts-bank` (`20261222-114844`,
 
 Now the copy is placed and also takes Skyrim's step in the air. It leaves the ground with its driver, leans as the
 driver's did (-5.7 against -4.3) and lands by itself. The horse was not thrown in any of nine rides. What we had built
-against the throw is gone: this game's ground under the capsule, and a placement for a copy that bounced.
+against the throw is gone: this game's ground under the capsule, and a placement for a copy that bounced. The step is an
+adapter's, so its test is W1 of `native-mounts-bank`. The fake steps every goal it gets.
 
 The reference still keeps the driver's height in the air. A copy held on the rock for a few frames, because its driver's
 jump started a new path, does stand on the ground there, and 43690 then lowers it by up to 35 units.

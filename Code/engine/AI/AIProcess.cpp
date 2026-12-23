@@ -40,12 +40,3 @@ void HighProcessData::SetHeadTrackTarget(HeadTrackType aType, TESObjectREFR* apT
     ENGINE_FUNCTION(s_setHeadTrackTarget, 39783);
     s_setHeadTrackTarget(this, aType, apTarget);
 }
-
-std::array<uint32_t, HighProcessData::kHeadTrackTypes> HighProcessData::GetHeadTrackTargets() const noexcept
-{
-    std::array<uint32_t, kHeadTrackTypes> targets{};
-    for (uint32_t i = 0; i < kHeadTrackTypes; ++i)
-        if (const TESObjectREFR* pTarget = headTracked[i] ? TESObjectREFR::GetByHandle(headTrackTarget[i]) : nullptr)
-            targets[i] = pTarget->formID;
-    return targets;
-}
