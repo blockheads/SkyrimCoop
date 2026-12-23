@@ -331,7 +331,7 @@ class TrapEvidence(unittest.TestCase):
         self.assertEqual(result["samples"], [100, 99.2, 98.4, 98.3])
         self.assertEqual(result["guest"], ["7:hit"])
         self.assertEqual(result["struck"]["host"], ["14 by 0"])
-        ctx.reach.assert_called_once_with("client", "FDA6B", 35, False)
+        ctx.steer_to.assert_called_once_with("client", "FDA6B", 35)
         ctx.use.assert_called_once_with("", "trap_lever")
         self.assertEqual(ctx.engine_events.call_count, 4)
 

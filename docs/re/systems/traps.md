@@ -72,6 +72,18 @@ pair). Journal `docs/re/journal/1.7.104/agent-green-suite.tsv`.
   copy is ignored by design (`MagicCallbacks::Landing`, world on another player), and the guest's game, which
   should judge it (own game first R3), has no blast. The fire plate in the same run burned each player on its own game.
 
+- The gas times itself (script, 2026-12-23): a press opens it for 15 s, and a press meanwhile does nothing. While it is
+  on, whoever stands in it without the effect gets a blast: 15 health a second for 3 s, 45 in all, then the next one.
+  A blast raises its hit event on whoever it finds, and hurts nobody when its ray is blocked (43852, "Explosions"
+  below): the victim's game counts two hits for a blast that poisons, one for a blocked one. A player who came to the
+  plate 14.6 s after the first press got two blocked blasts and no gas after them. So the next round waits until the gas
+  is off.
+- What blocks it is the floor, not a copy: the normal of every blocked blast measured pointed down, so its ray started
+  24 units under the player's feet. Skyrim alone does it too (one player, no mod: the first blast of 3 of 10 rounds).
+  The script places the next blast about half a second later, and in a round that begins with the gas off one of those
+  poisoned the player every time.
+- A player who waits where the other player's copy stands is pushed as long as both are there, by up to 50 units.
+
 ### The blast on every game (2026-12-20)
 
 - 13723's handle cannot say whether the explosion was made: the EXPL branch writes `g_invalidRefHandle` on success
@@ -200,6 +212,14 @@ guest's copy and on the host's own player alike, each missed some runs. Walked i
 (`warehouse_traps_hurt_both`), the mace meets the guest near the bottom of its arc and hit in both runs. A guest hit
 twice where the host's own player is hit once (inferred, not traced): its contacts are its own game's, and the hit's
 push reaches its player a round trip late, so the return swing meets it still standing.
+
+Where the player stands across the swing decides the hit (traced on the guest, 2026-12-23). The mace's head swings the
+same way every time, along x = 1538, and passes the player at about 310 units a second.
+
+- Walked there along the navmesh (10 rounds): the way passes beside the mace, so the player stood 38 to 43 units off that
+  plane and was grazed, then pushed out to 47 to 50. All ten hit. The one missed round of the scenario was not traced;
+  its player ended 48 units off, never hit, so that the mace passed it by is inferred.
+- Run there in a straight line (6 rounds): within 3 units of the plane, standing before the mace comes. All six hit.
 
 ## Darts carry their damage (read in IDA and measured, 2026-11-23)
 
