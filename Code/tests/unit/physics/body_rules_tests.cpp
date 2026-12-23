@@ -84,10 +84,11 @@ TEST_CASE("The host sends a keyframed item's place once for each move a script m
 
 TEST_CASE("A script's keyframe holds across a move's new 3D only while that 3D is keyframed", "[physics][placed]")
 {
-    CHECK(KeepsKeyframe(4, true));
-    CHECK_FALSE(KeepsKeyframe(4, false));
-    CHECK_FALSE(KeepsKeyframe(1, true));
-    CHECK_FALSE(KeepsKeyframe(0, true));
+    CHECK(KeepsKeyframe(4, true, true));
+    CHECK(KeepsKeyframe(4, false, false));
+    CHECK_FALSE(KeepsKeyframe(4, true, false));
+    CHECK_FALSE(KeepsKeyframe(1, true, true));
+    CHECK_FALSE(KeepsKeyframe(1, false, false));
 }
 
 TEST_CASE("A stranded item returns to its start and is freed there once its ground is loaded",

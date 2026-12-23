@@ -47,9 +47,9 @@ std::optional<KeyframedPose> PlaceToSend(const BodySetting& aSent, bool aTracked
     return aHere;
 }
 
-bool KeepsKeyframe(uint32_t aMotion, bool aKeyframedNow)
+bool KeepsKeyframe(uint32_t aMotion, bool aHas3D, bool aKeyframedNow)
 {
-    return aMotion == 4 && aKeyframedNow;
+    return aMotion == 4 && (!aHas3D || aKeyframedNow);
 }
 
 bool PlaceHere(const BodySetting& aSetting, const std::optional<KeyframedPose>& aHere)
