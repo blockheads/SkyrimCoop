@@ -1420,14 +1420,11 @@ def _called(name, args):
     return _line("verb", {"name": name, "args": args})
 
 
-CHECKING_VERBS = ("pick_lock", "storm_call")
-
-
 def _is_expect(entry):
     """A check, kept even when it failed (a failing expect is the bug): the tool, a verb that checks what it did
     (pick_lock), or an expect* verb through `verb`."""
     name = entry["args"].get("name", "") if entry["tool"] == "verb" else entry["tool"]
-    return name.startswith("expect") or name in CHECKING_VERBS
+    return name.startswith("expect") or name == "pick_lock"
 
 
 def _replayed(entry):
