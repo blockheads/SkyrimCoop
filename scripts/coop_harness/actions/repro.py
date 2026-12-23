@@ -985,68 +985,48 @@ class ReproActions:
         players and the guest record show value [n] of it, within `seconds`), "trespass" (each player trespasses in its
         own game as the host's does there, both `value` if given, within `seconds`: the cell's flags, owner and friendship
         it read)."""
-        if check == "faces":
-            return ctx.expect_faces(name, of, game, within, seconds)
-        if check == "items":
-            return expectations.items(ctx, name, seconds)
-        if check == "object":
-            return expectations.object_graph(ctx, name, field, value, seconds)
-        if check == "trespass":
-            return expectations.trespass(ctx, value, seconds)
-        if check == "bounty":
-            return expectations.bounty(ctx, name, value[0], seconds)
-        if check == "stolen":
-            return expectations.stolen(ctx, name, game, of, (value or [1])[0], seconds)
-        if check == "party_tag":
-            return expectations.party_tag(ctx, name, seconds)
-        if check == "party_carry":
-            return expectations.party_carry(ctx, name, (value or [0])[0], seconds)
-        if check == "wears":
-            return expectations.wears(ctx, name, of, value, seconds)
-        if check == "eye":
-            return expectations.eye(ctx, name, value, seconds)
-        if check == "weather":
-            return until(ctx, "[guest] holds the weather the host gives its region", ctx.weather_given,
-                         lambda row: recorded.weather(row, shown=value), seconds or 10)
+        simple = {
+            "faces": lambda: ctx.expect_faces(name, of, game, within, seconds),
+            "items": lambda: expectations.items(ctx, name, seconds),
+            "object": lambda: expectations.object_graph(ctx, name, field, value, seconds),
+            "trespass": lambda: expectations.trespass(ctx, value, seconds),
+            "bounty": lambda: expectations.bounty(ctx, name, value[0], seconds),
+            "stolen": lambda: expectations.stolen(ctx, name, game, of, (value or [1])[0], seconds),
+            "party_tag": lambda: expectations.party_tag(ctx, name, seconds),
+            "party_carry": lambda: expectations.party_carry(ctx, name, (value or [0])[0], seconds),
+            "wears": lambda: expectations.wears(ctx, name, of, value, seconds),
+            "eye": lambda: expectations.eye(ctx, name, value, seconds),
+            "weather": lambda: until(ctx, "[guest] holds the weather the host gives its region", ctx.weather_given,
+                                     lambda row: recorded.weather(row, shown=value), seconds or 10),
+            "weather_fade": lambda: expectations.weather_fade(ctx, game, value, seconds),
+            "actor": lambda: ctx.expect_actor(name, field, game, value, seconds),
+            "stays": lambda: ctx.expect_actor(name, field, game, value, seconds, stays=True),
+            "stands": lambda: ctx.expect_stands(name, game, seconds),  # on its feet, its ragdoll out of the world
+            "skeleton": lambda: ctx.expect_skeleton(name, game, within, seconds),  # where the actor is
+            "crosshair": lambda: ctx.expect_crosshair(name, game, seconds or 2.0),
+            "player": lambda: ctx.expect_player(field, game, value, seconds, within),  # a field of player_state
+            "kept": lambda: ctx.expect_kept(field, value, seconds),  # a field of the host's record of the guest
+            "graph": lambda: expectations.graph(ctx, name, within, field, value, seconds),
+            "guest_npcs": lambda: ctx.expect_no_guest_npcs(seconds),
+            "props": lambda: ctx.expect_props(value or 1, seconds or 10.0),
+            "agree": lambda: expectations.agreement(ctx, name),
+            "stage": lambda: expectations.stage(ctx, name, float(value[0]), seconds),
+        }
+        if check in simple:
+            return simple[check]()
         if check == "weather_fading":
             previous = int(str(value[0]), 16) if value else None
             return verify(ctx, "[guest] weather is fading", ctx.weather_given(),
                           lambda row: recorded.weather(row, fading=True, previous=previous))
-        if check == "weather_fade":
-            return expectations.weather_fade(ctx, game, value, seconds)
-        if check == "actor":
-            return ctx.expect_actor(name, field, game, value, seconds)
-        if check == "stands":  # `name`'s body in `game` (or each) stands on its feet, its ragdoll out of the world
-            return ctx.expect_stands(name, game, seconds)
-        if check == "skeleton":  # `name`'s skeleton in `game` (or each) is where the actor is, read for `seconds`
-            return ctx.expect_skeleton(name, game, within, seconds)
-        if check == "crosshair":
-            return ctx.expect_crosshair(name, game, seconds or 2.0)
-        if check == "stays":
-            return ctx.expect_actor(name, field, game, value, seconds, stays=True)
-        if check == "player":  # `game`'s (or each) player_state `field` (favorite_spells, damage, ...) equals `value`
-            return ctx.expect_player(field, game, value, seconds, within)
-        if check == "kept":  # the host's kept record of the guest: `field` (own.favorite_items, ...) equals `value`
-            return ctx.expect_kept(field, value, seconds)
         if check == "stream":
             seconds = seconds or 60.0
             result = ctx.graph_stream_check(seconds)
             owner = ctx.resolve(name, "host") if name else None
             verify(ctx, f"{name}: graph stream", result, lambda row: recorded.stream(row, owner, value or 1, seconds))
             return {"copies": len(result["compared"]), "least": min(result["compared"].values(), default=0)}
-        if check == "graph":
-            return expectations.graph(ctx, name, within, field, value, seconds)
         if check == "dialogue":
             verify(ctx, "the menus agree in a conversation", ctx.check_dialogue_trace(), lambda issues: issues)
             return {"agree": True}
-        if check == "guest_npcs":
-            return ctx.expect_no_guest_npcs(seconds)
-        if check == "props":
-            return ctx.expect_props(value or 1, seconds or 10.0)
-        if check == "agree":
-            return expectations.agreement(ctx, name)
-        if check == "stage":
-            return expectations.stage(ctx, name, float(value[0]), seconds)
         screen = "guest" if game in ("guest", "client") else "host"
         if check == "steady":
             snaps = getattr(ctx, "REPRO_SNAPS", {}).get((name, screen))
@@ -1295,7 +1275,6 @@ def facing_off(here, heading, there):
     return abs((math.degrees(bearing - heading) + 180) % 360 - 180)
 
 
-# Recorded tool -> its scenario line; None: not part of the test (looking, the duo, the recorder).
 _INSTANCE = {**INSTANCE, "client": "client", "": ""}
 
 
@@ -1311,40 +1290,47 @@ def _lines(say):
     return [int(line) if str(line).isdigit() else line for line in say]
 
 
+# Recorded tool -> its scenario line, for the tools that always leave one.
+_LINES = {
+    "scene": lambda game, args: f"ctx.scene(save={args.get('save') or None!r}, at={args.get('at') or None!r}, pin={args.get('pin', True)!r})",
+    "find": lambda game, args: f"ctx.find({args['name']!r}, {args.get('handle') or None!r})",
+    "go_to": lambda game, args: f"ctx.go_to({game}, {args['target']!r}, {args.get('within', 100.0)!r}, {args.get('straight', False)!r}, {args.get('by_input', False)!r})",
+    "talk": lambda game, args: f"ctx.talk({game}, {args['target']!r}, {_lines(args.get('say') or [])!r})",
+    "use": lambda game, args: f"ctx.use({game}, {args['target']!r})",
+    "take": lambda game, args: f"ctx.take({game}, {args['target']!r})",
+    "pick_lock": lambda game, args: f"ctx.pick_lock({game}, {args['target']!r})",
+    "pickpocket": lambda game, args: f"ctx.pickpocket({game}, {args['target']!r}, {args['item']!r}, {args.get('caught', False)!r})",
+    "fight": lambda game, args: f"ctx.fight({game}, {args['target']!r}, {args.get('hits', 30)!r}, {args.get('until_dead', True)!r})",
+    "world_freeze": lambda game, args: f"ctx.freeze_world({args.get('frozen', True)!r})",
+    "step": lambda game, args: f"ctx.step_world({args.get('frames', 1)!r})",
+    "stage": lambda game, args: f"ctx.stage({args['spec']!r})",
+    "name_handle": lambda game, args: f"ctx.name_handle({args['name']!r}, {{'host': {args.get('host', 0)!r}, 'guest': {args.get('guest', 0)!r}}})",
+    "needs_save": lambda game, args: f"ctx.needs_save({args['save']!r})",
+    "act": lambda game, args: f"ctx.act({game}, {args['spec']!r})",
+    "press": lambda game, args: f"ctx.hold_key({game}, {args['key']!r}, {args.get('seconds', 0.1)!r})",
+    "mouse": lambda game, args: f"ctx.mouse_on({game}, {args.get('action', 'click')!r}, {args.get('button', 1)!r})",
+    "drop": lambda game, args: f"ctx.drop_item({args['game']!r}, {args['item']!r}, {args['name']!r})",
+    "wait_rest": lambda game, args: f"ctx.wait_rest({args['name']!r}, {args.get('game', 'host')!r})",
+    "arrives_with_party": lambda game, args: f"ctx.arrives_with_party({game}, {args.get('within', 3000.0)!r})",
+    "travel": lambda game, args: f"ctx.go_far({game}, {args['command']!r})",
+    "solo_move": lambda game, args: f"ctx.solo_move({game}, {args['x']!r}, {args['y']!r})",
+    "leave_dialogue": lambda game, args: "ctx.close_dialogues()",
+    "equip": lambda game, args: f"ctx.equip_weapon({game}, {int(args.get('item') or '0', 16)!r})",
+    "menu": lambda game, args: f"ctx.menu({game}, {args['name']!r}, {args.get('show', True)!r})",
+    "checkpoint": lambda game, args: f"ctx.checkpoint({args.get('name', 'mcp-checkpoint')!r})",
+    "retry": lambda game, args: f"ctx.retry({args.get('name') or None!r})",
+}
+
+
 def _line(tool, args):
+    """The scenario line of a recorded call. None: not part of the test (looking, the duo, the recorder)."""
     game = repr(_INSTANCE.get(args.get("game", "host"), ""))
     # Export old recorded menu requests through the same player input as the menu tool.
     if tool == "harness" and args["request"].get("cmd") == "menu":
         tool, args = "menu", args["request"]
+    if tool in _LINES:
+        return _LINES[tool](game, args)
     match tool:
-        case "scene":
-            return f"ctx.scene(save={args.get('save') or None!r}, at={args.get('at') or None!r}, pin={args.get('pin', True)!r})"
-        case "find":
-            return f"ctx.find({args['name']!r}, {args.get('handle') or None!r})"
-        case "go_to":
-            return f"ctx.go_to({game}, {args['target']!r}, {args.get('within', 100.0)!r}, {args.get('straight', False)!r}, {args.get('by_input', False)!r})"
-        case "talk":
-            return f"ctx.talk({game}, {args['target']!r}, {_lines(args.get('say') or [])!r})"
-        case "use":
-            return f"ctx.use({game}, {args['target']!r})"
-        case "take":
-            return f"ctx.take({game}, {args['target']!r})"
-        case "pick_lock":
-            return f"ctx.pick_lock({game}, {args['target']!r})"
-        case "pickpocket":
-            return f"ctx.pickpocket({game}, {args['target']!r}, {args['item']!r}, {args.get('caught', False)!r})"
-        case "fight":
-            return f"ctx.fight({game}, {args['target']!r}, {args.get('hits', 30)!r}, {args.get('until_dead', True)!r})"
-        case "world_freeze":
-            return f"ctx.freeze_world({args.get('frozen', True)!r})"
-        case "step":
-            return f"ctx.step_world({args.get('frames', 1)!r})"
-        case "stage":
-            return f"ctx.stage({args['spec']!r})"
-        case "name_handle":
-            return f"ctx.name_handle({args['name']!r}, {{'host': {args.get('host', 0)!r}, 'guest': {args.get('guest', 0)!r}}})"
-        case "needs_save":
-            return f"ctx.needs_save({args['save']!r})"
         case "console":
             if re.match(r"(\S+\.)?(get|is)\w*\b", args["line"], re.I):  # a read: looking, not part of the test
                 return None
@@ -1353,38 +1339,12 @@ def _line(tool, args):
             if args["request"].get("cmd") in _READS:
                 return None
             return f"ctx.player_command({game}, {args['request']!r})"
-        case "act":
-            return f"ctx.act({game}, {args['spec']!r})"
-        case "press":
-            return f"ctx.hold_key({game}, {args['key']!r}, {args.get('seconds', 0.1)!r})"
-        case "mouse":
-            return f"ctx.mouse_on({game}, {args.get('action', 'click')!r}, {args.get('button', 1)!r})"
         case "expect":
             extra = "".join(f", {key}={args[key]!r}" for key in ("within", "game", "value", "of", "field", "seconds") if args.get(key) not in (None, ""))
             return f"ctx.expect({args['name']!r}, {args['check']!r}{extra})"
-        case "drop":
-            return f"ctx.drop_item({args['game']!r}, {args['item']!r}, {args['name']!r})"
-        case "wait_rest":
-            return f"ctx.wait_rest({args['name']!r}, {args.get('game', 'host')!r})"
-        case "arrives_with_party":
-            return f"ctx.arrives_with_party({game}, {args.get('within', 3000.0)!r})"
-        case "travel":
-            return f"ctx.go_far({game}, {args['command']!r})"
-        case "solo_move":
-            return f"ctx.solo_move({game}, {args['x']!r}, {args['y']!r})"
-        case "leave_dialogue":
-            return "ctx.close_dialogues()"
-        case "equip":
-            return f"ctx.equip_weapon({game}, {int(args.get('item') or '0', 16)!r})"
         case "kill_move_exchange":
             first = f", {_INSTANCE.get(args['first'], '')!r}" if args.get("first") else ""
             return f"ctx.kill_move_exchange({{g: ctx.other_player(ctx.actors_on(g)) for g in ('', 'client')}}{first})"
-        case "menu":
-            return f"ctx.menu({game}, {args['name']!r}, {args.get('show', True)!r})"
-        case "checkpoint":
-            return f"ctx.checkpoint({args.get('name', 'mcp-checkpoint')!r})"
-        case "retry":
-            return f"ctx.retry({args.get('name') or None!r})"
         case "verb":
             if args["name"] in READ_VERBS:
                 return None
