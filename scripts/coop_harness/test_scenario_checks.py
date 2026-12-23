@@ -220,7 +220,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
         crime.spawn_npc(ctx, 0x13479, spawned, at=None)
         self.assertEqual(ctx.console_on.call_args_list[0].args, ("", "player.placeatme 13479 1"))
 
-        # Check the guest's placement bearing (45 deg, not 20 deg) via an early sentinel after placement.
+        # Check the guest's placement bearing (80 deg, not 45 deg) via an early sentinel after placement.
         t_ctx = Mock()
         # The host east of Orgnar: north was blocked.
         t_ctx.local_player.return_value = {"local_actors": {"999": {"session_id": 1}}, "position": [100, 0, 0]}
@@ -231,8 +231,8 @@ class TestAuditScenarioFixes(unittest.TestCase):
             with self.assertRaises(TestFailure):
                 crime.isolate_guest(t_ctx, [])
         client_places = [c for c in t_ctx.place_before.call_args_list if c.args[0] == "client"]
-        # The guest 45 deg on from the host's side, not from a fixed north: a north fallback near the host bumps it.
-        self.assertEqual(client_places[0].kwargs.get("bearing"), 135)
+        # The guest 80 deg on from the host's side, not from a fixed north: a north fallback near the host bumps it.
+        self.assertEqual(client_places[0].kwargs.get("bearing"), 170)
         # Orgnar turns to where the host stands (east), not to a fixed north a blocked bearing misses.
         self.assertIn(("", "999.setangle z 90.0"), [c.args for c in t_ctx.console_on.call_args_list])
 

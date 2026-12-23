@@ -429,8 +429,8 @@ def isolate_guest(ctx, spawned):
     first = spawn_npc(ctx, ORGNAR, spawned)
     ctx.place_before("", first, 100, bearing=0)
     bearing = face_guest(ctx, first, "")
-    # At 20 degrees the players bump. At 45 they stand ~86 units apart, both in sight.
-    ctx.place_before("client", npc_copy(ctx, first), 120, bearing=round(bearing + 45) % 360)
+    # 142 units from the host if Orgnar stands still: he can shift between the two placements. He sees 95 degrees aside.
+    ctx.place_before("client", npc_copy(ctx, first), 120, bearing=round(bearing + 80) % 360)
     until(ctx, "the players stand apart, out of bump range", lambda: positions(ctx), rules.apart, 5, setup=True)
     detection(ctx, "Orgnar sees the host", first, 0x14)
     steal_gold(ctx, "")
