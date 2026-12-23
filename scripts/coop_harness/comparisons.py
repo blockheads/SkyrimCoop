@@ -154,8 +154,8 @@ def simulated(ref):
 
 
 def loose_object(ref):
-    """A placed item lying in the world (its first body dynamic): where it lies is each game's own unless a player
-    carried it, which the physics scenarios check themselves (piece-f-plan.md, F2). Not plants, doors or activators."""
+    """A placed item lying in the world, its first body dynamic: its place is compared by far_apart alone. Not plants,
+    doors or activators."""
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
@@ -256,7 +256,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
     moved the body, so it is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes'
     pose. at_rest: asleep on both games, a body may lie REST_APART and turn REST_TURN apart."""
     differences = {}
-    loose = loose_object(host) and loose_object(guest) or taken(host, guest)
+    loose = loose_object(host) and loose_object(guest) and not far_apart(host, guest) or taken(host, guest)
     kind, base = FORM_TYPE_NAMES.get(host.get("type")), host.get("base")
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)

@@ -502,8 +502,8 @@ class PhysicsActions:
     def look_again(ctx, world, seconds=12):
         """check_world's differences left once a player stands by each object that is only drawn apart (drawn_apart): a
         game whose player was far puts it there. Any other difference, or more than LOOKS of these, stays as it is.
-        No node is skipped for moving, so one hanging still never passes for one that swings. `seconds`: longer than a
-        timed trap's turn."""
+        No node is skipped for moving, and IDLE_SAMPLES readings in a row must agree: one hanging still agrees for an
+        instant when the other game's swings past it. `seconds`: longer than a timed trap's turn."""
         refs = {label: int(label.split()[0], 16) for label in world if not label.startswith("created")}
         if len(refs) != len(world) or len(world) > LOOKS:
             return world
@@ -518,10 +518,14 @@ class PhysicsActions:
             if far:
                 for game in far:
                     ctx.put_player(game, f"{ref:X}", 150.0)
-                end = time.monotonic() + seconds
-                while fields and time.monotonic() < end:
+                end, agreed = time.monotonic() + seconds, 0
+                while agreed < IDLE_SAMPLES and time.monotonic() < end:
                     now = reference_differences(*read(ref))
-                    fields = {field: now[field] for field in world[label] if field in now}
+                    apart = {field: now[field] for field in world[label] if field in now}
+                    agreed, fields = (0, apart) if apart else (agreed + 1, fields)
+                    time.sleep(IDLE_INTERVAL)
+                if agreed == IDLE_SAMPLES:
+                    fields = {}
             sample(ctx, "an object drawn apart, looked at again", dict(label=label, far=[game or "host" for game in far],
                                                                        before=world[label], after=fields))
             if fields:

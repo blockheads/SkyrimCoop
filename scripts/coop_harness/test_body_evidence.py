@@ -1,6 +1,7 @@
 """Small, replayable samples of loose bodies, ragdolls and shared references."""
 import contextlib
 import io
+import itertools
 import json
 import math
 from pathlib import Path
@@ -536,7 +537,8 @@ class SharedWorld(unittest.TestCase):
         ctx.my_position.side_effect = lambda game: [0, 0, 266] if beside[game] else [4000, 0, 266]
         ctx.put_player.side_effect = lambda game, at, gap: beside.update({game: True})
         world = world or {"FDA6B (ACTI 1A4BB)": dict(pose="Plate at 266 vs 263")}
-        return ctx, world, actions.PhysicsActions.look_again(ctx, world, seconds=0.05)
+        with patch.object(actions.time, "sleep"):
+            return ctx, world, actions.PhysicsActions.look_again(ctx, world, seconds=0.05)
 
     def test_an_object_drawn_apart_out_of_sight_is_read_again_beside_the_player(self):
         ctx, _, left = self.look(guest=lambda beside: 266 if beside else 263)
@@ -553,13 +555,14 @@ class SharedWorld(unittest.TestCase):
 
     def test_a_trap_hanging_still_beside_the_player_is_not_excused_by_the_other_games_swing(self):
         ctx, world, _ = self.look(guest=lambda beside: 263)
-        swing = iter(range(270, 1000000, 7))
+        swing = itertools.cycle((256, 263, 263, 270, 277, 270))  # past the still one, and two readings long
         host = lambda: dict(ctx.world_state("client", [0xFDA6B])[0xFDA6B])
         read = ctx.world_state.side_effect
         ctx.world_state.side_effect = lambda game, refs: read(game, refs) if game else {
             0xFDA6B: {**host(), "pose": {"Plate": dict(position=[0, 0, next(swing)], rotate=[1, 0, 0, 0, 1, 0, 0, 0, 1])}}}
         ctx.my_position.side_effect = lambda game: [4000, 0, 266]
-        self.assertEqual(set(actions.PhysicsActions.look_again(ctx, world, seconds=0.05)), set(world))
+        with patch.object(actions.time, "sleep"):
+            self.assertEqual(set(actions.PhysicsActions.look_again(ctx, world, seconds=0.05)), set(world))
 
     def test_only_a_few_objects_drawn_apart_and_nothing_else_are_looked_at_again(self):
         pose = dict(pose="apart")
