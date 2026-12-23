@@ -80,6 +80,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::vector<float> throws;
     // Where Skyrim's foot placement puts a standing body this frame (43690).
     std::map<SubjectId, float> footPlacement;
+    std::set<SubjectId> outOfView; // Skyrim places no feet on these (41447)
     void PlaceFeet(Location& aAt, const DriveTarget* apGoal, SubjectId aActor);
     // Every write of a place passes 19790, also those of 43690.
     void WriteHeight(SubjectId aActor, Location& aAt, float aHeight, const DriveTarget* apGoal);

@@ -29,7 +29,7 @@ struct ActorCallbacks
     UpdateCopy package{};
     bool (*refusePackage)(const Actor*, const ActorPackage*, const TESPackage*){};
     MoveCopy move{};
-    bool (*placeRidden)(Actor*, const NiPoint3&){};
+    bool (*holdHeight)(Actor*, const NiPoint3&){};
     void (*feetPlaced)(Actor*, float aFrom){};
     bool (*refuseModel)(TESObjectREFR*){};
     void (*loaded)(uint32_t){};

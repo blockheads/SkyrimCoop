@@ -28,6 +28,15 @@ TEST_CASE("A stepped copy keeps small height differences off the capsule",
     CHECK(StandingHeight(At(0.5f, 0, 99), goal) == 99);
 }
 
+TEST_CASE("Skyrim's last write of a body's height is its feet's only for a walker in view",
+          "[physics][copy-step][req:features/movement:E3]")
+{
+    CHECK_FALSE(HeldAtWrite(DriveKind::Walk, true));
+    CHECK(HeldAtWrite(DriveKind::Walk, false));
+    CHECK(HeldAtWrite(DriveKind::Ride, true));
+    CHECK(HeldAtWrite(DriveKind::StoppedRide, false));
+}
+
 TEST_CASE("A copy's own feet decide its height on a slope at any frame rate",
           "[physics][copy-step][req:features/movement:E9]")
 {
