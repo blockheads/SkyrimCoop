@@ -1805,6 +1805,16 @@ TEST_CASE_METHOD(ObjectGames, "The host's log names each console line it did not
     Frame(2);
     CHECK(std::ranges::is_permutation(home.refused, std::vector{nowhere, missing, stale}));
     CHECK(home.spawned.empty());
+
+    // A line whose player is gone before the host gets to it.
+    const WorldCommand last{second, WorldOp::Place, 0x64b33};
+    sender.Send(MessageFrom<RequestWorldCommand>(last));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    host.UpdateAt(++now);
+    host.Leave(ben);
+    Frame(2);
+    CHECK(std::ranges::find(home.refused, last) != home.refused.end());
     CHECK(a.twins.empty());
 }
 
