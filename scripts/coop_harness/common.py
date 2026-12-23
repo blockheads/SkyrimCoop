@@ -461,7 +461,6 @@ HORSE = "00109E3D"
 HORSE_RACE = 0x131FD  # HorseRace (Skyrim.esm)
 PLAYER_FACTION = 0xDB1  # PlayerFaction: the party owns what it buys
 PLAYER_HORSE_FACTION = 0x68D78  # a bought horse is a member, rank 1
-ACTIVATE_KEY = 0x12
 COOKING_SPIT = 0x101973
 IN_FURNITURE = 3
 UNRELENTING_FORCE = 0x13E07
@@ -519,7 +518,7 @@ STORM_CALL_BOLT = 0xE4CB5
 WORLD_FIELDS = ("base", "cell", "flags", "position", "rotation", "scale", "has_3d", "hidden", "position_3d",
                 "lock", "open_state", "owner", "items", "changes", "pose", "collision", "graph", "effects")
 WORLD_TOLERANCES = {"position": 1.0, "position_3d": 1.0, "rotation": 0.01, "scale": 0.001}
-POSE_TOLERANCE, ROTATE_TOLERANCE, BODY_TOLERANCE, BODY_TURN_TOLERANCE = 1.0, 0.01, 2.0, 0.02
+NODE_TOLERANCE, ROTATE_TOLERANCE, BODY_TOLERANCE, BODY_TURN_TOLERANCE = 1.0, 0.01, 2.0, 0.02
 # A simulated body no game moved this session: where it lies within this, any turn, no node pose (each game settles it
 # itself after a load). The Bannered Mare's 247 lay 1.49 units apart at most, the plant C9FE7 2.2 (physics.md).
 UNMOVED_TOLERANCE = 4.0
@@ -615,7 +614,7 @@ PLAYER_VALUES = ("health", "magicka", "stamina")
 POSITION_TOLERANCE = 50.0
 ANGLE_TOLERANCE = 0.35
 VALUE_TOLERANCE = 1.0
-POSE_TOLERANCE = 20.0
+STANCE_TOLERANCE = 20.0  # how an actor's body stands, off the floor and tall
 FLOAT_TOLERANCE = 15.0
 RAISED_PELVIS = 85.0
 LOW_PELVIS = 40.0

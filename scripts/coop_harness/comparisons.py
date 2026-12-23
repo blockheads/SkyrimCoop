@@ -37,11 +37,12 @@ from .common import (
     LOOSE_ITEM_TYPES,
     LOOSE_PLACE_FIELDS,
     LOW_PELVIS,
-    POSE_TOLERANCE,
+    NODE_TOLERANCE,
     POSITION_TOLERANCE,
     RAISED_PELVIS,
     ROTATE_TOLERANCE,
     SCENERY_SCRIPTS,
+    STANCE_TOLERANCE,
     UNMOVED_TOLERANCE,
     VALUE_TOLERANCE,
     LOOPING_BANNER_BASES,
@@ -77,7 +78,7 @@ def show_value(field, value):
 
 
 def pose_moved(a, b, name):
-    return not near(a[name]["position"], b[name]["position"], POSE_TOLERANCE) or not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE)
+    return not near(a[name]["position"], b[name]["position"], NODE_TOLERANCE) or not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE)
 
 
 REST_APART, REST_TURN = 2.0, math.radians(10)  # asleep on both games: not seen (a ladle 6-7° apart)
@@ -104,7 +105,7 @@ def rested(host, guest):
             and b is not None and near(a["position"], b["position"], REST_APART))
 
 
-def pose_difference(a, b, a_again=(), b_again=(), turn=None):
+def pose_difference(a, b, a_again=(), b_again=(), turn=None, tolerance=NODE_TOLERANCE):
     """The nodes of two poses ({name: {position, rotate}}) that are not where the other game's are. With each pose
     sampled again, a node that moved between one game's samples animates on its own (an idle loop, which the engine
     also stops off-camera) and is skipped."""
@@ -119,7 +120,7 @@ def pose_difference(a, b, a_again=(), b_again=(), turn=None):
             continue
         if name not in a or name not in b:
             moved.append(f"{name} {'host only' if name in a else 'client only'}")
-        elif not near(a[name]["position"], b[name]["position"], POSE_TOLERANCE):
+        elif not near(a[name]["position"], b[name]["position"], tolerance):
             moved.append(f"{name} at {show_value('position', a[name]['position'])} vs {show_value('position', b[name]['position'])}")
         elif (not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE) if turn is None
               else matrix_turn(a[name]["rotate"], b[name]["rotate"]) > turn):
@@ -256,7 +257,8 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
             if settled or kind in ("FLOR", "TREE", "EXPL") or (kind == "MSTT" and base in LOOPING_BANNER_BASES) \
                     or not any(ref.get(k) for ref in (host, guest) for k in ("changes", "graph")):
                 continue
-            if text := pose_difference(a, b, *again, turn=REST_TURN if at_rest else None):
+            if text := pose_difference(a, b, *again, turn=REST_TURN if at_rest else None,
+                                       tolerance=REST_APART if at_rest else NODE_TOLERANCE):  # on its body
                 differences[field] = text + awake_states(host, guest)
             continue
         if field == "collision":
@@ -583,7 +585,7 @@ def compare_field(field, owner, copy, owner_snapshot):
         if field in ("pose.floor", "pose.skipped") or owner is None or copy is None:
             return None  # what it stands on and what the ray passed, or no reading (no 3D, no floor found)
         gap = abs(owner - copy)
-        return None if gap <= POSE_TOLERANCE else f"{gap:.0f} units apart (how its body stands)"
+        return None if gap <= STANCE_TOLERANCE else f"{gap:.0f} units apart (how its body stands)"
     if field == "placement.position":
         gap = distance(owner, copy)
         return None if gap <= POSITION_TOLERANCE else f"{gap:.0f} units apart"

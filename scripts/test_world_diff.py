@@ -1,8 +1,12 @@
 """The duo's comparison must catch state differences without mistaking inventory delta bookkeeping for contents."""
+import ast
 import math
 import unittest
 import copy
+from collections import Counter
+from pathlib import Path
 
+from coop_harness import common
 from coop_harness.common import log_time
 from coop_harness.checks import Missing
 from coop_harness.comparisons import actor_world
@@ -22,6 +26,28 @@ def only_pair(host, guest):
     """The fields apart in a world of this one reference."""
     [fields] = world_differences({host["id"]: host}, {guest["id"]: guest}).values()
     return fields
+
+
+class Constants(unittest.TestCase):
+    def test_no_name_in_common_is_assigned_twice(self):
+        # A second assignment silently replaces the first for every module that imports the name.
+        body = ast.parse(Path(common.__file__).read_text()).body
+        targets = [target for node in body if isinstance(node, (ast.Assign, ast.AnnAssign))
+                   for target in (node.targets if isinstance(node, ast.Assign) else [node.target])]
+        names = Counter(name.id for target in targets for name in ast.walk(target)
+                        if isinstance(name, ast.Name) and isinstance(name.ctx, ast.Store))
+        names.update(node.name for node in body if isinstance(node, (ast.FunctionDef, ast.ClassDef)))
+        self.assertGreater(len(names), 100)
+        self.assertEqual([name for name, count in names.items() if count > 1], [])
+
+
+class NodeComparison(unittest.TestCase):
+    def test_a_plate_pressed_on_one_game_only_differs(self):
+        def plate(z):
+            return {"id": 0xFDA6B, "type": 24, "base": 0x1A4BB, "changes": 0x800000, "position": [-1121.0, -2566.0, 266.0],
+                    "pose": {"PressurePlate01": {"position": [-1121.0, -2566.0, z], "rotate": [1.0] + [0.0] * 8}}}
+        self.assertIn("pose", reference_differences(plate(265.8), plate(263.0)))
+        self.assertEqual(reference_differences(plate(265.8), plate(265.0)), {})
 
 
 class ContainerComparison(unittest.TestCase):
