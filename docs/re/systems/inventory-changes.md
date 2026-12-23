@@ -244,7 +244,8 @@ call, whether the item's entry still holds the list, and remembers one that is g
 (16059 makes up to two with the same list: `0x14022f51d`, `0x1402305e0`). Tests: UnitTests
 `[freed-worn-list]`; GameTests "A held copy wearing its outfit beside a twin is shown again: no worn list is freed
 twice" (the fake's `EnableActor` counts the second free); the duo: `held_copy_shown_again_frees_no_list_twice` (it
-boots the games with the heap history itself: `count_double_frees`, then `expect_no_double_free`).
+boots the games with the heap history itself, then the host disables and enables Wilhelm, which the guest's own
+reference follows).
 
 - `ObjectReference.Delete` 56154 frees nothing itself: `SetDelete`, `Set3D(null)` (inline under the reference's
   lock 12358, or task 24 through 36943), then a `DeleteFunctor` after the frame's render -> `GarbageCollector::Add`

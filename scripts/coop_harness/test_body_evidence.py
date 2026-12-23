@@ -182,13 +182,15 @@ class BucketChecks(unittest.TestCase):
         self.assertEqual(ctx.unstage.call_count, 2)
 
     def test_both_players_swing_and_press_with_their_own_bucket(self):
-        done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])
-        hold = dict(status="done", frame=2, series=[[10, 30, 60, 90], [20, 30, 60, 90]])
-        for fault, verdict, text in ((None, None, ""), ([[10, 90], [20, 79]], Failed, "fell 1 times"),
-                                     ([], Inconclusive, "no watch samples")):
+        hold = dict(status="done", frame=2, series=[[10, 19, 60, 90], [20, 20, 60, 90]])
+        for fault, near, verdict, text in ((None, 19, None, ""), ([[10, 90], [20, 79]], 19, Failed, "fell 1 times"),
+                                           ([], 19, Inconclusive, "no watch samples"),
+                                           (None, 35.5, Inconclusive, "never reached her in the swing: nearest 35.5")):
+            done = dict(status="done", frame=2, series=[[1, 90, 60], [2, near, 60]])
             ctx = offline(1)
             ctx.spawn_host_npc.return_value = (1, 2, 3)
             ctx.my_position.return_value, ctx.body_of.return_value = [0, 0, 0], part(40)
+            ctx.load_home.side_effect = lambda game: dict(position=[game])
             ctx.host_npc_state.return_value = dict(position=[0, 0, 0])
             ctx.actors_on.return_value = {"3": dict(actual=[0, 0, 0])}
             ctx.act.return_value = done
@@ -203,8 +205,12 @@ class BucketChecks(unittest.TestCase):
                     with self.assertRaisesRegex(verdict, text) as failure:
                         guest_holds_into_npc.run(ctx)
                     self.assertIs(type(failure.exception), verdict)
+                    self.assertEqual([row["row"] for row in ctx.samples if "missed" in row["description"]], [done] * (near > 21))
                 else:
                     guest_holds_into_npc.run(ctx)
+                    # The bystander is home before each swing.
+                    self.assertEqual([c.args for c in ctx.put_player.call_args_list],
+                                     [("", [""]), ("", [""]), ("client", ["client"]), ("client", ["client"])])
                     self.assertEqual([c.args for c in ctx.grab.call_args_list],
                                      [("client", 6), ("client", 6), ("", 5), ("", 5)])
                     self.assertEqual(ctx.act_both.call_count, 2)
@@ -221,16 +227,30 @@ class BucketChecks(unittest.TestCase):
             bodies.stayed_put(dict(row, watch=[]))
 
     def test_capsule_clearance_and_two_separate_drops_survive_a_clean_last_frame(self):
+        def judge(*actions):
+            return bodies.outside_capsule(bodies.swing_measurements(*actions, 128), 15, 21)
         swing = dict(frame=2, series=[[1, 1, 128], [2, 15, 50]])
-        self.assertFalse(bodies.outside_capsule(bodies.swing_measurements(swing, None, None, 128), 15))
+        self.assertFalse(judge(swing, None, None))
         pressed = dict(frame=4, series=[[t, 14, 20, 100] for t in (11, 21, 31, 41)])
         shown = dict(frame=4, series=[[10, 89], [20, 90], [30, 80], [40, 100]])
         result = bodies.swing_measurements(swing, pressed, shown, 128)
         self.assertEqual((result["falls"], result["worst"], result["matched"]), (2, 20, 4))
-        self.assertEqual(len(bodies.outside_capsule(result, 15)), 2)
+        self.assertEqual(len(bodies.outside_capsule(result, 15, 21)), 2)
         for bad in ({}, dict(frame=2, series=[[10, 90]]), dict(frame=1, series=[[10, None]])):
             with self.assertRaises(Missing):
-                bodies.outside_capsule(bodies.swing_measurements(swing, dict(frame=1, series=[[10, 20, 10, 99]]), bad, 128), 15)
+                judge(swing, dict(frame=1, series=[[10, 20, 10, 99]]), bad)
+
+    def test_a_bucket_that_never_reaches_her_proves_nothing(self):
+        def judge(swing, *held):
+            pressed = dict(frame=len(held), series=[[10 + i, off, 100, 99] for i, off in enumerate(held)])
+            shown = dict(frame=1, series=[[10, 99]])
+            both = (pressed, shown) if held else (None, None)
+            return bodies.outside_capsule(bodies.swing_measurements(dict(frame=1, series=[[1, *swing]]), *both, 128), 15, 21)
+        self.assertFalse(judge((19, 100), 18.7, 21.5))
+        for legs, why in ((((34.4, 101),), "the swing: nearest 34.4"), (((19, 130),), "the swing: nearest None"),
+                          (((19, 100), 28.3, 69), "the hold: nearest 28.3")):
+            with self.subTest(why=why), self.assertRaisesRegex(Missing, why):
+                judge(*legs)
 
     def test_refusal_requires_both_checked_actions(self):
         done = dict(status="done")

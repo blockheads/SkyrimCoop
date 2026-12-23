@@ -338,6 +338,8 @@ class Runner:
                 if not all(home and home.get("cell_name") is None and home.get("world", {}).get("live") for home in homes):
                     raise Inconclusive("this flow requires duo --save with its documented story save")
             run.known_locks = ctx.lock_order_reports()
+            if not first:  # the pair's earlier scenarios answered for these
+                run.known_waits = {game.name: game.read_status() or {} for game in ctx.games}
             ctx.check_dialogue_trace()  # From here on, only this flow's conversations.
             replay_marks = ctx.replay_refusals_mark()
             ctx.flow_started = time.time()

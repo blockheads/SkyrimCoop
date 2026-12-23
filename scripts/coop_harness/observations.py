@@ -55,6 +55,17 @@ def fresh_orders(reports, known):
             if key not in known or (row[2] and not known[key][2])]
 
 
+def fresh_waits(status, before):
+    """The status without the late copies and unverified callers it held `before`. A game started since holds neither."""
+    known, waits = before.get("copy_waits"), status.get("copy_waits")
+    if isinstance(waits, dict) and isinstance(waits.get("late"), list) and isinstance(known, dict):
+        status = dict(status, copy_waits=dict(waits, late=[row for row in waits["late"] if row not in (known.get("late") or ())]))
+    count, old = status.get("unverified_callers"), before.get("unverified_callers")
+    if type(count) is int and type(old) is int and count >= old:
+        status = dict(status, unverified_callers=count - old)
+    return status
+
+
 def check_lock_orders(ctx, new_locks):
     """A live overlap is always fatal. An unreviewed order is fatal when our code is involved."""
     for game, report, ours in new_locks:
