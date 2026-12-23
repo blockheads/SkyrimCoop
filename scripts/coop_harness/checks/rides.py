@@ -187,7 +187,7 @@ def beside(row, number, gap):
     check says whether it stands close enough to ride."""
     player = field(field(row, "riders", dict), number, dict)
     off = math.dist(position(player, "player")[:2], position(row["horse"], "horse")[:2])
-    problems = [] if off < gap + 20 else [f"{off:.1f} units from the horse, expected about {gap}"]
+    problems = [] if off < gap + 20 else [f"{off:.1f} units from the horse, expected under {gap + 20}"]
     return problems + differences(row, dict(first_person=True))
 
 
