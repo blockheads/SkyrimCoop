@@ -72,6 +72,18 @@ pair). Journal `docs/re/journal/1.7.104/agent-green-suite.tsv`.
   copy is ignored by design (`MagicCallbacks::Landing`, world on another player), and the guest's game, which
   should judge it (own game first R3), has no blast. The fire plate in the same run burned each player on its own game.
 
+- The gas times itself (script, 2026-12-23): a press opens it for 15 s, and a press meanwhile does nothing. While it is
+  on, whoever stands in it without the effect gets a blast: 15 health a second for 3 s, 45 in all, then the next one.
+  A blast raises its hit event on whoever it finds, and hurts nobody when its ray is blocked (43852, "Explosions"
+  below): the victim's game counts two hits for a blast that poisons, one for a blocked one. A player who came to the
+  plate 14.6 s after the first press got two blocked blasts and no gas after them. So the next round waits until the gas
+  is off.
+- What blocks it is the floor, not a copy: the normal of every blocked blast measured pointed down, so its ray started
+  24 units under the player's feet. Skyrim alone does it too (one player, no mod: the first blast of 3 of 10 rounds).
+  The script places the next blast about half a second later, and in a round that begins with the gas off one of those
+  poisoned the player every time.
+- A player who waits where the other player's copy stands is pushed as long as both are there, by up to 50 units.
+
 ### The blast on every game (2026-12-20)
 
 - 13723's handle cannot say whether the explosion was made: the EXPL branch writes `g_invalidRefHandle` on success
