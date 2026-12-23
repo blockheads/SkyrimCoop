@@ -690,7 +690,7 @@ Size: small. Needs: IDA, the duo (`party-shares-a-horse`), then GameTests.
 - Not the rider-off message: it reached the guest after the host's copy was already off (`Unboard ...: its copy on 0,
   sit state 4`) in every logged run.
 - Start: trace the guest's player and horse around `PlayerTakeReins` (`EndMountPair`, `HoldRider`, 40725,
-  `EvaluatePackage` 37401) with `riders_smooth`'s body trace; read what 40725 / the mount package do to a seated rider.
+  `EvaluatePackage` 37401) with a body trace (`film_riders`, native_mounts.py); read what 40725 / the mount package do to a seated rider.
 - 2026-11-22, dev `aa723513`: 1 of 3 runs, "the host gets off: [client 14] jumped 50 units in 16 ms at 0.77 s"; the
   other two passed whole (their end comparisons too).
 - 2026-11-28 (`agent/idle-clips-crash`, heap history and quarantine on): 1 of 1, at another step, "the guest gets

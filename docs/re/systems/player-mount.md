@@ -267,8 +267,7 @@ place). The engine keeps a rider on its horse inside that movement, so a copy on
   its owner's on its own game (filter `0x8000`). Tried and dropped: the copy's or the horse's controller out of the
   simulation (`kNoSim`, the owner's flags in its get-on), and the rider layer in the copy's own group: each left the
   horse moving.
-- `party-shares-a-horse` checks both get-on and get-off for jumps on both games (`watch_riders` / `riders_smooth`:
-  pelvis moves per frame; one 76-106 unit snap allowed per body, a normal get-on's to its mark). 2 of 2 runs pass
+- `party-shares-a-horse` checks both get-on and get-off for jumps on both games (pelvis moves per frame; one 76-106 unit snap allowed per body, a normal get-on's to its mark). 2 of 2 runs pass
   every step; one failed only the end comparison on the plains' critters.
 
 ## Sitting at once (one-simulator.md piece 5, read in IDA and probed on the duo, 2026-11-20)

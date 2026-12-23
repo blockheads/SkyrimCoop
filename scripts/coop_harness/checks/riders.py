@@ -20,9 +20,8 @@ class RideReport:
     notes: list[str] = field(default_factory=list)
 
 
-def step_limit(seconds, most=STEP_FLOOR):
-    """The existing riders_smooth limit. Neither boarding exception applies on exit."""
-    return max(most, 1500.0 * seconds)
+def step_limit(seconds):
+    return max(STEP_FLOOR, 1500.0 * seconds)
 
 
 def bad_clip_spans(name, clips, longest=0.1):

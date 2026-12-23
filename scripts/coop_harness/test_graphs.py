@@ -671,7 +671,7 @@ class GraphTraceObservers(unittest.TestCase):
 
 
 class RidersBadClips(unittest.TestCase):
-    """riders_smooth: a span of samples with no clip (a T-pose) is judged from its first sample, not sample to sample."""
+    """A span of samples with no clip (a T-pose) is judged from its first sample, not sample to sample."""
 
     @staticmethod
     def samples(bad_seconds, rate=60):
