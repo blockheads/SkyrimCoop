@@ -143,7 +143,7 @@ class Lesson:
 
     def _expect_list(self, label, state):
         until(self.ctx, label, lambda: self._lists("currentState"),
-              lambda value: expected(value, state, "list state"), 5)
+              lambda value: expected(value, state, "list state"), 5, setup=True)
 
     def _lists(self, path):
         return self.ctx.menu_var("guest", "Crafting Menu", f"{CRAFTING_LISTS}.{path}")

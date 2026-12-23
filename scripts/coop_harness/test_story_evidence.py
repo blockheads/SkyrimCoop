@@ -475,11 +475,11 @@ class Smithing(unittest.TestCase):
     ENTRIES = (dict(text="Hinge", filterFlag=1, enabled=True), dict(text="Iron Helmet", filterFlag=2, enabled=False),
                dict(text="Iron Dagger", filterFlag=2, enabled=True))
 
-    def lesson(self, *, host_gain=0, record=1, stage=20, stories=(1, 0), enabled=True, guest=None):
+    def lesson(self, *, host_gain=0, record=1, stage=20, stories=(1, 0), enabled=True, panel=1, guest=None):
         ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.side_effect = lambda **_: dict(
             session=dict(world_ready=True), menus=["MessageBoxMenu"] if state["asking"] else ["Crafting Menu"] if state["open"] else [])
-        state = dict(open=True, panel=1, category=1, row=0, cycled=0, asking=False, made=0)
+        state = dict(open=True, panel=panel, category=1, row=0, cycled=0, asking=False, made=0)
 
         def command(who, request):
             if request["cmd"] == "form":
@@ -576,6 +576,10 @@ class Smithing(unittest.TestCase):
             self.lesson(enabled=False)
         with self.assertRaisesRegex(Inconclusive, "record|guest item"):
             self.lesson(record=None)
+
+    def test_a_list_that_never_takes_the_keys_proves_nothing(self):
+        with self.assertRaisesRegex(Inconclusive, "categories take the keys"):
+            self.lesson(panel=0)
 
     def test_recipes_need_names_and_whole_flags(self):
         self.assertEqual(crafting.recipe(self.ENTRIES, "Iron Dagger"), 2)
