@@ -494,7 +494,8 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     // The host tells each step like a script's SetMotionType.
     for (const auto& [id, item] : scene.stranded)
     {
-        const auto step = NextStep(item);
+        const auto* told = apHost ? nullptr : Find(m_settings, id);
+        const auto step = NextStep(item, told && told->value.motion == 4);
         const BodySetting setting{id, step == StrandedStep::Free ? item.motion : 4, step == StrandedStep::Free};
         if (step == StrandedStep::Return ? m_pPort->PlaceKeyframed(id, {item.stood, {}})
                                          : step == StrandedStep::Free && m_pPort->SetMotion(setting))

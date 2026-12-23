@@ -549,6 +549,10 @@ TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands whe
     CHECK(home.native.keyframed.contains(saucer) == atHome);
     CHECK(away.native.keyframed.contains(saucer) == (atHome || atAway));
     CHECK(observer.native.keyframed.contains(saucer) == atHome);
+    const bool guestFirst = GENERATE(true, false);
+    (guestFirst ? away : home).native.groundLoaded = true;
+    Frame(40);
+    CHECK(away.native.keyframed.contains(saucer) == (guestFirst ? atHome : atAway && !atHome));
     home.native.groundLoaded = away.native.groundLoaded = true;
     Frame(40);
     for (auto* game : {&home, &away, &observer})

@@ -86,7 +86,7 @@ nothing repaired it.
 world after a load: the item fell while the new one loaded. Each game puts it back where 19826 left its reference, also
 one the party had moved, at its plugin's angle (`GetStartingAngle`), and leaves it keyframed. Once that cell is loaded it
 gets its motion type back (`NextStep`). The host announces both like a script's SetMotionType, so guests and later
-joiners follow it.
+joiners follow it. A guest whose ground is loaded first waits for the host's.
 
 ## A keyframed body and its node
 

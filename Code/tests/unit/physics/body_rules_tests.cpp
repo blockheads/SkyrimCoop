@@ -94,10 +94,13 @@ TEST_CASE("A stranded item returns to where it stood and is freed there once its
           "[physics][req:features/physics:R1]")
 {
     const ObjectPose stood{1, {1, 2, 3}, {}}, fallen{1, {60, 2, -61}, {1, 0, 0}};
-    CHECK(NextStep({2, fallen, stood, false}) == StrandedStep::Return);
-    CHECK(NextStep({2, fallen, stood, true}) == StrandedStep::Return);
-    CHECK(NextStep({2, stood, stood, false}) == StrandedStep::Stay);
-    CHECK(NextStep({2, stood, stood, true}) == StrandedStep::Free);
+    CHECK(NextStep({2, fallen, stood, false}, false) == StrandedStep::Return);
+    CHECK(NextStep({2, fallen, stood, true}, false) == StrandedStep::Return);
+    CHECK(NextStep({2, stood, stood, false}, false) == StrandedStep::Stay);
+    CHECK(NextStep({2, stood, stood, true}, false) == StrandedStep::Free);
+    // The host's setting says where it is and when it is free.
+    CHECK(NextStep({2, fallen, stood, true}, true) == StrandedStep::Stay);
+    CHECK(NextStep({2, stood, stood, true}, true) == StrandedStep::Stay);
 }
 
 TEST_CASE("A game puts its keyframed item at the host's place only when it is elsewhere", "[physics][placed]")

@@ -18,6 +18,7 @@ namespace Coop
 [[nodiscard]] bool KeepsKeyframe(uint32_t aMotion, bool aKeyframedNow);
 // Whether this game puts its keyframed item and its parts at the host's pose.
 [[nodiscard]] bool PlaceHere(const BodySetting& aSetting, const std::optional<KeyframedPose>& aHere);
-// A stranded item returns to where it stood and stays keyframed until the ground it fell to is loaded.
-[[nodiscard]] StrandedStep NextStep(const StrandedItem& aItem);
+// A stranded item returns to where it stood and stays keyframed until the ground it fell to is loaded. A guest leaves
+// alone what the host's setting holds keyframed.
+[[nodiscard]] StrandedStep NextStep(const StrandedItem& aItem, bool aHostHolds);
 } // namespace Coop
