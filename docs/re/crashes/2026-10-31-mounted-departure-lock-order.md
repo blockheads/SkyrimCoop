@@ -34,5 +34,5 @@ Every inverted ask now checks whether another thread holds the asked lock from t
 `coop_test.py locks`); a live overlap is its own report ("live lock order inversion") that fails any scenario, ours
 or the engine's, and the reviewed-patterns list never covers it.
 
-Applied (from the v1-copy-desync work): `LockOrder::IgnoreFrames(&HookProcessQueuedTravel, 0x358)` in
+Applied then, removed by `6bd3df317` (from the v1-copy-desync work): `LockOrder::IgnoreFrames(&HookProcessQueuedTravel, 0x358)` in
 `PlayerCharacter.cpp`, as for `HookMainLoop`: the pair is no longer reported `[ours]`.

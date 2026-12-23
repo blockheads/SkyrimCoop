@@ -28,8 +28,7 @@ struct CopyPort
     [[nodiscard]] virtual bool Deleting() const = 0;
     [[nodiscard]] virtual std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const = 0;
     virtual void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) = 0;
-    // Release only the model held for this registration, and tell whether it was hidden until now. None if it
-    // changed during setup.
+    // Release only the model held for this registration, and tell whether the copy is shown.
     [[nodiscard]] virtual bool Reveal(const PlaybackActor& aActor, std::string_view aLacks) = 0;
     [[nodiscard]] virtual NpcDeparture Departure(const ActorSource& aSource) const = 0;
     virtual void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) = 0;

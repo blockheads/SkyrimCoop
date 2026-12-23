@@ -48,7 +48,8 @@ On 2026-10-30 the duo's boot alone reported 14 "[ours]" patterns. Each was an AI
 conditions (12721, then 25066, 15ff00, 17928d, 161ef7). Our frames were `HookUpdateAI` (37347) and
 `HookCheckForNewPackage` (39114). For an actor that is not a copy, both only call the engine's function.
 
-The checker counts any frame of ours below an engine frame as ours, unless it is in `LockOrder::IgnoreFrames`. Both
+(As of that day. `6bd3df317` removed `LockOrder::IgnoreFrames`.) The checker counted any frame of ours below an
+engine frame as ours, unless it was in `LockOrder::IgnoreFrames`. Both
 hooks now keep their copy work in their own non-inlined function (`UpdateCopyAI`, `KeepCopyPackage`), and their own
 code is ignored. The byte sizes come from the PDB (110 and 77 bytes; the ranges run to the next 16-byte boundary).
 `HookIsTrue` was already handled this way. The ignore table now holds 8 entries.
