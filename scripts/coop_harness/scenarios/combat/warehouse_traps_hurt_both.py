@@ -21,10 +21,11 @@ def run(ctx):
         caught(warehouse.mace, "guest")
         caught(warehouse.fire_plate, "host")
         caught(warehouse.logs, "guest", by="host")
-        for player in ("guest", "host"):
-            for _ in range(2):
-                caught(warehouse.gas_plate, player)
-            warehouse.gas_plate.send_far(player)  # The other one starts from the same place.
+        for _ in range(2):
+            caught(warehouse.gas_plate, "guest")
+        warehouse.gas_plate.send_far("guest")  # The host starts from the same place.
+        for _ in range(2):
+            caught(warehouse.gas_plate, "host")
 
 
 def rocks_hurt_host(ctx):

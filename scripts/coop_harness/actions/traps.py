@@ -12,6 +12,7 @@ from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from .physics import event_cursors
 from .travel import visiting
+from .world import script_state
 
 TRAP_RESET_S = 3.0  # The wall and the plates return to rest with nobody on them.
 SWING_S = 2.4  # One swing of the blades. BladeTrap ends the one it plays after the chain is pulled.
@@ -32,11 +33,11 @@ class Site:
     walk_onto: str | None = None  # Run into from `away`, straight, as these miss a player who is placed there.
     within: float = 60.0
     seconds: float = 6.0
-    reset: float = TRAP_RESET_S  # From the end of a round until the trap can be set off again.
     health: int = 100
     far: tuple | None = None  # Out of the other player's way, and out of sight of the trap's animation.
     blades: tuple = ()  # They swing until `chain` is pulled, whoever leaves the trigger.
     chain: str | None = None
+    gas: int | None = None  # The TrapPoisonGas its plate sets off. The plate does nothing while that is on.
     parts: tuple = ()  # Bases of what falls: where each lies goes in the round's sample, so a miss says if it fell.
 
 
@@ -58,9 +59,8 @@ ROCKS = Site("falling rocks", at=dict(host=(5115, -3048, -121), guest=(5120, -24
 # It swings along x = 1538, and the navmesh's way there passes 40 units beside it: it only grazes who walks that.
 MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D", health=300)
 LOGS = Site("log pile", at=dict(guest=(5500, -650, -128)), away=dict(guest=(5300, -700, -128)), trigger="78EE0")
-# The plate does nothing while the gas it let out is on, for 15 s (TrapPoisonGas).
 GAS_PLATE = Site("gas plate", away=dict(host=(-1121, -2420, 266), guest=(-1121, -2420, 266)),
-                 walk_onto="FDA6B", within=35.0, seconds=5, reset=12.0, health=300, far=FIRE_PLATE.away["guest"])
+                 walk_onto="FDA6B", within=35.0, seconds=5, gas=0xFDA6C, health=300, far=FIRE_PLATE.away["guest"])
 
 
 def hang_still(ctx, game, blades):
@@ -78,6 +78,11 @@ def hang_still(ctx, game, blades):
         return now - since
 
     until(ctx, f"[{game or 'host'}] the blades hang still", read, lambda still: combat.elapsed(still, SWING_S), 12, setup=True)
+
+
+def gas_off(ctx, gas):
+    until(ctx, "the gas is off", lambda: script_state(ctx, "host", gas, "TrapPoisonGas"),
+          lambda state: ["still on"] if state == "on" else [], 20, setup=True)
 
 
 def pull_lever(ctx, game, lever):
@@ -152,8 +157,10 @@ class Trap:
             ctx.put_player(game, site.away[victim])
             if site.blades:
                 hang_still(ctx, game, site.blades)
+            elif site.gas:
+                gas_off(ctx, site.gas)
             else:
-                time.sleep(site.reset)
+                time.sleep(TRAP_RESET_S)
             heal(ctx, game, site.health)
             parts = {"before": self.lying(game)} if site.parts else {}
             row = trap_round(ctx, game, site.at and site.at[victim], 0.0, plate, lever if by == victim else None,
@@ -189,14 +196,9 @@ class Trap:
 
 
 def heal(ctx, game, health):
-    """Full health that lasts: the gas of the round before goes on hurting for a while."""
-    def restored():
-        ctx.console_on(game, f"player.restoreav health {health}")
-        time.sleep(0.5)
-        return ctx.player_health(game)
-
-    until(ctx, f"[{game or 'host'}] full health before the trap", restored,
-          lambda value: traps.full_health(value, health), 10, setup=True)
+    ctx.console_on(game, f"player.restoreav health {health}")
+    until(ctx, f"[{game or 'host'}] full health before the trap", lambda: ctx.player_health(game),
+          lambda value: traps.full_health(value, health), 3, setup=True)
 
 
 @contextmanager
