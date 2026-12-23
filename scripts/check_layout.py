@@ -229,7 +229,7 @@ def import_error(source, origin, included, target):
     if origin == "adapters" and included in {"common/ScopedSet.h", "common/NoCopyMove.h", "common/ProcAddress.h",
                                              "common/WorkerView.h", "common/DeferredRelease.h",
                                              "common/DeleteSignal.h", "common/WornStacks.h",
-                                             "common/AliasArrayWalks.h"}:
+                                             "common/AliasArrayWalks.h", "common/ClipHolds.h"}:
         return None
     if origin == "adapters" and target not in ("adapters", "engine"):
         if target == "sync/game" or not (value or INTERFACE.match(included)):

@@ -1,6 +1,6 @@
 #include <catch2/catch.hpp>
 
-#include <animation/ClipHolds.h>
+#include <ClipHolds.h>
 
 TEST_CASE("An animated object is held for a clip's time, from its last animation", "[ClipHolds]")
 {

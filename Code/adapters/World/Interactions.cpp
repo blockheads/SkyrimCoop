@@ -1,3 +1,4 @@
+#include <ClipHolds.h>
 #include <Combat/TrapData.h>
 #include <Events/EventDispatcher.h>
 #include <Forms/TESObjectCELL.h>
@@ -9,7 +10,6 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
-#include <animation/ClipHolds.h>
 
 namespace Coop::Native
 {
