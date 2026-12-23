@@ -43,12 +43,10 @@ def _grid(bases, columns, first=120, spacing=32):
     return [(base, first + (n // columns) * spacing, (n % columns - (columns - 1) / 2) * spacing) for n, base in enumerate(bases)]
 
 
-# What a trial stages: items as (base to spawn or "ref:<id>" of the cell's own, units along the lane, units across),
-# the height they drop from (above the tallest item's centre: a cabbage set 6 units up was in the floor and shot out
+# What a trial stages: items as (base to spawn, units along the lane, units across), the height they drop from (above the tallest item's centre: a cabbage set 6 units up was in the floor and shot out
 # sideways), and how long the player walks. `group`: held to vanilla as a whole (a pile's objects
 # trade places run to run), not object by object.
 TRIALS = {
-    "push_line": {"items": [("ref:32AFE", 120, 0), ("ref:32AFF", 170, 0)], "lift": 20, "walk": 1.5},
     "push_mixed": {"items": [(CHEESE_WHEEL, 120, 0), (CABBAGE, 165, 0), (BUCKET, 215, 0)], "lift": 8, "walk": 2.0},
     # A tavern table's worth on the floor: bottles standing, food, pots.
     "tavern": {"items": _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, BUCKET, APPLE, KETTLE, NORD_MEAD, POTATO,
@@ -59,11 +57,8 @@ TRIALS = {
     "carry_into_pile": {"items": [(BUCKET, 90, 0)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
                                                             NORD_MEAD, POTATO, SWEET_ROLL, TOMATO], columns=4, first=210, spacing=26),
                         "lift": 14, "walk": 3.0, "group": True, "carry": True, "set_down": 0.35},
-    # A cheese wheel stacked on another (the fourth number: dropped that much higher), the top one grabbed, held still
-    # for `hold` seconds against the one under it and let go: it falls back.
-    "stack_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)], "lift": 8, "walk": 0, "grab": 1, "hold": 1.5},
-    # The top wheel of a stack in a pile of wheels, carried forward through the pile and
-    # back (`moves`), lifted, held still over the stack and let go.
+    # The top wheel of a stack (the fourth number: dropped that much higher) in a pile of wheels, carried forward
+    # through the pile and back (`moves`), lifted, held still over the stack and let go.
     "pile_carry_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)] + _grid([CHEESE_WHEEL] * 4, columns=2, first=135, spacing=34),
                            "lift": 8, "walk": 0, "grab": 1, "moves": [(["forward"], 0.5), (["back"], 0.4)], "hold": 1.5, "group": True},
     # Picked up and dropped on a pile: the first item grabbed, lifted (`raise` degrees, before the walk: `lift_first`),
@@ -277,7 +272,7 @@ def outside(row):
 class CollisionActions:
 
     def collision_objects(ctx, kind, alone=False):
-        """The trial's objects, spawned by the host once a session (staged: unstage removes them) or the cell's own:
+        """The trial's objects, spawned by the host once a session (staged: unstage removes them):
         [{"": host id, "client": guest id}] in the trial's order."""
         made = ctx.__dict__.setdefault("COLLISION_OBJECTS", {})
         # Made in these games: ids start over in games booted again, where they name other objects.
@@ -306,11 +301,7 @@ class CollisionActions:
             made.clear()
         objects = []
         for base, *_ in TRIALS[kind]["items"]:
-            if base.startswith("ref:"):
-                ref = int(base[4:], 16)
-                ctx.staged().append(("put_back", ctx.where_now([ref])))  # the cell's own: off the lane again after
-                objects.append({"": ref, "client": ref})
-            elif alone:
+            if alone:
                 objects.append({"": ctx.new_object(int(base, 16))})
             else:
                 placed = ctx.place_object(base)
@@ -346,7 +337,7 @@ class CollisionActions:
                 until(ctx, f"[guest] shows {ids[game]:X} there", lambda: ctx.body_of(game, ids[game]),
                       lambda body: bodies.nearby(body.get("position"), rest["position"], 2), 8, setup=True)
 
-    def collision_trial(ctx, walker="", kind="push_line", alone=False):
+    def collision_trial(ctx, walker, kind, alone=False):
         """Stage one lane, perform the recorded input once and follow every item to rest."""
         trial = TRIALS[kind]
         games = [""] if alone else ["", "client"]
@@ -371,39 +362,10 @@ class CollisionActions:
         samples = {game: [] for game in games}
         with record_bodies(ctx, f"collision-{kind}", refs, samples, objects=objects, items=trial["items"]) as (folder, drain):
             action = walk_trial(ctx, walker, kind, objects, mine)
-            if probe := ctx.__dict__.get("COLLISION_PROBE"):
-                probe(walker, [o[mine] for o in objects])
             rest = wait_for_pile(ctx, games, objects, drain)
         return measure_trial(ctx, kind, walker, objects, samples, folder, action, rest[mine])
 
-    def collision_restless(ctx, walker="client", kind="drop_wheel_on_wheels", rounds=6, seconds=4.0, after=4.5):
-        """Trials until one leaves `walker`'s game creeping: `after` seconds past the let go its objects still move a
-        little (0.1 to 3 units in a second, no rest). Then, still inside that trial, who_wakes on them there for
-        `seconds`, with where the walker's player stands: what keeps a pile from its rest. None found: the rounds run."""
-        game = "client" if walker in ("client", "guest") else ""
-        found = {}
-        def probe(_, refs):
-            time.sleep(after)
-            before = [ctx.body_of(game, ref) for ref in refs]
-            time.sleep(1.0)
-            now = [ctx.body_of(game, ref) for ref in refs]
-            crept = {f"{ref:X}": round(math.dist(a["position"], b["position"]), 2) for ref, a, b in zip(refs, before, now)
-                     if a and b and 0.1 < math.dist(a["position"], b["position"]) < 3.0}
-            if len(crept) >= 2:
-                found.update(crept=crept, player=[round(x, 1) for x in ctx.my_position(walker)],
-                             bodies={f"{ref:X}": [round(x, 1) for x in b["position"]] for ref, b in zip(refs, now) if b},
-                             wakers=ctx.who_wakes(game, refs, seconds))
-        ctx.COLLISION_PROBE = probe
-        try:
-            for n in range(rounds):
-                run = ctx.collision_trial(walker, kind)
-                if found:
-                    return {"round": n + 1, "trace": run["trace"], **found}
-        finally:
-            ctx.COLLISION_PROBE = None
-        return {"rounds": rounds, "crept": {}}
-
-    def collision_baseline(ctx, kind="push_line", rounds=20, sample="beside", keep_to=""):
+    def collision_baseline(ctx, kind, rounds=20, sample="beside", keep_to=""):
         """In a game with no session (vanilla_start plugin=true beside=true: FLOOR): `rounds` trials kept as one sample of the
         baseline, each round's paths kept beside it (baseline_paths). A kind keeps only samples with kept paths, so
         every sample is scored by today's metrics. Returns the ranges and how many of these rounds a single one would
@@ -446,7 +408,7 @@ class CollisionActions:
         BASELINE.write_text(json.dumps(baseline, indent=1, sort_keys=True) + "\n")
         return {"ranges": ranges, "outside_before": f"{noise}/{rounds}"}
 
-    def expect_collision_like_vanilla(ctx, walker="", kind="push_line", rounds=3):
+    def expect_collision_like_vanilla(ctx, walker, kind, rounds=3):
         """`rounds` trials in the duo, held to the vanilla baseline (collision_metrics.compare): in each game no object
         ever jumps or shakes beyond vanilla's, the middle round moves within vanilla's ranges (how far, how long, how
         fast), and both games rest each object at one place every round. Outside, as many again are played and all are
@@ -495,18 +457,3 @@ class CollisionActions:
         check(ctx, label, row, vanilla_problems)
         log(f"{label}: as vanilla")
         return {"rounds": [{g: run[g] for g in ("host", "client")} for run in runs], "traces": traces}
-
-    def collision_suite(ctx, kinds=None, walkers=("guest", "host")):
-        """Every trial with each walker against the vanilla baseline: one line each, "as vanilla" or what is outside."""
-        lines = {}
-        for kind in kinds or list(TRIALS):
-            for walker in walkers:
-                try:
-                    ctx.expect_collision_like_vanilla("client" if walker == "guest" else "", kind)
-                    lines[f"{walker} {kind}"] = "as vanilla"
-                except GameCrash:
-                    raise
-                except TestFailure as failure:
-                    lines[f"{walker} {kind}"] = str(failure).rsplit(" (", 1)[0]
-                    ctx.FAILING = False
-        return lines

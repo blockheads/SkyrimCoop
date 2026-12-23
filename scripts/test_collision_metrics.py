@@ -238,7 +238,7 @@ class LevelStaging(unittest.TestCase):
             {1: base, 2: {"position": [-262.8, 2035.1, 6992.1], "rotation": upright}},      # stacked upright
         ]
         ctx, staged, stage_level = self.stack_staging(attempts)
-        stage_level(ctx, "stack_release", [{"": 1}, {"": 2}], [""], "")
+        stage_level(ctx, "pile_carry_release", [{"": 1}, {"": 2}], [""], "")
         self.assertEqual(len(staged), 3)
 
     def test_still_off_its_stack_after_every_try_is_inconclusive_naming_where_it_lay(self):
@@ -248,7 +248,7 @@ class LevelStaging(unittest.TestCase):
         fallen = {"position": [-310.2, 2037.9, 6992.5], "rotation": [-0.315, -0.949, 0.013, -0.003]}
         ctx, staged, stage_level = self.stack_staging([{1: base, 2: fallen}] * LEVEL_TRIES)
         with self.assertRaisesRegex(Inconclusive, r"-310\.2.*2037\.9.*6992\.5"):
-            stage_level(ctx, "stack_release", [{"": 1}, {"": 2}], [""], "")
+            stage_level(ctx, "pile_carry_release", [{"": 1}, {"": 2}], [""], "")
         self.assertEqual(len(staged), LEVEL_TRIES)
 
 

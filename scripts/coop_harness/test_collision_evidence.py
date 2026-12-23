@@ -187,16 +187,16 @@ class VanillaTrials(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(Inconclusive):
                 self.run_trial("drop_on_pile", runs)
         with self.assertRaises(Inconclusive):
-            actions.CollisionActions.expect_collision_like_vanilla(offline(1), rounds=0)
+            actions.CollisionActions.expect_collision_like_vanilla(offline(1), "", "tavern", rounds=0)
 
     def test_interrupted_round_retains_earlier_jump_but_cannot_decide_a_median(self):
-        runs = self.runs("push_line")
+        runs = self.runs("push_mixed")
         runs[0]["client"]["0"]["moved"] = 10000
         with self.assertRaises(Inconclusive):
-            self.run_trial("push_line", [runs[0], Inconclusive("trace full")])
+            self.run_trial("push_mixed", [runs[0], Inconclusive("trace full")])
         runs[0]["client"]["0"]["jump"] = 1000
         with self.assertRaisesRegex(Failed, "jump 1000") as failure:
-            self.run_trial("push_line", [runs[0], Inconclusive("trace full")])
+            self.run_trial("push_mixed", [runs[0], Inconclusive("trace full")])
         self.assertEqual(failure.exception.verdict, "FAIL")
         self.assertNotIn("moved", str(failure.exception))
 
@@ -204,7 +204,7 @@ class VanillaTrials(unittest.TestCase):
         entries = [dict(id=ref, t=i * 17000, position_3d=[i, 0, 0], bodies=[dict(awake=True, velocity=[60, 0, 0])])
                    for i in range(10) for ref in (6, 7)]
         objects = [{"": ref, "client": ref} for ref in (6, 7)]
-        run = actions.measure_trial(offline(1), "stack_release", "client", objects, {"": entries, "client": entries},
+        run = actions.measure_trial(offline(1), "pile_carry_release", "client", objects, {"": entries, "client": entries},
                                     "trace", dict(position=[0, 0, 25]), [[9, 0, 0], [9, 0, 0]])
         self.assertEqual(run["client"]["released"]["fell"], 25)
         self.assertEqual(run["host"]["released"]["moved"], 9)
@@ -220,12 +220,12 @@ class VanillaTrials(unittest.TestCase):
         ctx = offline(1)
         objects = [{"": 1, "client": 2}, {"": 3, "client": 4}]
         ctx.body_of.side_effect = [dict(awake=False, position=[x, 2035, 6976]) for x in (-243, -241, -193, -193)]
-        actions.CollisionActions.stage_objects(ctx, "push_line", objects, ["", "client"])
+        actions.CollisionActions.stage_objects(ctx, "push_mixed", objects, ["", "client"])
         self.assertEqual(ctx.body_of.call_args_list, [call("", 1), call("client", 2), call("", 3), call("client", 4)])
         self.assertEqual(ctx.player_command.call_count, 2)
         ctx.body_of.side_effect = [dict(position=[0, 0, 0], awake=True)]
         with self.assertRaisesRegex(Inconclusive, "awake"):
-            actions.CollisionActions.stage_objects(ctx, "push_line", objects, ["", "client"])
+            actions.CollisionActions.stage_objects(ctx, "push_mixed", objects, ["", "client"])
         self.assertEqual(ctx.body_of.call_count, 5)
 
     def test_drop_lifts_before_approach_and_pile_return_lifts_after_walk(self):
@@ -253,9 +253,9 @@ class VanillaTrials(unittest.TestCase):
 
     def test_vanilla_comparison_requires_the_saved_ranges(self):
         with patch.object(actions, "BASELINE") as path:
-            path.read_text.return_value = '{"push_line":{"items":["ref:32AFE","ref:32AFF"],"ranges":{}}}'
+            path.read_text.return_value = '{"push_mixed":{"items":[],"ranges":{}}}'
             with self.assertRaisesRegex(Inconclusive, "vanilla"):
-                self.run_trial("push_line", [])
+                self.run_trial("push_mixed", [])
 
 
 class TraceLifecycle(unittest.TestCase):
@@ -416,7 +416,7 @@ class Release(unittest.TestCase):
 
 class GrabAndStackAim(unittest.TestCase):
     def test_collision_trial_faces_the_grabbed_wheel_for_a_stack(self):
-        for kind, expected_face in (("stack_release", 8), ("drop_on_pile", None)):
+        for kind, expected_face in (("pile_carry_release", 8), ("drop_on_pile", None)):
             ctx = offline(1)
             count = len(actions.TRIALS[kind]["items"])
             objects = [{"": 10 + i, "client": 7 + i} for i in range(count)]

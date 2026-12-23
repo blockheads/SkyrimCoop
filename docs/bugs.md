@@ -437,7 +437,7 @@ What the vanilla baseline still fails on (2026-11-15, `docs/design/physics-sync.
 valid 2026-11-18: rerun on `agent/bugs-physics` (dev `2423b5de` plus a chest lid fix that touches no physics), 4 of the 8
 pass; every failure is a shape below.
 
-Agent task: rerun the eight `*-like-vanilla` scenarios (`collision_suite`), then trace whichever item below still shows.
+Agent task: rerun the eight `*-like-vanilla` scenarios, then trace whichever item below still shows.
 
 Size: medium. Needs: the duo, then GameTests.
 

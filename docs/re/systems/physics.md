@@ -1219,7 +1219,7 @@ each manifold contact whose body is not keyframed or fixed (motion type 4, 5)
 - The second term needs no motion: a body overlapping a standing character's capsule is activated and pushed out
   every step until it is clear (read). Why vanilla did not show it in 20 rounds is inferred, not read: walked into,
   a body is moved by the first term before it overlaps.
-- Measured on the duo (`collision_restless`, harness `activate_watch`): the guest's player, carrying, walked into a
+- Measured on the duo (harness `activate_watch`): the guest's player, carrying, walked into a
   cheese wheel and shifted it 1.6 units; the host's rest of it was put back, into the capsule; 229 activations in 4 s,
   every one through that wheel from 62648, and the wheel crept out at 0.3 units/s with the six wheels touching it
   (their island never slept: `body_trace` read counts of 6 to 11 with the island marked asleep for a
