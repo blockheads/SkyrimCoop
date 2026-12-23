@@ -27,7 +27,7 @@ class VanillaTrials(unittest.TestCase):
         for n, row in enumerate(metrics[:3]):
             places = [[i, 1, 0] for i in range(len(trial["items"]))]
             result = dict(objects=trial["items"], trace=f"trace{n}", host=copy.deepcopy(row), client=copy.deepcopy(row),
-                          rests=dict(host=places, client=copy.deepcopy(places)))
+                          rests=dict(host=places, client=copy.deepcopy(places)), frame_ms=dict(host=17, client=17))
             if "carried" in row:
                 result["held_to_the_end"] = True
             if "released" in row:
@@ -79,6 +79,15 @@ class VanillaTrials(unittest.TestCase):
                 actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", "tavern")
             self.assertEqual(ctx.collision_trial.call_count, 6)
             self.assertEqual(len(ctx.observe.call_args.kwargs["row"]["runs"]), 6)
+
+    def test_rounds_of_a_slow_game_prove_nothing_wrong(self):
+        for ms, verdict in ((17, Failed), (38, Inconclusive)):
+            runs = self.runs("pile_carry_release")
+            for run in runs:
+                run["client"]["released"]["peak"] *= 2
+                run["frame_ms"]["host"] = ms
+            with self.subTest(ms=ms), self.assertRaisesRegex(verdict, "peak"):
+                self.run_trial("pile_carry_release", runs)
 
     def test_a_habit_of_a_quarter_slower_or_a_third_further_fails(self):
         def habit(**scale):
@@ -208,6 +217,7 @@ class VanillaTrials(unittest.TestCase):
                                     "trace", dict(position=[0, 0, 25]), [[9, 0, 0], [9, 0, 0]])
         self.assertEqual(run["client"]["released"]["fell"], 25)
         self.assertEqual(run["host"]["released"]["moved"], 9)
+        self.assertEqual(run["frame_ms"], dict(host=17, client=17))
         self.assertFalse(collisions.round_problems(run, 2, actions.REST_APART, True))
         for bad in ([], entries[1:], entries[:-1], entries[:4]):
             with self.assertRaises(Missing):

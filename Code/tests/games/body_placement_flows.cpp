@@ -495,6 +495,26 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
         Frame(3);
         move();
     }
+    // A trap's soul gem (MagicTrap): the reference is without a 3D for some frames after the move.
+    SECTION("Keyframed and moved at once, its new 3D some frames later")
+    {
+        home.native.Keyframe(saucer);
+        home.native.unloaded.insert(saucer);
+        Frame(3);
+        move();
+        home.native.unloaded.erase(saucer);
+    }
+    SECTION("Keyframed, then moved, its new 3D some frames later")
+    {
+        home.native.Keyframe(saucer);
+        Frame(3);
+        home.native.unloaded.insert(saucer);
+        Frame(70);
+        JoinObserver();
+        CHECK_FALSE(observer.native.keyframed.contains(saucer));
+        move();
+        home.native.unloaded.erase(saucer);
+    }
     SECTION("Moved, then keyframed")
     {
         move();

@@ -50,7 +50,7 @@ struct LocalStep
 // step behind its capsule, so a step across the whole gap asks for part of it twice and overshoots.
 [[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading,
                                         const std::optional<LocalStep>& aAdvance);
-inline constexpr float kShortStep = .5f;      // a gap or a frame's walk this small is a standing body's
+inline constexpr float kShortStep = .5f;      // a frame's walk, or a gap aside, this small is a standing body's
 inline constexpr float kPlaceDistance = 64.f; // a copy this far off its goal is placed there
 
 // Skyrim fitting a standing actor's feet to the ground (43690): its height goes part of the way each frame.

@@ -46,7 +46,6 @@ void HostObjects::Retire(GameLoop, ActorLife aBody)
     m_ignoredMoves += std::erase_if(m_moves, [aBody](const auto& move) {
         return move.player == aBody || move.actor == aBody || move.target == aBody;
     });
-    std::erase_if(m_commands, [aBody](const auto& aEdit) { return aEdit.player == aBody; });
     std::erase_if(m_beastPoints, [aBody](const auto& aChange) { return aChange.player == aBody; });
     std::erase_if(m_contacts, [aBody](const TrapTouch& aTouch) { return aTouch.target == aBody; });
 }

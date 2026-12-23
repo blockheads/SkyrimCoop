@@ -4,6 +4,7 @@ are traced each frame; collision_metrics turns the traces into numbers, and a va
 import gzip
 import json
 import math
+import statistics
 import time
 
 from .. import collision_metrics
@@ -205,7 +206,7 @@ def compact_pose(poses):
 
 def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
     trial = TRIALS[kind]
-    result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},
+    result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {}, "frame_ms": {},
               "objects": [f"{base} {o['']:X}" for o, (base, *_) in zip(objects, trial["items"])]}
     distances = {}
     if trial.get("carry"):
@@ -219,11 +220,17 @@ def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
             collisions.paths(entries, [o[game] for o in objects], label)
         paths = [collision_metrics.path_of(entries, o[game]) for o in objects]
         result[label], result["rests"][label] = round_metrics(trial, paths, result.get("held_z"))
+        result["frame_ms"][label] = round(collision_metrics.frame_ms(paths[0]), 1)
         distances[label] = [collision_metrics.measure(path)["moved"] for path in paths]
         if "grab" in trial:
             result.setdefault("slept_moving", {})[label] = collision_metrics.slept_moving(entries, objects[trial["grab"]][game])
     check(ctx, f"{kind} moved objects", distances, collisions.movement)
     return result
+
+
+# A slower game (the machine's other work) throws and drops things faster than vanilla did, and is no evidence either way:
+# a held wheel's peak is over vanilla's in 2 % of rounds at 17 ms a frame, in 43 % from 20 ms on.
+SLOWEST_FRAME_MS = 20.0
 
 
 def vanilla_problems(row):
@@ -262,6 +269,9 @@ def vanilla_problems(row):
                 objects = runs[0].get("objects") or []
                 what = collision_metrics.object_name(key, objects) if len(objects) == count else key
                 wrong.append(f"[{game}] {what}: " + ", ".join(off))
+    slow = statistics.median(max(run["frame_ms"].values()) for run in runs) if wrong else 0
+    if slow > SLOWEST_FRAME_MS:
+        raise Missing(f"a frame took {slow:.0f} ms, vanilla was measured at 17: " + " | ".join(wrong + gaps))
     if gaps and not wrong:
         raise Missing(" | ".join(gaps))
     return wrong + gaps

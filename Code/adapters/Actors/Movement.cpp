@@ -330,7 +330,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, PlaceCall 
         entry->placed = true;
         RefreshOverlaps(aKey.registration, &aPlace);
     }
-    if (actor->parentCell != cell && (aCall == PlaceCall::MoveTo || !actor->GetNiNode()))
+    if (actor->parentCell != cell && aCall == PlaceCall::MoveTo)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
         actor->MoveTo(cell, Point(aPlace));

@@ -968,7 +968,8 @@ command ends
 
 ### Beside other work
 
-The games and their Wine servers run at nice -10 (`go_first`, passwordless `sudo`). On 2026-12-23 another project's browser tests put 69
+The games start at nice -10 (`start_game`, passwordless `sudo`). A Wine server sets itself back to 0 as it
+starts, so it gets its priority once the plugin is alive (`raise_wine_server`). On 2026-12-23 another project's browser tests put 69
 jobs on 28 threads. The games fell from 55 to 15 frames a second, and two of three `native-mounts` failed on it.
 
 ### Two pairs

@@ -211,8 +211,8 @@ writer supplies its own timestamps. After loading a save, a restored pose has no
 The [movement adapter](../Code/adapters/Actors/Movement.cpp) places a copy after a cell change or
 large jump. A registered actor can return to a loaded cell before its model exists. For nearby grounded
 movement the adapter publishes every active goal together. A controller omitted from this frame stops
-following its previous goal. The job reads one immutable snapshot and steps the controller even at rest. A displacement below half a game unit becomes a zero step so
-nearby clutter can sleep. The [keyboard carry run](design/testing.md#copies-and-movement) records what
+following its previous goal. The job reads one immutable snapshot and steps the controller even at rest. A gap under half a
+game unit aside and four of height becomes a zero step so nearby clutter can sleep. The [keyboard carry run](design/testing.md#copies-and-movement) records what
 the other game's model and physics body did.
 
 [Population](../Code/sync/copy/rules/Population.cpp) compares the host's high-process references

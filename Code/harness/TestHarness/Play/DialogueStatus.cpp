@@ -128,7 +128,6 @@ Json DialogueStatus(uint64_t aFrame)
             {"swf",
              {{"state", Number(movie, "_root.DialogueMenu_mc.eMenuState")},
               {"allow_progress", Number(movie, "_root.DialogueMenu_mc.bAllowProgress")},
-              {"faded_in", Number(movie, "_root.DialogueMenu_mc.bFadedIn")},
               {"selected", Number(movie, "_root.DialogueMenu_mc.TopicList.selectedIndex")},
               {"cursor", cursor},
               {"cursor_index", index}}},

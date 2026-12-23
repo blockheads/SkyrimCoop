@@ -283,7 +283,7 @@ def smooth_riders(forms, bodies, events):
 
 def check_steps(report, label, track, began):
     """track: time, place and the game's clock in ms, a frame. A body shows what its game made of the frame before, and
-    a copy left behind by a stall makes up a third of that way at most in each of the next three frames."""
+    a copy left behind by a stall makes up all of that way in the next frame, or a third of it at most in each of the next three."""
     ticks = deque([0.0], maxlen=4)
     for (previous, start, before), (now, end, clock) in zip(track, track[1:]):
         if now <= previous:
