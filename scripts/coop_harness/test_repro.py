@@ -346,7 +346,7 @@ class GoalVerbs(unittest.TestCase):
 class ActivateAims(unittest.TestCase):
     """activate_ref on reference 7 at (100, 0, 0). Each aim scripts what the crosshair then reads, 50 ms apart."""
 
-    def activate(self, *aims, dead=False):
+    def activate(self, *aims, dead=False, closer=None):
         now, crosshair, did = 0, itertools.repeat(0), []
         scripted = iter(aims)
 
@@ -364,6 +364,7 @@ class ActivateAims(unittest.TestCase):
 
         ctx = Mock(failure=Failed, act=act, camera=camera, wait_for=polls(10))
         ctx.actor_row.return_value = dict(state=dict(dead=dead))
+        ctx.reach.return_value = closer or {}
         ctx.place_of.return_value, ctx.my_position.return_value = [100, 0, 0], [0, 0, 0]
         ctx.body_of.return_value = dict(position=[110, 5, 10])
         ctx.crosshair_stays = lambda *args: play_verbs.PlayerVerbs.crosshair_stays(ctx, *args)
@@ -379,6 +380,10 @@ class ActivateAims(unittest.TestCase):
 
     def test_a_corpse_is_looked_for_where_its_body_lies(self):
         self.assertEqual(self.activate([0], [7], dead=True), [7, [110, 5, 10], "press"])
+
+    def test_a_player_without_a_prompt_steps_closer_and_looks_again(self):
+        looked = self.activate(*[[0]] * 5, [7], closer=dict(moved=46))
+        self.assertEqual((len(looked), looked[-2:]), (7, [7, "press"]))
 
     def test_nothing_is_pressed_when_no_aim_holds(self):
         *looked, (text, why) = self.activate()

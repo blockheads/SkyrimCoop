@@ -31,6 +31,7 @@ UNREACHED = {"no_path", "stalled", "timeout", "moved_off", "out_of_reach", "bloc
 TAP_SECONDS = 0.05  # Activate held past fZKeyDelay grabs instead (42420), and a slow frame adds to the hold
 CROSSHAIR_STAYS = 0.2  # seconds before a press: the head still settles after a turn, and one exact ray can miss a body
 TALK_REACH = 150.0  # units, 3D, within the activation pick (fActivatePickLength 180 from the eyes)
+CLOSE = 70.0  # units from an object no prompt came for: near enough to look over what stands in front of it
 TALK_TRIES = 3  # presses at an NPC walking on, as a player follows it
 SET_OFF_SECONDS = 5.0  # KeepOffsetFromActor takes a package evaluation to set off: 2 s and more on a busy machine
 CAPS_LOCK, LEFT_ALT, SPACE = 0x3A, 0x38, 0x39  # DirectInput scan codes: Toggle Always Run, Sprint, Jump
@@ -544,12 +545,14 @@ class PlayerVerbs:
         return row["position"]
 
     def activate_ref(ctx, instance, ref, target):
-        """The player, in first person, looks `ref` over until the crosshair stays on it, then presses Activate."""
+        """The player, in first person, looks `ref` over until the crosshair stays on it, a step closer if it must, then
+        presses Activate."""
         who = instance or "host"
         if ctx.camera(instance).get("state") in (8, 9):  # third person: the view key, as a player
             ctx.hold_key(instance, "f", 0.1)
             ctx.wait_for(f"[{who}] first person", lambda: ctx.camera(instance).get("state") == 0, 5)
-        if not any(ctx.crosshair_stays(instance, ref, target, point) for point in aims(ctx, instance, ref)):
+        found = lambda: any(ctx.crosshair_stays(instance, ref, target, point) for point in aims(ctx, instance, ref))
+        if not found() and not (ctx.reach(instance, target, CLOSE) and found()):
             crosshair = ctx.camera(instance).get("crosshair")
             if crosshair and crosshair != ref:
                 raise verb_failure(ctx, "blocked", f"[{who}] {crosshair:X} is between the player and {target}", blocker=crosshair)
