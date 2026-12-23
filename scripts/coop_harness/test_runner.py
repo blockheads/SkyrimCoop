@@ -39,6 +39,7 @@ class ScenarioRunner(unittest.TestCase):
         session.registry.add("first", ["inventory"], action)
         session.registry.add("next", ["inventory"], lambda session: None)
         for name, value in dict(lock_order_reports={}, check_dialogue_trace=[], settle_baseline=[], check_world={},
+                                sample_worlds=[{}, {}],
                                 comparison_checks=None, keep_failure=None, replay_refusals_line="").items():
             setattr(session, name, Mock(return_value=value))
         for game in session.games:
@@ -150,6 +151,20 @@ class ScenarioRunner(unittest.TestCase):
                         continue
                     with self.assertRaisesRegex(Failed, "at the start: " + ".*".join(map(re.escape, failing))):
                         Runner.comparison_checks(ctx, frozenset(), [], own_checks=own_checks)
+
+    def test_a_loose_item_gone_from_both_games_fails_even_beside_own_checks(self):
+        from coop_harness.runner import Runner
+        ladle = {"id": 0x32AFE, "base": 0x319E5, "type": 32, "flags": 0, "has_3d": True, "collision": [{"motion": 3}]}
+        gone = {**ladle, "flags": 0x82B, "has_3d": False, "collision": []}
+        for own_checks in (False, True):
+            ctx = Mock(failure=Failed, SCENE_KNOWN_WORLD=set(), START_WORLDS=[{0x32AFE: ladle}] * 2)
+            ctx.world_sync_problems.return_value = ctx.check_dialogue_trace.return_value = ctx.check_desync.return_value = []
+            ctx.check_world.return_value = {}
+            ctx.sample_worlds.return_value = [{0x32AFE: gone}] * 2
+            with self.assertRaisesRegex(Failed, "gone from both games: 32AFE"):
+                Runner.comparison_checks(ctx, frozenset(), [], own_checks=own_checks)
+            ctx.sample_worlds.return_value = [{0x32AFE: ladle}] * 2
+            Runner.comparison_checks(ctx, frozenset(), [], own_checks=own_checks)
 
     def test_a_loose_item_apart_in_the_baseline_fails_a_played_scenario(self):
         from coop_harness.runner import Runner

@@ -239,12 +239,17 @@ def both_deleted(host, guest):
     return (host.get("flags") or 0) & (guest.get("flags") or 0) & FORM_DELETED
 
 
+def taken(host, guest):
+    """A player took it (the host's NotifyTaken) and it is gone from both games: where it lay before is no difference."""
+    return "taken_by" in host and both_deleted(host, guest) and not (host.get("has_3d") or guest.get("has_3d"))
+
+
 def field_differences(host, guest, again=((), ()), closed=False, settled=False, at_rest=False):
     """{field: 'host value vs guest value'}. closed: a chest is only compared as empty or not. settled: neither game
     moved the body, so it is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes'
     pose. at_rest: asleep on both games, a body may lie REST_APART and turn REST_TURN apart."""
     differences = {}
-    loose = loose_object(host) and loose_object(guest)
+    loose = loose_object(host) and loose_object(guest) or taken(host, guest)
     kind, base = FORM_TYPE_NAMES.get(host.get("type")), host.get("base")
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)
@@ -491,6 +496,17 @@ def loose_items_apart(pairs):
     reference's type (reference_label)."""
     return {label for label, field in pairs if field in ("position", "position_3d", "present")
                    and LOOSE_ITEM_TYPES & set(re.findall(r"[A-Z]{4}", label))}
+
+
+def lost_items(start, end):
+    """The loose items that had a body in both games at the start and are without 3D in both now, which no comparison
+    of the two games shows. start, end: each game's world. Not one a player took (the host's NotifyTaken, "taken_by"),
+    nor one whose cell is no longer loaded."""
+    def lost(host, guest):
+        return not (host["has_3d"] or guest["has_3d"] or "taken_by" in host)
+    return [reference_label(row) for i, row in sorted(start[0].items())
+            if i in start[1] and i in end[0] and i in end[1] and loose_object(row) and loose_object(start[1][i])
+            and lost(end[0][i], end[1][i])]
 
 
 def describe_world_differences(differences, limit=None):

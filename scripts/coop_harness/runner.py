@@ -33,6 +33,7 @@ from .evidence import sample, until
 from .comparisons import (
     describe_world_differences,
     loose_items_apart,
+    lost_items,
     world_pairs,
 )
 from .utilities import atomic_write, log, machine_reading
@@ -303,6 +304,8 @@ class Runner:
             if not own_checks:
                 raise ctx.failure(described)
             notes.append(described + " (outside this flow's own checks)")
+        if (start := vars(ctx).get("START_WORLDS")) and (lost := lost_items(start, ctx.sample_worlds(idle_samples=0)[:2])):
+            raise ctx.failure(f"{len(lost)} loose items gone from both games: " + " | ".join(lost[:20]))
 
     def keep_failure(ctx, name, error, *, directory=None):
         """Persist original evidence before the runner restores the fixture."""
@@ -346,6 +349,7 @@ class Runner:
             ctx.check_dialogue_trace()  # From here on, only this flow's conversations.
             replay_marks = ctx.replay_refusals_mark()
             ctx.flow_started = time.time()
+            ctx.START_WORLDS = ctx.sample_worlds(idle_samples=0)[:2]
             if watch_graphs:
                 if shared_graph_watch is None:
                     watch = ctx.graph_watch_start()
