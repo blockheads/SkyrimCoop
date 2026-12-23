@@ -608,6 +608,8 @@ LOOPING_BANNER_BASES = frozenset({0xB6336, 0xB6337})
 # Riverwood's sawmill (FURN 71C47): its cut moves both logs and the saw sash, a copy's replay a lag behind the owner's
 # (docs/re/systems/furniture-graphs.md); copy-worker-drives-furniture keeps them in step.
 AMBIENT_LOOP_BODIES = {0x71C47: frozenset({"MillLogLeft", "MillLogRight", "SawSash"})}
+# WarehouseTraps' hanging key: no floor under it, Skyrim puts it back at the top each time, and nobody sees it.
+FALLS_FOR_EVER = frozenset({0xFC860})
 TEST_ITEMS = {IRON_SWORD}
 HOME_TOLERANCE = 40.0
 LOADED_REACH = 3 * 4096.0  # no cell this far off on an axis is loaded around a player (five cells across)

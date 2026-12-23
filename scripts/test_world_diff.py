@@ -205,6 +205,17 @@ class LooseClutter(unittest.TestCase):
         self.assertLessEqual({"position", "position_3d", "collision"}, set(reference_differences(gem(128.0), gem(0.0))))
         self.assertEqual(reference_differences(gem(128.0), gem(124.0)), {})
 
+    def test_only_where_the_warehouses_falling_key_is_goes_uncompared(self):
+        def key(z, ref=0xFC860, **extra):
+            place = [278.0, -1314.0, z]
+            return {**self.LADLE, "id": ref, "base": 0x612B8, "type": next(k for k, v in FORM_TYPE_NAMES.items() if v == "KEYM"),
+                    "position": place, "position_3d": place, "collision": [
+                        {"node": "KeyHanging01", "in_world": True, "motion": 2, "position": place, "rotation": [0.0, 0.0, 0.0, 1.0]}], **extra}
+        self.assertEqual(reference_differences(key(192.0), key(-1889.0)), {})
+        self.assertIn("position", reference_differences(key(192.0, 0xFC861), key(-1889.0, 0xFC861)))
+        self.assertEqual(reference_differences(key(192.0), key(-1889.0, flags=0x800)).keys(), {"flags"})
+        self.assertIn("collision", reference_differences(key(192.0), key(-1889.0, collision=[])))
+
     def test_a_ladle_whose_body_left_the_world_on_one_game_is_still_reported(self):
         body = {**self.LADLE["collision"][0], "in_world": False}
         self.assertIn("collision", reference_differences(self.LADLE, {**self.LADLE, "collision": [body]}))

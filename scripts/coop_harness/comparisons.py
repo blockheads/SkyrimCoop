@@ -28,6 +28,7 @@ from .common import (
     REFR_BIT_8,
     CRITTER_MARKERS,
     DYNAMIC_MOTIONS,
+    FALLS_FOR_EVER,
     FLOAT_TOLERANCE,
     FORM_DELETED,
     FORM_DISABLED,
@@ -256,7 +257,8 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
     moved the body, so it is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes'
     pose. at_rest: asleep on both games, a body may lie REST_APART and turn REST_TURN apart."""
     differences = {}
-    loose = loose_object(host) and loose_object(guest) and not far_apart(host, guest) or taken(host, guest)
+    loose = taken(host, guest) or (loose_object(host) and loose_object(guest) and (
+        host["id"] in FALLS_FOR_EVER or not far_apart(host, guest)))
     kind, base = FORM_TYPE_NAMES.get(host.get("type")), host.get("base")
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)

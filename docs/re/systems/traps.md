@@ -147,6 +147,11 @@ which by our notes also needs the object's room to be visible (the link between 
 presses. It was up at the first reading with the guest beside it (2026-12-23, `20261223-163613`). Nobody sees it
 meanwhile, so the end comparison brings the player there and reads it again (`look_again`).
 
+**The warehouse's hanging key FC860 never lands.** It has no floor under it. In vanilla (2026-12-23, `20261223-175040-launch`,
+`ref_trace.txt`) its reference falls from z 198 to -2077 and is back at the top 2.69 s after the last time, seven times in
+20 s. Each co-op game's does the same on its own clock, so where it is goes uncompared (`FALLS_FOR_EVER`). What puts it
+back is not read.
+
 ## A guest's graph refuses an event in a clip (measured, 2026-11-23)
 
 `ObjectReference.PlayAnimation*` on a guest returned false for the host's "180Back" while its own "180For" still ran
