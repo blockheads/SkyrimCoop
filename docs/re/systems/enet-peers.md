@@ -55,3 +55,15 @@ and its `FadeThenMainMenuCallback::Run` (55646) hook calls `QuitToMainMenu` agai
 finished, or it runs it again and clears a kick's or the host's leaving reason (`session_exit_flows.cpp`, kicked and
 host left, now run that callback). GameTests: "A join after leaving through the session's end fails at once when its
 connection ends".
+
+## A long frame cost the poses after it (2026-12-23)
+
+enet drops unreliable packets while it thinks the link is congested (`enet_peer_throttle`): each acknowledgement whose
+round trip exceeds the last five seconds' by twice their variance takes 2 of 32 off the share that is sent. The game
+answers once a frame, so the messages sent during one long frame are all answered late and take the share to zero.
+
+- `native-mounts` `20261223-083131`: a frame of 464 ms, then up to 1.4 s with hardly a movement sample either way. Those
+  that came were not late. The horse's copy stood 276 units behind and leapt.
+- `UnitTests "A long frame costs no pose sent after it"`: 3 of the next 60 poses arrived.
+
+`EnetLink` sets `packetThrottleDeceleration` to 0 once connected. Steam's games use the same link through a tunnel.

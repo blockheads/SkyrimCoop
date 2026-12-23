@@ -109,6 +109,9 @@ struct EnetLink final : Link
             {
             case ENET_EVENT_TYPE_CONNECT:
                 Patient(event.peer); // a listener's peer is made by enet, not by Connect
+                // By default enet throws unreliable packets away for a second or more once answers come late, as after
+                // one long frame. Both ends compare this value while they connect.
+                event.peer->packetThrottleDeceleration = 0;
                 aEvent.Type = LinkEvent::Kind::kConnect;
                 return true;
             case ENET_EVENT_TYPE_RECEIVE:

@@ -58,8 +58,40 @@ struct LoopbackPair
         }
         return 0;
     }
+
+    // The guest sends a reliable message and a pose a frame. Returns how many poses the host got.
+    int Play(int aFrames, bool aHostAnswers)
+    {
+        constexpr uint32_t cFrame = 16;
+        const uint8_t byte = 1, pose[2]{};
+        int poses = 0;
+        Net::LinkEvent event;
+        for (int i = 0; i < aFrames; ++i)
+        {
+            enet_time_set(enet_time_get() + cFrame);
+            if (aHostAnswers) // to what the last frame sent
+                while (host->Poll(event))
+                    poses += event.Data.size() == sizeof(pose);
+            guest->Send(connection, &byte, 1, true);
+            guest->Send(connection, pose, sizeof(pose), false);
+            guest->Flush();
+            while (guest->Poll(event))
+                ;
+        }
+        return poses;
+    }
 };
 } // namespace
+
+TEST_CASE("A long frame costs no pose sent after it", "[join][loopback][movement][req:general/close-enough:R3]")
+{
+    LoopbackPair games;
+    games.Play(700, true); // enet compares with the round trip of the last five seconds
+    CHECK(games.Play(60, true) == 60);
+    games.Play(30, false); // the host's game stands still while cells load
+    games.Play(1, true);
+    CHECK(games.Play(60, true) == 60);
+}
 
 TEST_CASE("A guest keeps a host that answers nothing through a long load screen", "[join][loopback][silence]")
 {
