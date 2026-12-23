@@ -97,6 +97,10 @@ void ObserveWaits()
         if (world != WorldId{})
             s_loads.push_back(now);
     }
+    // The world has its name before its save is read. The load ends when this game is in it.
+    const auto& saves = Runtime::Saves();
+    if (!s_loads.empty() && (saves.Transferring() || saves.ChangingWorld()))
+        s_loads.back() = now;
     s_waitWorld = world;
     const auto late = game ? game->Actors().Late() : std::span<const LateReveal>{};
     for (const auto& row : late.subspan(std::min(s_seenLate, late.size())))
