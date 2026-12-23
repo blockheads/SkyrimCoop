@@ -100,6 +100,12 @@ class Opponent:
               lambda: play.graph_flag(self.ctx, "host", "bIsSynced"),
               lambda paired: combat.expected(paired, True, "bIsSynced"), 3)
 
+    def expect_host_outlives_kill_move(self):
+        until(self.ctx, "[host] its kill move is over", lambda: play.graph_flag(self.ctx, "host", "bIsSynced"),
+              lambda paired: combat.expected(paired, False, "bIsSynced"), 10)
+        self.ctx.held_a_frame("host")  # a queued kill lands a frame later
+        check(self.ctx, "[host] lives", dead_flag(self.ctx, "host", 0x14), lambda dead: combat.expected(dead, False, "dead"))
+
     def expect_clear_view_of_kill_move(self, spectator):
         """Every view the spectator has while the pair plays. The victim's body can pass the camera in a kill move."""
         views = 0

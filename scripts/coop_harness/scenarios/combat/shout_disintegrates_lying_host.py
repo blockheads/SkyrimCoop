@@ -1,5 +1,7 @@
 """The guest's three-word Unrelenting Force hits the host, on the ground with ten health left. The host turns to ash, its
-game keeps running and it comes back whole."""
+game keeps running and it comes back whole. Its next kill move kills the wolf, not the host: a revived player died of its
+old killer (EndKillMove 38614)."""
+from ...actions.fights import wolf_facing_host
 from ...actions.shouts import host_lying_wounded
 
 
@@ -17,3 +19,8 @@ def run(ctx):
         host.expect_turns_to_ash()
         host.expect_game_keeps_running()
         host.expect_comes_back_whole()
+
+    with wolf_facing_host(ctx) as wolf:
+        wolf.host_starts_kill_move()
+        wolf.expect_dead()
+        wolf.expect_host_outlives_kill_move()
