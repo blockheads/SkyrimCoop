@@ -35,3 +35,7 @@ def near(row, limit):
 def pulled(row, least):
     distance = math.dist(point(row.get("before"), "body before"), point(row.get("after"), "body after"))
     return [] if distance >= least else [f"body moved {distance:.1f}, expected at least {least}"]
+
+
+def in_each_game(piles):
+    return [f"no ash pile on {game or 'host'}" for game, refs in piles.items() if not refs]

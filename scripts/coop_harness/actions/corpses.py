@@ -6,10 +6,11 @@ from .combat import dead_on_both, party_held_in_combat, pelvis, player_copy, wai
 from .inventory import guest_record, open_menus
 from .magic import status
 from .menus import CONTAINER, close
+from .physics import GAMES, discard
 from ..checks import corpses, fights
 from ..checks.combat import expected
 from ..checks.inventory import counts
-from ..common import INSTANCE, SWEETROLL, WOLF
+from ..common import FORM_TYPE_NAMES, INSTANCE, SWEETROLL, WOLF
 from ..errors import cleanup
 from ..evidence import until
 
@@ -93,7 +94,6 @@ class Zombie(Corpse):
         # the reads that follow find it by session (bodies).
 
     def host_walks_off(self):
-        # North, off the line between the players' home spots: its ash pile stays where it ends.
         self.ctx.turn_to("", yaw=0)
         self.ctx.hold_key("", "W", 4.0)
 
@@ -133,6 +133,22 @@ class Zombie(Corpse):
 
     def expect_stands_in_one_place(self):
         until(self.ctx, "both games show the zombie in one place", self.bodies, lambda rows: corpses.together(rows, 60), 5)
+
+    def turns_to_ash(self):
+        """Killed again, it leaves a pile in each game. The piles go: rays stop on one, and the next scenario's player
+        stands in it."""
+        before = {game: set(self.ctx.world_state(game)) for game in GAMES}
+
+        def piles():
+            return {game: [ref for ref, row in self.ctx.world_state(game).items()
+                           if ref not in before[game] and FORM_TYPE_NAMES.get(row.get("type")) == "ACTI"] for game in GAMES}
+
+        self.kill()
+        self.expect_dead_on_both()
+        left = until(self.ctx, "the zombie leaves an ash pile in each game", piles, corpses.in_each_game, 10, setup=True)
+        for game, refs in left.items():
+            for ref in refs:
+                discard(self.ctx, game, ref)
 
 
 @contextmanager
