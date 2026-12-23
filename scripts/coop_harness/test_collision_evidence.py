@@ -229,15 +229,15 @@ class VanillaTrials(unittest.TestCase):
         self.assertEqual(ctx.body_of.call_count, 5)
 
     def test_drop_lifts_before_approach_and_pile_return_lifts_after_walk(self):
-        for kind, expected in (("drop_on_pile", ["turn_to", "carry", "carry"]),
-                               ("pile_carry_release", ["carry", "carry", "turn_to", "carry"])):
+        for kind, expected in (("drop_on_pile", ["turn_to", "act", "carry"]),
+                               ("pile_carry_release", ["act", "act", "turn_to", "carry"])):
             ctx = offline(1)
             ctx.local_player.side_effect = lambda _: {"grabbed": 0 if ctx.tap.called else 8}
             ctx.body_of.return_value = {"position": [0, 0, 80]}
             ctx.camera_view.return_value = [0, 0, 15]
             objects = [{"client": 7}, {"client": 8}]
             actions.walk_trial(ctx, "client", kind, objects, "client")
-            methods = [m[0] for m in ctx.method_calls if m[0] in ("turn_to", "carry")]
+            methods = [m[0] for m in ctx.method_calls if m[0] in ("turn_to", "act", "carry")]
             self.assertEqual(methods, expected)
             ctx.grab.assert_called_once_with("client", 7 if kind == "drop_on_pile" else 8)
             ctx.tap.assert_called_once_with("client", "activate")

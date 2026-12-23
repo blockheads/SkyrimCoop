@@ -60,21 +60,27 @@ TRIALS = {
     # The top wheel of a stack (the fourth number: dropped that much higher) in a pile of wheels, carried forward
     # through the pile and back (`moves`), lifted, held still over the stack and let go.
     "pile_carry_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)] + _grid([CHEESE_WHEEL] * 4, columns=2, first=135, spacing=34),
-                           "lift": 8, "walk": 0, "grab": 1, "moves": [(["forward"], 0.5), (["back"], 0.4)], "hold": 1.5, "group": True},
+                           "lift": 8, "walk": 0, "grab": 1, "moves": [("forward", 165), ("back", 75)], "hold": 1.5, "group": True},
     # Picked up and dropped on a pile: the first item grabbed, lifted (`raise` degrees, before the walk: `lift_first`),
     # carried over the pile, held still there and let go, so it falls onto a pile asleep (docs/re/systems/physics.md,
     # "A body landing on a sleeping pile"). A bucket onto a tavern pile, a cheese wheel onto wheels, a cabbage onto
     # standing bottles.
     "drop_on_pile": {"items": [(BUCKET, 90, 0)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
                                                          POTATO], columns=3, first=140, spacing=24),
-                     "lift": 14, "walk": 0, "grab": 0, "raise": 28, "lift_first": True, "moves": [(["forward"], 0.3)], "hold": 0.8, "group": True},
+                     "lift": 14, "walk": 0, "grab": 0, "raise": 28, "lift_first": True, "moves": [("forward", 23)], "hold": 0.8, "group": True},
     "drop_wheel_on_wheels": {"items": [(CHEESE_WHEEL, 90, 0)] + _grid([CHEESE_WHEEL] * 6, columns=3, first=140, spacing=30),
-                             "lift": 8, "walk": 0, "grab": 0, "raise": 28, "lift_first": True, "moves": [(["forward"], 0.3)], "hold": 0.8,
+                             "lift": 8, "walk": 0, "grab": 0, "raise": 28, "lift_first": True, "moves": [("forward", 104)], "hold": 0.8,
                              "group": True},
     "drop_on_bottles": {"items": [(CABBAGE, 90, 0)] + _grid([NORD_MEAD, ALTO_WINE, NORD_MEAD, ALTO_WINE, NORD_MEAD, ALTO_WINE], columns=3,
                                                             first=140, spacing=20),
-                        "lift": 14, "walk": 0, "grab": 0, "raise": 28, "lift_first": True, "moves": [(["forward"], 0.3)], "hold": 0.8, "group": True},
+                        "lift": 14, "walk": 0, "grab": 0, "raise": 28, "lift_first": True, "moves": [("forward", 106)], "hold": 0.8, "group": True},
 }
+
+
+def carry_on(ctx, walker, held, button, units):
+    """Carries `held` that far, not for a time: how far a walk of 0.3 s goes depends on the frame rate."""
+    ctx.act(walker, {"name": f"carries {held:X} {button} {units} units", "ready": ["takes_input"], "buttons": [button],
+                     "until": [{"far_xy": ["player", ctx.my_position(walker), units]}], "seconds": 4, "keep": [{"holding": held}]})
 
 
 def walk_trial(ctx, walker, kind, objects, mine):
@@ -92,8 +98,8 @@ def walk_trial(ctx, walker, kind, objects, mine):
 
         if trial.get("lift_first"):
             lift()
-        for buttons, seconds in trial.get("moves", []):
-            ctx.carry(walker, held, buttons, seconds)
+        for button, units in trial.get("moves", []):
+            carry_on(ctx, walker, held, button, units)
         if not trial.get("lift_first"):
             lift()
         ctx.carry(walker, held, [], trial["hold"])
