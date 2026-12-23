@@ -36,11 +36,27 @@ struct ModelSetting
     bool operator==(const ModelSetting&) const = default;
 };
 
+// A loose item Skyrim keyframed in its fall because the cell below was not in memory (19826).
+struct StrandedItem
+{
+    uint32_t motion{};   // its motion type before
+    ObjectPose lies;     // where its body hangs
+    ObjectPose start;    // where its plugin put it
+    bool groundLoaded{}; // the cell it fell into
+};
+enum class StrandedStep : uint8_t
+{
+    Stay,
+    Return,
+    Free
+};
+
 struct BodyScene
 {
     bool observed{}; // A gated frame provides no evidence of a model unloading.
     std::map<BodyId, BodyRead> reads;
     std::vector<ModelSetting> settings;
+    std::map<SubjectId, StrandedItem> stranded;
     std::optional<BodyId> grabbedActor; // The springs can outlive the observed ragdoll.
 };
 

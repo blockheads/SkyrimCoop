@@ -72,6 +72,8 @@ void Simulation::FollowNode(bhkNiCollisionObject* apObject, uint32_t aChanged, E
 {
     auto* node = apObject->sceneObject;
     const NiPoint3 from = node ? node->world.translate : NiPoint3{};
+    const auto* body = apObject->body ? apObject->body->referencedObject : nullptr;
+    const uint32_t motion = body && body->IsDynamic() ? body->motionType : 0;
     {
         const ScopedSet following(t_followingNode, true);
         apReal(apObject, aChanged);
@@ -80,9 +82,14 @@ void Simulation::FollowNode(bhkNiCollisionObject* apObject, uint32_t aChanged, E
         return;
     // The reference is written from the node. Only the fall rescue inside 19826 leaves it elsewhere.
     ENGINE_FUNCTION(referenceFor3D, 19750);
-    const auto* object = referenceFor3D(node);
+    auto* object = referenceFor3D(node);
     if (!object || object->formType != FormType::Reference)
         return;
+    if (motion && body->motionType == hkpRigidBody::kKeyframed && object->GetNiNode() == node)
+    {
+        std::lock_guard guard(m_stranded.lock);
+        m_stranded.items[object->formID] = {motion, GridCell(from.x), GridCell(from.y)};
+    }
     const auto& at = object->position;
     const float apart = std::hypot(at.x - from.x, at.y - from.y, at.z - from.z);
     if (apart <= 0.f)
@@ -97,10 +104,16 @@ void Simulation::FollowNode(bhkNiCollisionObject* apObject, uint32_t aChanged, E
 
 void Simulation::Motion(const SetMotionTypeFunctor* apFunctor) const
 {
-    const auto jobs = Active();
-    if (!jobs || !apFunctor)
+    if (!apFunctor)
         return;
     const auto id = TESObjectREFR::FormIdByHandle(apFunctor->reference);
+    {
+        std::lock_guard guard(m_stranded.lock);
+        m_stranded.items.erase(id); // The script says how it moves now.
+    }
+    const auto jobs = Active();
+    if (!jobs)
+        return;
     auto* object = id ? TESForm::GetById(id) : nullptr;
     const auto* node = object && object->formType == FormType::Reference
                            ? static_cast<TESObjectREFR*>(object)->GetNiNode()

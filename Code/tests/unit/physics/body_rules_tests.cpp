@@ -90,6 +90,16 @@ TEST_CASE("A script's keyframe holds across a move's new 3D only while that 3D i
     CHECK_FALSE(KeepsKeyframe(0, true));
 }
 
+TEST_CASE("A stranded item returns to its start and is freed there once its ground is loaded",
+          "[physics][req:features/physics:R1]")
+{
+    const ObjectPose start{1, {1, 2, 3}, {}}, fallen{1, {60, 2, -61}, {1, 0, 0}};
+    CHECK(NextStep({2, fallen, start, false}) == StrandedStep::Return);
+    CHECK(NextStep({2, fallen, start, true}) == StrandedStep::Return);
+    CHECK(NextStep({2, start, start, false}) == StrandedStep::Stay);
+    CHECK(NextStep({2, start, start, true}) == StrandedStep::Free);
+}
+
 TEST_CASE("A game puts its keyframed item at the host's place only when it is elsewhere", "[physics][placed]")
 {
     const ObjectPose rack{0x1A, {10, 20, 30}, {0, 0, 1}};

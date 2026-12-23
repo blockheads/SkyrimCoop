@@ -3,6 +3,7 @@
 #include <Havok/BodyEvents.h>
 #include <WorkerView.h>
 #include <atomic>
+#include <cmath>
 #include <mutex>
 #include <physics/BodyGroupTypes.h>
 #include <physics/BodyPort.h>
@@ -49,6 +50,17 @@ class Simulation final : public BodyPort
         char axis{};
         bool followed{}; // every move mark came from the reference following its node
         float followApart{};
+    };
+    // By form. Kept outside the jobs, which stop during a load: that is when an item is stranded.
+    struct Stranded
+    {
+        std::mutex lock;
+        struct Item
+        {
+            uint32_t motion{}; // the motion type before
+            int32_t x{}, y{};  // the grid cell it fell into
+        };
+        std::map<uint32_t, Item> items;
     };
     struct Batch
     {
@@ -105,6 +117,11 @@ class Simulation final : public BodyPort
     void Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& aJobs);
     void FollowFalls(std::span<const BodyCommand> aCommands, Jobs& aJobs);
     [[nodiscard]] WorkerView<Jobs>::Snapshot Active() const;
+    void ReadStranded(BodyScene& aScene);
+    static int32_t GridCell(float aPosition)
+    {
+        return static_cast<int32_t>(std::floor(aPosition / 4096.f));
+    }
     static bool Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject, BodyId aId, BodyPhase aPhase);
     ActorCopies& m_copies;
     bool (*m_canAct)();
@@ -123,6 +140,7 @@ class Simulation final : public BodyPort
     uint32_t m_grabHandle{};
     FilterMap m_filters;
     std::set<const bhkWorldObject*> m_moving;
+    mutable Stranded m_stranded;
     BodyGroups::MovingGroups m_groups;
 };
 } // namespace Coop::Native
