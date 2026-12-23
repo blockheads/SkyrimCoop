@@ -2,6 +2,7 @@
 #include <death/DeathPort.h>
 #include <death/rules/CriticalStage.h>
 #include <death/rules/Equipment.h>
+#include <death/rules/Life.h>
 #include <fake/FakeDeathEvents.h>
 #include <fake/FakeTravel.h>
 #include <functional>
@@ -75,8 +76,17 @@ struct FakeDeath final : DeathPort
         else if (copies.player)
             summons.erase(copies.player->body.actor);
     }
+    // Actor::killerHandle: KillImpl 37896 records it.
+    ActorLife recordedKiller{};
+    // 38614 runs on both halves of a kill move, also on the player who made it.
+    void EndKillMove()
+    {
+        if (recordedKiller != ActorLife{})
+            Die(recordedKiller);
+    }
     void Die(ActorLife aKiller = {}, LifeStage aStage = LifeStage::Dead)
     {
+        recordedKiller = aKiller;
         observation.stage = aStage;
         observation.killer = aKiller;
         ragdoll = true;
@@ -151,6 +161,8 @@ struct FakeDeath final : DeathPort
         ++revives;
         stood = travel.Here();
         observation.stage = LifeStage::Alive;
+        if (!KeepKiller(false))
+            recordedKiller = {};
         timed.clear();
         if (copies.player)
         {

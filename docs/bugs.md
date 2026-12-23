@@ -826,19 +826,6 @@ Next: when it fails again, read the guard's state of the host (seen, level, requ
 
 Size: small.
 
-### Tab once left a dialogue menu open
-
-`faendal-letter`, 2026-12-23 (`20261223-050954`): the host pressed Tab as the NPC's answer had just ended and the menu
-waited for its next list (SWF state 2, no line). The press reached the game, and the menu was still open 10 s later with
-its list shown. 1 of 692 recorded exits, 1 of 218 from that state. No code of ours closes or reopens this menu then.
-
-Read: Tab runs the SWF's `StartHideMenu`, which clears `bFadedIn` and plays a fade-out, and only the end of the fade
-(`FadeDone`) posts the menu's `kHide`. With `bFadedIn` clear the SWF takes no more keys, so a fade cut short would leave
-the player in the menu. Next: the harness now reads it (`swf.faded_in`). 0 when it happens again: the fade was cut
-short, find what moved the movie on. 1: the press was never taken.
-
-Size: small.
-
 ### A guest's take leaves the host's item reference enabled
 
 `guest-theft-at-bar-bounty` (and `guest-theft-warned` after its give-back) fail their end comparison on the bottle the

@@ -15,7 +15,7 @@ from ..checks.movement import RUN_SPEED
 from ..errors import GameCrash, TestFailure
 from ..objects import AnimTrace
 from .. import terrain as terrain_views
-from ..common import TEST_HOME
+from ..common import TEST_HOME, TRAINING_MENU
 from ..utilities import log
 
 # Measured on the duo (docs/design/repro-mcp.md, Phase 3), units/s: a player running by input (sprint ~500); a walk
@@ -638,7 +638,7 @@ class PlayerVerbs:
         ctx.pick_with_keys(instance, option["topic"], option["info"])
         before = [option.get("text") for option in options]
         speaking = {"seen": False}
-        services = ("BarterMenu", "GiftMenu", "TrainingMenu", "ContainerMenu")  # a line whose result opens one
+        services = ("BarterMenu", "GiftMenu", TRAINING_MENU, "ContainerMenu")  # a line whose result opens one
         def answered():  # the speaker has said the response: new options, its line over, a service menu, or the end
             opened = sorted(ctx.menus(instance) & set(services))
             if opened:
@@ -660,7 +660,7 @@ class PlayerVerbs:
         keys = {"Console": 0x29,  # DirectInput grave
                 "Journal Menu": ESCAPE_KEY, "MapMenu": QUICK_MAP_KEY,
                 "TweenMenu": TAB_KEY, "FavoritesMenu": TYPED_KEYS["q"][0]}
-        back = {"ContainerMenu", "BarterMenu", "Lockpicking Menu", "Training Menu", "Crafting Menu", "Book Menu"}
+        back = {"ContainerMenu", "BarterMenu", "Lockpicking Menu", TRAINING_MENU, "Crafting Menu", "Book Menu"}
         who = f"[{instance or 'host'}]"
         if name not in keys and name != "InventoryMenu" and name not in back:
             raise ctx.failure(f"{who} no player menu key for {name}")

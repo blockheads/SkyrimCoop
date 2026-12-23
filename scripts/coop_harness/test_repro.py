@@ -868,9 +868,11 @@ class Repro(unittest.TestCase):
             self.assertEqual(answer, dict(picked="What have you got for sale?", options=["a", "What have you got for sale?"]))
             ctx.pick_with_keys.assert_called_once_with("", 7, 9)  # real input, as a player
 
-    def test_a_pick_that_opens_barter_is_answered(self):
-        _, answer = self.answered("sale", menus=("Dialogue Menu", "BarterMenu"))
-        self.assertEqual(answer, dict(picked="What have you got for sale?", menu="BarterMenu"))
+    def test_a_pick_that_opens_a_menu_is_answered(self):
+        for menu in ("BarterMenu", "Training Menu"):
+            with self.subTest(menu=menu):
+                _, answer = self.answered("sale", menus=("Dialogue Menu", menu))
+                self.assertEqual(answer, dict(picked="What have you got for sale?", menu=menu))
 
     def test_a_line_that_is_not_listed_is_not_picked(self):
         for line in ("goodbye", 2, -1):
