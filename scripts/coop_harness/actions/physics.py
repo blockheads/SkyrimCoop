@@ -19,8 +19,10 @@ from ..common import (
     IDLE_INTERVAL,
     IDLE_SAMPLES,
     INSTANCE,
+    LOOKS,
     OBJECT_EVENTS,
     SCENERY_SCRIPTS,
+    SEEN_WITHIN,
     TRACES,
     WORLD_SETTLE,
     WORLD_WINDOW,
@@ -33,6 +35,8 @@ from ..comparisons import (
     CreatedKey,
     describe_world_differences,
     differing,
+    distance,
+    drawn_apart,
     first_body,
     near,
     persistent_static,
@@ -493,6 +497,36 @@ class PhysicsActions:
                    describe_world_differences(persistent or {}))
             if notes is not None:
                 notes.extend(bodies.comparison_notes(not_compared, loosened))
+
+    def look_again(ctx, world, seconds=12):
+        """check_world's differences left once a player stands by each object that is only drawn apart (drawn_apart): a
+        game whose player was far puts it there. Any other difference, or more than LOOKS of these, stays as it is.
+        No node is skipped for moving, so one hanging still never passes for one that swings. `seconds`: longer than a
+        timed trap's turn."""
+        refs = {label: int(label.split()[0], 16) for label in world if not label.startswith("created")}
+        if len(refs) != len(world) or len(world) > LOOKS:
+            return world
+        read = lambda ref: [ctx.world_state(game, [ref]).get(ref) for game in GAMES]
+        if not all(drawn_apart(world[label], *read(ref)) for label, ref in refs.items()):
+            return world
+        left = {}
+        for label, ref in refs.items():
+            place = read(ref)[0]["position"]
+            far = [game for game in GAMES if distance(player_position(ctx, game), place) > SEEN_WITHIN]
+            fields = world[label]
+            if far:
+                for game in far:
+                    ctx.put_player(game, f"{ref:X}", 150.0)
+                end = time.monotonic() + seconds
+                while fields and time.monotonic() < end:
+                    now = reference_differences(*read(ref))
+                    fields = {field: now[field] for field in world[label] if field in now}
+            sample(ctx, "an object drawn apart, looked at again", dict(label=label, far=[game or "host" for game in far],
+                                                                       before=world[label], after=fields))
+            if fields:
+                left[label] = fields
+        return left
+
 
     def pick_reference(ctx, refs, type_name, nth=0, where=lambda r: True):
         """The nth reference of that base type the host shows (enabled, with 3D), lowest ids first."""

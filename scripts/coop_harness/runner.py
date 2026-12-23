@@ -299,6 +299,8 @@ class Runner:
         if dialogue := ctx.check_dialogue_trace():
             raise ctx.failure("the menus differ in a conversation: " + " | ".join(dialogue[:6]))
         if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), host_moving=host_moving, notes=notes):
+            world = ctx.look_again(world)
+        if world:
             described = f"world differs afterwards ({len(world)} references): " + " | ".join(describe_world_differences(world, 20))
             if not own_checks:
                 raise ctx.failure(described)

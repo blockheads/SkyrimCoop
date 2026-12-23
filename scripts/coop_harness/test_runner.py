@@ -116,14 +116,27 @@ class ScenarioRunner(unittest.TestCase):
 
     def test_differences_outside_a_scenarios_own_checks_are_noted_not_lost(self):
         from coop_harness.runner import Runner
-        ctx = Mock(spec=["check_desync", "check_dialogue_trace", "check_world", "world_sync_problems", "wait_for", "observe", "failure"],
+        ctx = Mock(spec=["check_desync", "check_dialogue_trace", "check_world", "look_again", "world_sync_problems", "wait_for", "observe", "failure"],
                    failure=Failed)
         ctx.wait_for.side_effect = polls(1)
         ctx.world_sync_problems.return_value = ctx.check_dialogue_trace.return_value = []
         ctx.check_desync.return_value, ctx.check_world.return_value = ["a wolf differs"], {"barrel": dict(base="b")}
+        ctx.look_again.side_effect = lambda world: world
         Runner.comparison_checks(ctx, frozenset(), notes := [], own_checks=True)
         self.assertRegex(" ".join(notes), "a wolf differs.*barrel")
         with self.assertRaisesRegex(Failed, "a wolf differs"):
+            Runner.comparison_checks(ctx, frozenset(), [])
+
+    def test_the_end_comparison_fails_only_what_a_second_look_still_finds_apart(self):
+        from coop_harness.runner import Runner
+        ctx = Mock(failure=Failed, SCENE_APART=set(), SCENE_KNOWN_WORLD=set())
+        ctx.wait_for.side_effect = polls(1)
+        ctx.world_sync_problems.return_value = ctx.check_dialogue_trace.return_value = ctx.check_desync.return_value = []
+        ctx.check_world.return_value = {"plate": dict(pose="down"), "blade": dict(pose="hangs")}
+        ctx.look_again.return_value = {}
+        Runner.comparison_checks(ctx, frozenset(), [])
+        ctx.look_again.return_value = {"blade": dict(pose="hangs")}
+        with self.assertRaisesRegex(Failed, r"\(1 references\): blade"):
             Runner.comparison_checks(ctx, frozenset(), [])
 
     def test_a_loose_item_apart_at_the_start_fails_a_played_scenario_by_name(self):

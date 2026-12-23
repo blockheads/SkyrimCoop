@@ -141,6 +141,12 @@ and each was dropped after 15 s (`KeepClip`): a guest walking up to it saw it ha
 swings (measured 2026-12-23). `WorldObjects::Present` now keeps an object moving with each clip (GameTests "A trap keeps
 swinging on a guest whose camera is turned away").
 
+**Out of sight only the clip runs on.** The hold answers 19384 for the graph. The drawn place is a second update, 18894,
+which by our notes also needs the object's room to be visible (the link between the two is inferred). So with the guest
+4000 units away the gas plate FDA6B was drawn pressed for 10 s after the host's had risen, node and body, in 1 of 38
+presses. It was up at the first reading with the guest beside it (2026-12-23, `20261223-163613`). Nobody sees it
+meanwhile, so the end comparison brings the player there and reads it again (`look_again`).
+
 ## A guest's graph refuses an event in a clip (measured, 2026-11-23)
 
 `ObjectReference.PlayAnimation*` on a guest returned false for the host's "180Back" while its own "180For" still ran

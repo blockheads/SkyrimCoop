@@ -517,6 +517,7 @@ BEAST_FORM, WEREWOLF_CHANGE_EFFECT, WEREWOLF_BEAST_RACE, PLAYER_WEREWOLF_QUEST =
 STORM_CALL_BOLT = 0xE4CB5
 WORLD_FIELDS = ("base", "cell", "flags", "position", "rotation", "scale", "has_3d", "hidden", "position_3d",
                 "lock", "open_state", "owner", "items", "changes", "pose", "collision", "graph", "effects")
+SEEN_WITHIN, LOOKS = 1000.0, 5  # a player this near sees an object; how many the end comparison looks at again
 WORLD_TOLERANCES = {"position": 1.0, "position_3d": 1.0, "rotation": 0.01, "scale": 0.001}
 NODE_TOLERANCE, ROTATE_TOLERANCE, BODY_TOLERANCE, BODY_TURN_TOLERANCE = 1.0, 0.01, 2.0, 0.02
 # A simulated body no game moved this session: where it lies within this, any turn, no node pose (each game settles it

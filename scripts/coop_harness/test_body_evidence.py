@@ -525,6 +525,55 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(output.getvalue().count("in sync"), 2)
         self.assertIn("1 compared loosely: chest closed chest, other items", output.getvalue())
 
+    def look(self, *, guest, away=("client",), world=None, rows=None):
+        """look_again with the host's plate up. `guest(beside)`: how high the guest's is drawn, by where its player is."""
+        ctx = offline(1)
+        beside = {game: game not in away for game in ("", "client")}
+        row = lambda z, **extra: dict(id=0xFDA6B, base=0x1A4BB, type=24, flags=0, changes=0x800000, position=[0, 0, 266],
+                                      pose={"Plate": dict(position=[0, 0, z], rotate=[1, 0, 0, 0, 1, 0, 0, 0, 1])}, **extra)
+        ctx.world_state.side_effect = lambda game, refs: {
+            ref: {**row(guest(beside["client"]) if game else 266, **(rows or {})), "id": ref} for ref in refs}
+        ctx.my_position.side_effect = lambda game: [0, 0, 266] if beside[game] else [4000, 0, 266]
+        ctx.put_player.side_effect = lambda game, at, gap: beside.update({game: True})
+        world = world or {"FDA6B (ACTI 1A4BB)": dict(pose="Plate at 266 vs 263")}
+        return ctx, world, actions.PhysicsActions.look_again(ctx, world, seconds=0.05)
+
+    def test_an_object_drawn_apart_out_of_sight_is_read_again_beside_the_player(self):
+        ctx, _, left = self.look(guest=lambda beside: 266 if beside else 263)
+        self.assertEqual(left, {})
+        ctx.put_player.assert_called_once_with("client", "FDA6B", 150.0)  # only the game whose player was far
+
+    def test_an_object_still_drawn_apart_beside_the_player_fails_by_name(self):
+        _, _, left = self.look(guest=lambda beside: 263)
+        self.assertEqual(set(left), {"FDA6B (ACTI 1A4BB)"})
+        # In a player's sight from the start: nothing to look at again.
+        ctx, world, left = self.look(guest=lambda beside: 263, away=())
+        self.assertEqual(left, world)
+        ctx.put_player.assert_not_called()
+
+    def test_a_trap_hanging_still_beside_the_player_is_not_excused_by_the_other_games_swing(self):
+        ctx, world, _ = self.look(guest=lambda beside: 263)
+        swing = iter(range(270, 1000000, 7))
+        host = lambda: dict(ctx.world_state("client", [0xFDA6B])[0xFDA6B])
+        read = ctx.world_state.side_effect
+        ctx.world_state.side_effect = lambda game, refs: read(game, refs) if game else {
+            0xFDA6B: {**host(), "pose": {"Plate": dict(position=[0, 0, next(swing)], rotate=[1, 0, 0, 0, 1, 0, 0, 0, 1])}}}
+        ctx.my_position.side_effect = lambda game: [4000, 0, 266]
+        self.assertEqual(set(actions.PhysicsActions.look_again(ctx, world, seconds=0.05)), set(world))
+
+    def test_only_a_few_objects_drawn_apart_and_nothing_else_are_looked_at_again(self):
+        pose = dict(pose="apart")
+        plates = {f"{0xFDA00 + n:X} (ACTI 1A4BB)": pose for n in range(6)}
+        body = dict(collision=[dict(node="Plate", in_world=True, motion=3, awake=False, position=[0, 0, 0], rotation=[0, 0, 0, 1])])
+        for world, rows in ((plates, None), ({"FDA6B (ACTI 1A4BB)": dict(pose="apart", changes="- vs 0x800000")}, None),
+                            ({"FDA6B (ACTI 1A4BB)": pose, "20 (DOOR 30)": dict(lock="closed")}, None),
+                            ({"created ACTI 1A4BB at (0, 0, 0) (FF000801 on host)": pose}, None),
+                            ({"FDA6B (ACTI 1A4BB)": pose}, body)):
+            with self.subTest(world=world):
+                ctx, world, left = self.look(guest=lambda beside: 266 if beside else 263, world=world, rows=rows)
+                self.assertEqual(left, world)
+                ctx.put_player.assert_not_called()
+
     def readings(self, ctx, rows, far=()):
         """Each reading: (differences, {ref: (host awake, guest awake)}[, {ref: why it was compared loosely}])."""
         def read(idle_samples=None):
