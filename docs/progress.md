@@ -21,6 +21,20 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-23.** A sweep of `28e223f7e` and its reviews (two of them at the highest effort) found faults in the mod that a
+player would see. Fixed since:
+
+- A guest indoors got the creatures its host had left outside, at its own feet (`e1bbf88fd`). An excuse in the live check
+  had hidden it, and is gone.
+- An NPC stopped fighting the guest when the host died: its pick was the dead host, and our rule answered nobody
+  (`68d040166`).
+- A strafing copy overshot after a turn (`bf894d568`), and swung where its owner stopped (`e1bbf88fd`).
+- A guest's object slid off a rest that only holds asleep (`faede5e8b`).
+- A ridden horse's copy sat too high or low for its riders on a bank (`f2defe443`).
+- A revived player died at the end of its own next kill move (`a3fb9e4a5`).
+
+The physics baselines were recorded again on the fixed step. The harness lost about 460 lines net on the last day.
+
 **2026-12-21 at 22:10.** A sweep of the 153 single-account scenarios (17:37 to 20:32 on `ab5547393` to `713cc3d44`,
 batches of ten) passed 128; the 25 others ran again (20:32 to 21:04), and 13 failed twice. Fixed since, each with a
 test that fails first, and passed live:
