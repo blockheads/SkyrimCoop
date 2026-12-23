@@ -625,6 +625,25 @@ TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands whe
     }
 }
 
+// An interior's item that moves while no interior is current: Skyrim looks for its ground outdoors (19826).
+TEST_CASE_METHOD(BodyGames, "An item stranded in an interior is free again where it stood, on every game",
+                 "[physics][placed][req:features/physics:R1][req:general/same-on-every-game:R1]")
+{
+    const bool atHome = GENERATE(true, false), atAway = GENERATE(true, false);
+    for (auto* game : {&home, &away})
+        game->native.indoors = true;
+    if (atHome)
+        home.native.Strand(saucer, 1);
+    if (atAway)
+        away.native.Strand(saucer, 2);
+    Frame(40);
+    for (auto* game : {&home, &away})
+    {
+        CHECK_FALSE(game->native.keyframed.contains(saucer));
+        CHECK(game->native.At(saucer).sample.parts.front().position.x == 0);
+    }
+}
+
 TEST_CASE_METHOD(BodyGames, "A script's keyframe holds every part where the host holds it, wherever a part fell first",
                  "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
 {

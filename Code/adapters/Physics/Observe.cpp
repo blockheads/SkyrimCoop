@@ -276,7 +276,9 @@ void Simulation::ReadStranded(BodyScene& aScene)
         aScene.stranded.emplace(*id, StrandedItem{item.motion,
                                                   {cell->formID, {hangs.x, hangs.y, hangs.z}, {turn.x, turn.y, turn.z}},
                                                   {cell->formID, {at.x, at.y, at.z}, {angle.x, angle.y, angle.z}},
-                                                  ground && ground->IsFullyLoaded()});
+                                                  world ? std::optional{ground && ground->IsFullyLoaded()}
+                                                        : std::nullopt,
+                                                  cell->IsFullyLoaded()});
         return true;
     });
     if (done.empty())

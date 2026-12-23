@@ -98,6 +98,10 @@ one the party had moved, at its plugin's angle (`GetStartingAngle`), and leaves 
 gets its motion type back (`NextStep`). The host announces both like a script's SetMotionType, so guests and later
 joiners follow it. A guest whose ground is loaded first waits for the host's.
 
+19826 skips that lookup while an interior is current (`TES+0xC0`, checked at `0x1402f47fc`). An interior's item that moves
+while none is current would be looked up on the outdoor grid and keyframed too. No worldspace names its ground, so
+`NextStep` asks for the item's own cell instead. Read in the disassembly, never seen in a game.
+
 ## A keyframed body and its node
 
 A body and its node sync one way, by motion type (`bhkNiCollisionObject::UpdateWorldData` 78378, run by

@@ -162,6 +162,23 @@ def at_full_speed(samples):
         raise failure
 
 
+def replaying(ctx, kind):
+    """Plays one round of `kind`, again if it says nothing (Again): REPLAYS times for all the rounds together."""
+    replays = 0
+
+    def play(number, walker, **options):
+        nonlocal replays
+        while True:
+            try:
+                return ctx.collision_trial(walker, kind, **options)
+            except Again as error:
+                if replays == REPLAYS:
+                    raise
+                replays += 1
+                log(f"{kind} round {number}: {error}: played again")
+    return play
+
+
 def release(ctx, walker, held):
     """Taps Activate to let go. 42420 acts on the key's release: a grab still going lets go, else the pending activation
     takes the object; a hand that let go in the tap's frames took the bucket (carry_into_pile)."""
@@ -400,9 +417,9 @@ class CollisionActions:
         every sample is scored by today's metrics. Returns the ranges and how many of these rounds a single one would
         have failed before. keep_to: a name; the rounds' metrics and paths go to baselines/floors/<kind>-<name>.json.gz instead, the baseline
         left as it is: a floor measured to compare, not adopted."""
-        runs, kept = [], []
+        runs, kept, play = [], [], replaying(ctx, kind)
         for n in range(rounds):
-            run = ctx.collision_trial("", kind, alone=True)
+            run = play(n + 1, "", alone=True)
             runs.append({i: {k: v for k, v in m.items() if k != "rest"} if m else None for i, m in run["host"].items()})
             trace = json.loads((ROOT / run["trace"] / "bodies.json").read_text())
             kept.append({"paths": [compact_path(collision_metrics.path_of(trace["samples"][""], o[""]))
@@ -458,18 +475,14 @@ class CollisionActions:
         except (OSError, KeyError, TypeError, ValueError) as error:
             raise Inconclusive(f"no usable vanilla baseline of {kind}: {error}") from error
 
-        runs, replays = [], 0
+        runs, play = [], replaying(ctx, kind)
         row = dict(kind=kind, ranges=ranges, limits=limit, rounds=rounds, runs=runs)
         for total in (rounds, 2 * rounds):
             row["rounds"] = total
             while len(runs) < total:
                 try:
-                    run = ctx.collision_trial(walker, kind)
+                    run = play(len(runs) + 1, walker)
                 except Inconclusive as error:
-                    if isinstance(error, Again) and replays < REPLAYS:
-                        replays += 1
-                        log(f"{kind} round {len(runs) + 1}: {error}: played again")
-                        continue
                     if runs:
                         row["interrupted"] = str(error)
                         check(ctx, f"collision {kind} interrupted: {error}", row, vanilla_problems)
