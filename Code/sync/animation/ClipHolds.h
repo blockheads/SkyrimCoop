@@ -5,8 +5,8 @@
 #include <mutex>
 #include <unordered_map>
 
-// The objects whose graphs the host keeps updating while out of its camera's sight: a script animated them lately and
-// may wait for the clip's end. Any thread; its lock is a leaf. Checked by UnitTests.
+// The objects whose graphs this game keeps updating while out of its camera's sight: the host's script animated them
+// lately and may wait for the clip's end, and a guest shows each clip. Any thread; its lock is a leaf.
 template <class TKey> class ClipHolds
 {
   public:

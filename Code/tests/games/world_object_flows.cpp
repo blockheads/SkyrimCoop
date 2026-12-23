@@ -793,6 +793,25 @@ TEST_CASE_METHOD(ObjectGames, "A refused trap clip expires without losing a newe
     CHECK(away.At(lever).state.scale == 120);
 }
 
+// The warehouse's blade FDA71 hung still for a guest who came back to it, while the host's swung.
+TEST_CASE_METHOD(ObjectGames, "A trap keeps swinging on a guest whose camera is turned away",
+                 "[objects][world][traps][req:general/same-on-every-game:R1]")
+{
+    const bool seenFirst = GENERATE(true, false);
+    away.offCamera = !seenFirst;
+    std::vector<std::string> swings;
+    for (int swing = 0; swing < 4; ++swing)
+    {
+        host.Objects().Inputs()->Animate(lever, "Single");
+        swings.emplace_back("Single");
+        Frame();
+        CHECK(away.clips == swings);
+        away.offCamera = true;
+        now += 8000;
+        Frame();
+    }
+}
+
 TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receives its scripted blow",
                  "[world][traps][req:general/own-game-first:R3]")
 {

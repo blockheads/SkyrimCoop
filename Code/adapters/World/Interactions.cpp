@@ -9,9 +9,38 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
+#include <animation/ClipHolds.h>
 
 namespace Coop::Native
 {
+namespace
+{
+ClipHolds<const void*> s_clips;
+}
+
+void WorldRefs::KeepMoving(TESObjectREFR& aRef)
+{
+    if (const auto* node = aRef.GetNiNode())
+        s_clips.Hold(node, std::chrono::steady_clock::now());
+}
+
+bool WorldRefs::Moving(const void* apNode)
+{
+    return s_clips.HeldIfActive(apNode, [] { return std::chrono::steady_clock::now(); });
+}
+
+void WorldRefs::ForgetMoving()
+{
+    s_clips.Clear();
+}
+
+void WorldRefs::KeepMoving(ObjectAddress aObject)
+{
+    const HeldObject object(aObject);
+    if (auto* ref = object.Get())
+        KeepMoving(*ref);
+}
+
 bool WorldRefs::Play(ObjectAddress aObject, const std::string& aEvent)
 {
     const HeldObject object(aObject);

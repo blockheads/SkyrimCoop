@@ -337,12 +337,22 @@ struct FakeWorld final : WorldPort
     {
         events.push_back(aPlayer);
     }
-    bool Play(ObjectAddress, const std::string& aEvent) override
+    bool offCamera{};
+    std::set<uint32_t> moving, frozen;
+    void KeepMoving(ObjectAddress aObject) override
+    {
+        moving.insert(aObject.form);
+        frozen.erase(aObject.form);
+    }
+    bool Play(ObjectAddress aObject, const std::string& aEvent) override
     {
         ++clipAttempts;
-        if (busy)
+        if (busy || frozen.contains(aObject.form))
             return false;
         clips.push_back(aEvent);
+        // UpdateAnimationJob 19204 skips an object out of sight: its clip never ends, and it refuses the next.
+        if (offCamera && !moving.contains(aObject.form))
+            frozen.insert(aObject.form);
         return true;
     }
     bool Touch(ObjectAddress, const TrapTouch& aTouch) override
