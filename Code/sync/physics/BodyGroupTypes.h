@@ -32,6 +32,12 @@ class MovingGroups
     uint16_t m_next = kMovingFirst;
 };
 
+// Loose objects' layers (CommonLibSSE-NG COL_LAYER): clutter, weapon, props, small and large debris, large clutter.
+constexpr bool IsLoose(uint32_t aLayer) noexcept
+{
+    return aLayer == 4 || aLayer == 5 || aLayer == 10 || aLayer == 19 || aLayer == 20 || aLayer == 29;
+}
+
 enum class Meet : uint8_t
 {
     kEngine,  // as the engine's filter says

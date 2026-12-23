@@ -20,6 +20,7 @@
 #include <Primitives.h>
 #include <RTTI.h>
 #include <TES.h>
+#include <physics/BodyGroupTypes.h>
 #include <algorithm>
 #include <cmath>
 
@@ -156,12 +157,13 @@ nlohmann::json BodyPose(Actor& aActor)
             return nullptr;
         const float floor = hit->Point[2];
         const bool actor = GameRaycast::ActorHit(*hit);
-        if (hit->Layer != 12 && !hit->Simulated && !actor)
+        if (hit->Layer != 12 && !hit->Simulated && !Coop::BodyGroups::IsLoose(hit->Layer) && !actor)
             return {{"floor_gap", p.z - floor}, {"root", root->world.translate.z - floor},
                     {"skeleton", (skeleton ? skeleton : root)->world.translate.z - floor},
                     {"pelvis", pelvis->world.translate.z - floor}, {"head", head->world.translate.z - floor},
                     {"floor", hit->Reference}, {"skipped", std::move(skipped)}};
-        // Skip trigger volumes, actors and loose items. Keep what was passed: the actor may stand on it.
+        // Skip trigger volumes, actors and loose items (keyframed where the other game moves them). Keep what was passed:
+        // the actor may stand on it.
         skipped.push_back({{"ref", hit->Reference}, {"layer", hit->Layer}, {"simulated", hit->Simulated},
                            {"actor", actor}, {"gap", p.z - floor}});
         from[2] = floor - .5f;
