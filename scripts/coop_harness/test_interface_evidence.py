@@ -132,7 +132,7 @@ class MarkerEvidence(unittest.TestCase):
     def test_remembered_local_view_uses_the_ready_poll_to_choose_l(self):
         ctx = offline()
         live = dict(session=dict(world_ready=True), player_id=1, player=dict(has_3d=True), kill_camera=False)
-        ctx.game.return_value.read_status.side_effect = [dict(live, menus=[]), *[dict(menus=["MapMenu"])] * 3]
+        ctx.game.return_value.read_status.side_effect = [dict(live, menus=[]), *[dict(menus=["MapMenu", "Cursor Menu"])] * 3]
         ctx.map_status.side_effect = [dict(local_map=True, local_map_ready=False),
                                       dict(local_map=True, local_map_ready=True), dict(local_map=False, map_ready=True)]
         InterfaceActions.open_world_map(ctx, "client")

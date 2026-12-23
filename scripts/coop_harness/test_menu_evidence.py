@@ -112,7 +112,8 @@ class LiveMenu(unittest.TestCase):
         world = dict(local_map=False, map_ready=True, menus=["HUD Menu", "MapMenu", "Cursor Menu"])
         self.assertFalse(rules.world_map(world))
         self.assertEqual(len(rules.world_map(dict(world, local_map=True, map_ready=False))), 2)
-        self.assertTrue(rules.world_map(dict(world, menus=["MapMenu", "Fader Menu"])))
+        self.assertTrue(rules.world_map(dict(world, menus=["MapMenu", "Cursor Menu", "Fader Menu"])))
+        self.assertTrue(rules.world_map(dict(world, menus=["HUD Menu", "MapMenu"])))  # no pointer yet: a mouse move is lost
         local = dict(local_map=True, local_map_ready=True, menus=["MapMenu"])
         self.assertFalse(rules.local_map(local))
         self.assertEqual(len(rules.local_map(dict(local_map=False, local_map_ready=False, menus=[]))), 3)
@@ -135,7 +136,7 @@ class LiveMenu(unittest.TestCase):
         ctx = self.ctx
         ctx.takes_input.return_value = True
         ctx.tap_key.side_effect = key
-        ctx.open_world_map.side_effect = lambda who: shown.update(menus=["HUD Menu", "MapMenu"], hidden=True)
+        ctx.open_world_map.side_effect = lambda who: shown.update(menus=["HUD Menu", "MapMenu", "Cursor Menu"], hidden=True)
         ctx.player_command.side_effect = lambda who, request: dict(state=shown["camera"])
         ctx.menu_flags.side_effect = lambda who, menu: dict(first_person_hidden=shown["hidden"])
         ctx.map_status.side_effect = lambda who: dict(

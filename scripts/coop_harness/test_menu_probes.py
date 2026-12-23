@@ -83,7 +83,7 @@ class MenuProbes(unittest.TestCase):
         self.ctx.map_status.side_effect = [dict(local_map=True, local_map_ready=True),
                                            dict(local_map=False, map_ready=True)]
         self.ctx.game.return_value.read_status.side_effect = [
-            dict(menus=["MapMenu"]), dict(menus=["MapMenu"]), dict(menus=[])]
+            dict(menus=["MapMenu", "Cursor Menu"]), dict(menus=["MapMenu", "Cursor Menu"]), dict(menus=[])]
         self.ctx.menus.side_effect = [{"MapMenu"}, set()]
         player_reads_both_maps(self.ctx, "")
         self.assertEqual(self.ctx.tap_key.call_args_list, [

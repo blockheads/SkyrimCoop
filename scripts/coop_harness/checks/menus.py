@@ -72,6 +72,7 @@ def world_map(row):
     problems = difference("local map", field(row, "local_map", bool), False)
     problems += difference("world controls ready", field(row, "map_ready", bool), True)
     problems += menu_state(row.get("menus"), "MapMenu", True)
+    problems += menu_state(row["menus"], "Cursor Menu", True)  # opens once the camera arrived (53119), and takes the mouse
     if extra := set(row["menus"]) - {"HUD Menu", "MapMenu", "Cursor Menu"}:
         problems.append(f"menus covering the world map {sorted(extra)}")
     return problems
