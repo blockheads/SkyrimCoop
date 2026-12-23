@@ -209,17 +209,16 @@ class TogetherActions:
         ctx.DIALOGUE_MARK = dict(turn=turn, options=menu["options"], said=[])
         return {"mark": turn["step"]}
 
-    def voice_mark(ctx, name, game="host", wait=5.0):
-        """Starts watching the actor's voice line in that game (coop_harness/voice_watch.py): each sound its voice handle
+    def voice_mark(ctx, name, wait=5.0):
+        """Starts watching the actor's voice line in the host's game (coop_harness/voice_watch.py): each sound its voice handle
         takes from now on is a line started, read by voice_lines. A watch already running stops first. Waits up to `wait`
         seconds for a line to start (a pick goes through the host first); returns the line playing then."""
-        form = ctx.resolve(name, game)
-        instance = "client" if game in ("client", "guest") else ""
+        form = ctx.resolve(name, "host")
         ctx.voice_unwatch()
         deadline = time.monotonic() + wait
-        while ctx.voice(instance, form).get("sound", -1) == -1 and time.monotonic() < deadline:
+        while ctx.voice("", form).get("sound", -1) == -1 and time.monotonic() < deadline:
             time.sleep(0.05)
-        ctx.VOICE_WATCH = VoiceWatch(lambda: ctx.voice(instance, form))
+        ctx.VOICE_WATCH = VoiceWatch(lambda: ctx.voice("", form))
         return {"playing": ctx.VOICE_WATCH.rows[0]}
 
     def voice_unwatch(ctx):
@@ -234,12 +233,10 @@ class TogetherActions:
             raise ctx.failure("voice_lines before voice_mark")
         return result
 
-    def expect_no_line_layered(ctx, seconds=0.0):
+    def expect_no_line_layered(ctx):
         """No voice line the actor started since voice_mark began while the one before still played (Actor::SpeakSound
-        37542 stops nothing: two calls layer, louder). Watches `seconds` more first, then stops watching. Sampled: it
+        37542 stops nothing: two calls layer, louder). Stops watching. Sampled: it
         can miss two starts between reads (voice_watch.py)."""
-        if seconds:
-            time.sleep(seconds)
         result = ctx.voice_lines()
         if result["rows"][0].get("sound", -1) == -1:
             raise ctx.failure("no voice line was playing at voice_mark: nothing to watch")

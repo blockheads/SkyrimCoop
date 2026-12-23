@@ -248,9 +248,9 @@ class StoryActions:
         until(ctx, f"both players read word {word:X}" + (f" and enable {enables:X}" if enables else ""),
               seen, story.word_wall, seconds)
 
-    def expect_wall_waits(ctx, instance, look_target, word, script="WordWallTriggerScript"):
-        until(ctx, f"the host runs {script}'s OnUpdate loop", lambda: ctx.script_stacks_of("", script),
-              lambda lines: [] if any(f"{script}.OnUpdate[" in line for line in lines)
+    def expect_wall_waits(ctx, instance, look_target, word):
+        until(ctx, "the host runs the wall trigger's OnUpdate loop", lambda: ctx.script_stacks_of("", "WordWallTriggerScript"),
+              lambda lines: [] if any("WordWallTriggerScript.OnUpdate[" in line for line in lines)
               else [f"no OnUpdate in {lines}"], 10)
         sees = ctx.script_answer(instance, "Actor", "HasLOS", [{"form": look_target}], on=0x14, player_action=True)
         check(ctx, f"[{instance or 'host'}] wall waits for another player's look",

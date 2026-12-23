@@ -44,10 +44,10 @@ KILL_MOVE_WEAPONS = {"hands": 0, "dagger": 0x1397E, "sword": IRON_SWORD, "war ax
 BODY_LAYERS = (CHARACTER_LAYER, 32)  # characters and lying bodies
 
 
-def kill_blow(trace, game, who="victim"):
+def kill_blow(trace, game):
     """The victim's blow on that game: its clip's KillActor, or its KillMoveEnd for a clip without one (vanilla
     pa_KillMove2HMSlash: KillMoveEnd's handler 38614 queues the kill; kill-moves.md)."""
-    return trace.find(game, who, "KillActor") or trace.find(game, who, "KillMoveEnd")
+    return trace.find(game, "victim", "KillActor") or trace.find(game, "victim", "KillMoveEnd")
 
 
 def ragdoll_fall(bodies, game, actor, blow):
@@ -413,8 +413,8 @@ class CombatActions:
         return None
 
 
-    def open_spot(ctx, instance, around, radius=400.0, step=100.0, need=160.0, away=()):
-        """A floor spot near `around`, on its floor, with `need` units clear in 8 directions at body and waist height
+    def open_spot(ctx, instance, around, away=()):
+        """A floor spot near `around`, on its floor, with 160 units clear in 8 directions at body and waist height
         (a body falls and is dragged there without meeting a wall or a table), `away`'s points 150 units off. The most
         open found, once per session (static geometry)."""
         cached = getattr(ctx, "_open_spot", None)
@@ -424,36 +424,35 @@ class CombatActions:
         if level is None:
             raise Inconclusive(f"[{instance or 'host'}] no floor under {[round(v) for v in around]}")
         best, best_clear = None, -1.0
-        n = int(radius // step)
-        for i in range(-n, n + 1):
-            for j in range(-n, n + 1):
-                x, y = around[0] + i * step, around[1] + j * step
-                if math.hypot(i * step, j * step) > radius or any(math.dist((x, y), p[:2]) < 150 for p in away):
+        for i in range(-400, 401, 100):
+            for j in range(-400, 401, 100):
+                x, y = around[0] + i, around[1] + j
+                if math.hypot(i, j) > 400 or any(math.dist((x, y), p[:2]) < 150 for p in away):
                     continue
                 floor = ctx.floor_beneath(instance, x, y, level)
                 if floor is None or abs(floor - level) > 10:
                     continue
-                clear = need + 40
+                clear = 200
                 for bearing in range(0, 360, 45):
-                    clear = min(clear, clear_way(ctx, instance, [x, y, floor], bearing, need + 40, past=BODY_LAYERS))
-                    if clear < need:
+                    clear = min(clear, clear_way(ctx, instance, [x, y, floor], bearing, 200, past=BODY_LAYERS))
+                    if clear < 160:
                         break
-                if clear >= need and clear > best_clear:
+                if clear >= 160 and clear > best_clear:
                     best, best_clear = [x, y, floor], clear
         if best is None:
-            raise Inconclusive(f"[{instance or 'host'}] no floor within {radius:.0f} of {[round(v) for v in around]} "
-                              f"with {need:.0f} units clear all round")
+            raise Inconclusive(f"[{instance or 'host'}] no floor within 400 of {[round(v) for v in around]} "
+                              "with 160 units clear all round")
         log(f"[{instance or 'host'}] open spot {[round(v) for v in best]} ({best_clear:.0f} units clear)")
         ctx._open_spot = best
         return best
 
 
-    def open_bearing(ctx, instance, at, reach=260.0, bearings=None):
+    def open_bearing(ctx, instance, at, bearings=None):
         """The bearing (0 north, 90 east) from `at` with the most open floor: rays at body and waist height in 8
         directions (or `bearings`), the shortest of the two counted. Returns (bearing, clear units)."""
         best = (0.0, -1.0)
         for bearing in bearings if bearings is not None else range(0, 360, 45):
-            clear = clear_way(ctx, instance, at, bearing, reach)
+            clear = clear_way(ctx, instance, at, bearing, 260)
             if clear > best[1]:
                 best = (float(bearing), clear)
         return best
@@ -698,10 +697,10 @@ def copy_near_death(ctx, game, copy, limit, seconds, *, strict=False):
                  lambda actor: combat.nearly_dead(actor["health"], limit, strict=strict), seconds, setup=True)
 
 
-def wound_player(ctx, victim, remaining=3):
+def wound_player(ctx, victim):
     health = player_health(ctx, victim)
-    if health > remaining:
-        ctx.console_on(victim, f"player.damageav health {health - remaining:.6f}")
+    if health > 3:
+        ctx.console_on(victim, f"player.damageav health {health - 3:.6f}")
 
 
 def wait_down(ctx, game, label, seconds, down=True):
@@ -1170,8 +1169,8 @@ def walk_after_pair(ctx, report, attacker):
     report["problems"].extend(f"[{attacker or 'host'}] attacker after kill move: {p}" for p in problems)
 
 
-def check_bodies(ctx, label, actors, findings=(), gaps=()):
-    findings, gaps = list(findings), list(gaps)
+def check_bodies(ctx, label, actors):
+    findings, gaps = [], []
     for game, actor in actors.items():
         row = ctx.actor_snapshot(game, actor)
         state, pose = row.get("state") or {}, row.get("pose")

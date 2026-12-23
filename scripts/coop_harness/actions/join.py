@@ -12,7 +12,6 @@ from ..common import (
     UNRELENTING_FORCE,
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
-    BACK_TAB,
     BODY_CATEGORY,
     BODY_TAB,
     DOWN_KEY,
@@ -968,11 +967,11 @@ class JoinActions:
         return tuple(ctx.menu_var("client", RACE_MENU, f"_root._{axis}mouse") for axis in "xy")
 
 
-    def clicks_race_tab(ctx, back=False):
-        """The guest's player clicks the race menu's next-category arrow (back: the previous one's). The menu's movie
+    def clicks_race_tab(ctx):
+        """The guest's player clicks the race menu's next-category arrow. The menu's movie
         can miss the cursor's move (RaceSexMenu 52387): a press away from its pointer only brings it, so then the player
         clicks again (docs/re/systems/race-menu.md)."""
-        target, arrow = (BACK_TAB, "LeftClickInstance") if back else (BODY_TAB, "RightClickInstance")
+        target, arrow = BODY_TAB, "RightClickInstance"
         ctx.move_cursor("client", target)
         def state():
             return ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.{arrow}.state")

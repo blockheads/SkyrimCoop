@@ -157,7 +157,7 @@ class MountsActions:
         """This game's form of the other player, when present."""
         return player_copy((ctx.game(instance).read_status() or {}).get("world") or {})
 
-    def spawn_horse(ctx, instance="", handle="horse"):
+    def spawn_horse(ctx, instance=""):
         """Type /spawn horse and name the party's new saddled horse on both games."""
         before = set(host_actors(ctx))
         ctx.say(instance, "/spawn horse")
@@ -182,8 +182,8 @@ class MountsActions:
         copy = ctx.copy_of("client", spawn_session(ctx, horse))
         for game, form in (("", horse), ("client", copy)):
             fade(ctx, game, form)
-        ctx.name_handle(handle, {"host": horse, "guest": copy})
-        return handle
+        ctx.name_handle("horse", {"host": horse, "guest": copy})
+        return "horse"
 
     def npc_beside_rider(ctx, instance, npc, horse, right=0.0, ahead=0.0):
         """Land and freeze a target beside a mounted player, then wait for its copy."""
@@ -259,12 +259,11 @@ class MountsActions:
                      dict(prompt=ctx.prompt_text(instance, target)),
                      lambda row: rides.prompt_lacks(row["prompt"], word))
 
-    def ride_once(ctx, instance, horse, gap=130, settle=0.0):
-        """Mount with Activate and measure the pose after a dismount at a chosen delay."""
-        ctx.place_before(instance, horse, gap)
+    def ride_once(ctx, instance, horse):
+        """Mount with Activate, get off at once and measure the pose."""
+        ctx.place_before(instance, horse, 130)
         ctx.use(instance, horse)
         ctx.wait_seated(instance)
-        time.sleep(settle)  # Measure how soon a dismount plays its exit clip.
         ctx.get_off(instance)
         who = screen(instance)
         other = "host" if who == "guest" else "guest"

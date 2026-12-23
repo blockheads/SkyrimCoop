@@ -77,9 +77,9 @@ def host_actors(ctx):
     return rows
 
 
-def left_stage(ctx, npc, description, *, setup=False):
+def left_stage(ctx, npc, description):
     until(ctx, description, lambda: str(npc) in host_actors(ctx),
-          lambda present: equals(present, False, f"{npc:X} still in local actors"), 10, setup=setup)
+          lambda present: equals(present, False, f"{npc:X} still in local actors"), 10)
 
 
 def matches_spawn(ctx, form, seen, wanted):

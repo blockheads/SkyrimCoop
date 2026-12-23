@@ -208,7 +208,7 @@ class AnchoredFollower(unittest.TestCase):
 class SharedConversation(unittest.TestCase):
     def setUp(self):
         self.ctx = offline()
-        self.talk = party_dialogue.Conversation(self.ctx, 110)
+        self.talk = party_dialogue.Conversation(self.ctx)
 
     def test_both_players_leave_and_the_speaker_goes_when_the_story_fails(self):
         with self.assertRaisesRegex(TestFailure, "story"):

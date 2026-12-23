@@ -94,10 +94,10 @@ class WorldActions:
         until(ctx, f"[{instance or 'host'}] has waited and the menu closed", lambda: input_state(ctx, instance),
               dialogue.input_problems, 10 + 2 * hours)
 
-    def same_calendar(ctx, tolerance=1 / 1440):
+    def same_calendar(ctx):
         """Compare the date, whole days passed and GameDaysPassed (within a game minute)."""
         try:
-            return not world.calendar_problems(calendars(ctx), tolerance)
+            return not world.calendar_problems(calendars(ctx))
         except Missing:
             return False
 

@@ -91,7 +91,7 @@ class Tankard:
             "client": {"name": "keeps holding the tankard", "until": [{"for": TRY_SECONDS}],
                        "keep": [{"holding": TANKARD}], "seconds": TRY_SECONDS + 1, "allow_menus": True},
             "": {"name": "tries to grab it", "ready": ["takes_input"], "buttons": ["activate"],
-                 "until": [{"for": TRY_SECONDS}], "keep": [{"holding": 0}], "keep_after": SKYRIM_GRABS + GIVE_BACK, "seconds": TRY_SECONDS + 1}}, expect=None)
+                 "until": [{"for": TRY_SECONDS}], "keep": [{"holding": 0}], "keep_after": SKYRIM_GRABS + GIVE_BACK, "seconds": TRY_SECONDS + 1}})
         self.let_go = time.monotonic()
 
     def expect_still_with_guest(self):

@@ -45,12 +45,12 @@ def travel_seconds(distance, speed=RUN_SPEED):
     return 2.0 * distance / speed + 10.0
 
 
-def stalled(track, now, units=STALL_UNITS, seconds=STALL_SECONDS):
-    """Whether a run's `track` [(time, position)] moved under `units` in its last `seconds` (once that long under way)."""
-    if now - track[0][0] < seconds:
+def stalled(track, now):
+    """Whether a run's `track` [(time, position)] moved under STALL_UNITS in its last STALL_SECONDS (once that long under way)."""
+    if now - track[0][0] < STALL_SECONDS:
         return False
-    past = [p for t, p in track if now - t >= seconds]
-    return math.dist(past[-1][:2], track[-1][1][:2]) < units
+    past = [p for t, p in track if now - t >= STALL_SECONDS]
+    return math.dist(past[-1][:2], track[-1][1][:2]) < STALL_UNITS
 
 
 def set_off(start, here, seconds):
@@ -134,7 +134,7 @@ def probe_line(probe):
     return line
 
 
-def path_start(probe, reach=PATH_START):
+def path_start(probe):
     """A refused walk from a spot the search starts badly from (by a door): the first stretch of the search's path, or
     of the triangles' way when the search has none, as a crossing to run by input before pathing again."""
     points = (probe.get("path") or []) if probe.get("built") else (probe.get("way") or []) if probe.get("linked") else []
@@ -142,7 +142,7 @@ def path_start(probe, reach=PATH_START):
     for before, here in zip(points, points[1:]):
         stretch.append(here)
         length += math.dist(before, here)
-        if length >= reach:
+        if length >= PATH_START:
             break
     return {"route": stretch[:-1], "to": stretch[-1], "gap": 0.0} if stretch else None
 
@@ -168,12 +168,12 @@ def off_navmesh(end):
     return math.dist(end["at"], end["point"]) if end.get("resolved") and end.get("at") and end.get("point") else 0.0
 
 
-def crossing_points(crossing, spacing=CROSSING_SPACING):
+def crossing_points(crossing):
     """A crossing's waypoints (one leg each, inside one triangle: thinning more cuts corners into walls), then the step
     across."""
     points = []
     for at in crossing["route"]:
-        if not points or math.dist(points[-1][:2], at[:2]) >= spacing or at is crossing["route"][-1]:
+        if not points or math.dist(points[-1][:2], at[:2]) >= CROSSING_SPACING or at is crossing["route"][-1]:
             points.append(list(at))
     return points + [list(crossing["to"])]
 
@@ -207,21 +207,21 @@ def walk_why(walk, apart):
     return "stalled" if walk.get("stalls") else "timeout"
 
 
-def trace_summary(entries, stall_speed=20.0, stall_seconds=1.0, window=0.25):
+def trace_summary(entries):
     """A verb's trace in a few numbers: the player's speeds, where it stood still, the last graph events."""
     points = [(e["time"], e["pos"]) for e in entries if e.get("kind") == "pos" and e.get("who") == "me"]
     speeds, last = [], None
     for at, place in points:
-        if last is None or at - last[0] >= window:
+        if last is None or at - last[0] >= 0.25:
             if last is not None:
                 speeds.append((last[0], math.dist(place[:2], last[1][:2]) / (at - last[0])))
             last = (at, place)
     stalls, began = [], None
     for at, speed in speeds + [(points[-1][0] if points else 0.0, math.inf)]:
-        if speed < stall_speed:
+        if speed < 20:
             began = at if began is None else began
         elif began is not None:
-            if at - began >= stall_seconds:
+            if at - began >= 1:
                 stalls.append([round(began - points[0][0], 1), round(at - began, 1)])
             began = None
     moving = [speed for _, speed in speeds]
@@ -422,13 +422,13 @@ class PlayerVerbs:
             ctx.player_command(instance, {"cmd": "papyrus_call", "class": "Actor", "function": "ClearKeepOffsetFromActor",
                                           "args": [], "player_action": True, "self": 0x14})
 
-    def path_leg(ctx, instance, ref, within, deadline, seconds=PATH_LEG_SECONDS):
+    def path_leg(ctx, instance, ref, within, deadline):
         """A stretch along the navmesh at the engine's walk (PathToReference, its fastest: 1.0), round what stopped a
-        run: until "arrived", the engine ends it ("refused" at once: no path; "ended"), or `seconds` pass ("done")."""
+        run: until "arrived", the engine ends it ("refused" at once: no path; "ended"), or PATH_LEG_SECONDS pass ("done")."""
         call = ctx.player_command(instance, {"cmd": "papyrus_call", "class": "Actor", "function": "PathToReference",
                                              "args": [{"form": ref}, 1.0], "player_action": True, "self": 0x14})["id"]
         began = time.monotonic()
-        while time.monotonic() < min(deadline, began + seconds):
+        while time.monotonic() < min(deadline, began + PATH_LEG_SECONDS):
             if math.dist(ctx.my_position(instance)[:2], ctx.place_of(instance, ref)[:2]) <= within:
                 return "arrived"
             answer = ctx.player_command(instance, {"cmd": "papyrus_result", "id": call})
@@ -482,13 +482,13 @@ class PlayerVerbs:
             if sprinting:
                 ctx.sprint_key(instance, False)
 
-    def steer_to(ctx, instance, target, within=100.0, sprint=True):
+    def steer_to(ctx, instance, target, within=100.0):
         """The player turns toward `target` and runs (real input, Always Run, sprinting once moving) until within
         `within` units of it, in a straight line: no pathing, so a wall stops it and it fails naming how close it got."""
         game = "guest" if instance else "host"
         ref = ctx.resolve(target, game)
         with always_running(ctx, instance):
-            if not ctx.run_straight(instance, ref, within, sprint):
+            if not ctx.run_straight(instance, ref, within):
                 closest = math.dist(ctx.my_position(instance)[:2], ctx.place_of(instance, ref)[:2])
                 raise verb_failure(ctx, "stalled", f"[{instance or 'host'}] did not reach {target} in a straight line: stopped "
                                    f"{closest:.0f} units off (at most {within})", closest=round(closest))
