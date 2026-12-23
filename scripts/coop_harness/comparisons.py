@@ -141,6 +141,13 @@ def scenery(ref):
     return None
 
 
+def drawn_apart(fields, host, guest):
+    """A placed, animated object that differs only in where its parts are drawn. Out of a player's sight Skyrim runs its
+    clip on and leaves the drawn place behind (docs/re/systems/traps.md)."""
+    return (bool(host and guest) and fields.keys() <= {"pose", "collision"} and host["id"] < CREATED_ID
+            and not simulated(host) and not simulated(guest))
+
+
 def simulated(ref):
     """A physics object both games simulate: its first body dynamic (not keyframed by an animation, not fixed)."""
     return (first_body(ref) or {}).get("motion") in DYNAMIC_MOTIONS
