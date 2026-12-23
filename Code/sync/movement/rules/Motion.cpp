@@ -60,7 +60,8 @@ LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, const st
         aX = aAdvance->x + (aX - aAdvance->x) * closing;
         aY = aAdvance->y + (aY - aAdvance->y) * closing;
     }
-    else if (aX * aX + aY * aY + aZ * aZ < kShortStep * kShortStep)
+    // A step on the ground has no height (78275), so it never closes a gap to the owner's on one floor.
+    else if (SameFloor(aX, aY, aZ, {}))
         return {};
     const auto c = std::cos(aHeading);
     const auto s = std::sin(aHeading);

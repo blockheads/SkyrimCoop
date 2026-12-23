@@ -111,9 +111,11 @@ TEST_CASE_METHOD(PlaybackGames, "A guard takes each short walking step and leave
     host.Movement().Change({MotionChange::Rest, sample});
     PlayFor(300);
     auto& shown = away.positions.at(guard.actor);
-    // A supported controller can land just short. Repeated corrections wake nearby clutter.
+    // A supported controller can land just short, or lower than its owner's: a step on the ground never changes its
+    // height (78275). Repeated corrections wake nearby clutter.
     REQUIRE(shown.x == Approx(sample.place.x).margin(.45f));
     shown.x -= .04f;
+    shown.z -= GENERATE(0.f, 1.75f);
     const auto landed = shown;
     for (int i = 0; i < 10; ++i)
     {

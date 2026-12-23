@@ -64,6 +64,8 @@ TEST_CASE("A small gap matters when the walking path is advancing past the copy"
     turn.yaw = 1.f;
     turn.z += .2f;
     CHECK_FALSE(OwnersAdvance(origin, origin, turn));
+    turn.z += 1.75f;
+    CHECK_FALSE(OwnersAdvance(origin, origin, turn));
 }
 
 TEST_CASE("A copy keeps its owner's pace through a turn and settles where it stops, shown a physics step late",

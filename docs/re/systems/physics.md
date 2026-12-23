@@ -1608,6 +1608,19 @@ The graph lock alone gives no world write protection. No additional plugin lock 
   which now accepts a still `kCharacter` (`7`) body under the same speed and turn limits while still refusing
   `kKeyframed` (`4`), `kFixed` (`5`) and any moving body.
 
+### A copy lower than its owner never stood still (2026-12-23)
+
+- A guest's bucket trembled on its rest for 38 s in a pile the host's player had walked into and stood beside
+  (`carry_into_pile`). The host's player stood 1.75 units above where its copy did (6976.35 and 6974.60), 0.02 aside.
+- `CopyTranslation` counted height in the gap of a standing copy (0.5 units), so the copy stepped every frame.
+  `CharacterStep` (78275) drops a step's height on the ground, so the gap never closed.
+- Seen with `who_wakes` in four trials: each time the pile's island slept, the copy's controller marked it active again
+  (78275 -> 79201 -> 62456 -> 60849 -> 61525), 3 to 101 times in 2 s. Awake, the bucket creeps off its rest and is put
+  back, for as long as the copy stands there.
+- `SameFloor` now decides it, as it does for the feet: under 0.5 units aside and 4 of height makes no step. A gap of
+  height alone from 4 units on still steps: a copy in water (state 5) keeps the height of its step.
+- Only an owner on the ground (state 0) is walked to. One in the air, swimming or flying has its copy placed.
+
 ### A rest that only holds asleep, beside a moving copy (2026-12-23)
 
 Read in the 1.7.104 executable (disassembly):
