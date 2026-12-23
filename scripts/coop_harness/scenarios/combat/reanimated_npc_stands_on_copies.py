@@ -4,9 +4,7 @@ from ...actions.corpses import slain_draugr
 
 
 # recorded: 20261203-113043-reanimated-copy-follows.jsonl, 14 calls (scripts/check_scenarios.py)
-# Trimmed by hand: the export also took the session's Bleak Falls Barrow ambush steps (that wake synced fine); the
-# guest stands south and the host walks north: the draugr's ash pile (ReanimateAshPile) must lie off both players'
-# home spots, where cleanup puts them back.
+# Trimmed by hand: the export also took the session's Bleak Falls Barrow ambush steps (that wake synced fine)
 # hand-written: the rejoin, from reanimated-npc-kept-on-rejoin (merged here). It passed before any change: a check that
 # the join keeps the zombie up
 NAME = "reanimated-npc-stands-on-copies"
@@ -28,5 +26,4 @@ def run(ctx):
         zombie.expect_up_on_both()
         zombie.expect_stands_in_one_place()
 
-        zombie.kill()
-        zombie.expect_dead_on_both()
+        zombie.turns_to_ash()
