@@ -8,6 +8,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/World/WorldRefs.h>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
@@ -67,6 +68,13 @@ bool WorldRefs::MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, co
     const auto* local = std::get_if<ActorSource>(&aMarker);
     const auto target = local ? Reference(*local) : m_actors.ResolveBody(std::get<ActorLife>(aMarker));
     return place(target.Get());
+}
+
+void WorldRefs::Refused(const WorldCommand& aCommand)
+{
+    spdlog::warn("Console: refused operation {} on {:08X} for player {:X}, life {}", static_cast<int>(aCommand.op),
+                 aCommand.form, static_cast<uint64_t>(aCommand.player.actor),
+                 static_cast<uint64_t>(aCommand.player.life));
 }
 
 void WorldRefs::PlaceBlast(const ScriptBlast& aBlast)

@@ -99,6 +99,11 @@ struct FakeWorld final : WorldPort
     {
         blasts.push_back(aBlast);
     }
+    std::vector<WorldCommand> refused;
+    void Refused(const WorldCommand& aCommand) override
+    {
+        refused.push_back(aCommand);
+    }
     void Spawn(uint32_t aBase, const DropSite& aSite) override
     {
         spawned.push_back(aBase);

@@ -762,9 +762,30 @@ class Repro(unittest.TestCase):
         old, soldiers, trap = {1: dict(base=0x7144D)}, {2: dict(base=0x12EB7)}, {3: dict(base=0x7144D)}
         ctx = Mock(wait_for=polls(3))
         ctx.new_object = lambda base: ReproActions.new_object(ctx, base)
+        ctx.death_state.return_value = {"down": False}
+        ctx.player_command.return_value = {"type": 24}  # an activator: no bag holds it
         ctx.world_state.side_effect = [{}, old, old | soldiers, old | soldiers | trap, trap]
         ctx.twin_in.return_value = 9
         self.assertEqual(ReproActions.place_object(ctx, "7144D"), dict(host=3, guest=9))
+
+    def test_a_new_item_is_dropped_never_made_inside_the_player(self):
+        from coop_harness.actions.repro import ReproActions
+        ctx = Mock(wait_for=polls(1))
+        ctx.death_state.return_value = {"down": False}
+        ctx.drop_one = lambda instance, item: ReproActions.drop_one(ctx, instance, item)
+        ctx.player_command.side_effect = lambda game, request: {"form": {"type": 32}, "drop": {"object": 7}}[request["cmd"]]
+        ctx.item_count.return_value = 1
+        ctx.world_state.return_value = {7: dict(base=0x747FB)}
+        self.assertEqual(ReproActions.new_object(ctx, 0x747FB), 7)
+        ctx.console_on.assert_called_once_with("", "player.additem 747FB 1")
+
+    def test_a_dead_host_places_nothing_and_says_so(self):
+        from coop_harness.actions.repro import ReproActions
+        ctx = Mock(failure=AssertionError)
+        ctx.death_state.return_value = {"down": True}
+        with self.assertRaisesRegex(AssertionError, "the host's player is dead"):
+            ReproActions.new_object(ctx, 0x747FB)
+        ctx.console_on.assert_not_called()
 
     def test_a_recording_exports_as_a_scenario_keeping_its_failing_expect(self):
         from coop_harness.actions import repro

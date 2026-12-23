@@ -14,7 +14,7 @@ import time
 from .magic import wait_frames
 from .physics import discard
 from .. import controls, duo_lock
-from ..common import BOOT_FILE, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
+from ..common import BOOT_FILE, FORM_TYPE_NAMES, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import actor_world, body_problems, flatten
 from ..checks import Missing, recorded
 from ..duo_lock import DuoBusy, DuoLock, home_of
@@ -28,6 +28,7 @@ from ..errors import Inconclusive, TestFailure
 from ..utilities import log
 
 RECORDINGS = TEST_HOME / "mcp"
+ITEM_TYPES = {"SCRL", "ARMO", "BOOK", "INGR", "MISC", "WEAP", "AMMO", "KEYM", "ALCH", "SLGM"}  # what a bag holds
 SCENE_RADIUS = 4000.0  # units around the host player a scene names and looks at
 STAGE_RANGE = 3000.0  # a stage spot further from the host player than this is not in the scene
 SETTLE_SECONDS = 8.0  # copies catch up after an arrival
@@ -548,7 +549,12 @@ class ReproActions:
         return ctx.wait_for(f"[{instance or 'host'}] a twin of {host_row.get('id', 0):X}", find, seconds)
 
     def new_object(ctx, base):
-        """The host places a new object at its player's feet; returns its id."""
+        """A new object in the host's game; returns its id. An item is dropped in front of its player: placeatme makes the
+        first object inside the player whatever its distance argument says (22511), and each such one hurts."""
+        if ctx.death_state("").get("down"):
+            raise ctx.failure("the host's player is dead: it can place nothing")
+        if FORM_TYPE_NAMES[ctx.player_command("", {"cmd": "form", "form": base})["type"]] in ITEM_TYPES:
+            return ctx.drop_one("", base)
         before = set(ctx.world_state(""))
         ctx.console_on("", f"player.placeatme {base:X} 1")
         # The world makes objects too: a skirmish far off drops its own.
@@ -558,7 +564,7 @@ class ReproActions:
         return host
 
     def place_object(ctx, base):
-        """The host places a new object at its player's feet; returns its id and its twin's in the guest's game."""
+        """A new object in the host's game (new_object); returns its id and its twin's in the guest's game."""
         base = int(base, 16) if isinstance(base, str) else base
         before = set(ctx.world_state("client"))
         host = ctx.new_object(base)
@@ -566,18 +572,24 @@ class ReproActions:
         ctx.staged().append(("guest-object", guest))
         return {"host": host, "guest": guest}
 
+    def drop_one(ctx, instance, item):
+        """That game's player gets one `item` and drops it (the harness's plain drop); returns the dropped one's id."""
+        who = instance or "host"
+        ctx.console_on(instance, f"player.additem {item:X} 1")
+        ctx.wait_for(f"[{who}] the player carries {item:X}", lambda: (ctx.item_count(instance, 0x14, item) or 0) > 0, 5)
+        dropped = ctx.player_command(instance, {"cmd": "drop", "item": item, "plain": True})["object"]
+        ctx.staged().append(("guest-object" if instance else "object", dropped))
+        ctx.wait_for(f"[{who}] the dropped {item:X}", lambda: ctx.world_state(instance, [dropped]).get(dropped), 5)
+        return dropped
+
     def drop_item(ctx, game, item, name):
         """That game's player gets one `item` and drops it (the harness's plain drop); names it and its twin."""
         instance = "client" if game in ("guest", "client") else ""
         other = "" if instance else "client"
         item = item if isinstance(item, int) else int(item, 16)
-        ctx.console_on(instance, f"player.additem {item:X} 1")
-        ctx.wait_for(f"[{instance or 'host'}] the player carries {item:X}", lambda: (ctx.item_count(instance, 0x14, item) or 0) > 0, 5)
         before = set(ctx.world_state(other))
-        dropped = ctx.player_command(instance, {"cmd": "drop", "item": item, "plain": True})["object"]
-        ctx.staged().append(("object" if not instance else "guest-object", dropped))
-        row = ctx.wait_for(f"[{instance or 'host'}] the dropped {item:X}", lambda: ctx.world_state(instance, [dropped]).get(dropped), 5)
-        twin = ctx.twin_in(other, before, row)
+        dropped = ctx.drop_one(instance, item)
+        twin = ctx.twin_in(other, before, ctx.world_state(instance, [dropped])[dropped])
         ctx.staged().append(("object" if other == "" else "guest-object", twin))
         mine, theirs = ("guest", "host") if instance else ("host", "guest")
         return ctx.name_handle(name, {mine: dropped, theirs: twin})

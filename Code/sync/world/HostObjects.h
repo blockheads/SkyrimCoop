@@ -113,7 +113,7 @@ class HostObjects
     uint64_t m_ignoredMoves{};
     uint64_t m_cellLoads{}, m_sleepingCellReads{};
     std::vector<NpcMove> m_moves;
-    std::vector<WorldCommand> m_commands;
+    std::vector<WorldCommand> m_commands, m_refused;
     std::vector<ObjectOrder> m_orders;
     // A failed lookup owes a private snapshot, never a native edit or a save barrier.
     // Sleeping reads end on reply, reader retirement or eviction. A new rest also cancels old rest reads.
