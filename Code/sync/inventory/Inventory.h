@@ -35,7 +35,7 @@ class Inventory
     // This game picked a placed leveled item's base (PickLeveledBase 20232 marks CHANGE_REFR_BASEOBJECT).
     void PlacedPicked(SubjectId aObject);
     // Skyrim deleted a placed item in this game (TESForm::SetDelete 14636): a script or an NPC took it.
-    void PlacedDeleted(const LooseItem& aItem);
+    void PlacedDeleted(const Deletion& aDeletion);
     // TESCellFullyLoadedEvent (19146): unscripted placed items never raise TESObjectLoadedEvent (19731).
     void CellLoaded();
     void ReadersFinished();
@@ -116,7 +116,7 @@ class Inventory
     std::map<ItemId, Bag> m_readbacks;
     std::set<ItemId> m_changed;
     std::set<SubjectId> m_picks; // Placed leveled items this game picked since the last frame.
-    std::vector<LooseItem> m_deleted; // Placed items this game deleted since the last frame.
+    std::vector<Deletion> m_deleted; // Placed items this game deleted since the last frame.
     std::map<SubjectId, ItemId> m_hostPicks; // The host's last pick of each, for a guest's own later pick.
     void ArmHostPick(SubjectId aObject);
     struct Original

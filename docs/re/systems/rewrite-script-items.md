@@ -28,6 +28,14 @@ The existing [script dispatch](rewrite-scripts.md) covers RemoveItem 56218, its 
   goes into 67DCC. Nobody picked it up, so the guest's lay there still. The host now orders every placed item its
   game deletes out of the world (`HostInventory::Deleted`). A created item is followed as a drop.
 
+* An unload flags its references too. The cell unload (13721, `0x1401bbc80`) sets the cell's state (`+0x44`) to 1 at
+  `0x1401bbd43` and then calls 19113 (`0x1402c5890`), which has no other caller. For each reference it picks, 19113
+  stores its changes (35570) and calls GarbageCollector::Add 36459 (`0x14064dab0`; return address `0x1402c5a01`). 36459
+  calls SetDelete(true) through vfunc +0x118 (returns to `0x14064db57`), then drops the reference's handle and its own
+  hold. A reference someone else still holds keeps its flag, so the flag alone does not say the item is gone.
+  The parent cell is still set at SetDelete, and `TESObjectCELL::IsUnloading` tells the two apart there. Seen on both
+  games in QASmoke (ladles 32AFE, 32AFF, 32B00) as the party left. The other callers of 36459 are not read.
+
 ## Scope
 
 Resolve the script variables before PlayerRef substitution. At the job's run, resolve the handles

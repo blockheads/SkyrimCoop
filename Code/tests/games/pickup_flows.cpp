@@ -622,7 +622,7 @@ TEST_CASE_METHOD(Party, "A placed item the host's game deletes leaves every game
     const auto deletes = [&](Game& aGame, FakeInventory& aNative) {
         aNative.objects.at(plate) = false;
         aNative.removed.insert(plate);
-        aGame.Items().PlacedDeleted(scroll);
+        aGame.Items().PlacedDeleted({scroll});
     };
     SECTION("On the host")
     {
@@ -665,4 +665,41 @@ TEST_CASE_METHOD(Party, "A placed item the host's game deletes leaves every game
         Settle();
         CHECK(home.objects.at(plate));
     }
+}
+
+// Skyrim flags every reference of a cell it unloads as deleted (GarbageCollector::Add 36459) and frees it.
+TEST_CASE_METHOD(Party, "A placed item whose cell unloads is there again on the return",
+                 "[loose][req:features/items:R2][req:general/same-on-every-game:R1]")
+{
+    const LooseItem ladle{.object = plate, .item = plainMug};
+    home.stacks[plate] = away.stacks[plate] = {plainMug, 1};
+    bool held{};
+    SECTION("Freed at once")
+    {
+    }
+    SECTION("Still held with its flag")
+    {
+        held = true;
+    }
+    const auto unloads = [&](Game& aGame, FakeInventory& aNative) {
+        aNative.objects.erase(plate);
+        if (held)
+            aNative.removed.insert(plate);
+        aGame.Items().PlacedDeleted({ladle, true});
+    };
+    unloads(host, home);
+    unloads(guest, away);
+    Settle();
+    for (auto* native : {&home, &away})
+    {
+        native->removed.erase(plate);
+        native->objects[plate] = true;
+    }
+    host.Items().Appeared(world, plate);
+    guest.Items().Appeared(world, plate);
+    Settle();
+    CHECK(home.objects.at(plate));
+    CHECK(away.objects.at(plate));
+    CHECK(home.removals == 0);
+    CHECK(away.removals == 0);
 }
