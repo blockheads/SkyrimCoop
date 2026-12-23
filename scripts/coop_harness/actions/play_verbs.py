@@ -6,7 +6,7 @@ import json
 import math
 import time
 
-from .inventory import container_lists, list_texts, quantity_asked
+from .inventory import chest_list, container_lists, list_texts, quantity_asked
 from .menus import CONTAINER, close
 from ..checks import Missing
 from ..checks.movement import RUN_SPEED
@@ -925,6 +925,7 @@ class PlayerVerbs:
         ctx.tap_key(instance, MENU_RIGHT_KEY)
         ctx.tap_key(instance, ACTIVATE_KEY)
         ctx.wait_for(f"{who} the inventory opens", lambda: "InventoryMenu" in ctx.menus(instance), 5)
+        chest_list(ctx, instance, menu="InventoryMenu")
         if category is None:
             return
         ctx.select_entry(instance, "InventoryMenu", ITEM_LISTS + ".CategoriesList", category)
