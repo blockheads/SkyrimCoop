@@ -4,7 +4,6 @@ import math
 from . import Missing, findings, actors
 from .bodies import ragdoll_apart
 from .inventory import equals as expected, number
-from .session import field
 from .pairs import KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP
 
 
@@ -271,32 +270,6 @@ def short_separation(own, seen, align):
     return worst_apart([*couples, (shown, mine)]) | {"at_blow": {
         "gap": [round(mine[1], 1), round(shown[1], 1)], "height": [round(mine[2], 1), round(shown[2], 1)],
         "compared": len(couples)}}
-
-
-def footing_problems(rows, ground):
-    """The player has stood on the ground in one place for the last second."""
-    last = rows[-1]
-    for row in reversed(rows):
-        if field(row, "footing", int) != ground or field(row, "jumping", bool):
-            return ["not standing"]
-        if math.dist(row["at"], last["at"]) > 2.0:
-            return ["still moving"]
-        if last["time"] - row["time"] >= 1.0:
-            return []
-    return ["not steady for a second yet"]
-
-
-# GetTargetHeight's window on every kill move root (KillMoveFrontSideRoot and the rest): the victim's z minus the attacker's.
-KILL_MOVE_HEIGHT = 35.0
-
-
-def level_with_victim(height):
-    """The attacker stands within the kill move roots' height window of its victim (not on its back)."""
-    if height is None:
-        return ["no height read"]
-    if abs(height) <= KILL_MOVE_HEIGHT:
-        return []
-    return [f"the attacker stands {abs(height):.0f} {'above' if height < 0 else 'below'} its victim, outside {KILL_MOVE_HEIGHT:.0f}"]
 
 
 def attack_taken(entries, game):

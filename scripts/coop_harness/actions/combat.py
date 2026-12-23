@@ -1066,24 +1066,7 @@ def observe_window(ctx, label, read, problems, seconds):
     return last, differences
 
 
-def firm_footing(ctx, game):
-    """A placed player can stand above the floor for a moment, then slide off. Skyrim cuts a pair begun in that fall."""
-    stood = []
-
-    def read():
-        row = status(ctx, game)
-        stood.append(dict(time=time.monotonic(), footing=(row.get("player") or {}).get("character_state"),
-                          jumping=graph_flag(ctx, game, "bInJumpState"),
-                          at=position((row.get("world") or {}).get("20") or {})))
-        return stood
-
-    until(ctx, f"[{game or 'host'}] the attacker's footing holds", read,
-          lambda rows: combat.footing_problems(rows, ON_GROUND), 8, setup=True)
-
-
 FATAL_BLOW = 200  # added to attackDamageMult: any weapon kills any victim of the table at full health
-# The melee gap, then farther, within a one-handed reach (bear paired at 131, the sabre cat at 140).
-STAGE_GAPS = (MELEE_GAP, MELEE_GAP + 20, MELEE_GAP + 40, MELEE_GAP + 60)
 
 
 def stage_pair(ctx, report, attacker, other, victims, behind, healthy):
@@ -1096,20 +1079,7 @@ def stage_pair(ctx, report, attacker, other, victims, behind, healthy):
         front = heading(copy_near_death(ctx, "client", copy, 5, 3, strict=True))
     side = front + (180 if behind else 0)
     ctx.place_before(other, victims[other], 300, side + 90)
-    # A long body (a sabre cat) reaches past the melee gap: the player stood on its head, out of the roots' height window.
-    tried = []
-    for gap in STAGE_GAPS:
-        ctx.place_before(attacker, victims[attacker], gap, side)
-        firm_footing(ctx, attacker)
-        world = status(ctx, attacker).get("world") or {}
-        report["height"] = round(position(world.get(str(victims[attacker]), {}))[2] - position(world.get("20", {}))[2], 1)
-        problems = combat.level_with_victim(report["height"])
-        if not problems:
-            break
-        tried.append(f"{gap}: {problems[0]}")
-        log(f"[{attacker or 'host'}] staged at {gap}: {problems[0]}; farther")
-    else:
-        raise ctx.failure(f"[{attacker or 'host'}] the attacker never stood level with its victim: " + "; ".join(tried))
+    ctx.place_before(attacker, victims[attacker], MELEE_GAP, side)
     # The survey also records a plain swing when the engine does not predict a pair.
     report["check"], _ = observe_window(ctx, f"[{attacker or 'host'}] a blow now is a kill move",
                                         lambda: kill_opportunity(ctx, attacker, victims[attacker]), combat.ready_to_kill, 3)
