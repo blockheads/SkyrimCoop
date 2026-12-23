@@ -15,7 +15,7 @@ from .magic import wait_frames
 from .physics import discard
 from .. import controls, duo_lock
 from ..common import BOOT_FILE, FORM_TYPE_NAMES, GAME, INSTANCE, LOOSE_ITEM_TYPES, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
-from ..comparisons import actor_world, body_problems, flatten
+from ..comparisons import actor_world, body_problems, flatten, loose_items_apart
 from ..checks import Missing, recorded
 from ..duo_lock import DuoBusy, DuoLock, home_of
 from ..pair_reuse import KEEPER, KEPT_FILE
@@ -846,6 +846,8 @@ class ReproActions:
         ctx.SCENE_KNOWN = set(differ)
         # The place's own world differences too (a river's fish, a mill's logs): only new ones fail the end check.
         ctx.SCENE_KNOWN_WORLD = {(label, field) for label, fields in ctx.check_world().items() for field in fields}
+        # A played scenario answers for the loose items of each of its scenes (Runner.comparison_checks).
+        ctx.SCENE_APART = vars(ctx).get("SCENE_APART", set()) | loose_items_apart(ctx.SCENE_KNOWN_WORLD)
         ctx.REPRO_PLACE = {"save": save, "at": at, "pin": pin}
         named = ctx.name_nearby()
         return {"cell": ctx.player_cell(""), "time": ctx.calendar("").get("hour"), "named": named, "disagree": list(differ.values())}

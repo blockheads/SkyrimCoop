@@ -80,13 +80,24 @@ void HostInventory::PublishDrops(Inventory& aLocal)
     });
 }
 
-void HostInventory::RetireDrop(LooseItem& aItem)
+void HostInventory::Retire(LooseItem& aItem)
 {
     if (aItem.grip)
         if (auto* hand = Find(m_hands, aItem.grip->writer); hand && hand->holding == aItem.object)
             hand->holding = {};
     Consume(aItem);
     m_out.Publish(MessageFrom<NotifyLooseItem>(aItem));
+}
+
+void HostInventory::Deleted(const LooseItem& aItem)
+{
+    auto* known = Find(m_objects, aItem.object);
+    if (!LeavesWorld(known, PendingPickup(aItem.object)))
+        return;
+    if (known)
+        Retire(*known);
+    else
+        Place(aItem);
 }
 
 void HostInventory::RetireMissingDrops(Inventory& aLocal)
@@ -100,7 +111,7 @@ void HostInventory::RetireMissingDrops(Inventory& aLocal)
     }
     for (const auto id : gone)
         if (auto* item = Find(m_objects, id))
-            RetireDrop(*item);
+            Retire(*item);
 }
 
 void HostInventory::RememberImage(SubjectId aObject, uint32_t aForm)
@@ -120,7 +131,7 @@ void HostInventory::RememberImage(SubjectId aObject, uint32_t aForm)
             if (PendingPickup(id))
                 ForgetImage(old);
             else
-                RetireDrop(old);
+                Retire(old);
         }
     }
     m_images[aObject] = aForm;

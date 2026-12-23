@@ -639,6 +639,7 @@ class TrapRounds(unittest.TestCase):
             return dict(before=100, actions=[], watch=watch)
 
         with (patch.object(traps, "trap_round", side_effect=measure), patch.object(traps, "time"),
+              patch.object(traps, "script_state", return_value="off"),
               patch.object(traps, "hang_still", side_effect=lambda *a: ctx.order.append("still"))):
             try:
                 scenario(ctx)
@@ -707,6 +708,16 @@ class TrapRounds(unittest.TestCase):
         ctx.world_state.return_value = {1: turned(0)}
         with self.assertRaisesRegex(Inconclusive, "blade"):
             traps.hang_still(ctx, "client", (1, 2))
+
+    def test_the_gas_plate_waits_until_its_gas_is_off(self):
+        for states, ends in ((["on", "on", "off"], True), ([""], True), (["on"] * 9, False)):
+            ctx = offline(3)
+            with self.subTest(states=states), patch.object(traps, "script_state", side_effect=states):
+                if ends:
+                    traps.gas_off(ctx, 0xFDA6C)
+                else:
+                    with self.assertRaisesRegex(Inconclusive, "gas is off.*still on"):
+                        traps.gas_off(ctx, 0xFDA6C)
 
     def test_random_darts_need_one_hit_in_three_pulls_of_each_player(self):
         part = self.barrow(scythes_hurt_both.darts_hit_whoever_pulls_the_lever, "darts")

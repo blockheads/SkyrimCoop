@@ -53,6 +53,17 @@ std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject)
     return alias && *alias != SubjectId{} ? alias : std::nullopt;
 }
 
+std::optional<LooseItem> DeletedPlacement(const TESForm& aForm)
+{
+    if (aForm.formType != FormType::Reference || aForm.IsTemporary() || !aForm.IsDeleted())
+        return {};
+    const auto& object = static_cast<const TESObjectREFR&>(aForm);
+    const auto id = PlacedId(&object);
+    if (!id)
+        return {};
+    return LooseItem{.object = *id, .item = StackKey{ItemId{object.baseForm->formID}}};
+}
+
 TESObjectREFR* ResolvePlacedItem(SubjectId aId)
 {
     const auto questId = static_cast<uint32_t>(static_cast<uint64_t>(aId) >> 32);

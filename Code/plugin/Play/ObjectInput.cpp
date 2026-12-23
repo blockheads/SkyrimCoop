@@ -289,6 +289,10 @@ void Changed(const TESForm* apForm, uint32_t aFlags)
     if ((aFlags & TESObjectREFR::CHANGE_REFR_BASEOBJECT) && Native::PlacedItems::LeveledPlacement(apForm))
         if (const auto queue = ActionInput())
             queue->picks.Post(SubjectId{apForm->formID});
+    if (aFlags & TESObjectREFR::CHANGE_FORM_FLAGS)
+        if (const auto item = Native::DeletedPlacement(*apForm))
+            if (const auto queue = ActionInput())
+                queue->deleted.Post(*item);
 }
 
 void Removed(uint32_t aForm, uint32_t aFlags)

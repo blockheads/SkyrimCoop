@@ -153,6 +153,8 @@ TEST_CASE("A disabled, deleted or form-reused drop retires without touching unlo
     CHECK_FALSE(DropGone(drop, false, false));
     CHECK(DropGone(drop, true, false));
     CHECK_FALSE(DropGone(drop, true, true));
+    CHECK(LeavesWorld(&drop, false));
+    CHECK_FALSE(LeavesWorld(&drop, true));
 
     CHECK(DropImage(drop, form) == form);
     CHECK(DropImage(drop, 0) == 0);
@@ -169,6 +171,9 @@ TEST_CASE("A disabled, deleted or form-reused drop retires without touching unlo
     // A consumed drop or a placed plugin item never triggers drop retirement.
     drop.present = false;
     CHECK_FALSE(DropGone(drop, true, false));
+    CHECK_FALSE(LeavesWorld(&drop, false));
+    CHECK(LeavesWorld(nullptr, false));
+    CHECK_FALSE(LeavesWorld(nullptr, true));
     CHECK(DropImage(drop, form) == 0);
     CHECK_FALSE(ReusedDropImage(first, drop, form, second, form));
 

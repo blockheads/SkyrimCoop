@@ -611,3 +611,58 @@ TEST_CASE("A pick still waiting for its cell ends with the guest's session",
     CHECK(away.stacks.at(plate).item.base == ItemId{74});
     CHECK(away.rolled == 0);
 }
+
+// A script on a placed scroll (defaultAddToLinkOnLoadScript) puts it into a chest as its cell loads, on the host only.
+TEST_CASE_METHOD(Party, "A placed item the host's game deletes leaves every game",
+                 "[loose][req:features/items:R2][req:general/same-on-every-game:R1]")
+{
+    const LooseItem scroll{.object = plate, .item = plainMug};
+    home.objects[plate] = away.objects[plate] = true;
+    home.stacks[plate] = away.stacks[plate] = {plainMug, 1};
+    const auto deletes = [&](Game& aGame, FakeInventory& aNative) {
+        aNative.objects.at(plate) = false;
+        aNative.removed.insert(plate);
+        aGame.Items().PlacedDeleted(scroll);
+    };
+    SECTION("On the host")
+    {
+        deletes(host, home);
+        Settle();
+        CHECK_FALSE(away.objects.at(plate));
+        CHECK(away.removals == 1);
+        CHECK(away.bag[plainMug] == 0);
+        // The guest's late tap finds it gone on the host.
+        away.objects.at(plate) = true;
+        REQUIRE(guest.Items().PickUp(plate));
+        Settle();
+        CHECK(away.bag[plainMug] == 0);
+        CHECK(authority.CountStack(ben, plainMug) == 0);
+    }
+    SECTION("While the guest's cell is not loaded")
+    {
+        away.objects.erase(plate);
+        deletes(host, home);
+        Settle();
+        CHECK(away.removals == 0);
+        away.objects[plate] = true;
+        guest.Items().Appeared(world, plate);
+        Settle();
+        CHECK_FALSE(away.objects.at(plate));
+    }
+    SECTION("As the guest takes it")
+    {
+        REQUIRE(guest.Items().PickUp(plate));
+        Settle();
+        REQUIRE(away.bag[plainMug] == 1);
+        deletes(host, home); // The host's own copy goes with the take.
+        Settle();
+        CHECK(away.bag[plainMug] == 1);
+        CHECK(authority.CountStack(ben, plainMug) == 1);
+    }
+    SECTION("On the guest alone")
+    {
+        deletes(guest, away);
+        Settle();
+        CHECK(home.objects.at(plate));
+    }
+}

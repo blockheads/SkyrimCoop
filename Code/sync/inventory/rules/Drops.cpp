@@ -68,9 +68,14 @@ uint32_t DropImage(const LooseItem& aItem, uint32_t aBoundForm)
     return aBoundForm ? aBoundForm : aItem.drop->image;
 }
 
+bool LeavesWorld(const LooseItem* apKnown, bool aPendingPickup)
+{
+    return !aPendingPickup && (!apKnown || apKnown->present);
+}
+
 bool DropGone(const LooseItem& aItem, bool aRemoved, bool aPendingPickup)
 {
-    return aItem.present && aItem.drop && aRemoved && !aPendingPickup;
+    return aItem.drop && aRemoved && LeavesWorld(&aItem, aPendingPickup);
 }
 
 bool ReusedDropImage(SubjectId aExisting, const LooseItem& aItem, uint32_t aBoundForm, SubjectId aIncoming,
