@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 from coop_harness import Session
 from coop_harness.common import PAIR, WINDOWS
-from coop_harness.errors import TestFailure
+from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.game import Game
 from coop_harness.pairs import first_display
 from coop_harness.offline import Failed, polls
@@ -178,6 +178,7 @@ class GameRuntime(unittest.TestCase):
             with self.subTest(line=line), patch("coop_harness.objects.subprocess.Popen") as spawn:
                 process = spawn.return_value
                 process.stdout.readline.return_value = line
+                process.poll.return_value = None
                 if port:
                     with StandInHost(ctx, "full") as bound:
                         self.assertEqual(bound, port)
@@ -192,6 +193,15 @@ class GameRuntime(unittest.TestCase):
                 process.terminate.assert_called_once_with()
                 process.wait.assert_called_once_with()
                 process.stdout.close.assert_called_once_with()
+
+    def test_a_stand_in_host_that_quit_did_not_answer_the_guest(self):
+        # One built before a change to the greeting left the guest waiting until its join timed out.
+        from coop_harness.objects import StandInHost
+        with patch("coop_harness.objects.subprocess.Popen") as spawn:
+            spawn.return_value.stdout.readline.return_value = "listening 47312\n"
+            spawn.return_value.poll.return_value = 1
+            with self.assertRaisesRegex(Inconclusive, "coop_peer"), StandInHost(Mock(), "full"):
+                pass
 
     def test_a_stand_in_host_that_fails_to_start_is_reaped(self):
         from coop_harness.objects import StandInHost

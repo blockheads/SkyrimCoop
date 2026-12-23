@@ -11,11 +11,12 @@ from . import collision_metrics
 from .common import (
     log_time,
     DYNAMIC_MOTIONS,
+    PEER_BUILD,
     LOG_LINE,
     TRACES,
     TRACE_NOISE,
 )
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .utilities import log
 from .video import start_video, stop_video
 
@@ -299,10 +300,16 @@ class StandInHost:
                 raise ctx.failure("the stand-in host did not report its loopback port")
             return int(port)
         except BaseException:  # its own session: Ctrl+C never reaches it
-            self.__exit__()
+            self._stop()
             raise
 
-    def __exit__(self, *exc):
+    def __exit__(self, kind, *_):
+        gone = self.process.poll() is not None
+        self._stop()
+        if gone and kind is None:  # it quits on a message it cannot read, and the guest waits in vain
+            raise Inconclusive(f"the stand-in host quit, its build may be old: {PEER_BUILD}")
+
+    def _stop(self):
         self.process.terminate()  # sudo relays it to the peer; a SIGKILL would leave the peer running
         self.process.wait()
         self.process.stdout.close()
