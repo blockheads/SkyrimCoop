@@ -553,9 +553,10 @@ class RagdollTrace:
     def compare(self, owner_game, owner, copy_game, copy):
         """The copy against its owner as a person sees them, with the copy's playback delay taken out (the delay at
         which their pelvises lie closest): the stretches where the copy's skeleton faces away from the owner's (a spin,
-        then a snap back), and when each began to get up (knock state 5). None without both traced."""
-        own = [f for f in self.frames(owner_game, owner) if f.get("pelvis") and f.get("head")]
-        cop = [f for f in self.frames(copy_game, copy) if f.get("pelvis") and f.get("head")]
+        then a snap back), and when each began to get up (knock state 5). Only drawn frames have a pose (drawn). None
+        without both traced."""
+        every = self.frames(owner_game, owner), self.frames(copy_game, copy)
+        own, cop = ([f for f in frames if f.get("pelvis") and f.get("head") and self.drawn(f)] for frames in every)
         if len(own) < 3 or len(cop) < 3:
             return None
         times = [f["t"] for f in own]
@@ -587,7 +588,7 @@ class RagdollTrace:
                     spins.append({"start": t, "end": t, "worst": turn, "knock": (f["knock"], o["knock"])})
         def getups(frames, shift):
             return [(f["t"] - shift - t0) / 1e6 for a, f in zip(frames, frames[1:]) if f["knock"] == 5 and a["knock"] != 5]
-        owner_ups, copy_ups = getups(own, -delay), getups(cop, 0)
+        owner_ups, copy_ups = getups(every[0], -delay), getups(every[1], 0)
         pairs = [(o, min(copy_ups, key=lambda c: abs(c - o)) if copy_ups else None) for o in owner_ups]
         return {"delay": delay / 1000, "spins": spins, "getups": pairs, "copy_getups": copy_ups}
 

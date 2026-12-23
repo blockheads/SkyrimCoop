@@ -98,6 +98,33 @@ class FallAsDrawn(unittest.TestCase):
         self.assertRegex(falling([0] * 30, [0] * 5 + [128] * 25), "off its body for 0")
 
 
+class Facing(unittest.TestCase):
+    """The copy turns a quarter with its owner, 200 ms later, as they get up."""
+
+    @staticmethod
+    def spins(frozen_from=60, culled=()):
+        def frame(actor, n, shift, turned, flags=0):
+            head = [40, 0, 30] if turned else [0, 40, 30]
+            return {"t": 1_000_000 + shift + n * 16_000, "id": actor, "knock": 5 if n < 10 else 6, "head": head,
+                    "pelvis": [0, 0, 0], "flags_3d": flags, "bodies": []}
+
+        result = RagdollTrace(Session(), "fixture", {"": {1: "owner"}, "client": {2: "copy"}})
+        result.samples[""] = [frame(1, n, 0, n >= 20) for n in range(60)]
+        result.samples["client"] = [frame(2, n, 200_000, 20 <= n < frozen_from, (1 << 20) if n in culled else 0)
+                                    for n in range(60)]
+        return result.compare("", 1, "client", 2)["spins"]
+
+    def test_a_copy_that_turns_with_its_owner_has_no_spin(self):
+        self.assertEqual(self.spins(), [])
+
+    def test_a_drawn_copy_facing_away_spins(self):
+        self.assertEqual([round(spin["worst"]) for spin in self.spins(frozen_from=30)], [90])
+
+    def test_the_pose_a_culled_copy_was_left_in_is_no_spin(self):
+        self.assertEqual(self.spins(frozen_from=30, culled=range(30, 60)), [])
+        self.assertEqual([round(spin["worst"]) for spin in self.spins(frozen_from=30, culled=range(30, 50))], [90])
+
+
 class FrozenGame(unittest.TestCase):
     def test_the_summary_names_each_games_longest_frame(self):
         result = trace([50] * 5, [50] * 5)
