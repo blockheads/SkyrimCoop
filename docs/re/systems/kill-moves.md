@@ -321,12 +321,11 @@ Every sabre cat row swung a plain attack. The predicted state was right in all s
 `should_attack_kill` and killable) and `attackStart` carried the cat as its target, so the pick ran. The sabre cat
 subtree adds only race and weapon conditions (`scripts/re/kill_moves.py`), so the shared root's `GetTargetHeight
 -35..35` refused it. `stage_pair` places the player `MELEE_GAP` (90) from the cat's origin, on the side it faces. That
-spot is inside a cat's head, so the controller lifted the player onto it. Every failed swing left from 38-91 units
-above the cat, 91-100 units away. Every paired swing was level (dz 0): troll 97, bear 131, and the one cat that paired,
-093907, at 140 once the player had slid off. Vanilla refuses the same blow. `firm_footing` alone does not catch it,
-because a player standing still on the cat counts as on the ground.
-`stage_pair` now places the player again 20 units farther each time, up to 150, until the victim is within 35 of
-the player's height (`level_with_victim`). It fails the setup by name if no gap is level.
+spot is inside a cat's head, and the harness's floor ray hit its body, so the placement put the player on top. Every
+failed swing left from 38-91 units above the cat, 91-100 units away. Every paired swing was level (dz 0): troll 97,
+bear 131, and the one cat that paired, 093907, at 140 once the player had slid off. Vanilla refuses the same blow. The
+harness's placement now refuses a spot on an actor's body and takes the nearest clear side at the same 90 units. From
+there the sabre cat, the bear and the giant played their kill moves.
 
 ## What a first blow needs (2026-12-02, `frozen-wolf-kill-move`)
 
