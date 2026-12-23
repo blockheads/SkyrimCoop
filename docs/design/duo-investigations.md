@@ -154,8 +154,8 @@ files after shutdown. Each movie is limited to 1 GiB. An incomplete recording fa
   or `exit.json` for identities and body samples, and `findings.json` for the
   [motion checks](../../scripts/coop_harness/checks/riders.py). Times in findings are
   relative to the request to press E. A 30 fps movie can miss a single game frame.
-- With `--review`, W1 and W2 also keep the horse's movement and body samples in
-  `drive.json` and the ground under each horse in the two terrain files.
+- W1 and W2 keep both riders' body samples in `riders.json`. On the riverbank they keep
+  the horse's in `drive.json` and the ground under each horse in the two terrain files.
 - M1 and M5 are normal driver climbs. M2 and M6 are instant passenger seats under
   [mounts R2](../requirements/features/mounts.md). Check the copy on the other screen.
   M3, M4 and M7 exercise the three exits above. The last observations on a wait failure

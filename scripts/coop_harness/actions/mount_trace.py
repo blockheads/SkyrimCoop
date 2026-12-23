@@ -3,7 +3,7 @@ import json
 import time
 from contextlib import ExitStack, contextmanager
 
-from ..checks.riders import RideReport, rider_motion
+from ..checks.riders import rider_motion
 from ..checks.terrain import bank_motion
 from ..checks.mounts import PLAYERS
 from ..checks.rides import smooth_riders
@@ -84,7 +84,7 @@ def save_drive(ride, section, driver, before, capture, folder):
     path = folder / "drive.json"
     path.write_text(json.dumps(dict(driver=driver, subject=ride.subject, before=before, last=ride.last,
                                    frames=capture.rows, gaps=capture.gaps)) + "\n")
-    report = bank_motion(driver, ride.subject, before, capture.rows) if ride.bank else RideReport()
+    report = bank_motion(driver, ride.subject, before, capture.rows)
     report.missing.extend(capture.gaps)
     write_report(ride, section, folder, report)
     for who, row in ride.last.items():
