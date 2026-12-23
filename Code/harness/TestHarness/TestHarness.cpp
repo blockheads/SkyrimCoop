@@ -218,7 +218,6 @@ Json Status()
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto view = Play::InventoryStatus();
     const auto totals = Play::Totals();
-    const auto waits = Play::ReadCopyWaits();
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
     Play::ReadJoin(game);
@@ -245,12 +244,7 @@ Json Status()
             {"game", std::move(game)},
             {"unverified_callers", Engine::UnverifiedCallers()},
             {"lock_order", LockOrderStatus()},
-            {"copy_waits",
-             {{"count", waits.count},
-              {"oldest_ms", waits.oldestMs},
-              {"timeouts", waits.timeouts},
-              {"owner_away", waits.ownerAway},
-              {"owner_away_longest_ms", waits.ownerAwayLongestMs}}},
+            {"copy_waits", Play::CopyWaitReport()},
             {"arrivals", ArrivalJournal()},
             {"clock_speed", ClockSpeed()},
             {"heartbeat_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},

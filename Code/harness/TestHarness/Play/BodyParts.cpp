@@ -184,15 +184,6 @@ Json Contacts(const Parts& aParts)
     }
     return {{"ok", true}, {"contacts", std::move(contacts)}};
 }
-
-float Mass(const Parts& aParts)
-{
-    float total = 0;
-    for (const auto* part : aParts)
-        if (part)
-            total += BodyMass(*part);
-    return total;
-}
 } // namespace
 
 Part ReadPart(const bhkWorldObject* apPart, bool aBone)
@@ -264,11 +255,6 @@ Json Inspect(std::string_view aCommand, Actor& aActor)
         result["controller"] = Capsule(aActor, *controller);
     if (auto driver = Graph(aActor, false); !driver.is_null())
         result["driver"] = std::move(driver);
-    if (const auto* root = aActor.GetNiNode())
-    {
-        ENGINE_FUNCTION(totalMass, 26020);
-        result["mass"] = {{"total", totalMass(root)}, {"ragdoll", Mass(parts)}, {"held", Mass(HeldBodiesOf(aActor))}};
-    }
     const auto* pick = CrosshairPickData::Get();
     if (const auto* picked = pick ? pick->targetCollider : nullptr; picked && picked->referencedObject)
     {

@@ -116,7 +116,7 @@ class ClipLoads(unittest.TestCase):
         first = dict(ambient, owner=0, copy=30, reader=7)
         second = dict(first, reader=8)
         ctx.queued_clip_loads.side_effect = [[ambient, first], [first, second], [second], []]
-        ctx.game_frame.side_effect = [0, 15, 30, 45]
+        ctx.game.return_value.read_status.side_effect = [dict(frames=dict(frames=n)) for n in (0, 15, 30, 45)]
         ctx.wait_for.side_effect = polls(2)
         result = ActorsActions.expect_instant_callbacks_held(ctx, "client", seconds=0)
         self.assertEqual(result, {"instant_loads": 2})
@@ -471,17 +471,6 @@ class GraphApartTests(unittest.TestCase):
             apart.observe(1, {"Walk"}, {"Idle"}, now)
         apart.keep_only([])
         self.assertEqual(apart.finish(99.0), [])
-
-    def test_a_newly_loaded_npc_never_takes_a_watched_ones_place(self):
-        from coop_harness.comparisons import choose_pairs
-        pair = lambda owner: (owner, owner + 100)
-        self.assertEqual(choose_pairs([pair(5), pair(6)], (), 1, set()), {5})
-        # 1 now sorts first, 5 is still read.
-        self.assertEqual(choose_pairs([pair(1), pair(5)], (), 1, {5}), {5})
-        # 5 has gone: the place is free.
-        self.assertEqual(choose_pairs([pair(1)], (), 1, {5}), {1})
-        self.assertEqual(choose_pairs([pair(1), pair(5)], {5}, None, set()), {5})
-        self.assertEqual(choose_pairs([pair(1), pair(5)], (), None, set()), {1, 5})
 
     def test_held_copies_are_not_paired_by_their_empty_session(self):
         from coop_harness.observations import Observations

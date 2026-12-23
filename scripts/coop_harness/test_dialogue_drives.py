@@ -173,7 +173,7 @@ class GuestChoice(unittest.TestCase):
         lydia = Witnessed(ctx, dict(form=71, subject=120, position=[0, 0, 0]), 72)
         ctx.dialogue.side_effect = [self.host, self.guest, accepted]
         lydia.guest_picks(native_followers.RECRUIT)
-        ctx.pick_line_with_keys.assert_called_once_with("guest", 1, state=self.guest)
+        ctx.pick_with_keys.assert_called_once_with("guest", native_followers.RECRUIT)
         lydia.expect_follows_guest()
         self.assertEqual(ctx.player_command.call_args_list, [
             call("guest", {"cmd": "status"}),

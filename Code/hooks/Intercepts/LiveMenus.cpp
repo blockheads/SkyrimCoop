@@ -1,4 +1,3 @@
-#include <BSCore/LockOrder.h>
 #include <Functions/Core.h>
 #include <Functions/Interface.h>
 #include <HookSwitch.h>
@@ -137,7 +136,6 @@ Initializer s_menus([] {
     InstallPlayerModel();
     InstallMap(image);
     Install<UpdatePlayer>();
-    LockOrder::IgnoreFrames(EntryOf<UpdatePlayer>());
 });
 } // namespace
 

@@ -196,11 +196,39 @@ uintptr_t s_engineBase = 0;
 uintptr_t s_engineEnd = 0;
 uintptr_t s_ourBase = 0;
 uintptr_t s_ourEnd = 0;
-// Our pass-through hooks' code (IgnoreFrames), set at startup.
-std::pair<uintptr_t, uintptr_t> s_ignored[LockOrderAttribution::kMaxPassThrough]{};
-std::atomic<uint32_t> s_ignoredCount{0};
-// IgnoreFrames calls left unlisted: no unwind entry, or past the slots.
-std::atomic<uint32_t> s_unmeasured{0};
+// Each hook of ours and its engine function, filled as the hooks are installed.
+std::mutex s_forwardsLock;
+std::vector<LockOrderAttribution::Forward> s_forwards;
+thread_local bool t_changedCall = false;
+
+// The start of the function an address is in: its first unwind entry's. A leaf without one is itself.
+uintptr_t FunctionStart(uintptr_t aAddress)
+{
+    DWORD64 base = 0;
+    const auto* entry = RtlLookupFunctionEntry(aAddress, &base, nullptr);
+    if (!entry)
+        return aAddress;
+    while (const auto* chained = LockOrderAttribution::ChainedEntry(reinterpret_cast<const uint8_t*>(base + entry->UnwindData)))
+        entry = static_cast<const RUNTIME_FUNCTION*>(chained);
+    return static_cast<uintptr_t>(base + entry->BeginAddress);
+}
+
+bool InOurDll(uint64_t aAddress)
+{
+    return aAddress >= s_ourBase && aAddress < s_ourEnd;
+}
+
+// The frame of a stack that makes it ours, or -1.
+template <class Address> int OurFrame(std::span<const Address> aStack)
+{
+    std::array<LockOrderAttribution::Frame, 32> frames{};
+    const auto count = std::min(aStack.size(), frames.size());
+    // A return address can lie just past its function when the call is the last instruction.
+    for (size_t i = 0; i < count; ++i)
+        frames[i] = {static_cast<uintptr_t>(aStack[i]), FunctionStart(static_cast<uintptr_t>(aStack[i]) - 1)};
+    const std::scoped_lock _(s_forwardsLock);
+    return LockOrderAttribution::OurFrame(std::span(frames).first(count), {s_ourBase, s_ourEnd}, s_forwards);
+}
 
 std::mutex s_reportLock;
 std::vector<std::string> s_reports;
@@ -408,9 +436,10 @@ std::string DescribeLock(const void* apLock, uint64_t aCaller)
     return std::format("{} ({})", apLock, LockType(aCaller));
 }
 
-// aPattern identifies the call sites involved; each pattern is reported once. Reports with our
-// DLL on the reporting thread's stack are tagged "[ours]".
-template <class Message> void Report(uint64_t aPattern, Message aDescribe, const Edge* apReverse = nullptr)
+// aPattern identifies the call sites involved; each pattern is reported once. Reports our DLL brought about on the
+// reporting thread are tagged "[ours]" (lock-order.md).
+template <class Message>
+void Report(uint64_t aPattern, uint64_t aHeldCaller, uint64_t aCaller, Message aDescribe, const Edge* apReverse = nullptr)
 {
     if (!FirstOfPattern(aPattern))
         return;
@@ -432,14 +461,17 @@ template <class Message> void Report(uint64_t aPattern, Message aDescribe, const
             addresses[i] = cFrame;
             stack += std::format("\n  backtrace #{:02} {}", i, FormatAddress(cFrame));
         }
-        const auto cIgnoredCount = std::min<uint32_t>(s_ignoredCount.load(std::memory_order_acquire), std::size(s_ignored));
-        const int cOurs = LockOrderAttribution::OurFrame(std::span(addresses).first(cCaptured), {s_ourBase, s_ourEnd},
-                                                         std::span(s_ignored).first(cIgnoredCount));
-        if (cOurs >= 0)
+        std::string why;
+        if (InOurDll(aHeldCaller) || InOurDll(aCaller))
+            why = "\n  ours: our DLL takes one of the locks";
+        else if (t_changedCall)
+            why = "\n  ours: a hook changed this call";
+        else if (const int cOurs = OurFrame(std::span<const uintptr_t>(addresses).first(cCaptured)); cOurs >= 0)
+            why = std::format("\n  ours from backtrace #{:02} {}", cOurs, FormatAddress(addresses[static_cast<size_t>(cOurs)]));
+        if (!why.empty())
         {
             message = "[ours] " + message;
-            // The frame that tagged it: a hook missing from IgnoreFrames shows here.
-            stack = std::format("\n  ours from backtrace #{:02} {}", cOurs, FormatAddress(addresses[static_cast<size_t>(cOurs)])) + stack;
+            stack = why + stack;
         }
         if (apReverse)
         {
@@ -450,9 +482,7 @@ template <class Message> void Report(uint64_t aPattern, Message aDescribe, const
             else
             {
                 const auto& other = s_pairStacks[id - 1];
-                const int ours = LockOrderAttribution::OurFrame(std::span(other.Frames).first(other.Count),
-                                                               {s_ourBase, s_ourEnd}, std::span(s_ignored).first(cIgnoredCount));
-                if (ours >= 0)
+                if (const int ours = OurFrame(std::span<const uintptr_t>(other.Frames).first(other.Count)); ours >= 0)
                     stack += std::format("\n  reverse ours from backtrace #{:02} {}", ours,
                                          FormatAddress(other.Frames[static_cast<size_t>(ours)]));
                 for (size_t i = 0; i < other.Count; ++i)
@@ -518,7 +548,7 @@ void CountOverlap(uint64_t aPattern, const Held& acHeld, const void* apLock, uin
     if (overlap != Overlap::kLive)
         return;
     pCount->Live.fetch_add(1, std::memory_order_relaxed);
-    Report(aPattern ^ 0x4C495645ull, [&] {
+    Report(aPattern ^ 0x4C495645ull, acHeld.Caller, aCaller, [&] {
         return std::format("live lock order inversion [{} > {} vs {} > {}]: thread {} holds {} for {} (taken by {}) "
                            "and asks for {} for {} while thread {} holds it from the reverse order",
                            FormatAddress(acHeld.Caller), FormatAddress(aCaller), FormatAddress(acReverse.OuterCaller),
@@ -554,7 +584,7 @@ int BeginAcquire(const void* apLock, uint8_t aMode, uint64_t aCaller)
             if (cHeld.Lock == apLock)
             {
                 if (aMode == cWrite && cHeld.Mode == cRead)
-                    Report(EdgeKey(reinterpret_cast<const void*>(cHeld.Caller), reinterpret_cast<const void*>(aCaller)), [&] {
+                    Report(EdgeKey(reinterpret_cast<const void*>(cHeld.Caller), reinterpret_cast<const void*>(aCaller)), cHeld.Caller, aCaller, [&] {
                         return std::format("self-deadlock [{} > {}]: thread {} asks for the write lock on {} while it "
                                            "holds the read lock",
                                            FormatAddress(cHeld.Caller), FormatAddress(aCaller), cThreadId,
@@ -587,7 +617,7 @@ int BeginAcquire(const void* apLock, uint8_t aMode, uint64_t aCaller)
                     const bool cKeptApart = s_stretchOverlap.KeptApart(t_stretch, pReverse->Stretches.load(std::memory_order_relaxed));
                     if (!LockOrderAttribution::FirstReportOfKind(pReverse->Flags, cKeptApart))
                         continue;
-                    Report(cKeptApart ? cPattern ^ 0x4B455054ull : cPattern, [&] {
+                    Report(cKeptApart ? cPattern ^ 0x4B455054ull : cPattern, cHeld.Caller, aCaller, [&] {
                         const auto held = DescribeLock(cHeld.Lock, cHeld.Caller);
                         const auto asked = DescribeLock(apLock, aCaller);
                         return std::format(
@@ -746,7 +776,6 @@ Hooks::Initializer s_lockOrderHooks([] {
     Hooks::Install<LockForRead>();
     Hooks::Install<LockForWrite>();
     Hooks::Install<ListDestroyed>();
-    LockOrder::IgnoreFrames(Hooks::EntryOf<ListDestroyed>());
     s_enabled = true;
     if (const auto& services = HookDiagnostics::Get(); services.SetHangDiagnostic && !Hooks::PatchesSuppressed())
     {
@@ -791,35 +820,22 @@ Stats GetStats() noexcept
     for (const auto& slot : std::span(s_threads, count))
         depth += slot.Depth.load(std::memory_order_relaxed);
     return {installed, s_edgeCount.load(), s_reportCount.load(), s_tooDeep.load(), s_tableFull.load(), s_tableResets.load(),
-            s_stretchOverlap.Seen.load(), s_unmeasured.load(), s_ignoredCount.load(), s_disabledByRequest, depth};
+            s_stretchOverlap.Seen.load(), s_disabledByRequest, depth};
 }
 
-void IgnoreFrames(const void* apFunction) noexcept
+void Forwards(const void* apHook, const void* apEngine) noexcept
 {
-    auto cStart = reinterpret_cast<uintptr_t>(apFunction);
+    auto hook = reinterpret_cast<uintptr_t>(apHook);
     // An incremental link's thunk: jmp rel32 to the body.
-    if (*reinterpret_cast<const uint8_t*>(cStart) == 0xE9)
-        cStart += 5 + static_cast<uintptr_t>(static_cast<intptr_t>(*reinterpret_cast<const int32_t*>(cStart + 1)));
-    DWORD64 imageBase = 0;
-    const auto* pEntry = RtlLookupFunctionEntry(cStart, &imageBase, nullptr);
-    const auto cRange = pEntry ? LockOrderAttribution::PassThroughRange(cStart, imageBase, pEntry->BeginAddress, pEntry->EndAddress)
-                               : std::nullopt;
-    if (!cRange)
-    {
-        s_unmeasured.fetch_add(1, std::memory_order_relaxed);
-        spdlog::critical("LockOrder: pass-through hook SkyrimCoop.dll+{:#x} has no unwind entry of its own: its frames read as ours",
-                         cStart - reinterpret_cast<uintptr_t>(&__ImageBase));
-        return;
-    }
-    const uint32_t cIndex = s_ignoredCount.load(std::memory_order_relaxed);
-    if (cIndex >= std::size(s_ignored))
-    {
-        s_unmeasured.fetch_add(1, std::memory_order_relaxed);
-        spdlog::critical("LockOrder: more than {} pass-through hooks: the engine's own orders would read as ours", std::size(s_ignored));
-        return;
-    }
-    s_ignored[cIndex] = *cRange;
-    s_ignoredCount.store(cIndex + 1, std::memory_order_release);
+    if (*reinterpret_cast<const uint8_t*>(hook) == 0xE9)
+        hook += 5 + static_cast<uintptr_t>(static_cast<intptr_t>(*reinterpret_cast<const int32_t*>(hook + 1)));
+    const std::scoped_lock _(s_forwardsLock);
+    s_forwards.push_back({FunctionStart(hook), FunctionStart(reinterpret_cast<uintptr_t>(apEngine))});
+}
+
+ChangedCall::ChangedCall() noexcept
+    : m_changed(t_changedCall, true)
+{
 }
 
 FrameStretch::FrameStretch(uint8_t aStretch) noexcept

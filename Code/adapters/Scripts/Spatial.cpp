@@ -3,8 +3,6 @@
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Players.h>
-#include <new>
-#include <type_traits>
 
 namespace Coop::Native
 {
@@ -21,10 +19,7 @@ struct Walk
 {
     const ConditionCheckParams* params{};
     bool waiting{};
-    Walk* previous{};
 };
-static_assert(sizeof(Walk) <= Dispatch::kWalkBytes && alignof(Walk) <= alignof(void*));
-static_assert(std::is_trivially_destructible_v<Walk>);
 
 struct Reading
 {
@@ -47,21 +42,16 @@ bool Dispatch::Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex,
     return apReal(apPhase, apScene, aIndex) || start.waiting;
 }
 
-bool Dispatch::BeginList(const TESCondition* apList, const ConditionCheckParams& aParams, void* apSlot)
+bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29889>* apReal)
 {
     if (!apList || !Active())
-        return false;
+        return apReal(apList, aParams);
     // 29888 also visits 29924 for crafting, perks and the stats menu. Mark just this native walk.
-    s_walk = new (apSlot) Walk{&aParams, false, s_walk};
-    return true;
-}
-
-bool Dispatch::EndList(const TESCondition* apList, bool aPassed, void* apSlot)
-{
-    auto* walk = std::launder(static_cast<Walk*>(apSlot));
-    s_walk = walk->previous;
-    if (!walk->waiting)
-        return aPassed;
+    Walk walk{&aParams};
+    const ScopedSet scope(s_walk, &walk);
+    const bool passed = apReal(apList, aParams);
+    if (!walk.waiting)
+        return passed;
     if (s_start && s_start->list == apList)
         s_start->waiting = true;
     return false;

@@ -280,13 +280,8 @@ std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const 
             return HolderRead{};
         handle = placed->GetHandle().handle.iBits;
     }
-    ENGINE_FUNCTION(resolve, 17201);
-    TESObjectREFR* ref{};
-    resolve(handle, ref);
-    auto result = Visit(ref, aTarget, apEdit, aPrepare);
-    if (ref)
-        ref->handleRefObject.DecRefHandle();
-    return result;
+    const HeldRef held(handle);
+    return Visit(held.Get(), aTarget, apEdit, aPrepare);
 }
 
 std::optional<HolderRead> Containers::Read(const HolderTarget& aTarget)

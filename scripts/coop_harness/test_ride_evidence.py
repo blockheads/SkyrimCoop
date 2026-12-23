@@ -248,24 +248,20 @@ class RoundTrips(unittest.TestCase):
                 row["placement"].update(ridden=False, riding=False)
                 row["state"]["sit_sleep"] = 0
 
-    def ride(self, rider):
-        with mounts.horse_for(self.ctx, rider) as ride:
+    def ride(self):
+        with mounts.horse_for_guest(self.ctx) as ride:
             ride.board()
             ride.dismount()
 
-    def test_host_gets_on_the_host_reference_and_checks_the_host_rider_too(self):
-        self.ride("host")
-        self.ctx.use.assert_called_once_with("", HOST_HORSE)
-        self.ctx.tap_key.assert_called_once_with("", ACTIVATE_KEY)
+    def test_only_a_hosts_ride_blames_the_host_rider(self):
         wrong = ["player [host 00000014, sid 4]", "player [client 00000014, sid 5]",
                  f"horse [host FF001011, sid {SUBJECT}]", "cow [host 00000042, sid 17]"]
         self.assertEqual(rides.while_riding(wrong, SUBJECT, "host"), wrong[:3])
         self.assertEqual(rides.while_riding(wrong, SUBJECT, "guest"), wrong[1:3])
-        self.assertEqual(self.ctx.cleanup_errors, [])
 
     def test_guest_takes_only_the_horse_stream_and_returns_it_before_deletion(self):
         ctx = self.ctx
-        self.ride("guest")
+        self.ride()
         ctx.use.assert_called_once_with("client", GUEST_HORSE)
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
         self.assertEqual([c.args[0].name for c in ctx.graph_stream.call_args_list], ["client", "", "client", ""])
@@ -276,7 +272,7 @@ class RoundTrips(unittest.TestCase):
         self.assertEqual(ctx.cleanup_errors, [])
 
     def test_an_unlinked_form_is_a_gap_but_a_different_subject_is_a_replacement(self):
-        ride = mounts.RoundTrip(self.ctx, "client")
+        ride = mounts.RoundTrip(self.ctx)
         ride.copy, ride.subject, ride.rider_copy = self.copy, SUBJECT, 31
         link = self.views["client"][str(self.copy)]["mod"]
         link["session_id"] = -1
@@ -352,7 +348,7 @@ class RoundTrips(unittest.TestCase):
         ctx.tap_key.side_effect = None
         ctx.save_game.side_effect = TestFailure("save error")
         with self.assertRaisesRegex(Failed, "writer.*riding") as failed:
-            self.ride("guest")
+            self.ride()
         self.assertEqual(failed.exception.verdict, "FAIL")
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
         self.assertEqual(ctx.console_on.call_count, 1)

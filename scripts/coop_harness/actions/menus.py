@@ -3,7 +3,6 @@ from contextlib import contextmanager
 
 from .actors import host_npc
 from .inventory import chest_list, list_texts, open_menus, wait_menu
-from .physics import discard
 from ..checks import Missing, dialogue, menus as rules
 from ..checks.actors import positioned
 from ..checks.inventory import equals, menu_state, ready
@@ -174,16 +173,15 @@ def restrained_npc(ctx, base):
 @contextmanager
 def reading(ctx, player):
     """The player opens a book lying in the world."""
-    book = ctx.place_object(BOOK)
     try:
-        ref = book[player]
+        ref = ctx.place_object(BOOK)[player]
         ctx.place_before(player, ref, 100)
         ctx.activate_on(player, ref)
         with opened(ctx, player, "Book Menu") as menu:
             yield menu
     finally:
-        for who, ref in book.items():
-            discard(ctx, who, ref)
+        with cleanup(ctx):
+            ctx.unstage()
 
 
 @contextmanager

@@ -46,6 +46,10 @@ class GuestPick(unittest.TestCase):
             row["choices"] = [dict(topic=RECRUIT, info=42, eligible=[9])]
         self.answer = dict(self.host, current_info=42, shared=dict(self.guest["shared"], step=5, picked="Trade"))
 
+    def ready(self):
+        """The guest can pick, the menu takes it, and the guest's menu is read for the line, its list and its highlight."""
+        return [self.host, self.guest] * 2 + [self.guest] * 3
+
     def lydia(self, *readings):
         ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         ctx.player_record.return_value = {"name": "Rin"}
@@ -54,7 +58,7 @@ class GuestPick(unittest.TestCase):
             player_id=9)
         ctx.other_player.return_value = 0x2000
         ctx.dialogue.side_effect = readings
-        ctx.pick_line_with_keys = partial(talk.DialogueActions.pick_line_with_keys, ctx)
+        ctx.pick_with_keys = partial(talk.DialogueActions.pick_with_keys, ctx)
         return ctx, Witnessed(ctx, dict(form=71, subject=120, position=[0, 75, 1]), 72)
 
     def test_blocked_approach_and_game_crash_do_not_start_a_conversation(self):
@@ -136,7 +140,7 @@ class GuestPick(unittest.TestCase):
 
     def test_a_pick_waits_for_its_line_and_for_a_menu_that_rebuilds_its_list(self):
         old, new = self.listed(11), self.listed(12)
-        ctx = self.picks(old, new, new, self.listed(12, progress=0), new, info=12)
+        ctx = self.picks(old, new, new, new, self.listed(12, progress=0), new, info=12)
         ctx.tap_key.assert_called_once_with("host", ACTIVATE_KEY)
 
     def test_a_menu_that_never_takes_the_pick_or_moves_its_row_is_not_pressed(self):
@@ -144,13 +148,13 @@ class GuestPick(unittest.TestCase):
         for later, reason in ((self.listed(8, 9, progress=0), "confirms topic 7.*allow progress"),
                               (self.listed(9, 8), "highlighted info")):
             with self.subTest(reason=reason), self.assertRaisesRegex(Failure, reason):
-                self.picks(listed, listed, later, info=8)
+                self.picks(listed, listed, listed, later, info=8)
 
     def test_the_ready_list_needs_one_press_and_both_voices(self):
-        ctx, lydia = self.lydia(self.host, self.guest, self.answer)
+        ctx, lydia = self.lydia(*self.ready(), self.answer)
         lydia.guest_picks(RECRUIT)
         ctx.tap_key.assert_called_once_with("guest", ACTIVATE_KEY)
-        self.assertEqual(ctx.dialogue.call_count, 3)
+        self.assertEqual(ctx.dialogue.call_count, 8)
         ctx.voice.side_effect = [line(True), line(True)]
         lydia.expect_heard_by_both()
         self.assertEqual(ctx.voice.call_args_list, [call("host", 71), call("guest", 72)])
@@ -176,10 +180,10 @@ class GuestPick(unittest.TestCase):
 
     def test_valid_turn_with_wrong_info_times_out_on_that_exact_reading(self):
         answer = dict(self.answer, current_info=41)
-        ctx, lydia = self.lydia(self.host, self.guest, answer)
+        ctx, lydia = self.lydia(*self.ready(), answer)
         with self.assertRaisesRegex(Failure, "Timed out.*spoken INFO"):
             lydia.guest_picks(RECRUIT)
-        self.assertEqual(ctx.dialogue.call_count, 3)
+        self.assertEqual(ctx.dialogue.call_count, 8)
         last = ctx.observe.call_args.kwargs
         self.assertEqual(last["row"], answer)
         self.assertEqual(len(last["differences"]), 1)
@@ -204,12 +208,11 @@ class GuestPick(unittest.TestCase):
         self.assertFalse(rules.voice(dict(callback=3, seconds=0, sound=-1), playing=False))
         self.assertEqual(len(rules.voice(dict(callback=3, seconds=0), playing=True)), 2)
 
-    def test_each_arrow_waits_for_its_own_highlight_before_e(self):
+    def test_each_arrow_waits_for_its_own_highlight(self):
         ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.side_effect = [dict(self.guest, swf=dict(state=1, cursor_index=i)) for i in (-1, 0, 1)]
-        talk.DialogueActions.pick_line_with_keys(ctx, "client", 1)
-        self.assertEqual(ctx.tap_key.call_args_list,
-                         [call("client", key) for key in (DOWN_KEY, DOWN_KEY, ACTIVATE_KEY)])
+        talk.highlight(ctx, "client", 1)
+        self.assertEqual(ctx.tap_key.call_args_list, [call("client", DOWN_KEY)] * 2)
         self.assertEqual(ctx.dialogue.call_count, 3)
 
     def test_tab_only_skips_a_spoken_line_and_never_repeats_after_a_gap(self):

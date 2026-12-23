@@ -89,8 +89,8 @@ params' subject or target is that character (`DirectTest::PlayerStandsIn`, `Shar
 `adapters/Scripts/Conditions.cpp`). It failed follower-anchor-dies, follower-travels-with-anchor, save-load-gate
 (recruitment) and dialogue-witness.
 
-`IsTrue` is on every condition's stack, on every thread: `LockOrder::IgnoreFrames` covers its pass-through, so an engine
-lock order seen there is not ours unless a judgement runs (`JudgedIsTrue`).
+`IsTrue` (29924) is on every condition's stack, on every thread. An engine lock order seen under its hook is ours only while
+our callback has changed the condition (`LockOrder::ChangedCall`, [lock order](lock-order.md)).
 
 ## A spell from another player's character (1.7.104, read in IDA 2026-11-23)
 

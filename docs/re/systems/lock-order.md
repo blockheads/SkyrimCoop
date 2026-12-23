@@ -2,25 +2,29 @@
 
 `BSCore/LockOrder.cpp` hooks the engine's `BSReadWriteLock` calls (68233/68234, unlock 68239/68240) and reports two
 threads taking the same two locks in opposite orders, the first time it sees it. A report is history, not a wait.
-`[ours]` means our DLL is below an engine frame on that stack; pass-through hooks are excluded with
-`LockOrder::IgnoreFrames` (main loop, VM update, `HookUpdateAI`, `HookCheckForNewPackage`, `HookApplyMovement`'s
-engine path, `HookSendEvent`, the alias name hooks around 24011 and 24012, the 3D job's ends `HookEndLoad3D` and
-`HookFinishLoad3D` since 2026-11-23: 13023 is on the Havok world pattern below, which read as ours once it was hooked;
-`HookUpdateCombatGroup` on 44703 since 2026-12-05 (below), `LiveMenuHooks`' `UpdatePlayer` on 36581 too: a guest whose grid shifted by itself detaches cells under it, 19130 >
-`DetachHavok` 19717 > 12355 > 77803, the list-first side of that pattern, seen in `guest-leash`). Its list once held 8 of the 10 hooks and dropped the
-rest silently, so the engine's own orders read as ours and failed `party-buys-house-host`: the alias walk 39213 > 37172 > 12721 >
-11737 (`[ours]`: its frames were pass-through) against `ClearRefAlias` > 12047 > 12719. Now 32, a critical log past that, and
-a harness unit counting the calls.
+`[ours]` means our DLL brought the order about. A report names why: `ours from backtrace #NN`, `our DLL takes one of the
+locks` or `a hook changed this call`.
 
-Each hook's code is measured, not written (2026-11-22): `IgnoreFrames(&Hook)` takes the range from the hook's own unwind
-entry (`RtlLookupFunctionEntry`, `RUNTIME_FUNCTION` Begin to End). The written sizes had drifted both ways in the
-2026-11-16 build: `HookUpdateAI` was 0x5F against 0x50 (its call returns at +0x59, so its frame read as ours), and four
-were long enough to cover the next function's start (`RunTasksInStretch`, `UpdateInStretch`, `HookScriptCalled`,
-`JudgedIsTrue`), hiding our own frames there. A hook with destructors keeps its cleanup funclets in later entries; they run
-only while an exception unwinds, never on a lock stack. A hook with no entry starting at it (a leaf, or one inlined
-into another's entry) is a critical log and `lock_order.unmeasured_hooks`, which fails every lock audit. A report tagged
-`[ours]` names the frame that tagged it (`ours from backtrace #NN`): a hook missing from the list shows there, which
-measuring cannot catch (`HookNativeCalled`, 2026-11-20).
+### Whose order it is (2026-12-22)
+
+Every hook registers a pair when it is installed (`Hooks::Install` and `Hooks::SwapCall` call `LockOrder::Forwards`): the
+engine function F and our hook. `LockOrderAttribution::OurFrame` takes each run of consecutive frames of ours on the
+reporting stack. The run is a forwarded call, so the engine's own, when its outermost frame is in a hook and the engine
+frame just inside the run is in that hook's F. Any other run is ours. The innermost run is the checker itself.
+
+- A frame's function is the start of its first unwind entry (chained entries lead to it). A leaf is its own start.
+- A lock taken by a caller in our DLL, held or asked for, makes the report ours whatever the frames say.
+- `CheckItem` (29924), `MoveJob` (56101) and a kill's `Dispatch` (36991) can run the engine's call with something changed.
+  They run it under `LockOrder::ChangedCall`, and every report on that thread until it returns is ours.
+- A callback that starts a second call of F from inside F's own hook reads as forwarded. No callback is known to do that.
+
+Read in the 1.7.104 executable for the 34 hooks the hand-kept list had: 32 have an unwind entry of their own and never leave
+it by a jump (36991 and 29924 have a `switch` table inside). Two run in other functions, which the hook names in `kRunsIn`:
+
+- 29889 is `lea r8, [rsp+18h]` and a jump into `TESCondition_EvaluateItems` (29895), without an unwind entry.
+- 39114 ends in jumps to 39645 (`+0x6e826f`) and 40080 (`+0x6e828e`).
+
+Another hook whose F ends in a jump reads as ours until it names the target. The `ours from` line shows it.
 
 ## A lock freed and used again (2026-11-23)
 
@@ -73,7 +77,6 @@ one of the two and the reverse order was seen in the other one alone; elsewhere 
   tasks start while our update runs, or the other way round, a critical log says so, `lock_order.stretches_overlapped` turns true, and
   nothing is kept apart for the rest of the run. The harness then fails a kept-apart report as `[ours]`.
 - An edge's history is OR'ed, also while it is being published, so a sighting from elsewhere at that moment is not lost.
-- The helpers are out of line so what they run stays ours, apart from the pass-through `HookMainLoop` and `HookVMUpdate`.
 
 The case that needed it (bugs.md, 2026-11-07, `guest-rides-host-horse` after a respawn in the same boot), read in IDA 1.7.104:
 
@@ -163,86 +166,34 @@ array before either outer lock. The two-sided stacks of run `20261212-035537-duo
 all six post-ENet reports to that order during the harness's earlier boot call. Keep other
 calls that take the same order outside the AI jobs too.
 
-### Pass-through hooks after the handler rewrite (2026-12-17)
+### The engine's own pairs under our hooks
 
-`LockOrder::IgnoreFrames` only covers the unwind entry of `Hook` itself. Taking the address of
-`Detour<Id>::Real` (passing `&Real` or `Real` to a callback) forces the compiler to emit an
-out-of-line `Detour<Id>::Real` inside `SkyrimCoop.dll` and puts both `Detour<Id>::Real` and the
-callback frame on the stack above the ignored `Hook`. During the rewrite, five ignored hooks
-(`Travel.cpp` `ProcessQueuedTravel` 40438, `References.cpp` `FinishAliases` 12728, `Scripts.cpp`
-`SendEvent` 104800 and `CheckItem` 29924, `Spatial.cpp` `List` 29889) passed `Real` to callbacks,
-turning Skyrim's own Havok/extra-data and alias/quest lock orders into `[ours]`.
+Each has only forwarded calls on its stacks. None is ours.
 
-All five now call `Real` directly from `Hook` on pass-through paths, using stack-owned POD scope
-slots on `Hook`'s stack (keeping the existing intrusive `thread_local` pointers with zero heap
-allocation), or returning `std::nullopt` from `CheckItem`'s callback so `&Real` is only invoked
-when our callback actually rewrites the condition (where the callback frame intentionally keeps the
-stack `[ours]`). `test_lock_orders.py` (`LockOrderPassThroughTests`) enforces this invariant.
-
-Lock audit — none of our locks can be held when `Real` runs in any of the five changed hooks or the
-four newly-listed pass-through hooks:
-- `Travel.cpp` `ProcessQueuedTravel` (40438): `BeforeTravel` reads atomic `ActionInput`/`travel`,
-  takes `TravelGate::m_mutex` (a leaf lock) inside `Before()` and releases it before returning, and
-  constructs `TravelClock` (writing only `thread_local`). `AfterTravel` runs after `Real` returns.
-- `References.cpp` `FinishAliases` (12728): `BeginAliases` only links a stack `Frame` onto
-  `thread_local s_walks` (no lock). `EndAliases` takes `BSWriteLockGuard(list->lock)` only after
-  `Real` returns, in its own unignored frame.
-- `Scripts.cpp` `SendEvent` (104800): `BeforeEvent` reads atomic `Active()`, takes
-  `ScriptCallbacks::m_lock` (a leaf lock) inside `Event()` and releases it before returning, and
-  links a stack `ActiveEvent` onto `thread_local s_active`. `AfterEvent` runs after `Real` returns.
-- `Spatial.cpp` `List` (29889): `BeginList` checks atomic `Active()` and links a stack `Walk` onto
-  `thread_local s_walk` (no lock). `EndList` runs after `Real` returns.
-- `Scripts.cpp` `CheckItem` (29924): on every `std::nullopt` pass-through return, `CasterCondition`,
-  `Dispatch::Condition`, and `Dispatch::Evaluate` check only `thread_local`s, atomic snapshots, and
-  `ActorCopies::Key` (whose lock is released before return). No lock is held when `Hook` calls `Real`.
-- `Loading.cpp` `RunLoad` (442580, `LoadGame_HookTarget_Enter`): `started` posts a `LoadEvent`
-  (releasing its queue lock before returning) and starts an async file read; `finished` runs after
-  `Real`. No lock is held across `Real`. Missing from the list made native load orders
-  (`+0x17fa69 > +0x1047ff2` and `+0x15d694 > +0x167d55`) read as `[ours]`.
-- `Quests.cpp` `QuestStep<25049>` (`TESQuest::ClearAllAliases`, `0x1403d44b0`, read in IDA 1.7.104:
-  locks quest `+0xD0` for write and calls `BGSRefAlias::ClearRefAlias` -> 12719): `Refused(apQuest)`
-  reads only atomics and `thread_local` (`Journal::Replaying()`); no lock is taken or held. Missing
-  from the list made `[+0x3d44f2 > +0x187881 vs +0x1884d1 > +0x3d85c7]` read as `[ours]` alongside
-  `FinishAliases`.
-- `Quests.cpp` `Force<25052>` (`TESQuest::ForceRefIntoAlias`, `0x1403d4fa0`, read in IDA 1.7.104: locks the
-  quest's alias lock for write at `+0x3d5006`, then `BGSRefAlias::InitializeRefAlias` 24011 reaches
-  `ExtraAliasInstanceArray::AddSorted` 12718, the array's write lock at `+0x18772f`): `Refused(apQuest)` reads only
-  atomics and `thread_local`; `Changed` runs after `Real` returns. Papyrus `ReferenceAlias.ForceRefTo` 55288 jumps
-  straight into it from its native call 55307. Missing from the list made `[+0x3d5006 > +0x18772f vs +0x1884d1 >
-  +0x3d85c7]` (against a load's `FinishAliases`) read as `[ours]`, about four a run (suite-one,
-  `20261218-061219-shout-disintegrates-lying-host`). `Force<25054>` (locations) has the same shape and is not
-  listed until a report shows it.
-- `References.cpp` `Moved` (56626): runs `Real` first with no code of ours before it, and notifies
-  `s_refs.moved` only after `Real` returns.
-- `References.cpp` `Created` (13723) and `Followers.cpp` `Resolve` (29846), 2026-12-21: each runs `Real` first and
-  notifies only after it returns. Missing from the list made Skyrim's own pair read as `[ours]` in `npc-copies`
-  (`20261221-044515`): the low AI update holds the process lists for read (41296, `+0x77b820`) and evaluates a
-  package target's condition, which reads a quest's lock (25066, `+0x3d85c7`) under `Resolve`; a quest start's IO job
-  holds that quest for write (25083) and creates a reference that moves an actor to high (37621), which asks the process
-  lists for write (41291, `+0x77a97b`) under `Created`.
-- `Physics.cpp` `Drive<58291>` and `Drive<58292>` (`hkbRagdollDriver::driveToPose`, 2026-12-21): `Real` first,
-  `driven` after it returns. Missing from the list made `[+0x104ad57 > +0x16a695 vs +0x175992 > +0x1048265]` read as
-  `[ours]` (`native-mounts` `20261221-054614`, and twice on 12-20): the Havok step's driveToPose sets a ragdoll body's
-  motion type (60908), whose activation listener sets its multibound (11837), against a load's `Set3D` (19729 -> 78270
-  -> 77806). The list's slots went from 32 to 40.
-- `Combat.cpp` `UpdateGroup` (44703): `Fighting::Held` releases its `BSReadLockGuard(apGroup->lock)`
-  before returning; no lock is held when `Real` runs (restoring the `HookUpdateCombatGroup` entry
-  documented above).
-- `Combat.cpp` `UpdateCombat` (38565, 2026-12-18): for this game's own NPC `Fighting::Update` reads two published views
-  and returns; no lock and no engine call before `Real`. For a copy it runs the search update (37273) itself and never
-  reaches `Real`, so that frame stays ours. Missing from the list made the path arbiter / combat group pair above
-  (`[+0x11d394e > +0x818c83 vs +0x8185a5 > +0x11d4493]`) read as `[ours]` in `host-dies-guest-still-fought`
-  (`20261218-085403`), where two innkeepers fight. The stack, named from the build's PDB and IDA 1.7.104:
+- A load (`RunLoad` 442580): `+0x17fa69 > +0x1047ff2` and `+0x15d694 > +0x167d55`.
+- Quest aliases: `TESQuest::ClearAllAliases` (25049, `0x1403d44b0`) locks quest `+0xD0` for write and calls
+  `BGSRefAlias::ClearRefAlias` > 12719. `TESQuest::ForceRefIntoAlias` (25052, `0x1403d4fa0`) locks the quest's aliases for
+  write at `+0x3d5006`, then 24011 reaches `ExtraAliasInstanceArray::AddSorted` 12718, the array's write lock at `+0x18772f`.
+  Both are against a load's `FinishAliases` (12728): `+0x1884d1 > +0x3d85c7`. Papyrus `ReferenceAlias.ForceRefTo` 55288
+  jumps straight into 25052 from its native call 55307.
+- A package target against a quest start: the low AI update holds the process lists for read (41296, `+0x77b820`) and
+  evaluates a package target's condition, which reads a quest's lock (25066, `+0x3d85c7`) under 29846. A quest start's IO
+  job holds that quest for write (25083) and creates a reference (13723) that moves an actor to high (37621), which asks the
+  process lists for write (41291, `+0x77a97b`).
+- `hkbRagdollDriver::driveToPose` (58291, 58292): `+0x104ad57 > +0x16a695 vs +0x175992 > +0x1048265`. In the Havok step it
+  sets a ragdoll body's motion type (60908), whose activation listener sets its multibound (11837), against a load's `Set3D`
+  (19729 > 78270 > 77806).
+- The path arbiter and combat group pair above, from `Actor::UpdateCombat` (38565):
+  `+0x11d394e > +0x818c83 vs +0x8185a5 > +0x11d4493`. For a copy our callback runs the search update (37273) itself, so that
+  frame is ours.
 
 ```
 CombatUpdateJob (0x1408544E0)
-  UpdateCombat (ours) -> Actor::UpdateCombat 38565 -> CombatController__UpdateBehaviorLow -> CombatBehaviorThread::Update
+  UpdateCombat (our hook) -> Actor::UpdateCombat 38565 -> CombatController__UpdateBehaviorLow -> CombatBehaviorThread::Update
     CombatPath 49944 -> Actor::SetMovementPath -> ActorMover::SetGoal
       MovementPathManagerArbiter::SetGoal 90853                   arbiter lock, write (+0x11d394e)
         92193 -> 0x141244E70 -> Character__SeesTarget 37766 -> CombatGroup__HasTarget 44706   group lock, read (+0x818c83)
 ```
-
-  The other side is `CombatManager__UpdateGroups` > 44703 > 41623 > 90868, as above; `UpdateGroup` was already listed.
 
 ### Main loop tasks and `bhkWorld::Step` (2026-12-17)
 
@@ -291,7 +242,7 @@ Proof in IDA 1.7.104 that `bhkWorld::Step` (77851) never runs beside `kMainLoopT
      which updates UI, renderer, music, and input polling only and never runs `Job_Cell_animations` or
      `bhkWorld::Step`.
 
-`Frames.cpp` wraps `bhkWorld::Step` (`HavokStep : Detour<77851>`, pass-through with `IgnoreFrames`, holding no
+`Frames.cpp` wraps `bhkWorld::Step` (`HavokStep : Detour<77851>`, holding no
 lock of ours across `Real`) in `LockOrder::FrameStretch(kHavokStep)`. `KeptApartByFrame` keeps only
 `kMainLoopTasks <-> kHavokStep` apart (not `kOurUpdate <-> kHavokStep`, not `kHavokStep <-> kHavokStep`, and
 not `kElsewhere`), and `StretchOverlap` checks on every entry that `kMainLoopTasks` never runs on two threads
@@ -332,11 +283,6 @@ alias array lock:
 
 Every pattern counted 3 to 62 asks, with 0 contended and 0 live.
 
-The `[ours]` tag on one of them came from `MoveJob` (56101) passing `&Real` to `Dispatch::Move`. `MoveJob` now
-follows `CheckItem`: its callback returns `std::nullopt` on a pass-through, and `Hook` calls `Real` itself. It is
-listed in `IgnoreFrames` and in `LockOrderPassThroughTests`. The player's own scripted move still calls `Real`
-from the callback, so a report reached that way stays `[ours]`.
-
 ### Set3D on a queued task against the Havok step's triggers (2026-12-19)
 
 `copies_follow_owners_graphs_in_town` 20261219-173018, the host. The engine's own order, symbolized with the DLL that ran:
@@ -355,10 +301,7 @@ thread 432 (UpdateExteriorWorldJob, step 2):
 ```
 
 Counts: the host 1 ask, the guest 1780, all 0 contended and 0 live. The guest reported it untagged. The host's report
-read `[ours]` only through `Dispatch::Hook`, which forwards every task but a kill. It is in `IgnoreFrames` since then,
-following `MoveJob` (e5f063af6). A kill still runs our dispatch callback, which calls `Real` from its own frame, so a
-report reached that way stays `[ours]` (`lock_order_attribution_tests`). The status's `pass_through_hooks` counts
-the measured ranges against `kMaxPassThrough` (32).
+read `[ours]` only through `Dispatch::Hook`, which forwards every task but a kill. That is a forwarded call now.
 
 ### The form table walk (2026-12-18)
 

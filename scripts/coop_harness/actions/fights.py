@@ -182,22 +182,17 @@ class Opponent:
         """Back on its feet after the revive, as a player sees it get up."""
         play.knock_state(self.ctx, "", self.npc, f"the {self.name} stands up alive", 15, lying=False, alive=True)
 
-    def expect_dead(self, dead=True):
-        until(self.ctx, f"[host] the {self.name} is {'dead' if dead else 'alive'}",
-              lambda: dead_flag(self.ctx, "host", self.npc),
-              lambda value: combat.expected(value, dead, "dead"), 10)
-        description = f"[guest] its copy is {'dead' if dead else 'alive'}"
-        problems = lambda value: combat.expected(value, dead, "copy dead")  # noqa: E731
-        if not dead:
-            # A revived NPC is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation);
-            # its session finds the current one through the change.
-            self.copy = wait_session_copy(self.ctx, description, self.session, "dead", problems, 15)
-            self.shown = (("host", self.npc), ("guest", self.copy))
-            return
-        wait_copy(self.ctx, description, self.copy, "dead", problems, 5)
+    def expect_dead(self):
+        play.dead_on_both(self.ctx, self.npc, self.copy)
 
     def expect_alive(self):
-        self.expect_dead(False)
+        until(self.ctx, f"[host] the {self.name} is alive", lambda: dead_flag(self.ctx, "host", self.npc),
+              lambda value: combat.expected(value, False, "dead"), 10)
+        # A revived NPC is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation);
+        # its session finds the current one through the change.
+        self.copy = wait_session_copy(self.ctx, "[guest] its copy is alive", self.session, "dead",
+                                      lambda value: combat.expected(value, False, "copy dead"), 15)
+        self.shown = (("host", self.npc), ("guest", self.copy))
 
     def takes_sword(self):
         for command in (f"additem {IRON_SWORD:X} 1", f"equipitem {IRON_SWORD:X} 1"):

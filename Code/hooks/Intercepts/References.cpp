@@ -1,5 +1,4 @@
 #include <CallSites.h>
-#include <BSCore/LockOrder.h>
 #include <Functions/Forms.h>
 #include <Functions/Papyrus.h>
 #include <Functions/References.h>
@@ -26,13 +25,9 @@ struct FinishAliases : Detour<12728>
 {
     static void Hook(ExtraAliasInstanceArray* apArray, void* apRef)
     {
-        AliasWalk walk;
-        const bool active = s_refs.beginAliases != nullptr;
-        if (active)
-            s_refs.beginAliases(apArray, walk);
+        if (s_refs.finishAliases)
+            return s_refs.finishAliases(apArray, apRef, &Real);
         Real(apArray, apRef);
-        if (active && s_refs.endAliases)
-            s_refs.endAliases(apArray, walk);
     }
 };
 
@@ -157,24 +152,17 @@ struct Created : Detour<13723>
 Initializer s_referenceHooks([] {
     Install<FinishAliases>();
     Install<RemoveAlias>();
-    // The forwarding frames also appear when Skyrim walks a list without our intervention.
-    LockOrder::IgnoreFrames(EntryOf<FinishAliases>());
-    LockOrder::IgnoreFrames(EntryOf<RemoveAlias>());
     Install<AddChange>();
     Install<ForcedChange>();
     Install<RemoveFlags>();
     Install<Moved>();
-    LockOrder::IgnoreFrames(EntryOf<Moved>());
     Install<Axis<22053>>();
     Install<Axis<22054>>();
     Install<SetAngle>();
     Install<FollowNode>();
     s_explosionReturn = Engine::CallReturn(43830, SkyrimRuntime::ExplosionPlacementReturn, 13723);
     if (s_explosionReturn)
-    {
         Install<Created>();
-        LockOrder::IgnoreFrames(EntryOf<Created>());
-    }
     else
         spdlog::warn("Skipping placement notifications from 13723. Cannot distinguish explosion children.");
 });

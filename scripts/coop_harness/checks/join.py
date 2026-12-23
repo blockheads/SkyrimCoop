@@ -558,6 +558,11 @@ def starting_kit(record):
     return [] if kit == {"0:3C9FE": 1, "0:3CA00": 1} else [f"starting kit changed to {kit}"]
 
 
+# A copy's base is a fresh NPC given its owner's looks (Appearance: name, sex, race, weight, face, tints). Its base
+# data, AI data and skills are that NPC's own: the owner's game runs the character, and a copy runs no AI.
+OWN_STATS = ("0x2", "0x10", "0x200")
+
+
 def looks_problems(row):
     """The host's copy has the guest's chosen name, body and painted face, whichever actor it is now."""
     if not field(row, "visible", bool):
@@ -567,7 +572,8 @@ def looks_problems(row):
         problems += differences(row[who], dict(name=row["name"]), f"{who} ")
         if row.get("race") is not None:
             problems += differences(row[who], dict(race=row["race"]), f"{who} ")
-    return problems + base_problems(row["base"]) + face_problems(row["face"])
+    base = {flag: sides for flag, sides in row["base"].items() if flag not in OWN_STATS}
+    return problems + base_problems(base) + face_problems(row["face"])
 
 
 def private_notice(row, refusal):

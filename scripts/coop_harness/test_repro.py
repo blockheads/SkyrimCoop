@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, Mock, patch
 from coop_harness import Session
 from coop_harness.actions import play_verbs
 from coop_harness.errors import Inconclusive, TestFailure
-from coop_harness.offline import Failed, polls
+from coop_harness.offline import Failed, offline, polls
 
 
 class PlayFollow(unittest.TestCase):
@@ -820,26 +820,31 @@ class Repro(unittest.TestCase):
         self.assertEqual([e["tool"] for e in entries], ["stage", "walk_to"])
         self.assertEqual(entries[0]["args"]["spec"]["npcs"][0]["name"], "lydia")
 
-    def test_pick_waits_for_the_response(self):
+    def answered(self, line, *readings, menus=()):
+        """The host picks a line from the first reading of its menu. The last reading stays."""
         from coop_harness.actions.play_verbs import PlayerVerbs
-        ctx = Mock()
-        menus = iter([{"open": True, "current_info": 0, "options": [{"text": "a"}, {"text": "b"}]},
-                      {"open": True, "current_info": 7, "options": [{"text": "a"}, {"text": "b"}]},
-                      {"open": True, "current_info": 0, "options": [{"text": "a"}, {"text": "b"}]}])
-        ctx.dialogue.side_effect = lambda instance: next(menus)
-        ctx.menus.return_value = {"Dialogue Menu"}
-        ctx.player_command.return_value = {"ok": True}
-        ctx.wait_for.side_effect = polls(3)
-        self.assertEqual(PlayerVerbs.pick(ctx, "", "b"), {"picked": "b", "options": ["a", "b"]})
-        ctx.pick_line_with_keys.assert_called_with("", 1)  # real input, as a player
+        listed = dict(speaker_talking=False, current_info=0, open=True, swf=dict(state=1, allow_progress=1, cursor_index=0),
+                      options=[dict(topic=7, info=8, text="a"), dict(topic=7, info=9, text="What have you got for sale?")])
+        rows = [listed, listed, *(dict(listed, **row) for row in readings)]
+        ctx = offline()
+        ctx.dialogue.side_effect = lambda instance: rows.pop(0) if len(rows) > 1 else rows[0]
+        ctx.menus.return_value = set(menus)
+        return ctx, PlayerVerbs.pick(ctx, "", line)
+
+    def test_pick_waits_for_the_response(self):
+        for line in ("SALE", 1):
+            ctx, answer = self.answered(line, dict(current_info=9), {})
+            self.assertEqual(answer, dict(picked="What have you got for sale?", options=["a", "What have you got for sale?"]))
+            ctx.pick_with_keys.assert_called_once_with("", 7, 9)  # real input, as a player
 
     def test_a_pick_that_opens_barter_is_answered(self):
-        from coop_harness.actions.play_verbs import PlayerVerbs
-        ctx = Mock()
-        ctx.dialogue.return_value = {"open": True, "current_info": 0, "options": [{"text": "What have you got for sale?"}]}
-        ctx.menus.return_value = {"Dialogue Menu", "BarterMenu"}
-        ctx.wait_for.side_effect = polls(1)
-        self.assertEqual(PlayerVerbs.pick(ctx, "", "sale"), {"picked": "What have you got for sale?", "menu": "BarterMenu"})
+        _, answer = self.answered("sale", menus=("Dialogue Menu", "BarterMenu"))
+        self.assertEqual(answer, dict(picked="What have you got for sale?", menu="BarterMenu"))
+
+    def test_a_line_that_is_not_listed_is_not_picked(self):
+        for line in ("goodbye", 2, -1):
+            with self.subTest(line=line), self.assertRaisesRegex(TestFailure, "no line like"):
+                self.answered(line)
 
     def test_a_late_save_flow_exports_with_its_save_and_without_reads(self):
         from coop_harness.actions import repro

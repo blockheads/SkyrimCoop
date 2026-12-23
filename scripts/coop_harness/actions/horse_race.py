@@ -5,6 +5,7 @@ from . import native_mounts
 from .exchanges import exchanges
 from .expectations import agreement
 from .magic import reading
+from .physics import pressing
 from ..checks import combat, denials
 from ..checks.exchanges import refusal
 from ..checks.mounts import PLAYERS, identities
@@ -97,13 +98,9 @@ class HorseRace:
 
     def guest_backs_away(self):
         ctx, start = self.ctx, self.seated["guest"]["riders"][GUEST]["position"]
-        ctx.press("client", "back")
-        try:
+        with pressing(ctx, "client", "back"):
             until(ctx, "the guest can walk back from the saddle", lambda: ctx.my_position("client"),
                   lambda at: combat.moved(at, start, 30, horizontal=True), 5)
-        finally:
-            with cleanup(ctx):
-                ctx.release("client", "back")
 
     def expect_horse_is_hosts(self):
         self.ctx.horse_owned_by("horse", "host")

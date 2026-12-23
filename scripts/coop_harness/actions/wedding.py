@@ -20,7 +20,7 @@ LIVE_AT_HERS, COOK_FOR_ME = 0xC57DF, 0xC6446
 TEMPLE = "RiftenTempleofMara"
 EVERYONE_INSIDE = 10  # set by the quest's own timer on the day: its fragment starts the ceremony's scene (74791)
 ALTAR_WALK = 0xFF7F0  # MarriageWeddingPlayerTraveltoAltarPackage, the scene's package for its player
-MARAMAL, I_DO = 0x19DD5, 0x75C9D  # the priest and the vow he asks for in his forced conversation
+I_DO = 0x75C9D  # the vow the priest asks for in his forced conversation
 WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple
 # Where both players enter; a coc can land at the altar instead.
 DOOR = [-1356.0, 218.0, 64.0]
@@ -29,8 +29,8 @@ DOOR = [-1356.0, 218.0, 64.0]
 @contextmanager
 def announced(ctx):
     """The wedding announced for Ysolda by the story event her courtship ends in."""
-    native_quests.read(ctx, WEDDING, arm=True)
     try:
+        native_quests.read(ctx, WEDDING, arm=True)
         ctx.script_call("host", "Keyword", "SendStoryEvent", [None, {"form": YSOLDA}, None, 0, 0], on=WEDDING_STORY)
         yield
     finally:

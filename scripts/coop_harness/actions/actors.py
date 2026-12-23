@@ -12,7 +12,7 @@ from ..comparisons import distance
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from ..game import between_visits
-from .magic import reading
+from .magic import reading, wait_frames
 from .physics import discard
 
 
@@ -442,8 +442,7 @@ class ActorsActions:
             seen = readers
             if elapsed > seconds + 120:
                 raise Inconclusive(f"{label}: only {len(seen)} copy loads queued in {elapsed:.0f} s")
-            frame = ctx.game_frame(instance)
-            ctx.wait_for(f"[{instance or 'host'}] its game runs on", lambda: ctx.game_frame(instance) >= frame + 15, 10)
+            wait_frames(ctx, instance, f"[{instance or 'host'}] its game runs on", 14, 10)
         ctx.hold_clip_loads(instance=instance, held=False)
         ctx.wait_for(f"{label} report back", lambda: not actors.live_loads(ctx.queued_clip_loads(instance), 4), 60)
         return {"instant_loads": len(seen)}
@@ -476,11 +475,6 @@ class ActorsActions:
         if isinstance(status.get("menus"), list):
             game.setdefault("main_menu", "Main Menu" in status["menus"])
         return game
-
-
-    def session_players(ctx, instance):
-        """{player name: is host} for the other players this game lists."""
-        return {p["name"]: p["host"] for p in ctx.game_state(instance).get("players", [])}
 
 
     def party_names(ctx):

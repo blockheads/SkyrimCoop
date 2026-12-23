@@ -184,16 +184,11 @@ Landscape PlayerTravel::Loaded() const
 
 std::optional<Destination> PlayerTravel::Marker(uint32_t aHandle) const
 {
-    ENGINE_FUNCTION(lookup, 17201);
-    TESObjectREFR* marker{};
-    lookup(aHandle, marker);
-    if (!marker)
+    const HeldRef held(aHandle);
+    auto* marker = held.Get();
+    if (!marker || marker->IsDeleted())
         return {};
-    std::optional<Destination> result;
-    if (!marker->IsDeleted())
-        result = Target(marker->GetWorldSpace(), marker->GetParentCellEx(), marker->position, marker->rotation);
-    marker->handleRefObject.DecRefHandle();
-    return result;
+    return Target(marker->GetWorldSpace(), marker->GetParentCellEx(), marker->position, marker->rotation);
 }
 
 std::optional<TravelConditions> PlayerTravel::Conditions() const

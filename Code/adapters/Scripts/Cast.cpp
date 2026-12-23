@@ -23,20 +23,12 @@ uint32_t Space(const TESObjectCELL& aCell)
 
 Origin Source(uint32_t aHandle)
 {
-    if (!aHandle)
+    const HeldRef held(aHandle);
+    const auto* source = held.Get();
+    if (!source || source->IsDeleted() || !source->parentCell)
         return {};
-    ENGINE_FUNCTION(lookup, 17201);
-    TESObjectREFR* source{};
-    lookup(aHandle, source);
-    Origin result;
-    if (source)
-    {
-        if (!source->IsDeleted() && source->parentCell)
-            result = {source->parentCell->formID, Space(*source->parentCell), source->position.x, source->position.y,
-                      source->position.z};
-        source->handleRefObject.DecRefHandle();
-    }
-    return result;
+    return {source->parentCell->formID, Space(*source->parentCell), source->position.x, source->position.y,
+            source->position.z};
 }
 
 bool Comparable(const Origin& aSource, const TESObjectCELL& aOther)

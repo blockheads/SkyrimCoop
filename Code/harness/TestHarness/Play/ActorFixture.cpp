@@ -133,10 +133,6 @@ Json Place(Actor& aActor)
     const auto* space = aActor.GetWorldSpace();
     const auto* package = aActor.currentProcess ? aActor.GetCurrentPackage() : nullptr;
     const auto& p = aActor.position;
-    static BSFixedString s_synced("bIsSynced");
-    bool synced{};
-    if (aActor.GetNiNode() && !aActor.IsStillLoading())
-        EngineVirtual(aActor.animationGraphHolder).GetVariableBool(&s_synced, &synced);
     return {{"ok", true},
             {"home", std::move(home)},
             {"cell_attached", cell && cell->IsValid()},
@@ -150,8 +146,6 @@ Json Place(Actor& aActor)
             {"copy", found != index.end() && found->second.copy},
             {"package", package ? package->formID : 0},
             {"process_level", aActor.currentProcess ? int(aActor.currentProcess->processLevel) : -1},
-            {"mount_point_clear", (aActor.flags2 & Actor::MOUNT_POINT_CLEAR) != 0},
-            {"synced", synced},
             {"persistent", aActor.IsPersistent()},
             {"extra_package", aActor.extraData.Contains(ExtraDataType::Package)},
             {"extra_package_data", Diagnostics::HasPackageData(aActor)}};
@@ -241,17 +235,9 @@ Json Templates(const Actor& aActor)
 
 Json Condition(std::string_view aCommand, Actor& aActor, const Json& aRequest)
 {
-    ENGINE_FUNCTION(package, 21529);
     ENGINE_FUNCTION(faction, 21493);
     ENGINE_FUNCTION(relationship, 21679);
     double result{};
-    if (aCommand == "is_current_package")
-    {
-        auto* target = Cast<TESPackage>(TESForm::GetById(aRequest.value("package", 0u)));
-        if (!target || !package(&aActor, target, nullptr, &result))
-            return Failure("actor package condition unavailable");
-        return {{"ok", true}, {"result", result != 0.0}};
-    }
     if (aCommand == "faction_rank")
     {
         auto* target = Cast<TESFaction>(TESForm::GetById(aRequest.value("faction", 0u)));
@@ -291,7 +277,7 @@ std::optional<Json> ActorFixture(std::string_view aCommand, const Json& aRequest
     }
     if (aCommand != "actor_place" && aCommand != "commanded" && aCommand != "factions" && aCommand != "actor_pools" &&
         aCommand != "npc_templates" && aCommand != "combat_targets" && aCommand != "sight" &&
-        aCommand != "is_current_package" && aCommand != "faction_rank" && aCommand != "relationship_rank")
+        aCommand != "faction_rank" && aCommand != "relationship_rank")
         return {};
     const auto form = aRequest.value("actor", 0x14u);
     auto* actor = Cast<Actor>(TESForm::GetById(form));

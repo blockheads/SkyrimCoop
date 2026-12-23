@@ -1,6 +1,6 @@
 """Replay native keyboard and map readings without input devices or a display."""
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import call, patch
 
 from .actions.dialogue import DialogueActions
 from .actions.input import InputActions
@@ -8,7 +8,7 @@ from .actions.interface import InterfaceActions, wait_pin
 from .actions.inventory import wait_menu
 from .actions.menus import OpenMenu
 from .checks import Missing, markers
-from .common import QUICK_MAP_KEY, SHIFT_KEY, TWEEN_MENU_KEY
+from .common import ON_GROUND, QUICK_MAP_KEY, SHIFT_KEY, TWEEN_MENU_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
 from .offline import Failed, offline
 from .actions import hud, interface, keyboard, party_markers
@@ -16,9 +16,14 @@ from .actions import hud, interface, keyboard, party_markers
 
 class InputEvidence(unittest.TestCase):
     def test_a_blocked_side_of_a_named_reference_gives_way_to_a_clear_one(self):
-        ctx = Mock()
+        ctx = offline()
         ctx.resolve.return_value = 0xFF001234
         ctx.player_command.return_value = dict(bearing=180)
+        ctx.local_player.return_value = dict(character_state=ON_GROUND)
+        ctx.graph_bools.return_value = dict(bInJumpState=False)
+        # The second status reply is lost: the wait reads again.
+        ctx.game.return_value.read_status.side_effect = [
+            row and dict(frames=dict(frames=row)) for row in (1, None, 10, 11, 20, 21, 22)]
         self.assertEqual(InputActions.place_before(ctx, "client", "horse", 90, bearing=90), dict(bearing=180))
         ctx.player_command.assert_called_once_with(
             "client", {"cmd": "place", "target": 0xFF001234, "distance": 90, "bearing": 90})

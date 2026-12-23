@@ -10,8 +10,9 @@ from .chest import Chest
 from .crime import setup, targets
 from .expectations import GAMES
 from .inventory import count_now, guest_record, open_menus, restore_items, wait_count, wait_menu
+from .journeys import carried, restore_carried
 from .magic import reading
-from .menus import item_list
+from .menus import CONTAINER, close, item_list
 from .physics import discard
 from .travel import arrived_party
 from ..checks import Missing, actors, arrest, chest, crime as rules, dialogue as talk, menus, travel
@@ -26,7 +27,7 @@ TOPICS = {"fine": 0x267DB, "jail": 0x267DD, "resist": 0x267DC}
 MISTAKE = 0x2A37F
 FINE_IN_PLACE = 0x3ADAE
 LOCKPICK = 0xA
-CONTAINER_MENU, LOCK_MENU = "ContainerMenu", "Lockpicking Menu"
+LOCK_MENU = "Lockpicking Menu"
 ROLLS, COINS = 3, 100  # what the owner keeps in the chest
 PURSE = 500  # each player can pay its share of any fine here
 
@@ -138,19 +139,19 @@ class WatchedChest(PartyCrime):
         # 51144 combines both inventories. Count the purse only if it has gold.
         purse = count_now(ctx, "client", 0x14, GOLD)
         until(ctx, "the guest's chest menu lists the stocked items",
-              lambda: item_list(ctx, "client", CONTAINER_MENU),
+              lambda: item_list(ctx, "client", CONTAINER),
               lambda row: (menus.listed_stacks(row, "Sweet Roll", int(self.rolls > 0) + 1)
                            + menus.listed_stacks(row, "Gold", 1 + int(purse > 0))), 10)
         ctx.tap_key("client", TAKE_ALL_KEY)
         # A guard may already have opened its dialogue, so only this menu has to be gone.
-        wait_menu(ctx, "client", CONTAINER_MENU, False, 5, description="Take All closes the chest")
+        wait_menu(ctx, "client", CONTAINER, False, 5, description="Take All closes the chest")
         if self.owner != GUARD:
             until(ctx, "the guest has control again", lambda: dialogue.input_state(ctx, "client"),
                   talk.input_problems, 5)
         self.expect_guest_rolls(stolen=ROLLS)
 
     def _list(self):
-        state = self.ctx.menu_var("client", CONTAINER_MENU, ITEM_LISTS + ".currentState")
+        state = self.ctx.menu_var("client", CONTAINER, ITEM_LISTS + ".currentState")
         return dict(state=state, menus=open_menus(self.ctx, "client"))
 
     def expect_guest_rolls(self, *, stolen, setup=False):
@@ -371,12 +372,12 @@ def crime_scene(ctx):
         raise Inconclusive(f"the party must start together, host cell {home}, guest cell {guest}")
     owner = chest_owner(ctx)
     ctx.place_before("", SMALL_CHEST, 160)
-    record, invisible, golds = original_crime(ctx), invisibility(ctx), ctx.player_golds()
+    record, invisible = original_crime(ctx), invisibility(ctx)
     with setup("original warning count"):
         warnings = talk.field(ctx.crime_command("", "read"), "warnings")
     contents = ctx.container_items("", SMALL_CHEST)
-    bags = {game: ctx.container_items(game, 0x14) for _, game in GAMES}
-    scene = Scene(home, bags["client"].get(SWEETROLL, 0))
+    bags = carried(ctx)
+    scene = Scene(home, bags["guest"].get(SWEETROLL, 0))
     try:
         restore(ctx, {})
         ctx.crime_command("", "set_warnings", warnings=2)
@@ -384,7 +385,7 @@ def crime_scene(ctx):
         yield scene
     finally:
         with cleanup(ctx):
-            ctx.menu("client", CONTAINER_MENU, show=False)
+            close(ctx, "client", CONTAINER)
         with cleanup(ctx):
             serve_time(ctx)
         with cleanup(ctx):
@@ -420,11 +421,7 @@ def crime_scene(ctx):
                           lambda: {who: ctx.container_items(game, SMALL_CHEST) for who, game in GAMES},
                           lambda rows: chest.agreement(rows) + chest.item_differences(
                               contents, rows["host"], "original", "host"), 10)
-        for game, bag in bags.items():
-            with cleanup(ctx):
-                restore_items(ctx, game, 0x14, bag)
-        with cleanup(ctx):
-            ctx.set_golds(golds, wait=False)
+        restore_carried(ctx, bags)
 
 
 def isolate_guest(ctx, spawned):

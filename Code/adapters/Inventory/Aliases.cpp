@@ -75,24 +75,10 @@ std::optional<SubjectId> ReadAlias(const ExtraDataList& aList)
     return s_select(facts);
 }
 
-HeldItem::HeldItem(uint32_t aHandle)
-{
-    ENGINE_FUNCTION(resolve, 17201);
-    if (aHandle)
-        resolve(aHandle, m_ref);
-}
-
-HeldItem::~HeldItem()
-{
-    if (m_ref)
-        m_ref->handleRefObject.DecRefHandle();
-}
-
 TESObjectREFR* HeldItem::Get() const&
 {
-    return m_ref && m_ref->formType == FormType::Reference && !m_ref->IsDeleted() && ItemBase(m_ref->baseForm)
-               ? m_ref
-               : nullptr;
+    auto* ref = m_ref.Get();
+    return ref && ref->formType == FormType::Reference && !ref->IsDeleted() && ItemBase(ref->baseForm) ? ref : nullptr;
 }
 
 void BindItem(const HeldItem& aItem, BGSBaseAlias& aAlias)

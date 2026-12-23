@@ -274,18 +274,22 @@ void Spells::Evaluate(ActiveEffect* apEffect, float aDelta, bool aForce, Engine:
     const ScopedSet scope(s_playerCaster, body && body->side == CombatSide::OtherPlayer ? caster.Get() : nullptr);
     apReal(apEffect, aDelta, aForce);
 }
-Spells::ConditionResult Spells::CasterCondition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
-                                                Engine::SignatureOf<29924>* apReal)
+
+bool Spells::Evaluating()
 {
-    if (!s_effect)
-        return ConditionResult::Delegate;
+    return s_effect;
+}
+
+std::optional<bool> Spells::CasterCondition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
+                                            Engine::SignatureOf<29924>* apReal)
+{
     if (!s_playerCaster || !apItem || DirectTest::Shared(apItem->function))
-        return ConditionResult::Native;
+        return std::nullopt;
 
     using RunOn = TESConditionItem::RunOn;
     auto* player = PlayerCharacter::Get();
     if (!player)
-        return ConditionResult::Native;
+        return std::nullopt;
     // 34526 and 34062 put the victim in actionRef. Only explicit PlayerRef and implicit PC reads move.
     const bool fixed = (apItem->runOn == RunOn::kReference &&
                         apItem->runOnRefHandle == player->GetHandle().handle.iBits) ||
@@ -304,7 +308,7 @@ Spells::ConditionResult Spells::CasterCondition(const TESConditionItem* apItem, 
             if (param == player)
                 param = s_playerCaster;
     if (item.function != 72 || !item.params[0] || item.params[0] != TESForm::GetById(7))
-        return apReal(&item, aParams) ? ConditionResult::True : ConditionResult::False;
+        return apReal(&item, aParams);
 
     // GetIsID(Player) compares the base. Only this comparison needs the singleton as the caster's base.
     auto params = aParams;
@@ -314,6 +318,6 @@ Spells::ConditionResult Spells::CasterCondition(const TESConditionItem* apItem, 
         params.actionRef = player;
     if (redirect.runOnCharacter)
         item.runOnRefHandle = player->GetHandle().handle.iBits;
-    return apReal(&item, params) ? ConditionResult::True : ConditionResult::False;
+    return apReal(&item, params);
 }
 } // namespace Coop::Native

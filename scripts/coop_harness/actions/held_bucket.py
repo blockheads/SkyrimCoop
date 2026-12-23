@@ -3,7 +3,7 @@ from contextlib import contextmanager
 import math
 
 from .actors import host_npc
-from .physics import GAMES, discard, dropping, player_position, ref_row
+from .physics import GAMES, dropping, player_position, ref_row
 from ..checks import Missing, bodies, carry
 from ..common import LYDIA
 from ..errors import Inconclusive, cleanup
@@ -18,9 +18,9 @@ PRESS_SECONDS = 30
 @contextmanager
 def shared_bucket(ctx):
     """A new bucket at rest clear of the host's feet: its form on each game."""
-    placed = ctx.place_object(BUCKET)
-    ref, forms = placed["host"], {"": placed["host"], "client": placed["guest"]}
     try:
+        placed = ctx.place_object(BUCKET)
+        ref, forms = placed["host"], {"": placed["host"], "client": placed["guest"]}
         home, stage = ctx.load_home("")["position"], ctx.stage_spot()
         spot = [(home[0] + stage[0]) / 2, (home[1] + stage[1]) / 2, home[2]]
         ctx.place("", f"{ref:X}", spot, ref_row(ctx, "", ref)["position"])
@@ -34,8 +34,8 @@ def shared_bucket(ctx):
             with cleanup(ctx):
                 if ctx.local_player(game).get("grabbed"):
                     ctx.tap(game, "activate")
-        for game, form in forms.items():
-            discard(ctx, game, form)
+        with cleanup(ctx):
+            ctx.unstage()
 
 
 def grab(ctx, game, ref):

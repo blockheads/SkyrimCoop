@@ -1,4 +1,3 @@
-#include <BSCore/LockOrder.h>
 #include <BSGraphics/BSGraphicsRenderer.h>
 #include <BSInput/InputEvent.h>
 #include <Functions/Core.h>
@@ -157,9 +156,6 @@ Hooks::Initializer s_ui([] {
     Hooks::Install<InitRenderer>();
     Hooks::Install<PollDevices>();
     Hooks::Install<SendInputChain>();
-    // Vanilla input sinks run below both pass-through frames after our callbacks return.
-    LockOrder::IgnoreFrames(Hooks::EntryOf<PollDevices>());
-    LockOrder::IgnoreFrames(Hooks::EntryOf<SendInputChain>());
 });
 } // namespace
 

@@ -249,9 +249,17 @@ struct CopyWaits
     uint64_t oldestMs{};
     uint64_t timeouts{};
     uint64_t drawCorrections{};
-    // Player copies that waited for an owner still loading in a place this game has not loaded, and the longest wait.
-    uint64_t ownerAway{};
-    uint64_t ownerAwayLongestMs{};
+};
+
+// A copy shown at its deadline: what it still lacked, its model's age then and when last looked at.
+struct LateReveal
+{
+    ActorKey copy;
+    CopyKind kind{};
+    std::string_view reason;
+    uint64_t age{};
+    uint64_t lastAge{};
+    bool hidden{}; // until then
 };
 
 // A new model's first-frame clock. away: since when its owner reports from a place this game has not loaded;
@@ -265,12 +273,10 @@ struct FirstFrameClock
     uint64_t running{}; // the game's running time since then, what the deadline counts
 };
 
-// A copy on its way to the screen: what it still lacks, its model's age now and when last looked at.
+// A copy on its way to the screen: what it still lacks.
 struct FirstFrameWait
 {
     std::string_view reason;
-    uint64_t age{};
-    uint64_t lastAge{};
     uint64_t ownerAway{}; // how long it waited for its owner to arrive from another place
 };
 

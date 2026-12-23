@@ -32,15 +32,16 @@ class LiveMenu(unittest.TestCase):
         self.live = dict(flags=0, pauses=0)
         self.ctx.menu_flags.return_value = self.live
 
-    def test_each_game_removes_only_its_new_book_even_if_reading_fails(self):
+    def test_the_book_is_removed_even_if_reading_fails_or_its_twin_never_shows(self):
         self.ctx.place_object.return_value = dict(host=0xFF00083B, guest=0xFF000DC5)
         with patch.object(menus, "opened", return_value=nullcontext()), self.assertRaisesRegex(Failure, "clock stopped"):
             with menus.reading(self.ctx, "host"):
                 raise Failure("clock stopped")
         self.ctx.activate_on.assert_called_once_with("host", 0xFF00083B)
-        self.assertEqual(self.ctx.console_on.call_args_list, [
-            call("host", "FF00083B.disable"), call("host", "FF00083B.markfordelete"),
-            call("guest", "FF000DC5.disable"), call("guest", "FF000DC5.markfordelete")])
+        self.ctx.place_object.side_effect = Failure("no twin")
+        with self.assertRaisesRegex(Failure, "no twin"), menus.reading(self.ctx, "host"):
+            self.fail("the guest shows no book")
+        self.assertEqual(self.ctx.unstage.call_count, 2)
         self.assertFalse(self.ctx.cleanup_errors)
 
     def test_host_reads_stamina_and_time_in_one_status_per_poll(self):

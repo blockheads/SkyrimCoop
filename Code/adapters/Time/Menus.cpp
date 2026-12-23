@@ -8,6 +8,7 @@
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/HeldRef.h>
 #include <adapters/Time/Time.h>
 #include <cmath>
 
@@ -201,10 +202,8 @@ std::optional<MenuTarget> Time::Target(ItemWindow aWindow)
     const auto handle =
         aWindow == ItemWindow::Container ? ContainerMenu::GetTargetRefHandle() : BarterMenu::GetTargetRefHandle();
     MenuTarget result{handle, true};
-    ENGINE_FUNCTION(lookup, 17201);
-    auto key = handle;
-    TESObjectREFR* target{};
-    lookup(key, target);
+    const HeldRef held(handle);
+    auto* target = held.Get();
     if (!target)
         return result;
     if (auto* player = PlayerCharacter::Get())
@@ -217,7 +216,6 @@ std::optional<MenuTarget> Time::Target(ItemWindow aWindow)
         const auto z = target->position.z - player->position.z;
         result.distance = std::sqrt(x * x + y * y + z * z);
     }
-    target->handleRefObject.DecRefHandle();
     return result;
 }
 

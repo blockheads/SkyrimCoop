@@ -175,7 +175,7 @@ A machine resting in its start state with no transition under way is not written
 +104, active transitions at +184, a byte at +134; or a global flag): both sides leave the same machines out, so the sets
 compare.
 
-Measured 2026-11-06 with `graph_watch` (owner and copy read live, Riverwood, 3 to 6 reads per actor per second):
+Measured 2026-11-06 (owner and copy read live, Riverwood, 3 to 6 reads per actor per second):
 
 - 75 s, 10 actors, 2570 samples: no run of 2 s apart, while the old detector called `105A25` apart for 45 s.
 - 120 s, 6 actors, 4338 samples: it reported `1348A` for 44 s and `1348B` for 37 s; live, neither was ever apart. It
@@ -188,10 +188,9 @@ background thread reads every NPC's owner and copy with the harness's `graph_sta
 passes a second, and logs a `copies' graphs, owner against copy:` line: the runs apart for 2 s or more, each with its two
 sides. 2 s: about twice the longest following measured (1.08 s, a copy 150-300 ms late never counts). Players' copies are left
 out: a player's graph holds its `FirstPerson` graph and first-person machines a copy never runs (measured 2026-11-05).
-The verb `graph_watch` is the same watch on demand. It logs and does not fail a flow; it stops before the flow's comparison
-checks, and `scenario --no-graph-watch` leaves it out. A run whose actor stops being read ends at its last reading apart and says
+It logs and does not fail a flow; it stops before the flow's comparison checks, and `scenario --no-graph-watch` leaves it out. A run whose actor stops being read ends at its last reading apart and says
 so (`lost`, "until no longer read"). The pairs refresh every 3 s, so up to 3 s of it can be a graph that stopped updating: it counts
-only past 5 s. Read failures end a run the same way. With a `limit`, an NPC stays watched while it can be read.
+only past 5 s. Read failures end a run the same way.
 
 ## A machine's start state is each game's own (2026-11-07)
 

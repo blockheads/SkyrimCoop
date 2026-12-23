@@ -658,8 +658,8 @@ class Room(Story):
         ctx = self.ctx
         ctx.player_cell.return_value = 111
         ctx.crime_command.side_effect = lambda game, action, **_: dict(warnings=1, sentence=0, bounty=[])
-        ctx.container_items.side_effect = lambda game, ref: {story.SWEETROLL: 2} if ref == 0x14 else {}
-        ctx.player_golds.return_value = {"": 10, "client": 20}
+        ctx.container_items.side_effect = lambda game, ref: {story.SWEETROLL: 2, story.GOLD: 20} if ref == 0x14 else {}
+        ctx.menus.return_value = set()
 
         def command(game, request):
             if request["cmd"] == "world_state":
@@ -677,8 +677,10 @@ class Room(Story):
     def test_a_failed_step_and_a_failed_cleanup_are_both_kept(self):
         ctx = self.ctx
         self.stage()
-        ctx.menu.side_effect = TestFailure("menu stuck")
-        with self.assertRaisesRegex(TestFailure, "no charge"):
+        ctx.menus.return_value = {story.CONTAINER}
+        ctx.tap_key.side_effect = TestFailure("menu stuck")
+        with (patch("coop_harness.actions.journeys.restore_items") as restored,
+              self.assertRaisesRegex(TestFailure, "no charge")):
             with story.crime_scene(ctx) as scene:
                 self.assertEqual((scene.home, scene.rolls), (111, 2))
                 ctx.set_party_gold.assert_called_once_with(story.PURSE)
@@ -691,7 +693,8 @@ class Room(Story):
         self.assertEqual([c.kwargs["warnings"] for c in ctx.crime_command.call_args_list if c.args[1] == "set_warnings"],
                          [2, 1])
         self.assertIn(call("", "00000063.disable"), ctx.console_on.call_args_list)
-        ctx.set_golds.assert_called_once_with({"": 10, "client": 20}, wait=False)
+        self.assertEqual([c.args[1:] for c in restored.call_args_list],
+                         [(who, 0x14, {story.SWEETROLL: 2, story.GOLD: 20}) for who in ("guest", "host")])
         ctx.both_go.assert_not_called()
 
     def test_cleanup_reopens_a_stale_guest_chest_and_checks_the_original_contents(self):

@@ -3,7 +3,6 @@
 #include <Interface/Menus/HUDMenu.h>
 #include <Interface/UI.h>
 #include <Magic/ActorMagicCaster.h>
-#include <Misc/SubtitleManager.h>
 #include <PlayerCharacter.h>
 #include <TestHarness/Play/ActorFixture.h>
 #include <TestHarness/Play/ControlFixture.h>
@@ -110,8 +109,6 @@ Json ActorObservations()
         result["player"] = Player(*player, world.at("20"));
         result["actors"] = Others(world, result["player"]);
     }
-    const auto* subtitles = SubtitleManager::Get();
-    result["subtitle_on_screen"] = subtitles ? TESObjectREFR::FormIdByHandle(subtitles->currentSpeakerHandle) : 0;
     result["world"] = std::move(world);
     return result;
 }

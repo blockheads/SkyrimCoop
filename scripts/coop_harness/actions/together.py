@@ -130,10 +130,6 @@ class TogetherActions:
 
     # --- Dialogue lanes: real keys and mouse through the game's input dispatch ---
 
-    def wait_list_shown(ctx, instance, seconds=10):
-        """That game's menu shows its list (TOPIC_LIST_SHOWN): W and S do nothing while it slides in (DialogueMenu.as)."""
-        ctx.wait_for(f"[{instance or 'host'}] its dialogue list is shown", lambda: ctx.list_shown(instance), seconds)
-
     def wait_npc_quiet(ctx, seconds=90):
         """The NPC's line is over on every game in the conversation (a guest's copy ends it on its own timer) and each
         menu has taken a pick for a moment: a line's end re-arms the SWF's 750 ms gate (35285 sends voice ready, 52858),
@@ -178,13 +174,12 @@ class TogetherActions:
             raise ctx.failure(f"the menus highlight different options: host {ctx.cursor_index('')}, guest {ctx.cursor_index('client')}")
         return {"highlight": ctx.cursor_index("")}
 
-    def dialogue_move(ctx, instance, direction, wait=True):
-        """That game's player taps W ("up") or S ("down") once in its dialogue menu, not waiting for the highlight;
-        `wait`: once its list shows (W and S do nothing before), else into whatever the menu shows."""
+    def dialogue_move(ctx, instance, direction):
+        """That game's player taps W ("up") or S ("down") once in its dialogue menu, once its list shows (W and S do
+        nothing before). It does not wait for the highlight."""
         if direction not in ("up", "down"):
             raise ctx.failure(f"dialogue_move: up or down, not {direction!r}")
-        if wait:
-            ctx.wait_list_shown(instance)
+        dialogue.wait_list(ctx, instance)
         ctx.tap_key(instance, UP_KEY if direction == "up" else DOWN_KEY)
         return {"moved": direction}
 

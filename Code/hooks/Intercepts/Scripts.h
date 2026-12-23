@@ -3,28 +3,14 @@
 #include <Functions/Forms.h>
 #include <Functions/Misc.h>
 #include <Functions/Papyrus.h>
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 
 namespace Hooks
 {
-enum class EventStep : uint8_t
-{
-    Skip,
-    Run,
-    Scoped,
-};
-
-struct EventScope
-{
-    alignas(void*) std::byte bytes[192]{};
-};
-
 struct ScriptCalls
 {
-    EventStep (*beforeEvent)(uint64_t, const BSFixedString&, const void*, EventScope&);
-    void (*afterEvent)(EventScope&);
+    void (*event)(void*, uint64_t, const BSFixedString&, void*, const void* apSender, Engine::SignatureOf<104800>*);
     void (*query)(void*, const BSScript::Variable*, const BSScript::Arguments*, const BSFixedString*);
     void (*discard)(const void*);
     void (*start)(const void*, BSScript::Stack*);

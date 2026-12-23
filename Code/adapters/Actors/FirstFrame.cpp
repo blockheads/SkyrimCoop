@@ -1,23 +1,12 @@
 #include <AI/AIProcess.h>
-#include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
 #include <Functions/Actor.h>
 #include <NetImmerse/NiNode.h>
-#include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 
 namespace Coop::Native
 {
-namespace
-{
-std::string CellOf(const TESObjectREFR* apRef)
-{
-    const auto* cell = apRef ? apRef->parentCell : nullptr;
-    return cell ? std::format("{} {:X}", cell->IsInterior() ? "inside" : "outside", cell->formID) : "nowhere";
-}
-} // namespace
-
 void ActorCopies::Entry::Hold(Actor& aActor)
 {
     // Remember only a bit we set. A pre-hidden root belongs to Skyrim.
@@ -74,15 +63,15 @@ void ActorCopies::Entry::Release()
     }
 }
 
-bool ActorCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait)
+std::optional<bool> ActorCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait)
 {
     auto* entry = Find(aActor.Key());
     if (!entry || !entry->model)
-        return false;
+        return {};
     const auto ref = entry->Resolve();
     auto* actor = ref.Get();
     if (!actor || actor->GetNiNode() != entry->model)
-        return false;
+        return {};
     const auto* root = actor->GetNiNode();
     const bool hidden = root && root == entry->hiddenRoot && (root->flags & NiAVObject::kHidden);
     entry->Show(*actor);
@@ -90,10 +79,7 @@ bool ActorCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWai
         spdlog::info("Showing copy {:08X}, which waited {} ms for its owner to arrive from another place",
                      entry->key.form, aWait.ownerAway);
     if (!aWait.reason.empty())
-        spdlog::warn("Showing copy {:08X} after 1 s waiting for {} ({} ms after its model, {} ms when last checked, "
-                     "{} {}, {}, the player {})",
-                     entry->key.form, aWait.reason, aWait.age, aWait.lastAge, hidden ? "hidden" : "visible",
-                     entry->kind == CopyKind::Player ? "player" : "NPC", CellOf(actor), CellOf(PlayerCharacter::Get()));
-    return true;
+        spdlog::warn("Showing copy {:08X} after 1 s waiting for {}", entry->key.form, aWait.reason);
+    return hidden;
 }
 } // namespace Coop::Native

@@ -65,7 +65,8 @@ struct CopyProgress
     uint64_t samples{};
     uint64_t bytes{};
 };
-[[nodiscard]] CopyWaits ReadCopyWaits();
+// Copies still hidden, each one shown at its deadline and each world this game loaded.
+[[nodiscard]] nlohmann::json CopyWaitReport();
 [[nodiscard]] CopyProgress SentMotion();
 struct ObjectProgress
 {

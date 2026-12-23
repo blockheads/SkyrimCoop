@@ -51,27 +51,17 @@ std::optional<VisualCue> ReadVisual(BSTempEffect* apEffect, bool aSubmitting)
 class HeldTarget
 {
   public:
-    NO_COPY_MOVE(HeldTarget);
-    explicit HeldTarget(uint32_t aHandle)
+    explicit HeldTarget(uint32_t aHandle) : m_ref(aHandle)
     {
-        if (aHandle)
-        {
-            ENGINE_FUNCTION(resolve, 17201);
-            resolve(aHandle, m_ref);
-        }
-    }
-    ~HeldTarget()
-    {
-        if (m_ref)
-            m_ref->handleRefObject.DecRefHandle();
     }
     [[nodiscard]] TESObjectREFR* Get() const
     {
-        return m_ref && !m_ref->IsDeleted() ? m_ref : nullptr;
+        auto* ref = m_ref.Get();
+        return ref && !ref->IsDeleted() ? ref : nullptr;
     }
 
   private:
-    TESObjectREFR* m_ref{};
+    HeldRef m_ref;
 };
 
 uint32_t Handle(VisualAddress aAddress)

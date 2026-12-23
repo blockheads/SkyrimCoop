@@ -15,26 +15,6 @@ namespace
 // NPC asks 37919 to evaluate the candidate without that observer's controller.
 thread_local AIProcess* s_projecting{};
 
-struct Target
-{
-    TESObjectREFR* ref{};
-    Target() = default;
-    explicit Target(uint32_t aHandle)
-    {
-        ENGINE_FUNCTION(resolve, 17201);
-        resolve(aHandle, ref);
-    }
-    Target(const Target&) = delete;
-    Target& operator=(const Target&) = delete;
-    Target(Target&&) = delete;
-    Target& operator=(Target&&) = delete;
-    ~Target()
-    {
-        if (ref)
-            ref->handleRefObject.DecRefHandle();
-    }
-};
-
 Gaze Identify(const Fighting::View& aView, Actor* apSource, TESObjectREFR* apTarget)
 {
     if (!apTarget || apTarget == apSource || apTarget->IsDeleted())
@@ -153,8 +133,8 @@ std::optional<HeadObservation> Heads::Observe(const ActorSource& aSource, ActorL
         if (seen.choseDefault)
             seen.slots[i] = Gaze{};
         const auto slot = seen.choseDefault ? 0u : i;
-        const Target target(high->headTrackTarget[slot]);
-        seen.slots[slot] = Identify(*view->actors, actor, target.ref);
+        const HeldRef target(high->headTrackTarget[slot]);
+        seen.slots[slot] = Identify(*view->actors, actor, target.Get());
         if (i != HighProcessData::kDefault)
             return seen;
         break;
@@ -210,9 +190,12 @@ Gaze Heads::Pick(const ActorSource& aSource, bool aPlayer, ActorLife aHeld)
     if (aPlayer)
     {
         ENGINE_FUNCTION(pick, 38012);
-        Target target;
-        pick(actor, target.ref);
-        return Identify(*view->actors, actor, target.ref);
+        TESObjectREFR* picked{}; // 38012 counts it for us
+        pick(actor, picked);
+        const auto gaze = Identify(*view->actors, actor, picked);
+        if (picked)
+            picked->handleRefObject.DecRefHandle();
+        return gaze;
     }
     const ScopedSet scope(s_projecting, actor->currentProcess);
     const auto body = Nearest(*view, actor, aHeld);

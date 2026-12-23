@@ -92,7 +92,7 @@ the dismount package's step (AIProcess::DismountProcedureStep, 39670)
 Measured 2026-11-17, with no session too: a dismount within ~0.1 s of the rider's sit state 3, while the mount's own
 `pa_HorseEnter` half still runs (its `bIsSynced` on), is refused this way. The rider is off with no exit clip, its
 graph left in its riding pose: its body reads crouched (pelvis at its feet). A scenario's rider gets off only once the
-horse's half is over too (`seated_on_mount`).
+horse's half is over too.
 
 A passenger's own Activate always ends this way: its quick seat has no exit clip. Its capsule then stands over the
 horse's and over the rider still seated there. Where the saddle lies 16 to 24 units from the horse's reference (the
@@ -372,6 +372,5 @@ kMountPointClear: Actor::UpdateMovement (37350) on the mount, only while unset: 
 - It looked guest-only: the host's first ride makes the horse its last ridden (`PlayerHorseStayPut` 9845C), so later
   host rides start outside the stall; a guest's ride leaves the host's horse walking back in.
 - So a get-off inside the shed does nothing, as in single player; ride out first. `party-buys-horse-host` does
-  (`ride_out`: 300 units along a bearing its rays clear at the horse's knee and chest height, then off): when its two flows merged (2026-12-02) the guest's get-off
-  moved into the stall and failed 2 of 3 runs of the 2026-12-06 audit, the guest seated at (18600, -11157). Harness `actor_place` and verb
-  `mount_readout` show `mount_point_clear`.
+  (300 units along a bearing its rays clear at the horse's knee and chest height, then off): when its two flows merged (2026-12-02) the guest's get-off
+  moved into the stall and failed 2 of 3 runs of the 2026-12-06 audit, the guest seated at (18600, -11157).

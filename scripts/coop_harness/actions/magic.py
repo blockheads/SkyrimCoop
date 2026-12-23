@@ -2,6 +2,7 @@
 from .physics import pressing
 from ..checks import magic as spells
 from ..checks.combat import expected, frames
+from ..checks.dialogue import after_frames
 from ..common import COMPANIONS_HOUSEKEEPING, STORM_CALL_BOLT, WEREWOLF_BEAST_RACE
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
@@ -28,6 +29,12 @@ def frame(ctx, game):
     if type(value) is not int:
         raise Inconclusive(f"[{game or 'host'}] missing frame")
     return value
+
+
+def wait_frames(ctx, game, description, count, seconds):
+    """More than `count` of that game's frames go by. A lost reply is read again."""
+    start = frame(ctx, game)
+    until(ctx, description, lambda: frame(ctx, game), lambda now: after_frames(now, start, count), seconds)
 
 
 def selected(ctx, game, power, label, *, setup=True):

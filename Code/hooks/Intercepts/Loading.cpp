@@ -1,4 +1,3 @@
-#include <BSCore/LockOrder.h>
 #include <Functions/SaveLoad.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
@@ -36,7 +35,6 @@ struct Prepare : Detour<35779>
 };
 
 Initializer s_loading([] {
-    LockOrder::IgnoreFrames(EntryOf<RunLoad>());
     Install<RunLoad>();
     Install<Prepare>();
 });

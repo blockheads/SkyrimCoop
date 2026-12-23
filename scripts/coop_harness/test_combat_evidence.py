@@ -185,9 +185,9 @@ class Hits(unittest.TestCase):
         ctx.actors_on.return_value = {"33": dict(dead=True)}
         wolf = fights.Opponent(ctx, 11, 2, 33, "wolf")
         wolf.expect_dead()
-        self.assertEqual([c.args[2] for c in ctx.wait_for.call_args_list], [10, 5])
-        ctx.actors_on.return_value = {"33": dict(dead=False)}
-        with self.assertRaisesRegex(Failure, "copy dead"):
+        self.assertEqual([c.args[2] for c in ctx.wait_for.call_args_list], [5, 8])
+        ctx.actor_snapshot.side_effect = lambda game, actor: dict(state=dict(dead=actor == 11))
+        with self.assertRaisesRegex(Failure, "its copy 21 dies too"):
             wolf.expect_dead()
 
     def test_a_resurrected_npc_must_arm_and_swing_on_both_games(self):

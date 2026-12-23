@@ -205,7 +205,14 @@ struct Dispatch : Detour<36991>
     static void Hook(const BSPackedTask* apTask)
     {
         if (s_callbacks.dispatch && apTask->type == BSPackedTask::kKill)
-            return s_callbacks.dispatch(apTask, &Real);
+            return s_callbacks.dispatch(apTask, &Kill);
+        Real(apTask);
+    }
+
+  private:
+    static void Kill(const BSPackedTask* apTask)
+    {
+        const LockOrder::ChangedCall mark;
         Real(apTask);
     }
 };
@@ -290,7 +297,6 @@ Initializer s_pairs([] {
     Install<KillImpl<40733>>();
     Install<KillImpl<37896>>();
     // A task other than a kill passes straight to 36991; a kill runs our callback, whose frames stay ours.
-    LockOrder::IgnoreFrames(EntryOf<Dispatch>());
 });
 } // namespace
 

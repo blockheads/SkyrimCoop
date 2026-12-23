@@ -164,7 +164,7 @@ class BucketChecks(unittest.TestCase):
         bucket.assert_not_called()
         ctx.unstage.assert_called_once()
 
-    def test_the_bucket_rests_on_both_games_and_each_deletes_its_own(self):
+    def test_the_bucket_rests_on_both_games_and_is_removed_even_if_its_twin_never_shows(self):
         host, guest = 0xFF000010, 0xFF000020
         ctx = offline(1)
         ctx.place_object.return_value = dict(host=host, guest=guest)
@@ -175,9 +175,11 @@ class BucketChecks(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "the swing went wrong"), held_bucket.shared_bucket(ctx) as forms:
             self.assertEqual(forms, {"": host, "client": guest})
             raise TestFailure("the swing went wrong")
-        self.assertEqual(ctx.console_on.call_args_list, [
-            call("", "FF000010.disable"), call("", "FF000010.markfordelete"),
-            call("client", "FF000020.disable"), call("client", "FF000020.markfordelete")])
+        ctx.unstage.assert_called_once_with()
+        ctx.place_object.side_effect = TestFailure("no twin")
+        with self.assertRaisesRegex(TestFailure, "no twin"), held_bucket.shared_bucket(ctx):
+            self.fail("the guest shows no bucket")
+        self.assertEqual(ctx.unstage.call_count, 2)
 
     def test_both_players_swing_and_press_with_their_own_bucket(self):
         done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])

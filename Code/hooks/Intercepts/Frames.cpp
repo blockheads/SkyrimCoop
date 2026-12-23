@@ -90,9 +90,6 @@ Initializer s_frames([] {
     Install<MainLoop>();
     Install<UpdateVM>();
     Install<HavokStep>();
-    LockOrder::IgnoreFrames(EntryOf<MainLoop>());
-    LockOrder::IgnoreFrames(EntryOf<UpdateVM>());
-    LockOrder::IgnoreFrames(EntryOf<HavokStep>());
 });
 } // namespace
 

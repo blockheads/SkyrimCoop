@@ -42,7 +42,7 @@ class ScenarioRunner(unittest.TestCase):
             setattr(session, name, Mock(return_value=value))
         for game in session.games:
             game.read_status = Mock(return_value={"game": game.name or "host", "unverified_callers": 0,
-                                                  "copy_waits": {"timeouts": 0}})
+                                                  "copy_waits": {"late": []}})
         session.observe = Mock()
         return session
 
