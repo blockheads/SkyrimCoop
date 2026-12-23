@@ -678,7 +678,7 @@ class CopyOnOwnersTrail(unittest.TestCase):
     def test_a_copy_where_its_owner_was_is_behind_not_apart(self):
         worlds = self.worlds([100.0, 0.0, 0.0], [5.0, 0.0, 0.0])
         self.assertTrue(any("placement.position" in key for key, _ in compare_actors(worlds)))
-        self.assertEqual(compare_actors(worlds, {("host", 14): [[0.0, 0.0, 0.0], [50.0, 0.0, 0.0]]}), [])
+        self.assertEqual(compare_actors(worlds, {("host", 14): [dict(position=[0.0, 0.0, 0.0]), dict(position=[50.0, 0.0, 0.0])]}), [])
 
     def test_a_copy_a_second_late_on_the_route_stays_apart_every_sample(self):
         # The owner runs 150 units/s along x; its copy follows the same route a full second behind.
@@ -690,10 +690,20 @@ class CopyOnOwnersTrail(unittest.TestCase):
             apart.append(any("placement.position" in key for key, _ in compare_actors(worlds, recent)))
         self.assertTrue(all(apart))
 
+    def test_a_copy_facing_as_its_owner_did_is_behind_not_apart(self):
+        # Frodnar turned at his mill, his copy 27 degrees behind him in every reading.
+        for faces, apart in ((3.59, False), (2.6, True)):
+            worlds = self.worlds([0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
+            for world, yaw in (("host", 3.11), ("client", faces)):
+                worlds[world]["124459"]["placement"]["rotation"] = [0.0, 0.0, yaw]
+            trail = {("host", 14): [dict(position=[0.0, 0.0, 0.0], rotation=[0.0, 0.0, yaw]) for yaw in (3.5, 3.3, 3.11)]}
+            self.assertTrue(any("placement.rotation" in key for key, _ in compare_actors(worlds)))
+            self.assertEqual(any("placement.rotation" in key for key, _ in compare_actors(worlds, trail)), apart)
+
     def test_a_copy_off_its_owners_path_is_apart(self):
         worlds = self.worlds([100.0, 0.0, 0.0], [5.0, 80.0, 0.0])
         self.assertTrue(any("placement.position" in key
-                            for key, _ in compare_actors(worlds, {("host", 14): [[0.0, 0.0, 0.0], [50.0, 0.0, 0.0]]})))
+                            for key, _ in compare_actors(worlds, {("host", 14): [dict(position=[0.0, 0.0, 0.0]), dict(position=[50.0, 0.0, 0.0])]})))
 
 
 class Smoothness(unittest.TestCase):

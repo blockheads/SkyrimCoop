@@ -265,7 +265,7 @@ class Observations:
 
     def find_desyncs(ctx, trails=None, *, observed=None):
         """Compares both games once. Returns a list of (key, message). `trails` (lasting_desyncs) gathers each owner's
-        positions as it goes."""
+        placements as it goes."""
         try:
             worlds = {game.name or "host": actor_world(game.name or "host", game.read_status(live=True))
                       for game in ctx.games}
