@@ -183,6 +183,14 @@ class LooseClutter(unittest.TestCase):
     def test_a_ladle_on_one_game_only_is_still_reported(self):
         self.assertEqual(len(world_differences({self.LADLE["id"]: self.LADLE}, {})), 1)
 
+    def test_where_a_taken_item_lay_is_compared_only_while_a_game_still_shows_it(self):
+        gone = {**self.LADLE, "collision": [], "has_3d": False, "flags": 0x82B, "changes": 0x1}
+        host, guest = {**gone, "taken_by": 2}, {**gone, "flags": 0x2B, "position": [2628.0, 1985.0, 7043.0], "rotation": [0.4, 0.0, 1.3]}
+        self.assertEqual(reference_differences(host, guest), {})
+        self.assertEqual(reference_differences(gone, guest).keys(), {"position", "rotation"})  # nobody took it
+        self.assertIn("position", reference_differences(host, {**guest, "has_3d": True}))
+        self.assertIn("position", reference_differences(host, {**guest, "flags": 0}))
+
     def test_an_item_gone_from_both_games_is_lost_unless_taken(self):
         start = {self.LADLE["id"]: {**self.LADLE, "has_3d": True}}
         def lost(host=(), guest=()):
