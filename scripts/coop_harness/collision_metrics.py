@@ -81,6 +81,11 @@ def worst_second(turns):
     return best
 
 
+def frame_ms(path):
+    """How long its game took for a frame, in the middle one."""
+    return 1000 * statistics.median(after[0] - before[0] for before, after in zip(path, path[1:]))
+
+
 def peak_over(path, frames):
     """Its highest speed over `frames` frames, units/s, by its 3D."""
     return max((math.dist(path[n][1], path[n + frames][1]) / (path[n + frames][0] - path[n][0])
