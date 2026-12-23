@@ -7,6 +7,7 @@
 
 namespace Coop
 {
+[[nodiscard]] RideHeightResult RideHeight(float aX, float aY, float aZ, const Location& aGoal, bool aStopped);
 // A copy collides as its owner does, but never in its own seat: Skyrim keeps that capsule off (40063, 39912).
 [[nodiscard]] Location PlaceFor(const Location& aTarget, const Controller& aSeen);
 [[nodiscard]] bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& aPlace, uint64_t aNow);

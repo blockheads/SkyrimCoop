@@ -409,22 +409,17 @@ bool ActorCopies::HoldHeight(Actor* apActor, const NiPoint3& aPosition) const
 {
     const auto jobs = m_jobs.Pin();
     const auto* goal = jobs ? StandingGoal(jobs->MovementBody(apActor), *apActor) : nullptr;
-    const auto* model = goal ? apActor->GetNiNode() : nullptr;
+    if (!goal)
+        return false;
+    const auto* model = apActor->GetNiNode();
     const bool inView = model && !(model->flags & NiAVObject::kNotVisible);
-    if (!goal || !HeldAtWrite(goal->kind, inView))
-        return false;
     auto at = aPosition;
-    if (goal->ride)
-    {
-        const auto result = RideHeight(at.x, at.y, at.z, goal->place, goal->kind == DriveKind::StoppedRide);
-        if (result.earlyClimb)
-            goal->ride->earlyClimb.store(true);
-        at.z = result.height;
-    }
-    else
-        at.z = StandingHeight({at.x, at.y, at.z, at.z, FrameTimer::Seconds()}, goal->place);
-    if (at.z == aPosition.z)
+    const auto held = HeldHeight(goal->kind, inView, at.x, at.y, at.z, goal->place);
+    if (held.height == at.z)
         return false;
+    if (held.earlyClimb)
+        goal->ride->earlyClimb.store(true);
+    at.z = held.height;
     // 37998 still needs the landing flag. Never move the capsule from its own physics callback.
     apActor->SetPosition(at, false);
     return true;

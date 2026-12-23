@@ -66,8 +66,6 @@ struct RideHeightResult
     float height{};
     bool earlyClimb{};
 };
-// A ridden horse at any write of its place (19790). Its riders take their seats from it before the frame ends.
-[[nodiscard]] RideHeightResult RideHeight(float aX, float aY, float aZ, const Location& aGoal, bool aStopped);
 // A goal published before the pair began never moves a body in it, a victim's above all.
 [[nodiscard]] bool KeepsToClip(bool aPaired, bool aSlides);
 
@@ -101,11 +99,10 @@ enum class DriveKind : uint8_t
     return aKind == DriveKind::Ride || aKind == DriveKind::StoppedRide;
 }
 
-// Skyrim fits no feet to the ground on a body out of view (41447), so the write of its place is its last (19790).
-[[nodiscard]] constexpr bool HeldAtWrite(DriveKind aKind, bool aInView)
-{
-    return Ridden(aKind) || !aInView;
-}
+// A body's height at a write of its place (19790). A horse's riders take their seats from it before the frame ends, and
+// Skyrim fits no feet to the ground on a body out of view (41447). A walker in view waits for its feet (StandingHeight).
+[[nodiscard]] RideHeightResult HeldHeight(DriveKind aKind, bool aInView, float aX, float aY, float aZ,
+                                          const Location& aGoal);
 
 struct DriveTarget
 {

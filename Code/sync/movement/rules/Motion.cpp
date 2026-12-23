@@ -97,6 +97,13 @@ RideHeightResult RideHeight(float aX, float aY, float aZ, const Location& aGoal,
     return {overFeet || SameFloor(aX, aY, aZ, aGoal) ? aGoal.z : aZ};
 }
 
+RideHeightResult HeldHeight(DriveKind aKind, bool aInView, float aX, float aY, float aZ, const Location& aGoal)
+{
+    if (Ridden(aKind))
+        return RideHeight(aX, aY, aZ, aGoal, aKind == DriveKind::StoppedRide);
+    return {!aInView && SameFloor(aX, aY, aZ, aGoal) ? aGoal.z : aZ};
+}
+
 Location PlaceFor(const Location& aTarget, const Controller& aSeen)
 {
     auto place = aTarget;
