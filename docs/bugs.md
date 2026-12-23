@@ -745,6 +745,9 @@ Measured in the same run (`20261223-162639`), both gems the host's player took: 
 which dropped it, then a press). At the end they were disabled without a 3D on the host (flags `0x400809`), and enabled
 with one on the guest (`0x400009`), 2 of 2. The comparison names both.
 
+The console's `disable` on the host does the same (`20261223-163526`): QASmoke's ladle `32B00` was disabled on the host
+(`0x809`) and still lay on the guest's table (`0x9`) at the end.
+
 Read, not traced: the gem's `OnActivate` calls `disable()` on itself and gives the player the item with `addItem`, so
 Skyrim's own pickup does not run and nothing is deleted. Placed items are not world rows (`WorldRefs::Physical` leaves
 item bases out), so their disabled flag is not sent. `HostInventory::Deleted` follows only a deleted placement
