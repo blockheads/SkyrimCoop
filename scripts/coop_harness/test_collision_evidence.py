@@ -326,7 +326,7 @@ class TrapEvidence(unittest.TestCase):
         events = [dict(kind="trap_hit", target=7, type=2), dict(kind="hit", target=20, cause=0)]
         ctx.engine_events.side_effect = [([], 10), ([], 15), (events, 12), (events, 17)]
         with patch.object(physics.time, "monotonic", side_effect=[0, 1, 5]), patch.object(physics.time, "sleep"):
-            result = trap_round(ctx, "client", None, 0, None, None, "78EE0", "FDA6B", 35, 4)
+            result = trap_round(ctx, "client", None, 0, None, None, "78EE0", "FDA6B", 35, 4, 100)
         self.assertEqual(result["hits"], [0.8, 0.8])
         self.assertEqual(result["samples"], [100, 99.2, 98.4, 98.3])
         self.assertEqual(result["guest"], ["7:hit"])

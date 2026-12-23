@@ -44,6 +44,11 @@ def initial_health(value):
     return []
 
 
+def full_health(value, full):
+    """A hit before the trap is set off can throw the player clear of it."""
+    return initial_health(value) or ([f"{value:.1f} of {full} health"] if value < full - 0.5 else [])
+
+
 def damage(round_):
     """After walking or pulling, reset the reference health. A slow burn accumulates across polls."""
     initial_health(round_.get("before"))

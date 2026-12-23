@@ -93,6 +93,13 @@ pair). Journal `docs/re/journal/1.7.104/agent-green-suite.tsv`.
   second (`BlastFresh`: a load, no frame). The gap: a guest's own effect script's explosion stays on that guest's
   game (`docs/bugs.md`, "A guest's own script explosion stays on its game").
 
+## Bleak Falls Barrow's blades swing until the chain is pulled (read in Skyrim.esm and the scripts)
+
+The blades `3AC33`, `3AC35` and `3AC37` have two activate parents:
+
+- The box `86018` at the hall's entrance: `TrapTriggerBase`, player only, type 3 (turn on). Leaving it does nothing.
+- The pull chain `FDA45` at the other end: `TrapLever`, type 2 (toggle). It stops them after the swing they are in.
+
 ## Seen in the 2026-11-22 playtest's host log
 
 - The spike wall `54B15` (`180For`/`180Back`) and the scythes `236E3`, `236EA` (`Single`/`Reset`, every 2.4 s) were
