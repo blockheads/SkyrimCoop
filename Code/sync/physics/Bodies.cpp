@@ -419,8 +419,10 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aBody.watch = {AfterWrite(stage, aCommand.write)};
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
-        // A loose body's exact place opens its window. A later one counts in it (KeepRest).
-        if (aCommand.write == BodyWrite::PlaceAsleep && play.final)
+        // A loose body's exact place opens its window, and so does each creep undone. A shove undone counts (KeepRest).
+        if (aCommand.write == BodyWrite::PlaceAsleep && play.final && !aRepair && CreepsOff(aRead.sample, goal))
+            play.started = aNow;
+        else if (aCommand.write == BodyWrite::PlaceAsleep && play.final)
             ++play.corrections;
         else if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample))
         {

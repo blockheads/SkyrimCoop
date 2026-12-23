@@ -260,6 +260,13 @@ BodyWrite FollowRest(const BodyRead& aSeen, const BodySample& aGoal, bool aPlace
     return on ? BodyWrite::Sleep : BodyWrite::Place;
 }
 
+bool CreepsOff(const BodySample& aSeen, const BodySample& aGoal)
+{
+    const auto& part = aSeen.parts.front();
+    const bool moves = std::sqrt(Squared(part.linear)) >= 1.f || std::sqrt(Squared(part.angular)) >= 0.05f;
+    return moves && !InMotion(aSeen) && !SamePose(aSeen, aGoal) && SamePose(aSeen, aGoal, 1.f, 0.05f);
+}
+
 BodyWrite KeepRest(const BodyRead& aSeen, const BodySample& aGoal, bool aRepair, uint8_t aCorrections,
                    uint64_t aElapsed)
 {
@@ -267,7 +274,7 @@ BodyWrite KeepRest(const BodyRead& aSeen, const BodySample& aGoal, bool aRepair,
         return BodyWrite::None;
     const bool settling = aElapsed < kSettleMs;
     const bool off = !InMotion(aSeen.sample) && !SamePose(aSeen.sample, aGoal);
-    if (off && (aRepair || (settling && aCorrections < kRestCorrections)))
+    if (off && (aRepair || (settling && (aCorrections < kRestCorrections || CreepsOff(aSeen.sample, aGoal)))))
         return BodyWrite::PlaceAsleep;
     return aSeen.awake && settling ? BodyWrite::Sleep : BodyWrite::None;
 }

@@ -509,6 +509,17 @@ TEST_CASE("A body shoved off its exact rest is put back within its rest's window
     // A count a rest, and the rest's own window.
     CHECK(KeepRest(seen, plate, false, kRestCorrections, 600) != BodyWrite::PlaceAsleep);
     CHECK(KeepRest(seen, plate, false, 0, kSettleMs) != BodyWrite::PlaceAsleep);
+
+    // Slowly tipping off it in an island something keeps awake is no shove: put back whatever the count.
+    auto& part = seen.sample.parts.front();
+    part.position.z = plate.parts.front().position.z + 0.6f;
+    part.linear = {0, 0, 1.5f};
+    CHECK(KeepRest(seen, plate, false, kRestCorrections, 600) == BodyWrite::PlaceAsleep);
+    // Held still there by a contact, or already faster: the count stands.
+    part.linear = {};
+    CHECK(KeepRest(seen, plate, false, kRestCorrections, 600) == BodyWrite::Sleep);
+    part.linear = {0, 0, 5};
+    CHECK(KeepRest(seen, plate, false, kRestCorrections, 600) == BodyWrite::Sleep);
 }
 
 TEST_CASE("A settled single body asleep off its rest is put back on it by its repair", "[physics][rest][req:features/physics:R1]")

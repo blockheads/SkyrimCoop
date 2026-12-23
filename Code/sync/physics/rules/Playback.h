@@ -29,8 +29,12 @@ inline constexpr float kExactAngle = 0.001f;
 [[nodiscard]] BodyWrite FollowMotion(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst);
 // A track at rest, until a loose body has had its exact place.
 [[nodiscard]] BodyWrite FollowRest(const BodyRead& aSeen, const BodySample& aGoal, bool aPlaced, uint64_t aElapsed);
-// A loose body put exactly on its rest: its sleep is tried within the window. Shoved off, it goes back once it lies
-// still, at most kRestCorrections times in that window, and past it by a repair (aRepair).
+// Slowly leaving its rest: a pose that only holds asleep, in an island something wakes. Not a body a contact holds still
+// a little off it, nor one shoved.
+[[nodiscard]] bool CreepsOff(const BodySample& aSeen, const BodySample& aGoal);
+// A loose body put exactly on its rest: its sleep is tried within the window. Creeping off, it goes back each time and
+// the window starts again. Shoved off, it goes back once it lies still, at most kRestCorrections times in that window,
+// and past it by a repair (aRepair).
 inline constexpr uint8_t kRestCorrections = 2;
 [[nodiscard]] BodyWrite KeepRest(const BodyRead& aSeen, const BodySample& aGoal, bool aRepair, uint8_t aCorrections,
                                  uint64_t aElapsed);
