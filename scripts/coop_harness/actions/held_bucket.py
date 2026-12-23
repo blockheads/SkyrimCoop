@@ -125,10 +125,9 @@ class HeldBucket:
               dict(host=outcome(both[""]), guest=outcome(both["client"])), bodies.exclusive)
 
     def expect_stays_outside_lydia(self):
-        """In every frame. The other game's bucket never falls out of the hand either."""
+        """The other game's bucket never falls out of the hand either."""
         measured = bodies.swing_measurements(self.swing, self.pressed, self.shown, CAPSULE_TOP)
-        if max((near["off"] for near in measured["nearest"].values()), default=math.inf) > TOUCHING:
-            sample(self.ctx, f"[{self.player}] the swing that missed", self.swing)
+        sample(self.ctx, f"[{self.player}] bucket against Lydia, frame by frame", dict(swing=self.swing, hold=self.pressed))
         check(self.ctx, f"[{self.player}] bucket stays outside Lydia and in hand", measured,
               lambda row: bodies.outside_capsule(row, INTO_CAPSULE, TOUCHING))
 

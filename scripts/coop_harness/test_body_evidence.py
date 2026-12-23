@@ -205,7 +205,7 @@ class BucketChecks(unittest.TestCase):
                     with self.assertRaisesRegex(verdict, text) as failure:
                         guest_holds_into_npc.run(ctx)
                     self.assertIs(type(failure.exception), verdict)
-                    self.assertEqual([row["row"] for row in ctx.samples if "missed" in row["description"]], [done] * (near > 21))
+                    self.assertEqual(next(row["row"]["swing"] for row in ctx.samples if "frame by frame" in row["description"]), done)
                 else:
                     guest_holds_into_npc.run(ctx)
                     # The bystander is home before each swing.
@@ -239,6 +239,15 @@ class BucketChecks(unittest.TestCase):
         for bad in ({}, dict(frame=2, series=[[10, 90]]), dict(frame=1, series=[[10, None]])):
             with self.assertRaises(Missing):
                 judge(swing, dict(frame=1, series=[[10, 20, 10, 99]]), bad)
+
+    def test_a_bucket_is_in_her_once_it_stays_three_frames(self):
+        def judge(*offs, over=100):
+            swing = dict(frame=len(offs), series=[[i, off, over] for i, off in enumerate(offs)])
+            return bodies.outside_capsule(bodies.swing_measurements(swing, None, None, 128), 15, 21)
+        for pressed_in in ((19, 14.9, 19), (19, 14, 14, 19), (14, 14, 19, 14, 14, 18)):
+            self.assertEqual(judge(*pressed_in), [])
+        for sank in ((19, 14.9, 14, 14.9, 19), (19, 12, 6, 1.8, 1.8), (19, 14, 14, 14)):
+            self.assertEqual(len(judge(*sank)), 1)
 
     def test_a_bucket_that_never_reaches_her_proves_nothing(self):
         def judge(swing, *held):
