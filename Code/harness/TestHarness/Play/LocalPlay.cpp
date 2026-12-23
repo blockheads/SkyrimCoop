@@ -1,3 +1,4 @@
+#include <Messages/InventoryMessages.h>
 #include <Messages/WorldMessages.h>
 #include <TestHarness/Play/Arrivals.h>
 #include <TestHarness/Play/BaselineFixture.h>
@@ -69,6 +70,7 @@ const auto s_local = MakePluginOwner<LocalSession>();
 std::map<std::string, uint64_t> s_bytes;
 CopyProgress s_motion;
 uint64_t s_objectStates{};
+std::map<SubjectId, PlayerId> s_taken;
 QuestSnapshot s_journal;
 // Kept after a reload, a world change or a leave. Times are the wall clock both games share.
 nlohmann::json s_late = nlohmann::json::array();
@@ -116,6 +118,13 @@ void CountPacket(bool aRequest, std::string_view aBytes)
     if (!bytes && aRequest && opcode == kRequestCharacterSheet)
         spdlog::info("First character sheet packet: {} bytes including envelope", aBytes.size());
     bytes += aBytes.size();
+    if (!aRequest && opcode == kNotifyTaken)
+    {
+        NotifyTaken taken;
+        taken.DeserializeRaw(reader);
+        if (!reader.Failed())
+            s_taken[taken.object] = taken.winner;
+    }
     if (!aRequest && opcode == kNotifyQuests)
     {
         NotifyQuests page;
@@ -150,6 +159,7 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
     s_bytes.clear();
     s_motion = {};
     s_objectStates = 0;
+    s_taken.clear();
     s_journal = {};
     local.hud.Clear();
     const auto account = aHost ? kHostAccount : kGuestAccount;
@@ -594,6 +604,12 @@ ObjectProgress ReadObjects()
     const auto& local = *s_local;
     const auto* game = local.Playing();
     return {game ? game->CountObjects() : ObjectCounts{}, local.session ? s_objectStates : 0};
+}
+
+std::optional<PlayerId> TakenBy(SubjectId aObject)
+{
+    const auto found = s_taken.find(aObject);
+    return found == s_taken.end() ? std::nullopt : std::optional{found->second};
 }
 
 PairProgress ReadPair(ActorLife aVictim)

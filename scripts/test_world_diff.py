@@ -12,7 +12,7 @@ from coop_harness.checks import Missing
 from coop_harness.comparisons import actor_world
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
-from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, reference_differences, refused_replays, world_differences, world_rows
+from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, loose_items, lost_items, reference_differences, refused_replays, world_differences, world_rows
 
 
 EXPL_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "EXPL")
@@ -208,6 +208,26 @@ class LooseClutter(unittest.TestCase):
 
     def test_a_ladle_on_one_game_only_is_still_reported(self):
         self.assertEqual(len(world_differences({self.LADLE["id"]: self.LADLE}, {})), 1)
+
+    def test_where_a_taken_item_lay_is_compared_only_while_a_game_still_shows_it(self):
+        gone = {**self.LADLE, "collision": [], "has_3d": False, "flags": 0x82B, "changes": 0x1}
+        host, guest = {**gone, "taken_by": 2}, {**gone, "flags": 0x2B, "position": [2628.0, 1985.0, 7043.0], "rotation": [0.4, 0.0, 1.3]}
+        self.assertEqual(reference_differences(host, guest), {})
+        self.assertEqual(reference_differences(gone, guest).keys(), {"position", "rotation"})  # nobody took it
+        self.assertIn("position", reference_differences(host, {**guest, "has_3d": True}))
+        self.assertIn("position", reference_differences(host, {**guest, "flags": 0}))
+
+    def test_an_item_gone_from_both_games_is_lost_unless_taken(self):
+        lies = {self.LADLE["id"]: {**self.LADLE, "has_3d": True}}
+        items = loose_items(lies, lies)
+        def lost(host=(), guest=()):
+            gone = {**self.LADLE, "collision": [], "has_3d": False, "flags": 0x82B}
+            return len(lost_items(items, *({gone["id"]: {**gone, **dict(row)}} for row in (host, guest))))
+        self.assertEqual(lost(), 1)
+        self.assertEqual(lost(host={"taken_by": 0}), 0)  # the host's own player is 0
+        self.assertEqual(lost(host={"has_3d": True}), 0)
+        self.assertEqual(lost(guest={"has_3d": True}), 0)
+        self.assertEqual(lost_items(items, {}, {}), [])  # its cell is not loaded
 
     def test_a_created_items_place_is_still_compared(self):
         dropped = {**self.LADLE, "id": 0xFF000901}

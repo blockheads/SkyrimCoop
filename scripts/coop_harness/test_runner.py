@@ -16,6 +16,7 @@ from unittest.mock import Mock, patch
 
 from coop_harness import Session
 from coop_harness.common import ROOT
+from coop_harness.comparisons import loose_items
 from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.registry import Registry
 from coop_harness.offline import Failed, polls
@@ -39,6 +40,7 @@ class ScenarioRunner(unittest.TestCase):
         session.registry.add("first", ["inventory"], action)
         session.registry.add("next", ["inventory"], lambda session: None)
         for name, value in dict(lock_order_reports={}, check_dialogue_trace=[], settle_baseline=[], check_world={},
+                                sample_worlds=[{}, {}],
                                 comparison_checks=None, keep_failure=None, replay_refusals_line="").items():
             setattr(session, name, Mock(return_value=value))
         for game in session.games:
@@ -163,6 +165,35 @@ class ScenarioRunner(unittest.TestCase):
                         continue
                     with self.assertRaisesRegex(Failed, "at the start: " + ".*".join(map(re.escape, failing))):
                         Runner.comparison_checks(ctx, frozenset(), [], own_checks=own_checks)
+
+    def test_a_loose_item_gone_from_both_games_fails_even_beside_own_checks(self):
+        from coop_harness.actions.repro import ReproActions
+        from coop_harness.runner import Runner
+        def item(form, **row):
+            return {form: {"id": form, "base": 0x319E5, "type": 32, "flags": 0, "has_3d": True, "collision": [{"motion": 3}], **row}}
+        ladle, plate, gone = item(1), item(2), dict(has_3d=False, collision=[], flags=0x82B)
+        for own_checks in (False, True):
+            ctx = Mock(failure=Failed, SCENE_KNOWN_WORLD=set(), LOOSE_ITEMS=loose_items(ladle, ladle))
+            ctx.scene_start.return_value = ctx.name_nearby.return_value = ctx.check_world.return_value = {}
+            ctx.world_sync_problems.return_value = ctx.check_dialogue_trace.return_value = ctx.check_desync.return_value = []
+
+            def ends(world):
+                ctx.WORLDS_READ = (world, world)
+                Runner.comparison_checks(ctx, frozenset(), [], own_checks=own_checks)
+            ends(ladle)
+            with self.assertRaisesRegex(Failed, "gone from both games: 1 "):
+                ends(item(1, **gone))
+            # A scene elsewhere: the ladle's cell is not loaded, the plate lies there.
+            ctx.WORLDS_READ = (plate, plate)
+            ReproActions.scene(ctx)
+            ends(plate)
+            with self.assertRaisesRegex(Failed, "gone from both games: 2 "):
+                ends(item(2, **gone))
+            # A second scene in the same place does not forget what the first one saw.
+            ctx.WORLDS_READ = (item(2, **gone),) * 2
+            ReproActions.scene(ctx)
+            with self.assertRaisesRegex(Failed, "gone from both games: 2 "):
+                ends(item(2, **gone))
 
     def test_a_loose_item_apart_in_the_baseline_fails_a_played_scenario(self):
         from coop_harness.runner import Runner
