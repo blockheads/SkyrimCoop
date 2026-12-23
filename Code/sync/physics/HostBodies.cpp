@@ -381,7 +381,7 @@ void HostBodies::WriteSnapshot(PlayerId aPlayer, ActionId aSave)
 {
     m_joined[aPlayer] = Viewer{m_lastRest};
     for (const auto& [id, setting] : m_settings)
-        if (m_pPort->ModelOf(id) == setting.model)
+        if (setting.model && m_pPort->ModelOf(id) == setting.model)
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodySetting>(setting.value));
     for (const auto& [id, track] : m_tracks)
         // A file carries pending loose rests. Publish queued every rest after
@@ -392,10 +392,9 @@ void HostBodies::WriteSnapshot(PlayerId aPlayer, ActionId aSave)
 
 void HostBodies::Settings(std::span<const ModelSetting> aSettings)
 {
-    // A script's keyframe stays with the item through a new 3D that is still keyframed.
     const auto keeps = [&](const ModelSetting& aSetting, uint64_t aModel) {
-        return aModel && KeepsKeyframe(aSetting.value.motion,
-                                       m_pPort->KeyframedPlace(aSetting.value.object).has_value());
+        return KeepsKeyframe(aSetting.value.motion, aModel != 0,
+                             m_pPort->KeyframedPlace(aSetting.value.object).has_value());
     };
     // Only 56332 changes the host's model. A replacement gets whatever the
     // engine restored or the cell's scripts set on that new 3D.
@@ -403,22 +402,24 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
         const auto model = m_pPort->ModelOf(aRow.first);
         if (model == aRow.second.model)
             return false;
-        if (keeps(aRow.second, model))
-        {
+        const bool kept = keeps(aRow.second, model);
+        if (kept)
             aRow.second.model = model;
+        if (kept && model)
             return false;
-        }
+        // Without a 3D the item may be on its way or taken: no game holds it until it is back, keyframed.
+        aRow.second.value.place.reset();
+        aRow.second.value.parts.clear();
         m_out.Publish(MessageFrom<NotifyBodySetting>({aRow.first}));
-        return true;
+        return !kept;
     });
     for (auto setting : aSettings)
     {
         const auto id = setting.value.object;
         const auto model = m_pPort->ModelOf(id);
-        if (setting.model && model != setting.model && keeps(setting, model))
-            setting.model = model;
-        if (!ValidSetting(setting.value) || !setting.model || model != setting.model)
+        if (!ValidSetting(setting.value) || !setting.model || (model != setting.model && !keeps(setting, model)))
             continue;
+        setting.model = model;
         // The script's command again: keep the place already sent with it.
         if (const auto* known = Find(m_settings, id);
             known && known->model == setting.model && SameCommand(known->value, setting.value))
@@ -433,7 +434,8 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
             m_flights.erase(body);
             m_placed.erase(body);
         }
-        m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
+        if (model)
+            m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
     }
     for (auto& [id, setting] : m_settings)
         if (const auto pose = PlaceToSend(setting.value, m_tracks.contains(BodyId{id}), m_pPort->KeyframedPlace(id)))

@@ -45,15 +45,19 @@ Havok units are the game's times 0.0142875 (`cHavokToGame`); angular velocity is
 
 A world script can keyframe a loose item and move its reference: `WeaponRackMidACTIVATOR` keyframes the weapon
 (SetMotionType 4) and puts it on the rack (MoveToNode). No dynamic part is left to read, so no track carries it, and
-the reference is not a world row (`WorldRefs::Physical` excludes item bases). The host's `NotifyBodySetting` for motion 4
-carries the reference's place (`HostBodies::Settings`, the pure `PlaceToSend`): read once a second, sent only when it
-changed, never for a body a player's track already carries. The script's MoveToNode queues a MoveToFunctor (56202,
-run by 56101) whose `MoveTo_Impl` (56626) disables and enables the reference: a new 3D, still keyframed, right after
-the SetMotionType. So the host keeps a motion 4 setting across a new 3D that is still keyframed (`KeepsKeyframe`);
-any other new 3D ends it as before. Each game puts its keyframed item there (`PlaceHere`,
-`Simulation::PlaceKeyframed`, within its own cell), and the body follows its node (78378 below). A new setting, the
-item leaving the world (taken) or a new 3D that is not keyframed ends it. Found in two-players-race-for-horse 20261220-113051: the
-host's sword and bow hung on the rack, the guest's lay 110 units below.
+the reference is not a world row (`WorldRefs::Physical` excludes item bases). The host's `NotifyBodySetting` for
+motion 4 carries the reference's place (`HostBodies::Settings`, the pure `PlaceToSend`): read once a second, sent only
+when it changed, never for a body a player's track already carries. The script's MoveToNode queues a MoveToFunctor
+(56202, run by 56101) whose `MoveTo_Impl` (56626) disables and enables the reference: a new 3D, still keyframed, right
+after the SetMotionType. The new 3D can come later than the move: WarehouseTraps' soul gems (`MagicTrap` keyframes
+each, then moves it into its holder) were read without one, and those the host then gave up lay where they had fallen
+on the guest (four of six traced, 2026-12-23). So the host remembers a motion 4 setting while the item has no 3D
+(`KeepsKeyframe`) and withdraws it from the guests, as a player may have taken the item. It sends it again with the
+new place once the 3D is back and still keyframed; any other new 3D ends it. Each game puts its keyframed item there
+(`PlaceHere`, `Simulation::PlaceKeyframed`, within its own cell), and the body follows its node (78378 below). A new
+setting, the item leaving the world (taken) or a new 3D that is not keyframed ends it. Found in
+two-players-race-for-horse 20261220-113051: the host's sword and bow hung on the rack, the guest's lay 110 units
+below.
 
 A keyframe moves no part: `NiAVObject::SetMotionType` (77866) visits each collision object (77883) and only sets its
 body's motion (`NiAVObject__SetMotionType_BodyVisitor`, bhkWorldObject vfunc +0x170). A part that fell while dynamic
