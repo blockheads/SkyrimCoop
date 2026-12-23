@@ -273,6 +273,11 @@ adapter's, so its test is W1 of `native-mounts-bank`. The fake steps every goal 
 The reference still keeps the driver's height in the air. A copy held on the rock for a few frames, because its driver's
 jump started a new path, does stand on the ground there, and 43690 then lowers it by up to 35 units.
 
+A horse nobody rides is still only placed in the air (`DecideStep`). Its copy was not thrown in the one run that filmed it
+(`20261223-150133`, L2): the host's horse ran off the same rock and was in state 2 for 0.4 s, 92 units down. The copy
+stayed in state 0 and came down on the same path. In the whole run it was never more than 9.8 units above the host's horse
+(thrown copies: 34 to 52). The games ran at about 60 ms a frame there, the thrown ones at 18 to 23.
+
 ## A low-process mount gets its rider off
 
 `AIProcess::UpdateLowMountRider` (39174): a mount with no middle-high data that carries a rider of process level 0 or 1
