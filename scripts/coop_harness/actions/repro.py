@@ -14,7 +14,7 @@ import time
 from .magic import wait_frames
 from .physics import discard
 from .. import controls, duo_lock
-from ..common import BOOT_FILE, FORM_TYPE_NAMES, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
+from ..common import BOOT_FILE, FORM_TYPE_NAMES, GAME, INSTANCE, LOOSE_ITEM_TYPES, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import actor_world, body_problems, flatten
 from ..checks import Missing, recorded
 from ..duo_lock import DuoBusy, DuoLock, home_of
@@ -28,7 +28,7 @@ from ..errors import Inconclusive, TestFailure
 from ..utilities import log
 
 RECORDINGS = TEST_HOME / "mcp"
-ITEM_TYPES = {"SCRL", "ARMO", "BOOK", "INGR", "MISC", "WEAP", "AMMO", "KEYM", "ALCH", "SLGM"}  # what a bag holds
+ITEM_TYPES = LOOSE_ITEM_TYPES - {"LIGH", "APPA"}  # what a new object is dropped as
 SCENE_RADIUS = 4000.0  # units around the host player a scene names and looks at
 STAGE_RANGE = 3000.0  # a stage spot further from the host player than this is not in the scene
 SETTLE_SECONDS = 8.0  # copies catch up after an arrival
