@@ -1285,6 +1285,7 @@ TEST_CASE_METHOD(Sky, "A dragon in its worldspace's sky cell is named by the cel
         CHECK((!away.positions.contains(kDragon) || away.positions.at(kDragon).cell != kPeak));
         PlayFor(1000);
         Scan();
-        CHECK(copies.Late().size() == 1);
+        CHECK_FALSE(awayActors.visible.contains(kDragon));
+        CHECK(copies.Late().empty());
     }
 }

@@ -277,9 +277,9 @@ bool HoldFirstFrame(std::string_view aReason, uint64_t aRunning)
     return !aReason.empty() && aRunning < 1000;
 }
 
-bool WaitsForOwner(bool aPlayer, bool aLanded, bool aOwnerElsewhere)
+bool BuildsLater(CopyKind aKind, bool aBuilt, bool aOwnerElsewhere)
 {
-    return aPlayer && !aLanded && aOwnerElsewhere;
+    return aKind == CopyKind::Created && !aBuilt && aOwnerElsewhere;
 }
 
 bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,

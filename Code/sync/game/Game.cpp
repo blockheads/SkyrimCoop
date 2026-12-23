@@ -495,7 +495,8 @@ void Game::Live::PresentActors(const GamePorts& aPorts, uint64_t aNow)
     if (aPorts.mounts)
         mounts.BetweenFrames(loop, played);
     magic.BeforeRetirement(loop);
-    copies.BetweenFrames(loop, mounts.Retained(loop), paired, deaths.Retained(loop));
+    const auto elsewhere = [this](const ActorLife& aBody) { return motion.Elsewhere(aBody); };
+    copies.BetweenFrames(loop, mounts.Retained(loop), paired, deaths.Retained(loop), elsewhere);
     copies.Furniture(loop, [this](ObjectId id) {
         if (id.birth == ActionId{})
             return ObjectAddress{id.form};
@@ -506,8 +507,7 @@ void Game::Live::PresentActors(const GamePorts& aPorts, uint64_t aNow)
                    mounts.Driving());
     if (showing)
         copies.Reveal(
-            loop, aNow, played, [this](const ActorKey& aKey) { return motion.Positioned(aKey); },
-            [this](const ActorKey& aKey) { return motion.Elsewhere(aKey); });
+            loop, aNow, played, [this](const ActorKey& aKey) { return motion.Positioned(aKey); }, elsewhere);
     combat.BetweenFrames(loop, view, copies.Sources(loop), aNow);
     crime.BetweenFrames(loop, view, host ? &host->crime : nullptr, aNow);
     stealth.BetweenFrames(loop, view, host ? &host->stealth : nullptr, aNow);

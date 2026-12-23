@@ -552,7 +552,7 @@ class PlayerVerbs:
             ctx.hold_key(instance, "f", 0.1)
             ctx.wait_for(f"[{who}] first person", lambda: ctx.camera(instance).get("state") == 0, 5)
         found = lambda: any(ctx.crosshair_stays(instance, ref, target, point) for point in aims(ctx, instance, ref))
-        if not found() and not (ctx.reach(instance, target, CLOSE) and found()):
+        if not found() and not (ctx.reach(instance, ref, CLOSE) and found()):
             crosshair = ctx.camera(instance).get("crosshair")
             if crosshair and crosshair != ref:
                 raise verb_failure(ctx, "blocked", f"[{who}] {crosshair:X} is between the player and {target}", blocker=crosshair)

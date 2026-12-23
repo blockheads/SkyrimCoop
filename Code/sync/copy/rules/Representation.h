@@ -27,8 +27,8 @@ void RestartFirstFrame(FirstFrameClock& aClock, uint64_t aNow);
 // No copy can get ready while no frame runs, so one long frame counts for 100 ms at most.
 [[nodiscard]] FirstFrameClock RunFirstFrame(FirstFrameClock aClock, uint64_t aNow);
 [[nodiscard]] bool HoldFirstFrame(std::string_view aReason, uint64_t aRunning);
-// A player still loading elsewhere attacks nobody: its second starts with its first report here.
-[[nodiscard]] bool WaitsForOwner(bool aPlayer, bool aLanded, bool aOwnerElsewhere);
+// A created copy is made beside this player. It waits until this game has the place its owner stands in.
+[[nodiscard]] bool BuildsLater(CopyKind aKind, bool aBuilt, bool aOwnerElsewhere);
 [[nodiscard]] bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
                                std::optional<uint64_t> aThrough);
 [[nodiscard]] bool CanRefreshNpc(const ActorRecord* apRecord, ActorLife aBody);

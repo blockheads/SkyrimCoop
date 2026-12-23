@@ -107,8 +107,7 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         if (const auto controller = controllerSteps.find(key.body.actor); controller != controllerSteps.end())
         {
             const auto& at = positions.at(key.body.actor);
-            controller->second = CopyTranslation(place.x - at.x, place.y - at.y, place.z - at.z, place.yaw,
-                                                 kind == DriveKind::ShortStep, advance);
+            controller->second = CopyTranslation(place.x - at.x, place.y - at.y, place.z - at.z, place.yaw, advance);
             if (controller->second == LocalStep{})
                 continue;
         }
@@ -116,7 +115,7 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         const auto from = std::exchange(positions[key.body.actor], place);
         if (advance)
         {
-            const auto move = CopyTranslation(place.x - from.x, place.y - from.y, 0, 0, false, advance);
+            const auto move = CopyTranslation(place.x - from.x, place.y - from.y, 0, 0, advance);
             positions[key.body.actor].x = from.x + move.x;
             positions[key.body.actor].y = from.y + move.y;
         }

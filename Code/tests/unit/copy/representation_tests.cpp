@@ -685,11 +685,12 @@ TEST_CASE("A copy's second counts running time, with one long frame capped",
     CHECK(clock.running == 16);
 }
 
-TEST_CASE("Only a player whose own game loads elsewhere holds the first-frame clock",
+TEST_CASE("Only a created copy waits to be made until this game has its owner's place",
           "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
-    CHECK(WaitsForOwner(true, false, true));
-    CHECK_FALSE(WaitsForOwner(false, false, true));
-    CHECK_FALSE(WaitsForOwner(true, true, true));
-    CHECK_FALSE(WaitsForOwner(true, false, false));
+    CHECK(BuildsLater(CopyKind::Created, false, true));
+    CHECK_FALSE(BuildsLater(CopyKind::Created, true, true));
+    CHECK_FALSE(BuildsLater(CopyKind::Created, false, false));
+    CHECK_FALSE(BuildsLater(CopyKind::Player, false, true));
+    CHECK_FALSE(BuildsLater(CopyKind::Placed, false, true));
 }

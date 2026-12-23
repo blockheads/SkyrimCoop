@@ -270,7 +270,7 @@ class Loot(unittest.TestCase):
 
 
 class HeldCopy(unittest.TestCase):
-    def play(self, host, guest_heap, forced=([142, 22, 61], [142])):
+    def play(self, host, guest_heap, forced=([142, 22, 61], [142]), follows=("disable", "enable")):
         ctx = offline()
         heaps = {"": host, "client": guest_heap}
 
@@ -281,6 +281,11 @@ class HeldCopy(unittest.TestCase):
             stacks = forced if ctx.console_on.called else ([142, 22], [142])
             return dict(ok=True, stacks=[dict(types=list(types)) for types in stacks])
 
+        def place(who, form):
+            told = [line.split(".")[1] for _, line in (c.args for c in ctx.console_on.call_args_list) if "able" in line]
+            gone = [step for step in told if who == "host" or step in follows][-1:] == ["disable"]
+            return dict(disabled=gone, has_3d=not gone, copy=who == "guest" and not gone)
+        ctx.actor_place.side_effect = place
         ctx.game.side_effect = lambda game: Mock(rpc=lambda request, timeout=None: rpc(game, request, timeout))
         try:
             held_copy.run(ctx)
@@ -288,12 +293,17 @@ class HeldCopy(unittest.TestCase):
             ctx.unstage.assert_called_once_with()
         return ctx
 
-    def test_both_heaps_are_read_after_the_load_that_shows_the_copy_again(self):
+    def test_both_heaps_are_read_after_the_guest_shows_the_copy_again(self):
         clean = dict(ok=True, recording=True, double_frees=0)
         ctx = self.play(clean, clean)
-        steps = [c[0] for c in ctx.method_calls if c[0] not in ("game",)]
-        self.assertEqual(steps, ["count_double_frees", "both_go", "console_on", "both_go", "host_loads_party", "unstage"])
-        self.assertEqual(ctx.console_on.call_args, call("client", "19E08.equipitem 1BE1A 1"))
+        self.assertEqual([c.args for c in ctx.console_on.call_args_list],
+                         [("client", "19E08.equipitem 1BE1A 1"), ("host", "19E08.disable"), ("host", "19E08.enable")])
+
+    def test_a_guest_must_let_him_go_and_show_him_again(self):
+        clean = dict(ok=True, recording=True, double_frees=0)
+        for follows, why in (((), "guest disabled was False"), (("disable",), "guest disabled was True")):
+            with self.subTest(why=why), self.assertRaisesRegex(Failed, why):
+                self.play(clean, clean, follows=follows)
 
     def test_the_forced_wear_needs_all_three_extras_beside_the_twin(self):
         # Stacks [142, 22] and [142]: 16059 counts two and frees no list twice, so that cannot pass.

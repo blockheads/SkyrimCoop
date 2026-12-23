@@ -22,15 +22,9 @@ struct Correction
     float x{}, y{}, z{}, yaw{}, pitch{};
 };
 
-struct GroundStride
-{
-    Location goal;
-    bool still{};
-    bool shortStep{};
-    std::optional<LocalStep> advance; // how far the owner walked since the last stride
-};
-
-[[nodiscard]] GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const Location& aGoal);
+// How far the owner went since aLast, for a copy that walks with it. None: the copy goes straight to its goal.
+[[nodiscard]] std::optional<LocalStep> OwnersAdvance(const Location& aLast, const Location& aSeen,
+                                                     const Location& aGoal);
 
 [[nodiscard]] Correction CorrectPath(const Location& aShown, const Location& aPath, uint64_t aTick);
 [[nodiscard]] Location FollowPath(Location aTarget, const Correction& aOffset, uint64_t aTick);

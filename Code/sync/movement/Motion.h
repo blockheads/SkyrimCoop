@@ -28,7 +28,7 @@ class Motion
     [[nodiscard]] const MotionState* Current(SubjectId aId) const;
     [[nodiscard]] bool Positioned(const ActorKey& aKey) const;
     // The owner's latest report comes from a cell this game has not loaded.
-    [[nodiscard]] bool Elsewhere(const ActorKey& aKey) const;
+    [[nodiscard]] bool Elsewhere(const ActorLife& aBody) const;
     [[nodiscard]] uint64_t Stamp() const
     {
         return m_frame.tick;
@@ -58,7 +58,7 @@ class Motion
         Correction correction{};
         std::optional<Location> predicted;
         ActorKey landed{};
-        GroundStride stride{};
+        Location goal{}; // where the last frame drove it
         bool attached{};
         [[nodiscard]] Location Target(uint64_t aTick) const;
         void Append(const ActorSample& aPoint, uint64_t aTick);

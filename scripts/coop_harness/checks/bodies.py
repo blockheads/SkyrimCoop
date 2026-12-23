@@ -535,7 +535,7 @@ def faces(rotation, yaw):
 
 def swing_measurements(swing, pressed, shown, top):
     """Measure capsule penetration and match each held height to the nearest other-game frame."""
-    result = dict(nearest=None, falls=0, worst=0, matched=0, gaps=[], frames={})
+    result = dict(nearest={}, falls=0, worst=0, matched=0, gaps=[], frames={})
     gaps = result["gaps"]
 
     def series(action, name, size):
@@ -556,8 +556,8 @@ def swing_measurements(swing, pressed, shown, top):
                     raise Missing("samples out of order")
                 if name != "watch":
                     off, over = number(row[1], "distance"), number(row[2], "height")
-                    if 0 < over < top and (result["nearest"] is None or off < result["nearest"]["off"]):
-                        result["nearest"] = dict(off=off, over=over, time=t, phase=name)
+                    if 0 < over < top and off < result["nearest"].get(name, dict(off=math.inf))["off"]:
+                        result["nearest"][name] = dict(off=off, over=over, time=t)
                 valid.append((t, number(row[-1], "height")))
             except Missing:
                 continue
@@ -582,20 +582,21 @@ def swing_measurements(swing, pressed, shown, top):
                 result["worst"] = max(result["worst"], below)
                 result["falls"] += int(below > 10 and not falling)
                 falling = below > 10
-    if result["nearest"] is None:
-        gaps.append("no sample at capsule height")
     return result
 
 
-def outside_capsule(row, minimum):
-    problems = []
-    if (near := row["nearest"]) and near["off"] < minimum:
-        problems.append(f"held bucket entered Lydia's capsule at {near}, expected at least {minimum} off axis")
+def outside_capsule(row, minimum, touching):
+    """The bucket reached her, in the swing and while held against her, and stayed out of her."""
+    problems = [f"held bucket entered Lydia's capsule in the {phase} at {near}, expected at least {minimum} off axis"
+                for phase, near in row["nearest"].items() if near["off"] < minimum]
     if row["falls"]:
         problems.append(f"other bucket fell {row['falls']} times, up to {row['worst']:.1f} below the held one")
-    if row["gaps"] and not problems:
-        raise Missing(" | ".join(row["gaps"]))
-    return problems + row["gaps"]
+    gaps = row["gaps"] + [f"the bucket never reached her in the {phase}: nearest {near and round(near['off'], 1)}, "
+                          f"touching is at most {touching}" for phase in row["frames"] if phase != "watch"
+                          if (near := row["nearest"].get(phase)) is None or near["off"] > touching]
+    if gaps and not problems:
+        raise Missing(" | ".join(gaps))
+    return problems + gaps
 
 
 def stayed_put(row):

@@ -66,10 +66,10 @@ bool Motion::Positioned(const ActorKey& aKey) const
                     !seen || m_pPort->Holds(seen->place.cell));
 }
 
-bool Motion::Elsewhere(const ActorKey& aKey) const
+bool Motion::Elsewhere(const ActorLife& aBody) const
 {
-    const auto* track = Find(m_tracks, aKey.body.actor);
-    return m_pPort && track && track->state.latest.body == aKey.body && track->state.writer != m_session.Local() &&
+    const auto* track = Find(m_tracks, aBody.actor);
+    return m_pPort && track && track->state.latest.body == aBody && track->state.writer != m_session.Local() &&
            !m_pPort->Holds(track->state.latest.place.cell);
 }
 
@@ -326,7 +326,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
     targets.reserve(m_tracks.size());
     for (auto& [id, track] : m_tracks)
     {
-        const auto prior = std::exchange(track.stride, {});
+        const auto prior = std::exchange(track.goal, {});
         const auto& latest = track.state.latest;
         const auto* row = Find(aActors.actors, id);
         const bool dead = row && row->record.actor.body == latest.body && row->record.actor.state.dead;
@@ -380,16 +380,16 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         case TravelStep::Drive:
         {
             const bool ridden = track.state.driver != ActorLife{};
+            std::optional<LocalStep> advance;
             if (!ridden && !slides && !seen->ragdolled)
-                track.stride = NextStride(prior, seen->place, target);
-            else
-                track.stride = {target};
-            auto kind = track.stride.shortStep ? DriveKind::ShortStep : DriveKind::Walk;
+                advance = OwnersAdvance(prior, seen->place, target);
+            track.goal = target;
+            auto kind = DriveKind::Walk;
             if (ridden)
-                kind = StoppedRide(prior.goal, target) ? DriveKind::StoppedRide : DriveKind::Ride;
+                kind = StoppedRide(prior, target) ? DriveKind::StoppedRide : DriveKind::Ride;
             else if (slides)
                 kind = DriveKind::Slide;
-            targets.push_back({seen->key, target, kind, track.stride.advance});
+            targets.push_back({seen->key, target, kind, advance});
             break;
         }
         }

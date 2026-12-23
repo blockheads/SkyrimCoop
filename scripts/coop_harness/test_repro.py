@@ -373,6 +373,7 @@ class ActivateAims(unittest.TestCase):
                 play_verbs.PlayerVerbs.activate_ref(ctx, "", 7, "horse")
             except Failed as error:
                 did.append((str(error), error.outcome["why"]))
+        self.assertLessEqual({c.args[1] for c in ctx.reach.call_args_list}, {7})  # "horse" is only its name in a message
         return did
 
     def test_a_crosshair_that_slips_off_is_not_pressed_on(self):

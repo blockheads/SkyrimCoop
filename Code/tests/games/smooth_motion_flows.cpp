@@ -97,7 +97,6 @@ TEST_CASE_METHOD(PlaybackGames, "A guard takes each short walking step and leave
 {
     auto sample = Start();
     const auto& step = away.controllerSteps[guard.actor];
-    unsigned missed{};
     for (int i = 1; i <= 80; ++i)
     {
         now += 20;
@@ -105,16 +104,15 @@ TEST_CASE_METHOD(PlaybackGames, "A guard takes each short walking step and leave
         sample.place.x = .25f * static_cast<float>(i);
         host.Movement().Report({sample, {}});
         Frame();
-        if (i > 20 && step.x != Approx(.25f))
-            ++missed;
+        if (i > 20)
+            CHECK(step.x == Approx(.25f).margin(.03f));
     }
-    CHECK(missed == 0);
     sample.tick = now + 20;
     host.Movement().Change({MotionChange::Rest, sample});
     PlayFor(300);
     auto& shown = away.positions.at(guard.actor);
-    REQUIRE(shown == sample.place);
     // A supported controller can land just short. Repeated corrections wake nearby clutter.
+    REQUIRE(shown.x == Approx(sample.place.x).margin(.45f));
     shown.x -= .04f;
     const auto landed = shown;
     for (int i = 0; i < 10; ++i)

@@ -7,11 +7,13 @@ from .physics import GAMES, dropping, player_position, ref_row
 from ..checks import Missing, bodies, carry
 from ..common import LYDIA
 from ..errors import Inconclusive, cleanup
-from ..evidence import check, until
+from ..evidence import check, sample, until
 
 BUCKET = 0x747FB
 CAPSULE_TOP = 128  # the character controller's capsule over the feet (physics.md, "What stops a held body")
 INTO_CAPSULE = 15  # a held bucket's centre this near Lydia's axis, under her capsule's top, is inside her
+TOUCHING = 21  # and this near it touches her (measured 18 to 21)
+EAST = 90  # the side of the bucket both players come from: the swing to Lydia is clear from there
 PRESS_SECONDS = 30
 
 
@@ -39,14 +41,16 @@ def shared_bucket(ctx):
 
 
 def grab(ctx, game, ref):
-    ctx.place_before(game, ref, 90)
+    ctx.place_before(game, ref, 90, bearing=EAST)
     ctx.face(game, ref)
     ctx.grab(game, ref)
 
 
 @contextmanager
 def lydia_and_bucket(ctx, player):
-    """Lydia held still on the stage, and a bucket for `player`."""
+    """Lydia held still on the stage, and a bucket for `player`. The other player waits at home, out of the swing."""
+    other = "" if player == "guest" else "client"
+    ctx.put_player(other, ctx.load_home(other)["position"])
     with host_npc(ctx, LYDIA, restrained=True) as (npc, _, copy):
         try:
             with shared_bucket(ctx) as bucket:
@@ -123,8 +127,10 @@ class HeldBucket:
     def expect_stays_outside_lydia(self):
         """In every frame. The other game's bucket never falls out of the hand either."""
         measured = bodies.swing_measurements(self.swing, self.pressed, self.shown, CAPSULE_TOP)
+        if max((near["off"] for near in measured["nearest"].values()), default=math.inf) > TOUCHING:
+            sample(self.ctx, f"[{self.player}] the swing that missed", self.swing)
         check(self.ctx, f"[{self.player}] bucket stays outside Lydia and in hand", measured,
-              lambda row: bodies.outside_capsule(row, INTO_CAPSULE))
+              lambda row: bodies.outside_capsule(row, INTO_CAPSULE, TOUCHING))
 
 
 def outcome(action):

@@ -94,10 +94,14 @@ def position(ctx, game, *, riding=False):
         return point(player["position"], "player")
 
 
-def forward(ctx, game, bearing, label, problems, seconds):
-    # Mounted Forward follows the camera, even after a setangle on the horse.
+def look_along(ctx, game, bearing):
+    """Mounted Forward follows the camera, even after a setangle on the horse."""
     ctx.act(game, {"name": f"looks along {bearing}", "ready": ["takes_input"],
                    "turn": {"yaw": bearing, "rate": 180}, "until": ["aimed"], "seconds": 4})
+
+
+def forward(ctx, game, bearing, label, problems, seconds):
+    look_along(ctx, game, bearing)
     start = position(ctx, game, riding=True)
     with pressing(ctx, game, "forward"):
         until(ctx, label, lambda: dict(start=start, at=position(ctx, game, riding=True)),

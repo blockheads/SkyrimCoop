@@ -26,10 +26,14 @@ struct Reveal : PlaybackGames
         const auto action = host.Movement().Current(first.actor)->latest.action;
         host.Movement().Change({MotionChange::Teleport, {first, action, 980, aSpot}});
     }
-    void GuardOnFarm()
+    // Its attach stays queued, so it never reaches its owner's spot.
+    void GuardNeverLands()
     {
-        away.unloaded.insert(farm);
-        host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
+        const Location spot{hall, 888, 42, 6};
+        away.player = spot;
+        away.fitClear = 84;
+        away.highDelay = 200;
+        host.Movement().Change({MotionChange::Start, {guard, {}, 900, spot}});
         Frames(2);
         REQUIRE(guest.Actors().Waiting().count == 1);
     }
@@ -397,7 +401,7 @@ TEST_CASE_METHOD(Reveal, "A drawn copy fitted off this player stays drawn and re
 TEST_CASE_METHOD(Reveal, "One long frame of a load takes at most 100 ms of a copy's second",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
-    GuardOnFarm();
+    GuardNeverLands();
     PlayFor(400);
     // No frame runs while this game loads another place. That counts for 100 ms of its second.
     now += 1000;
@@ -415,16 +419,39 @@ TEST_CASE_METHOD(Reveal, "One long frame of a load takes at most 100 ms of a cop
     CHECK(late.age == 1900);
 }
 
-TEST_CASE_METHOD(Reveal, "An NPC reported from an unloaded place keeps the one-second deadline",
+TEST_CASE_METHOD(Reveal, "A copy that never lands keeps the one-second deadline",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
-    GuardOnFarm();
-    const auto& copies = guest.Actors();
+    GuardNeverLands();
     PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
     PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(copies.Late().size() == 1);
+    CHECK(guest.Actors().Late().size() == 1);
+}
+
+TEST_CASE_METHOD(Reveal, "The creatures the host left outside never stand beside a guest indoors",
+                 "[copies][spawn-loading][cells][req:general/arriving-later:R6]")
+{
+    // native-gift: Skyrim keeps them in the host's process lists after it went in, so it goes on reporting them.
+    constexpr ActorLife bear{SubjectId{0x1012345679}, LifeId{43}};
+    const Location den{farm, 300, 20, 6};
+    away.unloaded.insert(farm);
+    home.local[bear.actor] = {world, bear, 124, 1, 2, 3};
+    host.Actors().Report(Dressed(bear));
+    host.Movement().Change({MotionChange::Start, {bear, {}, 900, den}});
+    host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
+    PlayFor(5000);
+    CHECK_FALSE(awayActors.actors.contains(bear.actor));
+    CHECK_FALSE(awayActors.visible.contains(guard.actor)); // made while its place was loaded
+    CHECK(guest.Actors().Late().empty());
+
+    away.unloaded.erase(farm);
+    PlayFor(500);
+    REQUIRE(awayActors.visible.contains(bear.actor));
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(away.positions.at(bear.actor) == den);
+    CHECK(guest.Actors().Late().empty());
 }
 
 TEST_CASE_METHOD(Reveal, "A city arriving several seconds behind asks for the owner's current pose",

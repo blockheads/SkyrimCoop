@@ -178,31 +178,35 @@ class TestAuditScenarioFixes(unittest.TestCase):
         dt = 1.0 / 60.0
         owner = [(i * dt, i * dt * 400.0) for i in range(90)]
         owner_lengths = {t: dt for t, _ in owner}
-        # Genuine 60 fps stutter on frame 45: speed drops to 120 (< 400 * 0.65) while frame gaps stay <= 30 ms.
-        copy = [(i * dt, i * dt * 400.0) for i in range(90)]
-        copy[45] = (45 * dt, copy[44][1] + 2.0)
-        copy[46:] = [(i * dt, copy[45][1] + (i - 45) * dt * 400.0) for i in range(46, 90)]
+
+        def slowed(frames):
+            """The copy at 120 units/s for that many even frames from frame 45."""
+            x, path = 0.0, []
+            for i in range(90):
+                path.append((i * dt, x))
+                x += dt * (120.0 if 45 <= i < 45 + frames else 400.0)
+            return path
+
+        copy = slowed(3)
         copy_lengths = {t: dt for t, _ in copy}
-        found, judged = strafe_stutters(owner, copy, 0.0, owner_lengths=owner_lengths, copy_lengths=copy_lengths)
-        self.assertTrue(found)
+        found, judged = strafe_stutters(owner, copy, 0.0, owner_lengths, copy_lengths)
+        self.assertEqual([row[1:] for row in found], [(400, 120)] * 3)
         self.assertGreater(judged, 30)
+        # One frame alone is a gap being closed.
+        self.assertFalse(strafe_stutters(owner, slowed(1), 0.0, owner_lengths, copy_lengths)[0])
         # A wall-clock gap > 30 ms on the copy masks that frame and its immediate neighbours.
-        stalled = [(i * dt if i < 45 else i * dt + 0.05, x) for i, (_, x) in enumerate(copy)]
-        stalled_lengths = {t: (0.04 if i == 45 else dt) for i, (t, _) in enumerate(stalled)}
-        self.assertEqual(
-            strafe_stutters(owner, stalled, 0.0, owner_lengths=owner_lengths, copy_lengths=stalled_lengths)[0], [],
-        )
-        # The owner's game stopped for 60 ms just before, so no sample came. One it made 0.7 s earlier excuses nothing.
-        for stop, excused in ((40, True), (2, False)):
+        stalled = [(i * dt if i < 46 else i * dt + 0.05, x) for i, (_, x) in enumerate(copy)]
+        stalled_lengths = {t: (0.04 if i == 46 else dt) for i, (t, _) in enumerate(stalled)}
+        self.assertFalse(strafe_stutters(owner, stalled, 0.0, owner_lengths, stalled_lengths)[0])
+        # The owner's game stopped for 60 ms just before, so no sample came. An earlier stop excuses nothing.
+        for stop, excused in ((46, True), (30, False)):
             hitched = [(t if i < stop else t + 0.06, x) for i, (t, x) in enumerate(owner)]
             late = [(t + 0.06, x) for t, x in copy]
-            found, _ = strafe_stutters(hitched, late, 0.0, owner_lengths={t: dt for t, _ in hitched},
-                                       copy_lengths={t: dt for t, _ in late})
+            found, _ = strafe_stutters(hitched, late, 0.0, {t: dt for t, _ in hitched}, {t: dt for t, _ in late})
             self.assertEqual(not found, excused)
         # A copy at 25 fps has no even frame: nothing found, and nothing judged either, which the scenario fails on.
         slow = [(i * 0.04, 0.0) for i in range(40)]
-        self.assertEqual(strafe_stutters(owner, slow, 0.0, owner_lengths=owner_lengths,
-                                         copy_lengths={t: 0.04 for t, _ in slow}), ([], 0))
+        self.assertEqual(strafe_stutters(owner, slow, 0.0, owner_lengths, {t: 0.04 for t, _ in slow}), ([], 0))
 
     def test_crime_spawn_npc_and_guest_theft_witness_bearing(self):
         from coop_harness.actions import theft as crime

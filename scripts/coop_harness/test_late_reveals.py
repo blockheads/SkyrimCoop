@@ -12,15 +12,8 @@ def reveal(ms, copy=0xFF000D00, reason="pose", **row):
 
 
 class LateReveals(unittest.TestCase):
-    def judge(self, *reveals, loads=(), **options):
-        return rules.late_reveals("guest", list(reveals), loads, **options)
-
-    def test_a_place_that_comes_after_a_load_is_the_loads(self):
-        arriving = reveal(11_500, reason="position"), reveal(12_000, 0xFF000D01, "position")
-        self.assertEqual(self.judge(*arriving, loads=[10_000]),
-                         (["guest showed 2 copies after a load before their place came: FF000D00, FF000D01"], []))
-        self.assertEqual(self.judge(reveal(11_000), loads=[10_000]), ([], ["FF000D00 after pose"]))
-        self.assertEqual(self.judge(reveal(15_001, reason="position"), loads=[10_000]), ([], ["FF000D00 after position"]))
+    def judge(self, *reveals, **options):
+        return rules.late_reveals("guest", list(reveals), **options)
 
     def test_only_the_stopped_hosts_copy_gets_a_half_second_for_its_pose_or_place(self):
         for when, copy, reason, excused in ((11_000, "FF000BAB", "pose", True), (12_400, "FF000BAB", "position", True),

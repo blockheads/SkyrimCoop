@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from time import monotonic
 
 from .input import aim_angles, key
-from .mounts import FLANK_GAP, body, forward, world
+from .mounts import FLANK_GAP, body, forward, look_along, world
 from ..checks import mounted_join as joining, rides
 from ..checks.inventory import equals
 from ..checks.mounts import (
@@ -25,7 +25,7 @@ PLAINS = "WhiterunWatchtowerExterior"  # Tamriel (0, -4). Its marker is about 31
 PLAINS_HEADING = 210  # Level for 1,100 units, the length of one ride. The stop is then 870 units from a border.
 ROAD_HEADING = 80  # Riverwood's default heading runs into trees, then a bank where even a solo horse bobs.
 BANK_HEADING = 58.73
-PAST_THE_ROCK = 50  # straight on, a horse that stands 10 units lower wedges against the next rock
+PAST_THE_ROCK = 50  # its heading. Straight on, a horse that stands 10 units lower wedges against the next rock
 LEAST_RIDE = 300
 LANDED_SECONDS = 0.3
 
@@ -145,6 +145,7 @@ class Ride:
     def face(self, driver, bearing):
         for ref in (f"{self.agreed[driver]['horse']['form']:08X}", "player"):
             self.ctx.console_on(driver, f"{ref}.setangle z {bearing}")
+        look_along(self.ctx, driver, bearing)
 
     def drive_across_border(self, driver):
         """Hold Forward until the driver is in another cell, with the other player watching."""

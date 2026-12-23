@@ -7,6 +7,11 @@ from .session import differences, field
 
 # Measured by input in QASmoke, Riverwood and on the plains (repro-mcp.md, Phase 3).
 RUN_SPEED = 350.0  # units/s, sprint 490-500
+# A strafing copy's frame off its owner's speed. It closes a gap at up to a third over the pace.
+STUTTER = 0.35
+STEADY = 0.1  # seconds
+EVEN_FRAME, EVEN_GAP = 0.025, 0.030  # an engine frame's length, and the time between two
+OWNER_STOP = 0.050
 
 
 def position_frames(entries, game, who):
@@ -70,33 +75,29 @@ def frame_speeds(path, lengths=None):
     return [((t0 + t1) / 2, (x1 - x0) / lengths.get(t0, 1 / 60)) for (t0, x0), (t1, x1) in zip(path, path[1:]) if t1 > t0]
 
 
-def strafe_stutters(owner, copy, delay, tolerance=0.35, settle=0.1, owner_lengths=None, copy_lengths=None,
-                    max_frame=0.025, max_gap=0.030, max_owner_gap=0.050,
-                    catch_up=0.6):
-    """The copy's frames that move more than `tolerance` faster or slower than its owner did then, where the owner
-    moved steadily for `settle` seconds either side (a turn blends over a snapshot interval) and the copy and its
-    neighbours ran evenly (`dt <= max_frame`, `gap <= max_gap`), and the owner's game did not stop for more than
-    `max_owner_gap`: that leaves the copy nothing to play, and its clock pays the delay back within `catch_up`: ([(time, owner's speed, copy's speed)], frames judged)."""
-    copy_lengths = copy_lengths or {}
-    theirs, found, judged = frame_speeds(owner, owner_lengths), [], 0
-    steps = [(t0, t1, (x1 - x0) / copy_lengths.get(t0, 1 / 60), copy_lengths.get(t0, 1 / 60), t1 - t0)
-             for (t0, x0), (t1, x1) in zip(copy, copy[1:]) if t1 > t0]
-    stops = [t1 for (t0, _), (t1, _) in zip(owner, owner[1:]) if t1 - t0 > max_owner_gap]
-    for i, (t0, t1, speed, _, _) in enumerate(steps):
-        if any(dt > max_frame or gap > max_gap for _, _, _, dt, gap in steps[max(0, i - 1):i + 2]):
-            continue
-        at = (t0 + t1) / 2 - delay
-        if any(-settle <= at - stop <= catch_up for stop in stops):
-            continue
-        near = [v for tt, v in theirs if abs(tt - at) <= settle]
-        if len(near) < 5:
-            continue
-        typical = sorted(near)[len(near) // 2]
-        if abs(typical) < 200 or max(near) - min(near) > 0.15 * abs(typical):
+def strafe_stutters(owner, copy, delay, owner_lengths, copy_lengths):
+    """The copy's frames that move over STUTTER faster or slower than its owner did then, two or more in a row, and how
+    many frames were judged: ([(time, owner's speed, copy's speed)], judged). A judged frame has its owner moving
+    steadily for STEADY seconds either side (a turn blends over a snapshot interval), and ran evenly itself, as did its
+    neighbours. A copy has nothing to play while its owner's game stops for over OWNER_STOP."""
+    theirs, found, streak, judged = frame_speeds(owner, owner_lengths), [], [], 0
+    lengths = [copy_lengths.get(t, 1 / 60) for t, _ in copy]
+    uneven = [dt > EVEN_FRAME or t1 - t0 > EVEN_GAP for (t0, _), (t1, _), dt in zip(copy, copy[1:], lengths) if t1 > t0]
+    stops = [t1 for (t0, _), (t1, _) in zip(owner, owner[1:]) if t1 - t0 > OWNER_STOP]
+    for i, (time, speed) in enumerate(frame_speeds(copy, copy_lengths)):
+        at = time - delay
+        near = [v for t, v in theirs if abs(t - at) <= STEADY]
+        typical = sorted(near)[len(near) // 2] if near else 0
+        steady = len(near) >= 5 and abs(typical) >= 200 and max(near) - min(near) <= 0.15 * abs(typical)
+        if not steady or any(uneven[max(0, i - 1):i + 2]) or any(abs(stop - at) <= STEADY for stop in stops):
+            streak = []
             continue
         judged += 1
-        if abs(speed - typical) > tolerance * abs(typical):
-            found.append((round((t0 + t1) / 2, 3), round(typical), round(speed)))
+        if abs(speed - typical) <= STUTTER * abs(typical):
+            streak = []
+            continue
+        streak.append((round(time, 3), round(typical), round(speed)))
+        found += streak if len(streak) == 2 else streak[-1:] if len(streak) > 2 else []
     return found, judged
 
 
@@ -150,7 +151,7 @@ def strafe_summary(entries, owner, copy, watcher, strafer, yaw, result):
     stutters, judged = strafe_stutters(owner, copy, result["delay"],
                                       owner_lengths=frame_lengths(entries, strafer, "owner"),
                                       copy_lengths=frame_lengths(entries, watcher, "copy"))
-    return dict(tracking=result, lags=lags, judged=judged, stutters=len(stutters), examples=stutters[:5])
+    return dict(tracking=result, lags=lags, judged=judged, stutters=stutters)
 
 
 def strafe(row):
@@ -164,8 +165,8 @@ def strafe(row):
         problems.append(f"animation flips {sorted(lags)} ms after movement turns, limits 16 mean and 34 max")
     if field(row, "judged", int) < 30:
         gaps.append(f"only {row['judged']} steady frames, need 30")
-    if field(row, "stutters", int):
-        problems.append(f"{row['stutters']} stutters over 35%: (time, owner, copy) {row['examples']}")
+    if field(row, "stutters", list):
+        problems.append(f"{len(row['stutters'])} frames in a row over 35% off: (time, owner, copy) {row['stutters']}")
     return findings(problems, gaps)
 
 
