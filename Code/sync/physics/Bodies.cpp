@@ -496,7 +496,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     {
         const auto step = NextStep(item);
         const BodySetting setting{id, step == StrandedStep::Free ? item.motion : 4, step == StrandedStep::Free};
-        if (step == StrandedStep::Return ? m_pPort->PlaceKeyframed(id, {item.start, {}})
+        if (step == StrandedStep::Return ? m_pPort->PlaceKeyframed(id, {item.stood, {}})
                                          : step == StrandedStep::Free && m_pPort->SetMotion(setting))
             scene.settings.push_back({setting, m_pPort->ModelOf(id)});
     }

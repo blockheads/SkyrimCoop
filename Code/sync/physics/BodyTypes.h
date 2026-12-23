@@ -41,7 +41,7 @@ struct StrandedItem
 {
     uint32_t motion{};   // its motion type before
     ObjectPose lies;     // where its body hangs
-    ObjectPose start;    // where its plugin put it
+    ObjectPose stood;    // where 19826 left its reference, at its plugin's angle: the fall turned its own
     bool groundLoaded{}; // the cell it fell into
 };
 enum class StrandedStep : uint8_t
