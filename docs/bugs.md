@@ -31,6 +31,7 @@ every other section needs the duo.
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [A rider's copy is unseated between tries of a get-on](#a-riders-copy-is-unseated-between-tries-of-a-get-on): small
 - [An arrow sticks in a player's copy's inventory](#an-arrow-sticks-in-a-players-copys-inventory): small
+- [A copy on a steep bank steps without end](#a-copy-on-a-steep-bank-steps-without-end): small
 
 **Ragdolls and death poses**
 
@@ -337,6 +338,37 @@ Size: small. Needs: the duo (`copies_keep_place_on_arrival`), then GameTests.
   (2026-12-06, agent/copy-combat-ai): every run of `copies_keep_place_on_arrival` (4 of 4) and 3 of 5 runs of
   `follower-travels-with-anchor`, at the end comparison after the party's arrival in Riverwood. Also on dev's own build
   (dec1a0d2d, 1 of 1), so not this branch's combat or sit changes.
+
+### A copy on a steep bank steps without end
+
+A copy whose owner stands on a steep bank keeps stepping. At 60 frames a second a player sees next to nothing: it stands
+0.8 to 1 unit downhill of its owner. In a slow game (50 ms a frame) it stands 4 to 7 units off.
+
+Agent task: teach the fake's capsules to slide on a slope while they step, then bring such a copy to rest.
+
+Size: small. Needs: GameTests, then the duo.
+
+- No harm seen: an iron ingot beside the copy was asked to wake up to 332 times in 3 s and never woke.
+- **Evidence (2026-12-23, Riverwood's bank at 17891, -46448, 36 degrees, two probes):** in 3 of 4 cases the copy stepped
+  in all 15 readings (controller flag 8). The fourth, a guest in first person, stood 0.004 off and did not step.
+
+  | Owner | Frame | Aside | Frame | Aside |
+  | --- | --- | --- | --- | --- |
+  | Host, first person | 50 ms | 7.18 | 18 ms | 0.96 |
+  | Host, third person | 50 ms | 7.44 | 16 ms | 0.81 |
+  | Guest, third person | 50 ms | 4.29 | 30 ms | 1.28 |
+
+  The frame times are worked out from the gravity part of the step. The copy was at most 8.9 units lower than its owner.
+- **Cause, as far as read:** `ApplyVelocity` (79201) gives the capsule a friction of 0 while flag 8 is set, and
+  `CharacterStep` (78275) sets the flag for any step. So each frame's gravity pushes a stepping copy down the slope. The
+  engine gave it 0.19 to 0.22 of the speed it asked for. It stands where the two are level, and that gap grows with the
+  square of the frame time (within 16 % in each case). A copy rests only under 0.5 units aside (`CopyTranslation`). The
+  solver that takes the share is not read: the balance is worked out from the readings.
+- **Where to start (not built):** when the owner stands and the copy's capsule gets no nearer, place it on the owner's
+  spot once and step no more. With its friction back it should stay there, as the fourth case did. A step without height
+  cures nothing here: the gap is aside.
+- Test: none yet. The fake's capsules do not slide. A `GameTests` flow belongs beside "A guard takes each short walking
+  step".
 
 ## Ragdolls and death poses
 
