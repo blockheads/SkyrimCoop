@@ -88,7 +88,7 @@ void Simulation::FollowNode(bhkNiCollisionObject* apObject, uint32_t aChanged, E
     if (motion && body->motionType == hkpRigidBody::kKeyframed && object->GetNiNode() == node)
     {
         std::lock_guard guard(m_stranded.lock);
-        m_stranded.items[object->formID] = {motion, GridCell(from.x), GridCell(from.y)};
+        m_stranded.items[object->formID] = {motion, GridOf(from.x, from.y)};
     }
     const auto& at = object->position;
     const float apart = std::hypot(at.x - from.x, at.y - from.y, at.z - from.z);

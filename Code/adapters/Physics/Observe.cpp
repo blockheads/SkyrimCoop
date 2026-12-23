@@ -268,14 +268,14 @@ void Simulation::ReadStranded(BodyScene& aScene)
             return false;
         const auto* cell = object->GetParentCellEx();
         auto* world = cell->worldspace;
-        const auto* ground = world ? world->FindCellAt(item.x, item.y) : nullptr;
+        const auto* ground = world && item.grid ? world->FindCellAt(item.grid->x, item.grid->y) : nullptr;
         const auto& at = object->position;
         const auto& turn = object->rotation;
         const auto& hangs = object->GetNiNode()->world.translate;
         // An item someone carried to another cell stays where Skyrim put it back.
         auto start = object->GetStartingLocation();
         auto angle = object->GetStartingAngle();
-        if (GridCell(start.x) != GridCell(at.x) || GridCell(start.y) != GridCell(at.y))
+        if (GridOf(start.x, start.y) != GridOf(at.x, at.y))
         {
             start = at;
             angle = turn;

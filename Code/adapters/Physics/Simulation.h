@@ -1,10 +1,11 @@
 #pragma once
 #include <Functions/References.h>
 #include <Havok/BodyEvents.h>
+#include <Values/ActorMotion.h>
 #include <WorkerView.h>
 #include <atomic>
-#include <cmath>
 #include <mutex>
+#include <optional>
 #include <physics/BodyGroupTypes.h>
 #include <physics/BodyPort.h>
 #include <set>
@@ -57,8 +58,8 @@ class Simulation final : public BodyPort
         std::mutex lock;
         struct Item
         {
-            uint32_t motion{}; // the motion type before
-            int32_t x{}, y{};  // the grid cell it fell into
+            uint32_t motion{};        // the motion type before
+            std::optional<Grid> grid; // the cell it fell into
             bool operator==(const Item&) const = default;
         };
         std::map<uint32_t, Item> items;
@@ -119,10 +120,6 @@ class Simulation final : public BodyPort
     void FollowFalls(std::span<const BodyCommand> aCommands, Jobs& aJobs);
     [[nodiscard]] WorkerView<Jobs>::Snapshot Active() const;
     void ReadStranded(BodyScene& aScene);
-    static int32_t GridCell(float aPosition)
-    {
-        return static_cast<int32_t>(std::floor(aPosition / 4096.f));
-    }
     static bool Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject, BodyId aId, BodyPhase aPhase);
     ActorCopies& m_copies;
     bool (*m_canAct)();
