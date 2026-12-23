@@ -486,11 +486,20 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     for (const auto& [id, pose] : aShown)
         if (!m_items.contains(id))
             ids.push_back({id});
-    const auto scene = m_pPort->Read(aActors, aSources, ids, sleeping);
+    auto scene = m_pPort->Read(aActors, aSources, ids, sleeping);
     if (!scene.observed)
         return m_pPort->Present({});
     if (poll)
         m_poll = aNow + 1000;
+    // The host tells each step like a script's SetMotionType.
+    for (const auto& [id, item] : scene.stranded)
+    {
+        const auto step = NextStep(item);
+        const BodySetting setting{id, step == StrandedStep::Free ? item.motion : 4, step == StrandedStep::Free};
+        if (step == StrandedStep::Return ? m_pPort->PlaceKeyframed(id, {item.start, {}})
+                                         : step == StrandedStep::Free && m_pPort->SetMotion(setting))
+            scene.settings.push_back({setting, m_pPort->ModelOf(id)});
+    }
     if (apHost && (poll || !scene.settings.empty()))
         apHost->Settings(scene.settings);
     const auto stopped = [&](BodyId aId) {

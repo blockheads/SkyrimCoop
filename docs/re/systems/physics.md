@@ -65,6 +65,28 @@ another model (a different count) are left alone. Found in two-players-race-for-
 script keyframed the hive and its bottom came back to the hive (216), but the guest's stayed on the ground (-134),
 keyframed and asleep, with no other setting sent. What put the host's bottom back is not yet read.
 
+## A loose item that falls over ground still loading (read and measured on 1.7.104, 2026-12-23)
+
+19826 (`TESObjectREFR__UpdateFromCollisionNode`) moves a reference after its falling body. It looks up the cell under
+the new place (13717, called at `0x1402f484c`). With none in memory it gives up on the fall:
+
+```text
+reference   back to the position it had before this call (its angle still follows the body)
+node local  the same position
+body        SetMotionType 4 (collision vfunc +0x170), left where it was, and drawn there
+```
+
+Seen on Whiterun's goblet D27B0 (6, -2 on the grid): each game's goblet tumbled 64 units on the first load of the market
+and stayed keyframed on the floor, its reference on the shelf. It crossed into column 7, whose cells were not in memory
+for as long as the players stood in the market (13641 returned none for 16 s). Where it lands differs from load to load.
+A save carries the reference, so a guest who joins has it on the shelf. No body track can carry a keyframed body, so
+nothing repaired it.
+
+`Simulation::FollowNode` remembers the item, its motion type and the cell it fell into. Each game puts it back where its
+plugin has it (`GetStartingLocation`, `GetStartingAngle`), as 19826 itself does with an item below the land, and leaves
+it keyframed. Once that cell is loaded it gets its motion type back (`NextStep`). The host announces both like a
+script's SetMotionType, so guests and later joiners follow it.
+
 ## A keyframed body and its node
 
 A body and its node sync one way, by motion type (`bhkNiCollisionObject::UpdateWorldData` 78378, run by

@@ -66,7 +66,8 @@ struct FakeBodies final : BodyPort
     std::map<BodyId, BodyGroup> groups;
     std::map<BodyId, int> reads;
     std::map<SubjectId, BodySetting> applied;
-    std::set<BodyId> unloaded, keyframed;
+    std::set<BodyId> unloaded, keyframed, stranded;
+    bool groundLoaded{};
     std::map<BodyId, RigidPose> nodes;
     // A contact holds one loose body this far (radians) off a pose it was placed or steered to while awake (MQ206's
     // bloody skull: 1 degree, and steering never removed it).
@@ -107,6 +108,15 @@ struct FakeBodies final : BodyPort
     {
         keyframed.erase(aId);
         scene.settings.push_back({{aId.subject, aMotion, true}, At(aId).model});
+    }
+    // Skyrim (19826): a falling body over a cell that is not in memory is keyframed where it is, and its reference goes
+    // back to where the body fell from, turned as the body is.
+    void Strand(BodyId aId, float aX)
+    {
+        keyframed.insert(aId);
+        stranded.insert(aId);
+        At(aId).sample.parts.front().position.x = aX;
+        At(aId).sample.root.pitch = 1;
     }
     BodyRead& Add(BodyId aId, float aX = 0, BodyPhase aPhase = BodyPhase::Loose)
     {
@@ -152,6 +162,15 @@ struct FakeBodies final : BodyPort
             return result;
         result.observed = true;
         result.settings.swap(scene.settings);
+        std::erase_if(stranded, [&](BodyId aId) { return !keyframed.contains(aId); });
+        for (const auto id : stranded)
+        {
+            const auto here = KeyframedPlace(id.subject)->place;
+            auto lies = here, start = here;
+            lies.position[0] = At(id).sample.parts.front().position.x;
+            start.rotation = {};
+            result.stranded.emplace(id.subject, StrandedItem{2, lies, start, groundLoaded});
+        }
         for (auto& [id, read] : scene.reads)
         {
             if (const auto* actor = dying ? Find(*dying, id.subject) : nullptr;
@@ -324,6 +343,8 @@ struct FakeBodies final : BodyPort
         seen.sample.root.x = aPlace.position[0];
         seen.sample.root.y = aPlace.position[1];
         seen.sample.root.z = aPlace.position[2];
+        seen.sample.root.pitch = aPlace.rotation[0];
+        seen.sample.root.yaw = aPlace.rotation[2];
         for (auto& part : seen.sample.parts)
             part.position = {aPlace.position[0], aPlace.position[1], aPlace.position[2]};
         // 22053 and 22054 raise CHANGE_REFR_MOVE: the change funnel sees a placed reference.

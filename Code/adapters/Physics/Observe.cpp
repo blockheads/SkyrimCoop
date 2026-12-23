@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <sync/core/Lookup.h>
 
 namespace Coop::Native
 {
@@ -251,6 +252,50 @@ bool Simulation::PlaceKeyframed(SubjectId aObject, const KeyframedPose& aPose)
     return true;
 }
 
+void Simulation::ReadStranded(BodyScene& aScene)
+{
+    // FollowNode takes the lock under Skyrim's own, so ask the engine nothing while holding it.
+    std::map<uint32_t, Stranded::Item> done;
+    {
+        std::lock_guard guard(m_stranded.lock);
+        done = m_stranded.items;
+    }
+    std::erase_if(done, [&](const auto& aRow) {
+        const auto& [form, item] = aRow;
+        auto* found = TESForm::GetById(form);
+        auto* object = found && found->formType == FormType::Reference ? static_cast<TESObjectREFR*>(found) : nullptr;
+        const auto id = !object ? std::nullopt : form < 0xFF000000 ? std::optional{SubjectId{form}} : PlacedId(object);
+        if (!id || KeyframedItem(*id) != object)
+            return false;
+        const auto* cell = object->GetParentCellEx();
+        auto* world = cell->worldspace;
+        const auto* ground = world ? world->FindCellAt(item.x, item.y) : nullptr;
+        const auto& at = object->position;
+        const auto& turn = object->rotation;
+        const auto& hangs = object->GetNiNode()->world.translate;
+        // An item someone carried to another cell stays where Skyrim put it back.
+        auto start = object->GetStartingLocation();
+        auto angle = object->GetStartingAngle();
+        if (GridCell(start.x) != GridCell(at.x) || GridCell(start.y) != GridCell(at.y))
+        {
+            start = at;
+            angle = turn;
+        }
+        aScene.stranded.emplace(*id, StrandedItem{item.motion,
+                                                  {cell->formID, {hangs.x, hangs.y, hangs.z}, {turn.x, turn.y, turn.z}},
+                                                  {cell->formID, {start.x, start.y, start.z}, {angle.x, angle.y, angle.z}},
+                                                  ground && ground->IsFullyLoaded()});
+        return true;
+    });
+    if (done.empty())
+        return;
+    std::lock_guard guard(m_stranded.lock);
+    std::erase_if(m_stranded.items, [&](const auto& aRow) {
+        const auto* row = Find(done, aRow.first);
+        return row && *row == aRow.second;
+    });
+}
+
 BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> aSources,
                             std::span<const BodyId> aWatch, std::span<const BodyId> aSleeping)
 {
@@ -278,6 +323,7 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     }
     auto events = m_next->events->Take();
     scene.settings = std::move(events.settings);
+    ReadStranded(scene);
     std::set<BodyId> watch(aWatch.begin(), aWatch.end());
     const auto add = [&](uint32_t aForm) {
         if (aForm < 0xFF000000)

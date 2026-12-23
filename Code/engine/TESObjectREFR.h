@@ -98,8 +98,8 @@ struct TESObjectREFR : TESForm
     virtual void StopCurrentDialogue(bool aForce);
     virtual void sub_50();
     virtual void sub_51();
-    virtual void sub_52();
-    virtual void sub_53();
+    virtual NiPoint3 GetStartingAngle() const;    // 52, where its plugin put it (CommonLibSSE-NG)
+    virtual NiPoint3 GetStartingLocation() const; // 53
     virtual void sub_54();
     virtual void sub_55();
     virtual BSPointerHandle<TESObjectREFR> RemoveItem(TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc = nullptr, const NiPoint3* apRotate = nullptr);

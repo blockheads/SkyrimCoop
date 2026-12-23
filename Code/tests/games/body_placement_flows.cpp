@@ -525,6 +525,39 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
     CHECK_FALSE(host.Physics().Current(saucer));
 }
 
+// Whiterun's goblet D27B0 falls into a cell that is not loaded while the players stand in the market.
+TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands where it started, on every game",
+                 "[physics][placed][req:features/physics:R1][req:general/same-on-every-game:R1]")
+{
+    const bool atHome = GENERATE(true, false), atAway = GENERATE(true, false);
+    if (atHome)
+        home.native.Strand(saucer, 64);
+    if (atAway)
+        away.native.Strand(saucer, 32);
+    const auto stands = [](BodyGame& aGame) {
+        const auto& sample = aGame.native.At(saucer).sample;
+        CHECK(sample.parts.front().position.x == 0);
+        CHECK(sample.root.x == 0);
+        CHECK(sample.root.pitch == 0);
+    };
+    Frame(40);
+    stands(home);
+    stands(away);
+    JoinObserver();
+    Frame(40);
+    // Held by the host's, or by its own engine: it does not fall again.
+    CHECK(home.native.keyframed.contains(saucer) == atHome);
+    CHECK(away.native.keyframed.contains(saucer) == (atHome || atAway));
+    CHECK(observer.native.keyframed.contains(saucer) == atHome);
+    home.native.groundLoaded = away.native.groundLoaded = true;
+    Frame(40);
+    for (auto* game : {&home, &away, &observer})
+    {
+        CHECK_FALSE(game->native.keyframed.contains(saucer));
+        stands(*game);
+    }
+}
+
 TEST_CASE_METHOD(BodyGames, "A script's keyframe holds every part where the host holds it, wherever a part fell first",
                  "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
 {
