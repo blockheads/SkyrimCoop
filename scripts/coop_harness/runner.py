@@ -272,8 +272,7 @@ class Runner:
                 game = ctx.game(instance)
                 stop = getattr(ctx, "host_stop", None) if game is ctx.guest else None
                 waits = clip_waits(game)
-                loads = [when for other in samples.values() for when in ((other or {}).get("copy_waits") or {}).get("loads", ())]
-                excused, late = late_checks.late_reveals(name, reveals, loads, host_stop=stop, waits=waits)
+                excused, late = late_checks.late_reveals(name, reveals, host_stop=stop, waits=waits)
                 for line in late_checks.describe_waits(reveals, waits):
                     log(f"{name} {line}")
                 notes.extend(excused)

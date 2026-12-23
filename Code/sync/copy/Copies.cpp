@@ -365,7 +365,8 @@ void Copies::Update(GameLoop, uint64_t aNow)
 }
 
 void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired,
-                           std::span<const ActorLife> aCasters)
+                           std::span<const ActorLife> aCasters,
+                           const std::function<bool(const ActorLife&)>& aElsewhere)
 {
     if (!m_pPort)
         return;
@@ -381,12 +382,14 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
     for (const auto& [id, checking] : std::exchange(m_pending, {}))
     {
         const auto& row = m_view.actors.at(id);
-        if (std::ranges::find(aPaired, row.record.actor.body) != aPaired.end())
+        const auto& body = row.record.actor.body;
+        if (std::ranges::find(aPaired, body) != aPaired.end() ||
+            BuildsLater(KindOf(row.record), row.binding.has_value(), aElsewhere(body)))
             m_pending.emplace(id, checking);
         else if (checking)
-            m_results.push_back({row.record.actor.body, *checking, m_pPort->Observe(m_view.world, id), row.binding});
+            m_results.push_back({body, *checking, m_pPort->Observe(m_view.world, id), row.binding});
         else
-            Apply(row.record.actor.body, &row.record.actor, row.binding);
+            Apply(body, &row.record.actor, row.binding);
     }
     if (m_session.AcceptingInput())
     {
@@ -404,7 +407,7 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
 
 void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
                     const std::function<bool(const ActorKey&)>& aPositioned,
-                    const std::function<bool(const ActorKey&)>& aElsewhere)
+                    const std::function<bool(const ActorLife&)>& aElsewhere)
 {
     // A model ready for its graph may still need its first state write. Re-read once
     // the other prerequisites hold, including changes made during this frame's writes.
@@ -418,7 +421,8 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
         // A corpse already present in the loaded save can have no walking stream at all.
         const bool placedBody = row->record.actor.state.dead && KindOf(row->record) == CopyKind::Placed;
         const bool landed = placedBody || aPositioned(key);
-        if (WaitsForOwner(KindOf(row->record) == CopyKind::Player, landed, aElsewhere(key)))
+        // Whoever stands in a place this game has not loaded attacks nobody here.
+        if (!landed && aElsewhere(key.body))
             RestartFirstFrame(clock, aNow);
         const auto elapsed = aNow - std::min(aNow, clock.since);
         const auto last = clock.checked;

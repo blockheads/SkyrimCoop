@@ -28,23 +28,20 @@ MovementFrame PaceMovement(MovementFrame aLast, uint64_t aNow, float aSeconds)
     return {aNow, aLast.tick + whole, paced - static_cast<double>(whole)};
 }
 
-GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const Location& aGoal)
+std::optional<LocalStep> OwnersAdvance(const Location& aLast, const Location& aSeen, const Location& aGoal)
 {
-    if (aSeen.cell != aGoal.cell || !aGoal.grounded || !aGoal.collides || aGoal.lying)
-        return {aGoal};
-    const auto& last = aLast.goal;
-    const LocalStep advance{aGoal.x - last.x, aGoal.y - last.y};
-    const float length = std::hypot(advance.x, advance.y);
-    if (last.cell == aGoal.cell && length >= .5f && length <= kPlaceDistance)
-        return {.goal = aGoal, .advance = advance};
+    if (aSeen.cell != aGoal.cell || aLast.cell != aGoal.cell || !aGoal.grounded || !aGoal.collides || aGoal.lying)
+        return {};
+    const LocalStep advance{aGoal.x - aLast.x, aGoal.y - aLast.y};
     const float x = aGoal.x - aSeen.x;
     const float y = aGoal.y - aSeen.y;
-    if (CopyTranslation(x, y, aGoal.z - aSeen.z, 0) != LocalStep{})
-        return {aGoal};
+    const float length = std::hypot(advance.x, advance.y);
     // A standing copy leaves nearby clutter asleep. A slow walk can cover less than that gap every frame.
-    if (last.cell == aGoal.cell && advance.x * x + advance.y * y > 0.f)
-        return {.goal = aGoal, .shortStep = true};
-    return {aGoal, true};
+    const bool rests = length < kShortStep && advance.x * x + advance.y * y <= 0.f &&
+                       CopyTranslation(x, y, aGoal.z - aSeen.z, 0, {}) == LocalStep{};
+    if (rests || length > kPlaceDistance)
+        return {};
+    return advance;
 }
 
 Correction CorrectPath(const Location& aShown, const Location& aPath, uint64_t aTick)

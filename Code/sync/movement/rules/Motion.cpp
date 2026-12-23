@@ -16,6 +16,7 @@ constexpr float kFloorGap = 4.f;
 constexpr float kFootRate = 15.f;
 // A copy is up to two strides behind after a turn. Closing this share a frame, it runs at most a third too fast.
 constexpr float kClosing = .15f;
+constexpr float kSettling = .25f; // of a copy whose owner stands
 
 float WhereFeetBelong(const FootPlacement& aFeet)
 {
@@ -51,15 +52,15 @@ SubjectId NamePlace(const CellName& aCell, bool aSky, const CellName* apUnder, f
     return grid ? GeneratedCell(aCell.world, grid->x, grid->y) : SubjectId{};
 }
 
-LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep,
-                          const std::optional<LocalStep>& aAdvance)
+LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, const std::optional<LocalStep>& aAdvance)
 {
     if (aAdvance)
     {
-        aX = aAdvance->x + (aX - aAdvance->x) * kClosing;
-        aY = aAdvance->y + (aY - aAdvance->y) * kClosing;
+        const float closing = std::hypot(aAdvance->x, aAdvance->y) < kShortStep ? kSettling : kClosing;
+        aX = aAdvance->x + (aX - aAdvance->x) * closing;
+        aY = aAdvance->y + (aY - aAdvance->y) * closing;
     }
-    else if (!aShortStep && aX * aX + aY * aY + aZ * aZ < 0.25f)
+    else if (aX * aX + aY * aY + aZ * aZ < kShortStep * kShortStep)
         return {};
     const auto c = std::cos(aHeading);
     const auto s = std::sin(aHeading);

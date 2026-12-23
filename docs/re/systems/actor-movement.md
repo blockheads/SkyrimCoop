@@ -404,7 +404,7 @@ rests lower: body readouts put a player's feet 0.4 above a layer-30 floor ray an
 copy stood 0.53 under the guest on WarehouseTraps' gas plate, too little for a step up. What reads its place saw it
 there: an explosion placed at its feet went under the plate (`docs/design/traps.md`).
 
-So `StepHeight` gives a stepped copy on its owner's place (within half a unit across, 4 units up or down) its owner's
+So `StandingHeight` gives a stepped copy on its owner's place (within half a unit across, 4 units up or down) its owner's
 height. The capsule is not warped. Walking counts: the step lands 0.04 short. Left out: a copy its capsule's collision
 holds off its owner's place (furniture, an NPC) or a ledge apart, whose own height is the true one until it catches up.
 

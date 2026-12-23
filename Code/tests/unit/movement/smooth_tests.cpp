@@ -44,32 +44,29 @@ TEST_CASE("A small gap matters when the walking path is advancing past the copy"
           "[copy-clock][slow-walk][req:general/close-enough:R2]")
 {
     const Location origin{SubjectId{1}, 0, 0, 5};
-    const auto stopped = NextStride({}, origin, origin);
-    REQUIRE(stopped.still);
+    CHECK_FALSE(OwnersAdvance(origin, origin, origin));
     auto step = origin;
     step.x = .15f;
     step.y = .20f;
-    const auto walking = NextStride(stopped, origin, step);
-    CHECK_FALSE(walking.still);
-    CHECK(walking.goal == step);
-    CHECK(CopyTranslation(step.x, step.y, 0, 0, walking.shortStep) == LocalStep{step.x, step.y, 0});
+    const auto walking = OwnersAdvance(origin, origin, step);
+    REQUIRE(walking);
+    const auto move = CopyTranslation(step.x, step.y, 0, 0, walking);
+    CHECK(move.x == Approx(step.x));
+    CHECK(move.y == Approx(step.y));
 
     auto shortOfGoal = step;
     shortOfGoal.y -= .04f;
-    CHECK(NextStride(walking, shortOfGoal, step).still);
+    CHECK_FALSE(OwnersAdvance(step, shortOfGoal, step));
     auto ahead = step;
     ahead.y += .04f;
-    CHECK(NextStride(stopped, ahead, step).still);
+    CHECK_FALSE(OwnersAdvance(origin, ahead, step));
     auto turn = origin;
     turn.yaw = 1.f;
     turn.z += .2f;
-    CHECK(NextStride(stopped, origin, turn).still);
-    auto other = stopped;
-    other.goal.cell = SubjectId{2};
-    CHECK(NextStride(other, origin, step).still);
+    CHECK_FALSE(OwnersAdvance(origin, origin, turn));
 }
 
-TEST_CASE("A copy keeps its owner's pace through a turn when its body is shown a physics step late",
+TEST_CASE("A copy keeps its owner's pace through a turn and settles where it stops, shown a physics step late",
           "[copy-clock][strafe][req:general/close-enough:R2]")
 {
     const auto lead = GENERATE(0.f, .5f, 1.f); // the share of a step shown only in the next frame
@@ -77,42 +74,45 @@ TEST_CASE("A copy keeps its owner's pace through a turn when its body is shown a
     constexpr float pace = 6.f;
     Location owner{SubjectId{1}, 0, 0, 5};
     Location shown = owner;
-    auto stride = NextStride({}, shown, owner);
     float pending{};
-    for (int frame = 0; frame < 90; ++frame)
+    const auto follow = [&](float aStep)
     {
-        const float step = frame / 30 % 2 ? -pace : pace;
-        owner.x += step;
-        stride = NextStride(stride, shown, owner);
-        const auto move = CopyTranslation(owner.x - shown.x, 0, 0, 0, stride.shortStep, stride.advance).x;
+        const auto last = owner;
+        owner.x += aStep;
+        const auto move = CopyTranslation(owner.x - shown.x, 0, 0, 0, OwnersAdvance(last, shown, owner)).x;
         const float moved = move * (1 - lead) + pending;
         pending = move * lead;
         shown.x += moved;
+        return moved;
+    };
+    for (int frame = 0; frame < 90; ++frame)
+    {
+        const float step = frame / 30 % 2 ? -pace : pace;
+        const float moved = follow(step);
         if (frame % 30 >= 6)
             CHECK(moved == Approx(step).epsilon(.35));
         CHECK(std::abs(moved) < pace * 1.5f);
     }
     CHECK(shown.x == Approx(owner.x).margin(pace));
-    for (int frame = 0; frame < 20; ++frame)
-    {
-        stride = NextStride(stride, shown, owner);
-        shown.x += CopyTranslation(owner.x - shown.x, 0, 0, 0, stride.shortStep, stride.advance).x;
-    }
+    for (int frame = 0; frame < 10; ++frame)
+        follow(0);
+    for (int frame = 0; frame < 10; ++frame)
+        CHECK(follow(0) == 0);
     CHECK(shown.x == Approx(owner.x).margin(.5));
-    CHECK(stride.still);
 }
 
-TEST_CASE("A copy's stride counts from the last goal only on the same walk", "[copy-clock][strafe][req:general/close-enough:R2]")
+TEST_CASE("An owner's advance counts from the last goal only on the same walk", "[copy-clock][strafe][req:general/close-enough:R2]")
 {
     const Location origin{SubjectId{1}, 0, 0, 5};
     auto next = origin;
     next.x = 8;
-    CHECK(NextStride({origin}, origin, next).advance == LocalStep{8, 0, 0});
+    CHECK(OwnersAdvance(origin, origin, next) == LocalStep{8, 0, 0});
+    CHECK(OwnersAdvance(next, origin, next) == LocalStep{});
     next.x = 65;
-    CHECK_FALSE(NextStride({origin}, origin, next).advance);
+    CHECK_FALSE(OwnersAdvance(origin, origin, next));
     next = {SubjectId{2}, 8, 0, 5};
-    CHECK_FALSE(NextStride({origin}, next, next).advance);
-    CHECK_FALSE(NextStride({origin}, origin, next).advance);
+    CHECK_FALSE(OwnersAdvance(origin, next, next));
+    CHECK_FALSE(OwnersAdvance(origin, origin, next));
 }
 
 TEST_CASE("A fast display pays back fractional clock steps after jitter and stays current for an hour",

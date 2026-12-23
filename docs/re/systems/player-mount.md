@@ -436,7 +436,7 @@ through 43691 and 19790 **before** it reads the landing flag for fall damage.
 and clears that flag (0x80). With false it can update the reference and local
 node without touching the controller.
 
-[StepHeight](../../../Code/sync/movement/rules/Motion.cpp) keeps the rendered
+[RideHeight](../../../Code/sync/movement/rules/Motion.cpp) keeps the rendered
 horse at the driver's grounded height when a local step climbs more than 64
 units above the target within 64 units horizontally. An error that large
 already calls for placement. The [movement adapter](../../../Code/adapters/Actors/Movement.cpp)

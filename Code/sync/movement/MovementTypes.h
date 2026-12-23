@@ -48,8 +48,9 @@ struct LocalStep
 };
 // A walking copy goes aAdvance with its owner and closes its gap over a few frames. Skyrim shows a body up to a physics
 // step behind its capsule, so a step across the whole gap asks for part of it twice and overshoots.
-[[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep = false,
-                                        const std::optional<LocalStep>& aAdvance = {});
+[[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading,
+                                        const std::optional<LocalStep>& aAdvance);
+inline constexpr float kShortStep = .5f;      // a gap or a frame's walk this small is a standing body's
 inline constexpr float kPlaceDistance = 64.f; // a copy this far off its goal is placed there
 
 // Skyrim fitting a standing actor's feet to the ground (43690): its height goes part of the way each frame.
@@ -84,7 +85,6 @@ struct Controller
 enum class DriveKind : uint8_t
 {
     Walk,
-    ShortStep,
     Slide, // an attacker's copy on the way to its pair's mark
     Ride,
     StoppedRide

@@ -1,5 +1,4 @@
-"""Why a copy was shown late: a load, a stopped host, Skyrim's file line, or plainly late."""
-LOAD_WINDOW_MS = 5000  # a copy whose owner's first place has not come yet, this soon after a load, is the load's
+"""Why a copy was shown late: a stopped host, Skyrim's file line, or plainly late."""
 STOPPED_REPORT_MS = 500  # a stopped host's pose follows its restart by about 300 ms
 DEADLINE_MS = 1000  # HoldFirstFrame
 LINE_SLACK = 2  # updates around the ask and the finish in which Skyrim's file line may serve nobody
@@ -37,25 +36,21 @@ def describe_waits(reveals, waits):
     return lines
 
 
-def late_reveals(who, reveals, loads, *, host_stop=None, waits=()):
-    """What a game's late copies say: notes on those late at a load, a deliberate host stop
-    or in the file line, and the copies that are plainly late."""
-    notes, after_load, in_line, late = [], [], [], []
+def late_reveals(who, reveals, *, host_stop=None, waits=()):
+    """What a game's late copies say: notes on those late at a deliberate host stop or in the file line, and the copies
+    that are plainly late."""
+    notes, in_line, late = [], [], []
     for row in reveals:
         when, copy, reason = row["ms"], f"{row['copy']:08X}", row["reason"]
         if (host_stop and copy == host_stop[2] and reason in ("pose", "position")
                 and host_stop[0] <= when <= host_stop[1] + STOPPED_REPORT_MS):
             notes.append(f"guest showed the stopped host's copy {copy} waiting for {reason} at {when} "
                          f"({when - host_stop[1]:+d} ms from resume, stop {host_stop[0]} to {host_stop[1]})")
-        elif reason == "position" and any(0 <= when - load <= LOAD_WINDOW_MS for load in loads):
-            after_load.append(copy)
         elif (waited := in_the_file_line(row, waits)) is not None:
             in_line.append(f"{copy} {waited} ms")
         else:
             late.append(f"{copy} after {reason}")
-    for copies, text in ((after_load, f"{who} showed {len(after_load)} copies after a load before their place came: "),
-                         (in_line, f"{who} had {len(in_line)} late copies ready within a second of their own time, after "
-                                   "waiting in Skyrim's file line: ")):
-        if copies:
-            notes.append(text + ", ".join(copies))
+    if in_line:
+        notes.append(f"{who} had {len(in_line)} late copies ready within a second of their own time, after waiting in "
+                     "Skyrim's file line: " + ", ".join(in_line))
     return notes, late

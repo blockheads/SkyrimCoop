@@ -116,14 +116,14 @@ TEST_CASE("The controller takes the displacement in its own frame and ignores su
           "[physics][copy-step][req:features/movement:R2]")
 {
     constexpr float right = std::numbers::pi_v<float> / 2;
-    CHECK(CopyTranslation(0.04f, 0, 0, 0) == LocalStep{});
-    CHECK(CopyTranslation(0, 0.3f, -0.3f, 1) == LocalStep{});
-    CHECK(CopyTranslation(0, 10, 0, 0) == LocalStep{0, 10, 0});
-    const auto forward = CopyTranslation(10, 0, 2, right);
+    CHECK(CopyTranslation(0.04f, 0, 0, 0, {}) == LocalStep{});
+    CHECK(CopyTranslation(0, 0.3f, -0.3f, 1, {}) == LocalStep{});
+    CHECK(CopyTranslation(0, 10, 0, 0, {}) == LocalStep{0, 10, 0});
+    const auto forward = CopyTranslation(10, 0, 2, right, {});
     CHECK(forward.x == Approx(0).margin(0.0001));
     CHECK(forward.y == Approx(10));
     CHECK(forward.z == 2);
-    CHECK(CopyTranslation(0, 10, 0, right).x == Approx(-10));
+    CHECK(CopyTranslation(0, 10, 0, right, {}).x == Approx(-10));
 }
 
 TEST_CASE("A standing copy joins the path on the short turn after a fall",

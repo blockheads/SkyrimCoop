@@ -467,8 +467,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         const float dx = goal.x - at.x;
         const float dy = goal.y - at.y;
         const float dz = goal.z - at.z;
-        const auto local = CopyTranslation(dx, dy, dz, apActor->rotation.z, body.goal->kind == DriveKind::ShortStep,
-                                           body.goal->advance);
+        const auto local = CopyTranslation(dx, dy, dz, apActor->rotation.z, body.goal->advance);
         apActor->Move(aDelta, NiPoint3(glm::vec3(local.x, local.y, local.z)));
         return true;
     }

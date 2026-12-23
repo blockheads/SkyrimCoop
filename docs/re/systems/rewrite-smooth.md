@@ -69,7 +69,7 @@ covers a normal 50 ms interval. A genuinely late packet from either tier can set
 frame maximum for three seconds. The maximum delay target is 400 ms. A handover installs the
 new writer and last authoritative pose immediately. When the receiver has already displayed
 the inherited position for over 100 ms, it closes the gap over the next strides,
-15% a frame. A disconnect still places the final accepted pose.
+15% a frame, 25% once its owner stands. A disconnect still places the final accepted pose.
 
 For a central guest-in-Whiterun check, take two host `population` samples while the guest stands
 in the market. Divide the differences in `sent_motion.samples` and `sent_motion.bytes` by the

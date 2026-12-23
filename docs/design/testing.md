@@ -184,7 +184,8 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
 - The [runner](../../scripts/coop_harness/runner.py) checks `unverified_callers` and
   the copies shown late, `copy_waits.late`, on both games. A nonzero counter or a late copy fails the run. A
   missing one makes it inconclusive. Both outcomes exit nonzero.
-  A late pose is noted instead when the copy waited for its turn in Skyrim's file line, which starts at most one load per
+  A copy whose owner stands in a place this game has not loaded stays hidden and is never late.
+  A late copy of a host the scenario stopped is noted instead. So is a late pose when the copy waited for its turn in Skyrim's file line, which starts at most one load per
   update ([engine note](../re/systems/animation-file-loads.md)). `clip_waits` gives each copy's ask and finish, and
   when it was ready: it had played all that was due and one graph job held the rest. The copy's last wait is taken off,
   and the rest must fit in one second from being in place to ready. A copy that never asked, was never ready, asked late

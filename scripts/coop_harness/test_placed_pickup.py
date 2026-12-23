@@ -69,7 +69,7 @@ class PlacedPickup(unittest.TestCase):
                     ctx.check_copy_waits({"": fine, "client": fine, name: dict(fine, **wrong)}, [])
         ctx.check_copy_waits({"": fine, "client": fine}, notes := [])
         self.assertEqual(notes, [])
-        # The loads of both games count; only the guest can show a stopped host.
+        # Only the guest can show a stopped host.
         ctx.game_stalled = Mock(return_value=contextlib.nullcontext())
         ctx.player_copy = Mock(return_value=0xFF000BAB)
         with patch("coop_harness.actions.routes.time.time_ns", side_effect=[10_000_000_000, 12_000_000_000]), \
@@ -78,9 +78,9 @@ class PlacedPickup(unittest.TestCase):
         ctx.game_stalled.assert_called_once_with("host")
         ctx.player_copy.assert_called_once_with("guest")
         stopped = reveal(11_000, 0xFF000BAB, "pose")
-        waits = dict(late=[stopped, reveal(21_500, 0xFF000DDA, "position")])
-        ctx.check_copy_waits({"": dict(fine, copy_waits=dict(late=[], loads=[20_000])), "client": dict(fine, copy_waits=waits)}, notes)
-        self.assertRegex(" | ".join(notes), "stopped host's copy FF000BAB .*-1000 ms from resume.* | .*after a load.*FF000DDA")
+        waits = dict(late=[stopped])
+        ctx.check_copy_waits({"": dict(fine, copy_waits=dict(late=[])), "client": dict(fine, copy_waits=waits)}, notes)
+        self.assertRegex(" | ".join(notes), "stopped host's copy FF000BAB .*-1000 ms from resume")
         with self.assertRaisesRegex(TestFailure, "host revealed 1 late.*FF000BAB after pose"):
             ctx.check_copy_waits({"": dict(fine, copy_waits=dict(late=[stopped])), "client": fine}, [])
 

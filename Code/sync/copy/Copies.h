@@ -71,8 +71,9 @@ class Copies
         return m_teammates;
     }
     void Update(GameLoop, uint64_t aNow);
+    // aElsewhere: the owner reports from a place this game has not loaded.
     void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired,
-                       std::span<const ActorLife> aCasters = {});
+                       std::span<const ActorLife> aCasters, const std::function<bool(const ActorLife&)>& aElsewhere);
     void Publish(GameLoop);
     [[nodiscard]] bool WaitingToShow(GameLoop) const
     {
@@ -91,10 +92,9 @@ class Copies
     {
         return m_late;
     }
-    // aElsewhere: the owner reports from a place this game has not loaded.
     void Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
                 const std::function<bool(const ActorKey&)>& aPositioned,
-                const std::function<bool(const ActorKey&)>& aElsewhere);
+                const std::function<bool(const ActorLife&)>& aElsewhere);
 
   private:
     void Discover(const Looks& aLooks, const SeatId& aId);

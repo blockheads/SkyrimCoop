@@ -73,9 +73,8 @@ std::map<std::string, uint64_t> s_bytes;
 CopyProgress s_motion;
 uint64_t s_objectStates{};
 QuestSnapshot s_journal;
-// Keep evidence after a scenario reloads, changes worlds or leaves the session. Times are the wall clock both games share.
+// Kept after a reload, a world change or a leave. Times are the wall clock both games share.
 nlohmann::json s_late = nlohmann::json::array();
-nlohmann::json s_loads = nlohmann::json::array();
 size_t s_seenLate{};
 WorldId s_waitWorld{};
 
@@ -91,17 +90,8 @@ void ObserveWaits()
     const auto now = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
     auto* game = s_local->Playing();
     const auto world = game ? game->World() : WorldId{};
-    if (world != s_waitWorld)
-    {
+    if (std::exchange(s_waitWorld, world) != world)
         s_seenLate = 0;
-        if (world != WorldId{})
-            s_loads.push_back(now);
-    }
-    // The world has its name before its save is read. The load ends when this game is in it.
-    const auto& saves = Runtime::Saves();
-    if (!s_loads.empty() && (saves.Transferring() || saves.ChangingWorld()))
-        s_loads.back() = now;
-    s_waitWorld = world;
     const auto late = game ? game->Actors().Late() : std::span<const LateReveal>{};
     for (const auto& row : late.subspan(std::min(s_seenLate, late.size())))
         s_late.push_back({{"ms", now},
@@ -586,8 +576,7 @@ nlohmann::json CopyWaitReport()
     return {{"count", waits.count},
             {"oldest_ms", waits.oldestMs},
             {"draw_corrections", waits.drawCorrections},
-            {"late", s_late},
-            {"loads", s_loads}};
+            {"late", s_late}};
 }
 
 CopyProgress SentMotion()
