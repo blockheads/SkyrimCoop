@@ -162,7 +162,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
-    void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
+    void Place(const ActorKey& aKey, const Location& aPlace, PlaceCall aCall, bool aArrival) override;
     [[nodiscard]] bool Holds(SubjectId aCell) const override;
     [[nodiscard]] bool Borders(SubjectId aFrom, SubjectId aTo) const override;
     void SetDriveTargets(std::span<const DriveTarget> aTargets) override;

@@ -56,7 +56,7 @@ bool FakePlayback::PlaceFallen(const FallenActor& aActor, const Location& aPlace
     return true;
 }
 
-void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArrival)
+void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, PlaceCall aCall, bool aArrival)
 {
     if (!unloaded.contains(aPlace.cell) && Live(aKey))
     {
@@ -76,6 +76,8 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
         const bool grounded = it == positions.end() || it->second.grounded;
         positions[aKey.body.actor] = aPlace;
         positions[aKey.body.actor].grounded = grounded;
+        if (aCall == PlaceCall::MoveTo && onMoveTo)
+            onMoveTo(aKey.body.actor);
         if (aArrival && onLanding)
             onLanding(aKey);
     }

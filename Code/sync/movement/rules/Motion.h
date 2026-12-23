@@ -38,6 +38,7 @@ namespace Coop
 [[nodiscard]] bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending);
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
 // aBorder: the two cells are outdoor neighbours here (MovementPort::Borders).
+[[nodiscard]] PlaceCall CallFor(const Location& aFrom, const Location& aTo, bool aBorder);
 [[nodiscard]] bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder = false);
 // A fallen copy stands where it lay. The walk before its fall ended somewhere else.
 [[nodiscard]] std::optional<MotionState> StandUp(const MotionState* apTrack, PlayerId aHere, const BodySample& aStanding);

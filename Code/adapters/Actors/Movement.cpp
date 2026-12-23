@@ -301,7 +301,7 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
     return true;
 }
 
-void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArrival)
+void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, PlaceCall aCall, bool aArrival)
 {
     auto* entry = Find(aKey);
     if (const auto horse = m_horses.find(aKey.body.actor); horse != m_horses.end() && horse->second.entry.key == aKey)
@@ -329,10 +329,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
         entry->placed = true;
         RefreshOverlaps(aKey.registration, &aPlace);
     }
-    // Over an outdoor border Skyrim changes the cell itself (37352), also for a copy that fell far behind while the cells
-    // loaded. MoveTo there takes a rider off its horse.
-    const bool carried = actor->GetNiNode() && Borders(PlaceKey(*actor), aPlace.cell);
-    if (actor->parentCell != cell && !carried)
+    if (actor->parentCell != cell && (aCall == PlaceCall::MoveTo || !actor->GetNiNode()))
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
         actor->MoveTo(cell, Point(aPlace));

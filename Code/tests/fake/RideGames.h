@@ -50,6 +50,7 @@ struct RiderGame
                                               .followers = &followers})
     {
         magic.player = body;
+        playback.onMoveTo = [this](SubjectId aMoved) { native.Unhorse(aMoved); };
         if (aStart)
         {
             travel.Stand(*aStart);

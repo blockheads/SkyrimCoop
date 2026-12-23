@@ -82,6 +82,13 @@ struct Controller
     bool seated{}; // In furniture or on a horse, by its own sit state.
 };
 
+// Over an outdoor border Skyrim changes the cell of a body set across it (37352). MoveTo takes a rider off its horse.
+enum class PlaceCall : uint8_t
+{
+    SetPosition,
+    MoveTo
+};
+
 enum class DriveKind : uint8_t
 {
     Walk,

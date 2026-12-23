@@ -70,6 +70,8 @@ struct FakeMounts final : MountPort
     [[nodiscard]] std::vector<Interaction> Links(WorldId aWorld) const override;
     void Retire(WorldId aWorld) override;
     [[nodiscard]] Interaction Remove(SubjectId aRider);
+    void Unhorse(SubjectId aMoved); // whoever rides the moved horse, or the moved rider
+    std::vector<Interaction> unhorsed;
 
   private:
     [[nodiscard]] bool Meets(ActorLife aRider, ActorLife aHorse, Location aPlace, uint32_t aLayer);

@@ -232,6 +232,33 @@ TEST_CASE_METHOD(RideGames, "A board failure after attachment retires only the m
     CHECK(std::holds_alternative<Free>(home.HorseAt().state));
 }
 
+TEST_CASE_METHOD(RideGames, "A horse left behind at an outdoor border is brought over it with its rider",
+                 "[mounts][movement][req:features/mounts:R1][req:general/same-on-every-game:R4]")
+{
+    constexpr SubjectId kWest{(1ull << 32) | 5}, kEast{(1ull << 32) | 6};
+    Drive(benGame);
+    auto sample = benGame.game.Movement().Current(bay.actor)->latest;
+    sample.place.cell = kWest;
+    sample.place.x = 4096 - kPlaceDistance;
+    sample.tick = 940;
+    benGame.game.Movement().Change({MotionChange::Teleport, sample});
+    Frame(4);
+    REQUIRE(home.playback.positions.at(bay.actor).cell == kWest);
+    benGame.Pose(960);
+    Frame(4);
+    REQUIRE(home.native.links.contains(second.actor));
+    sample = benGame.game.Movement().Current(bay.actor)->latest;
+    home.native.unhorsed.clear();
+    // The host's game stood still while the next cells loaded.
+    sample.place.cell = kEast;
+    sample.place.x += 8 * kPlaceDistance;
+    sample.tick = now;
+    benGame.game.Movement().Report({sample, {}});
+    Frame(4);
+    CHECK(home.playback.positions.at(bay.actor).cell == kEast);
+    CHECK(home.native.unhorsed.empty());
+}
+
 TEST_CASE_METHOD(RideGames, "Only the driver's writer moves the horse across a border and returns its final rest",
                  "[mounts][ride-end][hand-back][req:features/mounts:R1][req:general/same-on-every-game:R4]")
 {

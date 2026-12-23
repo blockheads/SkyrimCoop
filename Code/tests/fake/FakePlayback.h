@@ -92,6 +92,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     // SetPosition on a ragdolled actor moves its bodies and bones as far (ragdoll-lies-as-host, 23 get-ups).
     std::map<SubjectId, float> carried;
     std::function<void(const ActorKey&)> onLanding;
+    std::function<void(SubjectId)> onMoveTo;
     // 37618: an actor MoveTo'd into another cell enters high process in the main loop after the plugin's frame hook,
     // `highDelay` frames later when its attach is queued, and is fitted clear of the player: within `fitClear` units
     // of it, it moves that far along x. Unset, it is there at once with its controller.
@@ -236,7 +237,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
 
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
-    void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
+    void Place(const ActorKey& aKey, const Location& aPlace, PlaceCall aCall, bool aArrival) override;
     [[nodiscard]] bool Holds(SubjectId aCell) const override
     {
         return !unloaded.contains(aCell);

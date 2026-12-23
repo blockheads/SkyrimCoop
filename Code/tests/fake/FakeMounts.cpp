@@ -204,6 +204,14 @@ Interaction FakeMounts::Remove(SubjectId aRider)
     return link;
 }
 
+void FakeMounts::Unhorse(SubjectId aMoved)
+{
+    const auto link = std::ranges::find_if(
+        links, [&](const auto& aLink) { return aLink.first == aMoved || aLink.second.horse.actor == aMoved; });
+    if (link != links.end())
+        unhorsed.push_back(Remove(link->first));
+}
+
 void FakeMounts::EndPair(const Interaction& aLink)
 {
     if (links.contains(aLink.rider.actor) && links.at(aLink.rider.actor) == aLink)
