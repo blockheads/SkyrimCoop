@@ -412,10 +412,7 @@ TEST_CASE_METHOD(Reveal, "One long frame of a load takes at most 100 ms of a cop
     REQUIRE(guest.Actors().Late().size() == 1);
     const auto& late = guest.Actors().Late().front();
     CHECK(late.copy == *guest.Actors().Status()->actors.at(guard.actor).binding);
-    CHECK(late.kind == CopyKind::Created);
     CHECK(late.reason == "position");
-    CHECK(late.hidden);
-    CHECK(late.lastAge == 1896);
     CHECK(late.age == 1900);
 }
 

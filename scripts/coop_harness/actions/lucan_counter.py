@@ -98,8 +98,8 @@ class Lucan:
 
     @contextmanager
     def watched_from_the_front(self):
-        """Both players face him across the counter. Both screens are filmed."""
-        with self.filmed("npc-counter", self.forms(), video=True):
+        """Both players face him across the counter. Both games are traced."""
+        with self.filmed("npc-counter", self.forms()):
             yaw = until(self.ctx, "Lucan's current heading", self.heading, counter.readable_heading, 10, setup=True)
             heading = math.degrees(yaw) % 360
             self.ctx.place_before("", LUCAN, 170, bearing=heading)
@@ -135,8 +135,8 @@ class Lucan:
         return {"": {LUCAN: "Lucan"}, "client": {self.copy: "Lucan"}}
 
     @contextmanager
-    def filmed(self, name, actors, **options):
-        with AnimTrace(self.ctx, name, actors, **options) as self.film:
+    def filmed(self, name, actors):
+        with AnimTrace(self.ctx, name, actors) as self.film:
             yield
 
     def entries(self):

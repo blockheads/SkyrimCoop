@@ -199,7 +199,7 @@ struct FakeCopies final : CopyPort
 
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
-    [[nodiscard]] std::optional<bool> Reveal(const PlaybackActor& aActor, std::string_view aLacks) override;
+    [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aLacks) override;
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;

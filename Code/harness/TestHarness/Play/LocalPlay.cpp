@@ -1,4 +1,3 @@
-#include <Forms/TESObjectCELL.h>
 #include <Messages/WorldMessages.h>
 #include <TestHarness/Play/Arrivals.h>
 #include <TestHarness/Play/BaselineFixture.h>
@@ -10,9 +9,7 @@
 #include <Play/Reports.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
-#include <PlayerCharacter.h>
 #include <PluginOwner.h>
-#include <RTTI.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/Exchanges.h>
 #include <TestHarness/Play/LocalPlay.h>
@@ -78,12 +75,6 @@ nlohmann::json s_late = nlohmann::json::array();
 size_t s_seenLate{};
 WorldId s_waitWorld{};
 
-nlohmann::json CellOf(const TESObjectREFR* apRef)
-{
-    const auto* cell = apRef ? apRef->parentCell : nullptr;
-    return cell ? nlohmann::json{{"id", cell->formID}, {"interior", cell->IsInterior()}} : nlohmann::json(nullptr);
-}
-
 void ObserveWaits()
 {
     using namespace std::chrono;
@@ -96,13 +87,8 @@ void ObserveWaits()
     for (const auto& row : late.subspan(std::min(s_seenLate, late.size())))
         s_late.push_back({{"ms", now},
                           {"copy", row.copy.form},
-                          {"player", row.kind == CopyKind::Player},
                           {"reason", row.reason},
-                          {"age", row.age},
-                          {"last_age", row.lastAge},
-                          {"hidden", row.hidden},
-                          {"cell", CellOf(Cast<TESObjectREFR>(TESForm::GetById(row.copy.form)))},
-                          {"player_cell", CellOf(PlayerCharacter::Get())}});
+                          {"age", row.age}});
     s_seenLate = late.size();
 }
 
