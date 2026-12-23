@@ -483,6 +483,7 @@ class PartyFights(unittest.TestCase):
         game.rpc.return_value = dict(ok=True, candidates=[dict(actor=0x14), dict(actor=71)])
         game.read_status.return_value = dict(world={str(foes.ORGNAR): dict(ai=dict(combat_target=71))},
                                              game=dict(death=dict(down=False)))
+        ctx.host_world.return_value = dict(ai=dict(combat_target=0x14))
         with patch.object(foes, "wait_down"), self.assertRaisesRegex(Failure, "host still down"):
             host_dies_guest_still_fought.run(ctx)
         self.assertIn(call("host", f"{foes.ORGNAR:X}.stopcombat"), ctx.console_on.call_args_list)
@@ -490,6 +491,36 @@ class PartyFights(unittest.TestCase):
             self.assertEqual([c for c in ctx.god_mode.call_args_list if c.args[0] == who][-1], call(who, False))
         ctx.unstage.assert_called_once_with()
         ctx.scene.assert_called_with(at="coc QASmoke", pin=False)
+
+    def test_both_players_hit_orgnar_before_the_host_dies(self):
+        ctx = context()
+        ctx.client_on_host.return_value = 71
+        order = []
+        ctx.fight.side_effect = lambda game, npc, swings, **_: order.append((game, swings))
+        ctx.console_on.side_effect = lambda game, line: order.append(line) if line == "player.kill" else None
+        ctx.game.return_value.rpc.return_value = dict(ok=True, candidates=[dict(actor=0x14), dict(actor=71)])
+        ctx.host_world.return_value = dict(ai=dict(combat_target=0x14))
+        with patch.object(foes, "wait_down"), patch.object(host_dies_guest_still_fought, "expect_guest_fights_on"):
+            host_dies_guest_still_fought.run(ctx)
+        self.assertEqual(order, [("client", 1), ("", 3), "player.kill"])
+
+        # Struck, but no longer after the host: its death would turn nobody.
+        ctx.host_world.return_value = dict(ai=dict(combat_target=71))
+        with self.assertRaisesRegex(Failure, "host target"):
+            foes.both_strike_back(foes.Foe(ctx, 11, 11))
+
+    def test_a_lost_fight_says_when_the_npc_last_fought_the_guest(self):
+        def host(target, down=True):
+            return dict(world={"11": dict(ai=dict(combat_target=target))}, game=dict(death=dict(down=down)))
+
+        ctx = context(3)
+        ctx.client_on_host.return_value = 71
+        ctx.game.return_value.read_status.side_effect = [host(71), host(0), host(0, down=False)]
+        with patch.object(foes, "monotonic", side_effect=[0, 1, 5, 10]), patch.object(foes, "check") as checked:
+            checked.side_effect = Failure("back")
+            with self.assertRaisesRegex(Failure, "back"):
+                foes.expect_guest_fights_on(foes.Foe(ctx, 11, 11))
+        self.assertEqual(checked.call_args.args[2]["fought_guest_until"], 1)
 
     def test_both_innkeepers_are_frozen_before_either_stops_fighting(self):
         ctx = context()

@@ -194,6 +194,7 @@ def orgnar_between_players(ctx):
             ctx.console_on(who, f"player.moveto {ORGNAR:X} {side} 0 0")
         for who in INSTANCE:
             ctx.console_on("host", f"{ORGNAR:X}.startcombat {player_on_host(ctx, who):X}")
+            ctx.equip_weapon(INSTANCE[who], 0)
         yield orgnar
     finally:
         with cleanup(ctx):
@@ -219,6 +220,13 @@ def expect_fights_both(foe):
           lambda row: fights.fought(row, players), 15)
 
 
+def both_strike_back(foe):
+    """The guest's blow makes it a foe the NPC goes on with once the host is dead. The host's keep it on the host."""
+    foe.struck_by("guest", swings=1)
+    foe.struck_by("host", swings=3)
+    foe.expect_targets("host")
+
+
 def host_dies(ctx):
     ctx.god_mode("host", False)
     ctx.console_on("host", "player.kill")
@@ -229,12 +237,17 @@ def expect_guest_fights_on(foe):
     """The NPC turns to the guest. Their fight keeps the host down for longer than its ten seconds."""
     ctx = foe.ctx
     guest, start = ctx.client_on_host(), monotonic()
+    last_seen = None  # a failure tells when the NPC last fought the guest, not only that it no longer does
 
     def read():
+        nonlocal last_seen
         host = status(ctx, "")
         npc = (host.get("world") or {}).get(str(foe.npc)) or {}
         row = dict(target=(npc.get("ai") or {}).get("combat_target"), elapsed=monotonic() - start,
                    host_down=((host.get("game") or {}).get("death") or {}).get("down"))
+        if row["target"] == guest:
+            last_seen = row["elapsed"]
+        row["fought_guest_until"] = last_seen
         if row["host_down"] is False:
             check(ctx, "the host came back during the fight", row, lambda row: expected(row["host_down"], True, "host still down"))
         return row
