@@ -45,7 +45,9 @@ event source, so every sink sees it exactly as it would see a device event.
 Ours: `TestHarness::EngineCalls::SendKey` (the harness's `key` command) maps the key first, as the poll
 does: `ControlMap::MapUserEvents` (68542, `(ControlMap* 400863, InputEvent* chainHead)`; verified in IDA
 2026-10-13) with an empty `userEvent`, so menus get their own events (the map's P is
-`PlacePlayerMarker`). Then `SendEvent`. Its `mouse` command does the same with a mouse button or a
+`PlacePlayerMarker`). Then `SendEvent`. The empty one is the pooled `""`, not null: for Enter and the arrows with no
+user event, 52220 (`0x14095FF86`) compares the pointer with 12340's `""` and passes the key to the menu's movie only then
+(read; the console took no Enter from a null one, measured on 1.7.104). Its `mouse` command does the same with a mouse button or a
 `MouseMoveEvent` (vtable 236703, idCode 0xA "Cursor", deltas `mouseInputX/Y` at `+0x28/+0x2C`), which moves
 the menu cursor (`MenuCursor` 403551, `cursorPosX/Y` at `+0x4/+0x8`, window pixels).
 `TestHarness::EngineCalls::SendPlayerButton` (`Code/harness/TestHarness/EngineCalls.cpp`; the harness's `input` command, test builds only; `scripts/coop_test.py` press/release/tap).

@@ -37,7 +37,7 @@ bool MapAndSend(InputEvent& aEvent, BSFixedString& aUserEvent) noexcept
     if (!pInputDeviceManager || !pControlMap)
         return false;
 
-    aUserEvent.Release();
+    aUserEvent.Set(""); // the pooled one, as a device's event: 52220 drops an unmapped Enter or arrow without it
     ENGINE_FUNCTION(s_mapUserEvents, 68542); // ControlMap::MapUserEvents
     s_mapUserEvents.Get()(pControlMap, &aEvent);
 
