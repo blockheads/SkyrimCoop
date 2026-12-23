@@ -1456,15 +1456,14 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 | CPU and memory | the game's process (psutil / `/proc`) |
 | messages by name and way, KB/s | [message trail](../../Code/plugin/Diagnostics/MessageTrail.h) and cumulative local session bytes |
 | each hook's calls per second | the breadcrumb counters (`Breadcrumbs::Totals`) |
-| our zones: total, self, mean, max | a Tracy capture (`<game>.tracy`, `tracy-csvexport`) |
 | call stacks, engine and ours | `--stacks`: the plugin's sampler (`harness/TestHarness/Sampler.cpp`) |
 
 **Tracy** (v0.11.1, BSD-3) is built in with the xmake option `profiler`:
 - On in `scripts/xmake-msvc.sh f`; off in player packages unless `--profiler=y`.
 - It is idle until a viewer connects, listens on localhost only (`TRACY_PORT`: the host 8086, the guest 8087), and is
   started and stopped by the plugin (`sync/core/Profile.h`), so hot reload works.
-- Keep zones in the update and out of hooks. [Profile.cpp](../../Code/plugin/Diagnostics/Profile.cpp)
-  plots hook calls per frame and periodically samples the working set.
+- It marks no zones. [Profile.cpp](../../Code/plugin/Diagnostics/Profile.cpp) plots hook calls per frame and
+  periodically samples the working set, which the report's other sections show too.
 - It has no call stacks: resolving them would hold our PDB open in the game and block relinking.
 - To dig in, open a `.tracy` in Tracy's viewer (`build/third_party/tracy-0.11.1/tracy-profiler.exe` on Windows), or
   connect the viewer to a running game's port.
