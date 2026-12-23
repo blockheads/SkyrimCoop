@@ -891,7 +891,7 @@ class PartyScripts(unittest.TestCase):
 
     def test_the_wedding_scene_walks_both_players_and_lets_both_go(self):
         # Cast at stage 10, both on FF7F0 from stage 20 (+14 s), both let go at stage 30 (+63 s).
-        walk = wedding.ALTAR_WALK
+        walk = 0xFF7F0
         door, altar = ([-1356, 218, 64], [-1356, 218, 64]), ([-1469, 216, 64], [-1425, 209, 64])
         ctx = self.ceremony([(0, 0), (walk, 0), (walk, walk), (walk, walk), (0, walk), (0, 0)], [door, altar])
         flow = self.registry["wedding-walks-both-players"]
@@ -908,7 +908,7 @@ class PartyScripts(unittest.TestCase):
                                                                   [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)))
 
     def test_a_wedding_scene_that_leaves_a_player_out_fails(self):
-        walk = wedding.ALTAR_WALK
+        walk = 0xFF7F0
         door, altar = ([-1356, 218, 64], [-1356, 218, 64]), ([-1469, 216, 64], [-1425, 209, 64])
         with self.assertRaisesRegex(Failure, "scene casts the host's player"):
             self.ceremony([(0, 0)] * 4, [door, altar], scene=0)

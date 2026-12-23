@@ -1,4 +1,4 @@
-"""Lucan's counter idles as each game's film and animation stream recorded them."""
+"""Lucan's counter idles as each game's trace and animation stream recorded them."""
 from . import Missing, compare_each, findings
 from .dialogue import clip_coverage, clip_mismatches, clip_starts, skipped_clips
 from .inventory import number
@@ -9,7 +9,7 @@ def _clips(entries, game):
 
 
 def plays_clip(row, name):
-    """Each filmed game has shown a clip of that family."""
+    """Each traced game has shown a clip of that family."""
     return [f"[{game or 'host'}] never showed {name}" for game in row["games"]
             if not any(name in clip for clips in _clips(row["entries"], game) for clip in clips)]
 
@@ -46,12 +46,12 @@ def graph_retired(rows, owner):
 
 
 def watched_through(row, moment):
-    """Any reading shows a game was filmed, whether or not its clips changed."""
+    """Any reading shows a game was traced, whether or not its clips changed."""
     problems = []
     for game in row["games"]:
         end = max((entry["time"] for entry in row["entries"] if entry["game"] == game), default=0.0)
         if end < moment:
-            problems.append(f"[{game or 'host'}] film stops {moment - end:.3f}s short")
+            problems.append(f"[{game or 'host'}] trace stops {moment - end:.3f}s short")
     return problems
 
 

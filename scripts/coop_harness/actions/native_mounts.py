@@ -84,7 +84,7 @@ class Ride:
 
     @contextmanager
     def getting_on(self, who):
-        """Put the player at the saddle and film the climb, or the instant seat behind a driver."""
+        """Put the player at the saddle and trace the climb, or the instant seat behind a driver."""
         role = "passenger" if self.aboard() else "driver"
         if role == "driver":
             self.watch_from_flank(other(who), swap=who == "guest")
@@ -118,10 +118,10 @@ class Ride:
 
     @contextmanager
     def driving(self, driver):
-        """Film both riders on both screens until the horse stands. The bank compares the horse over its rocks."""
+        """Trace both riders on both games until the horse stands. The bank compares the horse over its rocks."""
         self.start = self.agreed
-        film = watch_ride(self, DRIVES[driver], driver=driver) if self.bank else self.film_riders(DRIVES[driver])
-        with film:
+        trace = watch_ride(self, DRIVES[driver], driver=driver) if self.bank else self.trace_riders(DRIVES[driver])
+        with trace:
             yield
 
     def drive(self, driver):
@@ -194,7 +194,7 @@ class Ride:
 
     def expect_stopped(self, driver):
         def still_aboard(rows):
-            # The bank's film compares height over the whole ride.
+            # The bank's trace compares height over the whole ride.
             return (self.seats(rows, driver, passenger=True, horizontal=self.bank)
                     + rides.horses_ridden(self.start, rows, LEAST_RIDE))
 
@@ -216,7 +216,7 @@ class Ride:
 
     @contextmanager
     def getting_off(self, who):
-        """Film everyone who leaves. A passenger goes with its driver."""
+        """Trace everyone who leaves. A passenger goes with its driver."""
         driver = self.agreed[who]["horse"]["steering"]
         others = [player for player in self.aboard() if player != who]
         self.leaving = (who, *others) if driver else (who,)
@@ -344,7 +344,7 @@ class Ride:
         return rows
 
     @contextmanager
-    def film_riders(self, section):
+    def trace_riders(self, section):
         ctx = self.ctx
         forms = {who: [0x14, row["riders"][PLAYERS[other(who)]]["form"]] for who, row in self.agreed.items()}
         capture = RideCapture(ctx)

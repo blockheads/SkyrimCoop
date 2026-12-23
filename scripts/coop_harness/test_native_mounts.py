@@ -484,7 +484,7 @@ class Stable:
                              watch_ride=self.film, connect=DEFAULT, place_horse=DEFAULT,
                              shared_horse=Mock(return_value=7), monotonic=lambda: next(tick) * 0.2),
               patch.object(mounts.population, "fresh") as self.fresh,
-              patch.object(mounts.Ride, "film_riders", lambda ride, section: self.film(ride, section)),
+              patch.object(mounts.Ride, "trace_riders", lambda ride, section: self.film(ride, section)),
               patch.object(mounts.Ride, "expect_strides") as self.strides):
             yield
 

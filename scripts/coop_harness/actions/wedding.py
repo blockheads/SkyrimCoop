@@ -19,7 +19,6 @@ LOVER = 4  # the highest relationship rank
 LIVE_AT_HERS, COOK_FOR_ME = 0xC57DF, 0xC6446
 TEMPLE = "RiftenTempleofMara"
 EVERYONE_INSIDE = 10  # set by the quest's own timer on the day: its fragment starts the ceremony's scene (74791)
-ALTAR_WALK = 0xFF7F0  # MarriageWeddingPlayerTraveltoAltarPackage, the scene's package for its player
 I_DO = 0x75C9D  # the vow the priest asks for in his forced conversation
 WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple
 # Where both players enter; a coc can land at the altar instead.
@@ -54,7 +53,7 @@ def wedding_day(ctx):
 @contextmanager
 def ceremony_at_the_temple(ctx):
     """The wedding announced with the party standing in the Temple of Mara. Of every scene in the game's data only
-    this one and the cart ride give the player a package (the walk to the altar, FF7F0)."""
+    this one and the cart ride give the player a package (MarriageWeddingPlayerTraveltoAltarPackage, FF7F0)."""
     population.fresh(ctx, TEMPLE)
     pickup.connect(ctx)
     population.census(ctx, "both players stand in the temple", lambda h, g: players(h, g, 1, 2), timeout=20, setup=True)

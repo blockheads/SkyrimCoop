@@ -33,7 +33,7 @@ def lucans_shop(ctx):
 class Lucan:
     def __init__(self, ctx):
         self.ctx = ctx
-        self.owner = self.copy = self.visit = self.film = None
+        self.owner = self.copy = self.visit = self.trace = None
         self.guest_away = False
         self.crossings = ()
 
@@ -73,12 +73,12 @@ class Lucan:
     # What each game shows
 
     def expect_at_counter_on_both_games(self):
-        with self.filmed("counter-before", self.forms()):
+        with self.traced("counter-before", self.forms()):
             until(self.ctx, "both games show Lucan at his counter", self.entries,
                   lambda rows: counter.plays_clip(rows, COUNTER_IDLES), 60)
 
     def expect_arms_crossed_while_alone(self):
-        with self.filmed("counter-alone", {"": {LUCAN: "Lucan"}}):
+        with self.traced("counter-alone", {"": {LUCAN: "Lucan"}}):
             until(self.ctx, "Lucan has his arms crossed while the guest is away", self.entries,
                   lambda rows: counter.latest_clips(rows, [ARMS_CROSSED]), 120)
         rows = self.graphs("host")
@@ -99,7 +99,7 @@ class Lucan:
     @contextmanager
     def watched_from_the_front(self):
         """Both players face him across the counter. Both games are traced."""
-        with self.filmed("npc-counter", self.forms()):
+        with self.traced("npc-counter", self.forms()):
             yaw = until(self.ctx, "Lucan's current heading", self.heading, counter.readable_heading, 10, setup=True)
             heading = math.degrees(yaw) % 360
             self.ctx.place_before("", LUCAN, 170, bearing=heading)
@@ -117,11 +117,11 @@ class Lucan:
     def expect_same_clips_between_crossings(self):
         """Every clip either game started, from the first crossing to a copy's delay past the second."""
         since, through = self.crossings[0], self.crossings[1] + rules.CLIP_DELAY + 0.1
-        until(self.ctx, "both films cover the second crossing", self.entries,
+        until(self.ctx, "both traces cover the second crossing", self.entries,
               lambda rows: counter.watched_through(rows, through), rules.CLIP_DELAY * 5, setup=True)
-        row = dict(since=since, through=through, film=str(self.film.dir / "trace.json"))
+        row = dict(since=since, through=through, trace=str(self.trace.dir / "trace.json"))
         try:
-            problems = counter.same_clips(self.film.entries, self.film.actors, since)
+            problems = counter.same_clips(self.trace.entries, self.trace.actors, since)
         except Missing as error:
             sample(self.ctx, "Lucan's clips", row, gap=str(error))
             raise Inconclusive(f"Lucan's clips: {error}") from error
@@ -135,13 +135,13 @@ class Lucan:
         return {"": {LUCAN: "Lucan"}, "client": {self.copy: "Lucan"}}
 
     @contextmanager
-    def filmed(self, name, actors):
-        with AnimTrace(self.ctx, name, actors) as self.film:
+    def traced(self, name, actors):
+        with AnimTrace(self.ctx, name, actors) as self.trace:
             yield
 
     def entries(self):
-        self.film.take()
-        return dict(games=list(self.film.actors), entries=self.film.entries)
+        self.trace.take()
+        return dict(games=list(self.trace.actors), entries=self.trace.entries)
 
     def heading(self):
         return next((e.get("yaw") for e in reversed(self.entries()["entries"]) if e["game"] == "" and e["kind"] == "pos"), None)

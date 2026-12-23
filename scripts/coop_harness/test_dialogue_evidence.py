@@ -628,11 +628,11 @@ class PlayerEffects(unittest.TestCase):
         ctx = Mock(wait_for=polls(1), failure=Failure)
         lucan = lucan_counter.Lucan(ctx)
         lucan.crossings = (0, 1)
-        lucan.film = Mock(dir=Path("counter"), actors={"": {71: "Lucan"}, "client": {72: "Lucan"}},
+        lucan.trace = Mock(dir=Path("counter"), actors={"": {71: "Lucan"}, "client": {72: "Lucan"}},
                           entries=[dict(kind="pos", game=game, who="Lucan", time=5) for game in ("", "client")])
         with self.assertRaisesRegex(Inconclusive, "host.*client"):
             lucan.expect_same_clips_between_crossings()
-        lucan.film.entries.append(dict(kind="clips", game="", who="Lucan", time=1, clips=["B"],
+        lucan.trace.entries.append(dict(kind="clips", game="", who="Lucan", time=1, clips=["B"],
                                        detail={"B": dict(loaded=False, at_end=True, local_time=0, duration=0)}))
         with self.assertRaisesRegex(Failure, "missing clip file") as failure:
             lucan.expect_same_clips_between_crossings()
