@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <sync/core/Lookup.h>
 
 namespace Coop::Native
 {
@@ -291,8 +290,8 @@ void Simulation::ReadStranded(BodyScene& aScene)
         return;
     std::lock_guard guard(m_stranded.lock);
     std::erase_if(m_stranded.items, [&](const auto& aRow) {
-        const auto* row = Find(done, aRow.first);
-        return row && *row == aRow.second;
+        const auto row = done.find(aRow.first);
+        return row != done.end() && row->second == aRow.second;
     });
 }
 
