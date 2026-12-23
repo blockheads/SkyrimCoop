@@ -471,7 +471,8 @@ def fall(owner, copy):
 
 
 def skeleton(owner, copy, delay):
-    """Worst visible bone gap against the closest owner pose in the playback window."""
+    """Worst visible bone gap against the closest owner pose in the playback window, and whether the copy was out of
+    view (culled) for most of its get-up."""
     times = [frame["t"] for frame in owner]
     worst, compared = 0.0, 0
     for frame in copy:
@@ -490,7 +491,8 @@ def skeleton(owner, copy, delay):
         if gaps:
             worst = max(worst, min(gaps))
             compared += 1
-    return dict(compared=compared, worst=worst)
+    rising = [bool(frame["flags_3d"] & (1 << 20)) for frame in copy if frame["knock"] in (5, 6)]
+    return dict(compared=compared, worst=worst, unseen=sum(rising) > len(rising) / 2)
 
 
 def trace_problems(row, *, getup=None, stray=None):
@@ -515,6 +517,8 @@ def trace_problems(row, *, getup=None, stray=None):
                     problems.append(f"get-up times owner {owner:.3f}, copy {copy}, expected within {getup}s")
         if not row["compared"]:
             gaps.append("no visible skeleton frames compared")
+        if row["unseen"]:
+            gaps.append("the copy was out of view for most of its get-up")
         if row["worst"] > stray:
             problems.append(f"copy skeleton {row['worst']:.1f} units off its owner, expected at most {stray}")
         if row["snaps"]:

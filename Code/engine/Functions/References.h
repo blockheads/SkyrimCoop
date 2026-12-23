@@ -113,6 +113,7 @@ ENGINE_SIGNATURE(19846, BSPointerHandle<TESObjectREFR>(const TESObjectREFR*, BSP
 ENGINE_SIGNATURE(63372, bool(BSAnimationGraphManager*, const BSFixedString*)); // NotifyAttachedManagers
 ENGINE_SIGNATURE(19872, bool(TESObjectREFR*, TESForm*, float, TESObjectREFR*, bool, bool, void*, bool)); // TESObjectREFR::ApplyEffectShader
 ENGINE_SIGNATURE(20103, void(TESObjectREFR*)); // FinishLoad3DGraph, tail of PlayerCharacter::Resurrect
+ENGINE_SIGNATURE(20122, void(TESObjectREFR*)); // TESObjectREFR::sub_20122: counts down the idles that wait to replay
 ENGINE_SIGNATURE(20194, TESForm*(const TESObjectREFR*)); // TESObjectREFR::GetOwner
 ENGINE_SIGNATURE(20198, void(TESObjectREFR*, TESForm*)); // TESObjectREFR::SetOwner
 ENGINE_SIGNATURE(20203, BGSEncounterZone*(const TESObjectREFR*)); // TESObjectREFR::GetLocationEncounterZone

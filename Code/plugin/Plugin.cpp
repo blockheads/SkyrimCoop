@@ -140,6 +140,7 @@ void ConnectHooks() noexcept
                 Coop::Native::SetPhysicsStep(*step);
         },
         &Coop::Native::ClearStaleRooms,
+        &Coop::Native::UpdateReplayDelays,
     });
     Hooks::SetFrameCallbacks(&BetweenFrames, [] { g_plugin->Update(); });
     HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,

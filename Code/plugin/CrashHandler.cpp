@@ -139,6 +139,22 @@ void LogBacktrace(const CONTEXT& acContext)
     LogFrames(frames, CaptureBacktrace(acContext, frames, 48));
 }
 
+void LogRegisters(const CONTEXT& acContext)
+{
+    const auto& c = acContext;
+    spdlog::error("  rax {:x} rbx {:x} rcx {:x} rdx {:x} rsi {:x} rdi {:x} rbp {:x} rsp {:x}", c.Rax, c.Rbx, c.Rcx, c.Rdx,
+                  c.Rsi, c.Rdi, c.Rbp, c.Rsp);
+    spdlog::error("  r8 {:x} r9 {:x} r10 {:x} r11 {:x} r12 {:x} r13 {:x} r14 {:x} r15 {:x}", c.R8, c.R9, c.R10, c.R11, c.R12,
+                  c.R13, c.R14, c.R15);
+}
+
+// Wine reports a garbage address in rbp or rsp as a stack overflow with no parameters. A real overflow has two.
+bool IsBadAccess(const EXCEPTION_RECORD& acRecord)
+{
+    return acRecord.ExceptionCode == EXCEPTION_ACCESS_VIOLATION ||
+           (acRecord.ExceptionCode == EXCEPTION_STACK_OVERFLOW && acRecord.NumberParameters == 0);
+}
+
 LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
 {
     if (t_unwinding)
@@ -151,8 +167,7 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
     std::lock_guard lock{singleThreaded};
 
     // Check for severe, not continuable and not software-originated exception
-    if (pExceptionInfo->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
-        alreadyCrashed++ == 0)
+    if (IsBadAccess(*pExceptionInfo->ExceptionRecord) && alreadyCrashed++ == 0)
     {
         spdlog::critical ("{}: : crash occurred!", __FUNCTION__); 
         
@@ -160,6 +175,7 @@ LONG WINAPI VectoredExceptionHandler(PEXCEPTION_POINTERS pExceptionInfo)
                       pExceptionInfo->ExceptionRecord->ExceptionCode,
                       pExceptionInfo->ExceptionRecord->ExceptionAddress,
                       pExceptionInfo->ExceptionRecord->ExceptionFlags);
+        LogRegisters(*pExceptionInfo->ContextRecord);
         LogBacktrace(*pExceptionInfo->ContextRecord);
         Breadcrumbs::Dump();
         HeapHistory::Dump(*pExceptionInfo->ContextRecord, pExceptionInfo->ExceptionRecord->ExceptionInformation[1]);

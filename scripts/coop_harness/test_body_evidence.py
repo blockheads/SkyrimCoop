@@ -488,6 +488,10 @@ class RagdollChecks(unittest.TestCase):
         self.assertEqual(bodies.trace_problems(row, getup=0.25, stray=25), [])
         with self.assertRaises(Missing):
             bodies.trace_problems(dict(row, compared=0), getup=0.25, stray=25)
+        up = bodies.fall_frames([dict(frame(200000 + n * 16000, 45), id=1, position=[0, 0, 0],
+                                      flags_3d=(1 << 20) if n else 0) for n in range(3)], 1)
+        with self.assertRaisesRegex(Missing, "out of view"):
+            bodies.trace_problems(dict(row, **bodies.skeleton(frames, up, [100000, 360000])), getup=0.25, stray=25)
         row.update(jitter="shake", worst=26, snaps=[dict(jump=14)],
                    motion=dict(spins=[dict(start=0.1, worst=31)], getups=[(1, None)]))
         self.assertEqual(len(bodies.trace_problems(row, getup=0.25, stray=25)), 5)

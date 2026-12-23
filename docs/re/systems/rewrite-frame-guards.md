@@ -51,3 +51,9 @@ The audio, frame step and draw intercepts bypass the per-call crash recorder. Se
 The observations above are static. At integration, change from an interior to an exterior
 and back, check the renderer and audio after a physics fall, and inspect resting small objects
 above 60 fps. The step unit cases only prove the interval calculation.
+
+## Idles that wait to replay
+
+20122 walks an actor's list of replay delays in the animation job, while the clip file job can add to it under the
+actor's `animationLock`. The guard takes that lock around the walk
+([the host crash](../crashes/2026-12-23-idle-replay-list-race.md)). It has no fast test: the fake has no engine jobs.

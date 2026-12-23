@@ -1,4 +1,7 @@
+#include <AI/AIProcess.h>
+#include <Actor.h>
 #include <Audio/BSXAudio2GameSound.h>
+#include <Misc/MiddleProcess.h>
 #include <NetImmerse/BSPortalGraphEntry.h>
 #include <TES.h>
 #include <VersionDb.h>
@@ -77,5 +80,16 @@ void ClearStaleRooms()
     clearVisibility(entry);
     clearRooms(entry);
     replaceGraph(entry, graph);
+}
+
+// The clip file job performs a loaded action under this lock (63997), which adds to the list 20122 walks.
+void UpdateReplayDelays(TESObjectREFR* apReference, Engine::SignatureOf<20122>* apReal)
+{
+    const auto* actor = Cast<Actor>(apReference);
+    const auto* process = actor ? actor->currentProcess : nullptr;
+    if (!process || !process->middleProcess)
+        return apReal(apReference);
+    const BSScopedLock guard(process->middleProcess->animationLock);
+    apReal(apReference);
 }
 } // namespace Coop::Native

@@ -42,11 +42,23 @@ struct Draw : Detour<36559>
     }
 };
 
+struct UpdateReplayDelays : Detour<20122>
+{
+    static constexpr bool kRecorded = false;
+    static void Hook(TESObjectREFR* apReference)
+    {
+        if (s_calls.idles)
+            return s_calls.idles(apReference, &Real);
+        Real(apReference);
+    }
+};
+
 Initializer s_guards([] {
     const HookGate gate(__FILE__);
     Install<SetEmitterPosition>();
     Install<UpdatePhysicsTimes>();
     Install<Draw>();
+    Install<UpdateReplayDelays>();
 });
 } // namespace
 
