@@ -1051,7 +1051,7 @@ both symptoms are back, on both builds alike.
   8 of 98 moves on #249 over 0.5 s (`ShortA` 0.69 s, `ShortC` 1.44 s, `2HWB` 1.78 s), 0 of about 70 on the base (at
   most 0.46 s), not alternated. At the lower load neither build shows it.
 
-Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`); then why a
+Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`AnimTrace` on a kill in one game with no session); then why a
 dead victim's ragdoll stays awake (`RagdollTrace` on `H2HKneeThrow`), and whether a loaded machine delays the guest's
 death past its `KillActor`.
 

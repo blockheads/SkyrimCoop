@@ -34,7 +34,7 @@ from ..common import (
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..comparisons import body_problems
 from ..utilities import log
-from ..objects import AnimTrace, DYNAMIC_MOTIONS, RagdollTrace
+from ..objects import AnimTrace, RagdollTrace
 
 # The kill move table (scripts/re/kill_moves.py --rows) and the weapons its rows name; dual wield is left out:
 # kill_move_on equips one hand.
@@ -48,33 +48,6 @@ def kill_blow(trace, game):
     """The victim's blow on that game: its clip's KillActor, or its KillMoveEnd for a clip without one (vanilla
     pa_KillMove2HMSlash: KillMoveEnd's handler 38614 queues the kill; kill-moves.md)."""
     return trace.find(game, "victim", "KillActor") or trace.find(game, "victim", "KillMoveEnd")
-
-
-def ragdoll_fall(bodies, game, actor, blow):
-    """kill_move_ragdoll's numbers for one game: the traced ragdoll from its clip's KillActor (`blow`)."""
-    frames = bodies.frames(game, actor)
-    if not blow or not frames:
-        return {"blow": bool(blow), "frames": len(frames)}
-    t0 = blow["time"]
-    after = [(f["t"] / 1e6 - t0, f) for f in frames if f["t"] / 1e6 >= t0]
-    first = lambda test: next((round(t, 2) for t, f in after if test(f)), None)
-    pelvis = [(t, f["pelvis"]) for t, f in after if f.get("pelvis")]
-    out = {"dead_s": first(lambda f: f.get("dead")),
-           "dynamic_s": first(lambda f: any((b or {}).get("motion") in DYNAMIC_MOTIONS for b in f["bodies"]))}
-    if pelvis:
-        out["still_s"] = next((round(t, 2) for t, p in pelvis if math.dist(p, pelvis[0][1]) > 1.0), None)
-        early = [math.dist(a[1], b[1]) for a, b in zip(pelvis, pelvis[1:]) if b[0] < 1.0]
-        out["jump"] = round(max(early, default=0.0), 1)
-        out["travel"] = round(math.dist(pelvis[0][1], pelvis[-1][1]), 1)
-    out["speed"] = round(max((math.hypot(*b["velocity"]) for _, f in after for b in f["bodies"] if b and b.get("velocity")), default=0.0))
-    measure = bodies.measure(game, actor)
-    if measure:
-        out["flickers"] = sum(len(v["flickers"]) for v in measure["series"].values())
-        out["turns"] = max(v["worst"] for v in measure["series"].values())
-        out["stray"] = round(measure["stray"], 1)
-    asleep = [not any((b or {}).get("awake") for b in f["bodies"]) for _, f in after]
-    out["rest_s"] = next((round(after[i][0], 1) for i in range(len(after)) if after[i][1].get("dead") and all(asleep[i:])), None)
-    return out
 
 
 def kill_move_apart(trace, attacker, other):
@@ -174,71 +147,6 @@ class CombatActions:
             discard(ctx, "", npc)
         return report
 
-
-    def kill_move_ragdoll(ctx, attacker, base, weapon, behind=False, alone=False, seconds=12.0):
-        """A kill move on a restrained NPC (`attacker` "" the host, "client" the guest), its victim's ragdoll traced every
-        frame on each game: how it falls, against the same in one game with no session (`alone`, after
-        vanilla_start(plugin=true): our hooks load but no session runs). Per game, from the victim's clip's KillActor:
-        dead_s, dynamic_s (first frame a ragdoll body is dynamic), still_s (how long the pelvis then stayed within a unit),
-        jump (its most in one frame in the first second), speed (body peak, units/s), flickers, turns (worst second),
-        stray, rest_s and travel (pelvis, blow to rest)."""
-        games = ("",) if alone else ("", "client")
-        if alone:
-            npc = spawn_alone(ctx, base)
-            ctx.console_on("", f"{npc:08X}.setrestrained 1")
-            victim = {"": npc}
-        else:
-            npc, _, copy = ctx.spawn_host_npc(base, restrained=True)
-            victim = {"": npc, "client": copy}
-        report = {"attacker": "alone" if alone else attacker or "host", "weapon": f"{weapon:X}", "action": None}
-        try:
-            ctx.sheathe(attacker)
-            ctx.equip_weapon(attacker, weapon)
-            ctx.draw(attacker)
-            health = measured((ctx.actor_snapshot("", npc).get("values") or {}).get("health"), "victim health")
-            ctx.console_on("", f"{npc:08X}.damageav health {health - 3:.0f}")
-            def wounded():
-                actor = ctx.actor_snapshot(attacker, victim[attacker])
-                return dict(health=(actor.get("values") or {}).get("health"),
-                            rotation=(actor.get("placement") or {}).get("rotation"))
-
-            victim_row = until(ctx, "the victim is one hit from death on the attacker's game", wounded,
-                               lambda row: combat.nearly_dead(row["health"], 5, strict=True), 5, setup=True)
-            facing = heading(victim_row)
-
-            ctx.place_before(attacker, victim[attacker], MELEE_GAP, facing + (180 if behind else 0))
-            if not alone:
-                ctx.place_before("client" if attacker == "" else "", victim["client" if attacker == "" else ""], 300, 90)
-            until(ctx, "a blow now is a kill move", lambda: kill_opportunity(ctx, attacker, victim[attacker]),
-                  combat.ready_to_kill, 5, setup=True)
-
-            watched = {game: {victim[game]: "victim"} for game in games}
-            watched[attacker][0x14] = "attacker"
-            with AnimTrace(ctx, "kill-move-ragdoll", watched) as trace, \
-                    RagdollTrace(ctx, "kill-move-ragdoll", {game: {victim[game]: "victim"} for game in games}) as bodies:
-                with pressing(ctx, attacker, "right"):
-                    started = trace.wait_state(attacker, "attacker", "kill_move", True, 3)
-                action = trace.action_before(started)
-                report["action"] = action and action["event"]
-                until(ctx, "the victim dies on every game", lambda: {g: dead_flag(ctx, g, victim[g]) for g in games},
-                      combat.both_dead, 12)
-                end = time.monotonic() + seconds
-                while time.monotonic() < end:
-                    bodies.take()
-                    trace.take()
-                    if all((f := bodies.frames(g, victim[g])) and f[-1].get("dead") and not any((b or {}).get("awake") for b in f[-1]["bodies"])
-                           for g in games):
-                        break
-                    time.sleep(0.2)
-                trace.take()
-            for game in games:
-                report[game or "host"] = ragdoll_fall(bodies, game, victim[game], kill_blow(trace, game))
-            return report
-        finally:
-            if weapon:
-                with cleanup(ctx):
-                    ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
-            discard(ctx, "", npc)
 
     def combat_watch(ctx, npc, seconds=5.0, every=0.33, sight=None):
         """An NPC of the host's in a fight, over time: its gap to its target, how far the target's predicted place (what its
@@ -1194,20 +1102,6 @@ def check_bodies(ctx, label, actors):
         raise ctx.failure(" | ".join(findings + gaps))
     if gaps:
         raise Inconclusive(" | ".join(gaps))
-
-
-def spawn_alone(ctx, base):
-    def forms():
-        actors = status(ctx, "").get("world")
-        if not isinstance(actors, dict) or "20" not in actors:
-            raise Inconclusive("missing solo player")
-        return set(actors)
-
-    before = forms()
-    ctx.console_on("", f"player.placeatme {base} 1")
-    new = until(ctx, "[host] the NPC loads", lambda: sorted(forms() - before),
-                lambda ids: [] if len(ids) == 1 else [f"expected one new actor, saw {ids}"], 10, setup=True)
-    return int(new[0])
 
 
 def body_parts(ctx, game, form):
