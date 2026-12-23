@@ -484,6 +484,13 @@ def world_pairs(differences):
     return {(label, field) for label, fields in differences.items() for field in fields}
 
 
+def loose_items_apart(pairs):
+    """The loose items of world_pairs that lie elsewhere in one game, or in one game only. A label names its
+    reference's type (reference_label)."""
+    return {label for label, field in pairs if field in ("position", "position_3d", "present")
+                   and LOOSE_ITEM_TYPES & set(re.findall(r"[A-Z]{4}", label))}
+
+
 def describe_world_differences(differences, limit=None):
     """One line per reference: 'label: field host vs guest; ...'."""
     return [f"{label}: " + "; ".join(f"{field} {text}" for field, text in fields.items())

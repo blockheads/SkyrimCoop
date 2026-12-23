@@ -32,6 +32,7 @@ from .attempt import Attempt, launch_record, validate_fixture, validate_games
 from .evidence import sample, until
 from .comparisons import (
     describe_world_differences,
+    loose_items_apart,
     world_pairs,
 )
 from .utilities import atomic_write, log, machine_reading
@@ -286,7 +287,10 @@ class Runner:
     def comparison_checks(ctx, known_world, notes, own_checks=False, host_moving=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
         rest of a live place (walking animals, what each game created) is listed in `notes`, not failed.
-        host_moving (the tag `host-moving-bodies`): so is a body still awake on the host at the deadline."""
+        host_moving (the tag `host-moving-bodies`): so is a body still awake on the host at the deadline.
+        What differed at a start passes, but for a loose item: one lying elsewhere in a game is a bug of its own."""
+        if apart := sorted({*loose_items_apart(known_world), *vars(ctx).get("SCENE_APART", ())}):
+            raise ctx.failure(f"{len(apart)} loose items already lay apart at the start: " + " | ".join(apart[:20]))
         until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
@@ -326,7 +330,7 @@ class Runner:
         """Batch setup and restoration. The actor and world comparisons run before restoring anything."""
         flow = ctx.registry.launches[name]
         known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()
-        ctx.SCENE_KNOWN_WORLD = set()
+        ctx.SCENE_KNOWN_WORLD, ctx.SCENE_APART = set(), set()
         replay_marks = None
         watch = None
 
