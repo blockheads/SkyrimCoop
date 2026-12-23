@@ -55,10 +55,10 @@ TRIALS = {
                                 CAST_IRON_POT, SWEET_ROLL, TOMATO, ALTO_WINE, CHEESE_WHEEL, APPLE], columns=4),
                "lift": 14, "walk": 3.0, "group": True},
     # The player picks up a bucket (Activate held), carries it into a pile of clutter and lets go in it.
-    # Dropped from the pile's height it can land tilted, and is then grabbed at another point and hangs higher.
-    "carry_into_pile": {"items": [(BUCKET, 90, 0, -12)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
+    # Dropped it can land tilted, and is then grabbed at another point and hangs higher: it is set down where it rests.
+    "carry_into_pile": {"items": [(BUCKET, 90, 0)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
                                                             NORD_MEAD, POTATO, SWEET_ROLL, TOMATO], columns=4, first=210, spacing=26),
-                        "lift": 14, "walk": 3.0, "group": True, "carry": True},
+                        "lift": 14, "walk": 3.0, "group": True, "carry": True, "set_down": 0.35},
     # A cheese wheel stacked on another (the fourth number: dropped that much higher), the top one grabbed, held still
     # for `hold` seconds against the one under it and let go: it falls back.
     "stack_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)], "lift": 8, "walk": 0, "grab": 1, "hold": 1.5},
@@ -315,28 +315,29 @@ class CollisionActions:
         return objects
 
     def stage_objects(ctx, kind, objects, games):
-        """The host sets the trial's objects upright over their spots on the lane and lets them drop; returns once each
-        rests there in every game."""
+        """The host sets the trial's objects upright over their spots on the lane and lets them drop, a carried one
+        straight on the floor; returns once each rests there in every game."""
         trial, me, away = TRIALS[kind], LANE["from"], LANE["along"]
         across = [-away[1], away[0]]
         staged = []
-        for ids, (_, along, side, *above) in zip(objects, trial["items"]):
-            ref = ids[""]
+        for index, (ids, (_, along, side, *above)) in enumerate(zip(objects, trial["items"])):
+            ref, drops = ids[""], index > 0 or "set_down" not in trial
             spot = [me[0] + away[0] * along + across[0] * side, me[1] + away[1] * along + across[1] * side,
-                    me[2] + trial["lift"] + sum(above)]
-            staged.append((ids, spot))
+                    me[2] + (trial["lift"] + sum(above) if drops else trial["set_down"])]
+            staged.append((ids, spot, drops))
             for axis in "xyz":
                 ctx.console_on("", f"{ref:X}.setangle {axis} 0")
             for axis, value in zip("xyz", spot):
-                ctx.console_on("", f"{ref:X}.setpos {axis} {value:.0f}")
+                ctx.console_on("", f"{ref:X}.setpos {axis} {value:.2f}")
         # The console leaves each asleep in the air, so all are in place before any drops: woken, they fall onto the
         # floor and settle.
-        for ids, _ in staged:
-            ctx.player_command("", {"cmd": "wake", "ref": ids[""]})
-        for ids, spot in staged:
+        for ids, _, drops in staged:
+            if drops:
+                ctx.player_command("", {"cmd": "wake", "ref": ids[""]})
+        for ids, spot, drops in staged:
             ref = ids[""]
-            rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, lambda body: math.dist(body["position"], spot) <= 0.05),
-                         lambda body: bodies.on_floor(body, spot, 120, dropped=True), 20, setup=True)
+            rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, lambda body: drops and math.dist(body["position"], spot) <= 0.05),
+                         lambda body: bodies.on_floor(body, spot, 120, dropped=drops), 20, setup=True)
             for game in games[1:]:
                 until(ctx, f"[guest] shows {ids[game]:X} there", lambda: ctx.body_of(game, ids[game]),
                       lambda body: bodies.nearby(body.get("position"), rest["position"], 2), 8, setup=True)
