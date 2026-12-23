@@ -52,6 +52,8 @@ every other section needs the duo.
 - [A warehouse pot lay asleep 6 units apart](#a-warehouse-pot-lay-asleep-6-units-apart): small
 - [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
 - [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
+- [A guest's grab or press leaves a soul gem's trap armed](#a-guests-grab-or-press-leaves-a-soul-gems-trap-armed): small
+- [An item the host's script disables stays on the guest](#an-item-the-hosts-script-disables-stays-on-the-guest): small
 
 **Party scripts**
 
@@ -700,6 +702,62 @@ Size: small. Needs: the duo, then GameTests.
   within the window, then `kRestRepairs` (3). After those it stays where it was left.
 - Related: [a settled body asleep off its rest loses a poll to moved](#a-settled-body-asleep-off-its-rest-loses-a-poll-to-moved)
   is about the same repairs. It delays one, it does not use one up.
+
+### A guest's grab or press leaves a soul gem's trap armed
+
+A soul gem hangs over a magic trap. The host's player disarms the trap by grabbing or taking the gem. A guest who does
+the same leaves it armed for everyone.
+
+Measured in WarehouseTraps (2026-12-23, `20261223-162639-warehouse_traps_hurt_both`, a diagnosis run: one try each, one
+gem each, script states read on the host before and 4 s after). Every gem began `inMagicTrap`, its trap `idle`:
+
+- Arrow and Firebolt: gem and trap `disarmed` for the host's player (`E6073`, `E6075`) and the guest's (`E6079`,
+  `E6078`), and the gem falls on both games.
+- Grab: the host's (`E6074`) disarms, the gem leaves the hand at once. The guest's (`E607A`, trap `7E562`) does not: its
+  log has "Grab let go ... held E607A", so its game did grab, but the host's gem stays `inMagicTrap`, its trap `idle`, and
+  the gem hangs on both games.
+- Press: the host's (`E6077`) disarms. The guest's (`E607B`, trap `7E533`) removes the gem from both games (deleted, its
+  script unbound), and the host's trap stays `idle`.
+
+Read in the scripts: `trapSoulGemController` in `inMagicTrap` goes to `disarmed` in `onGrab`, `onHit` and
+`onMagicEffectApply`, and in `OnActivate` when the activator is `Game.GetPlayer()`. `disarmed` calls the trap's
+`clearMySoulgem`. The guest's own gem script reads `waiting` throughout, where the first three do nothing, so only an
+event on the host counts. No message for a grab or a press of a placed item raises one there that we found.
+
+Not known:
+
+- A sword. The guest's swing at `E6076` did nothing, but neither did the host's at `E606E`, which probably missed.
+- Whether the trap still fires once a guest has taken its gem, and whose bag the gem went to in each case.
+
+Agent task: where to start: `HostInventory::OnGrab` and the host's side of a guest's pickup (`HostPickup.cpp`), which
+order the grip and the take without the reference's grab and activate events; and how `Game.GetPlayer()` is answered for
+a guest's activation ([who the player is](requirements/party/who-the-player-is.md)). First try the sword again with a
+swing that hits. Then a `GameTests` flow: a guest's grab and press of a placed item reach the host's script once each,
+with the guest as the one who acted.
+
+Size: small. Needs: GameTests, then the duo.
+
+### An item the host's script disables stays on the guest
+
+The host's player takes a soul gem out of its trap. It is gone on the host and still hangs or lies there for the guest.
+
+Measured in the same run (`20261223-162639`), both gems the host's player took: `E6077` (one press) and `E6074` (grabbed,
+which dropped it, then a press). At the end they were disabled without a 3D on the host (flags `0x400809`), and enabled
+with one on the guest (`0x400009`), 2 of 2. The comparison names both.
+
+Read, not traced: the gem's `OnActivate` calls `disable()` on itself and gives the player the item with `addItem`, so
+Skyrim's own pickup does not run and nothing is deleted. Placed items are not world rows (`WorldRefs::Physical` leaves
+item bases out), so their disabled flag is not sent. `HostInventory::Deleted` follows only a deleted placement
+(`Native::DeletedPlacement`).
+
+Agent task: where to start: `Changed` in `Code/plugin/Play/ObjectInput.cpp`, where the host already sees
+`CHANGE_FORM_FLAGS` on a placed item. A disable, unlike a deletion, can be undone (the gem's `onReset` enables it), so it
+must not consume the record for good: decide first how an enable brings the item back on every game. Then a `GameTests`
+flow beside "A placed item the host's game deletes leaves every game" (`pickup_flows.cpp`), with the enable.
+
+Related: [the console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game).
+
+Size: small. Needs: GameTests, then the duo.
 
 ## Party scripts
 
