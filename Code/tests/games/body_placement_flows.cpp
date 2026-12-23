@@ -545,6 +545,49 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
     CHECK_FALSE(host.Physics().Current(saucer));
 }
 
+// The move's new 3D sometimes comes back dynamic (a warehouse soul gem, 1 arrival in 7), after its move mark is spent.
+TEST_CASE_METHOD(BodyGames, "An item a script moved rests where the host has it, also when its new 3D is free",
+                 "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
+{
+    auto& prop = home.native.At(saucer);
+    prop.sample.root.z = prop.sample.parts.front().position.z = -13; // Each game's fell before the script held it.
+    away.native.At(saucer).sample.root.z = away.native.At(saucer).sample.parts.front().position.z = -12;
+    home.native.Keyframe(saucer);
+    const bool seenHeld = GENERATE(true, false), seenGone = GENERATE(true, false);
+    // The guest's own 3D can be away when both messages come: its gem is back still held, and the rest waits for it.
+    const bool guestLate = GENERATE(true, false);
+    if (seenHeld)
+        Frame(40);
+    home.native.unloaded.insert(saucer);
+    Frame(seenGone ? 70 : 1);
+    if (guestLate)
+        away.native.unloaded.insert(saucer);
+    ++prop.model;
+    prop.sample.root.z = prop.sample.parts.front().position.z = 0;
+    home.native.keyframed.erase(saucer);
+    home.native.unloaded.erase(saucer);
+    if (guestLate)
+    {
+        Frame(45);
+        away.native.keyframed.insert(saucer);
+        away.native.unloaded.erase(saucer);
+        Frame();
+    }
+    Frame(80);
+    CHECK_FALSE(away.native.keyframed.contains(saucer));
+    CHECK(away.native.At(saucer).sample.parts.front().position.z == 0);
+    CHECK(prop.sample.parts.front().position.z == 0);
+    CHECK_FALSE(home.native.keyframed.contains(saucer));
+    JoinObserver();
+    Frame(40);
+    CHECK(observer.native.At(saucer).sample.parts.front().position.z == 0);
+    // It is a free item again: a guest's player can push it.
+    away.native.Move(saucer, 40);
+    away.native.At(saucer).touched = true;
+    Frame(40);
+    CHECK(prop.sample.parts.front().position.x == 40);
+}
+
 // Whiterun's goblet D27B0 falls into a cell that is not loaded while the players stand in the market.
 TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands where it fell from, on every game",
                  "[physics][placed][req:features/physics:R1][req:general/same-on-every-game:R1]")
@@ -636,9 +679,11 @@ TEST_CASE_METHOD(BodyGames, "A keyframed item's place ends when the script frees
     SECTION("A player takes it off the rack")
     {
         // The reference leaves the world on both games; the taker drops it later, elsewhere.
+        host.HostItems()->Place({saucer.subject, plainMug, false});
         home.native.unloaded.insert(saucer);
         away.native.unloaded.insert(saucer);
         Frame(40);
+        host.HostItems()->Place({saucer.subject, plainMug, true});
         home.native.unloaded.erase(saucer);
         away.native.unloaded.erase(saucer);
         home.native.keyframed.erase(saucer);

@@ -13,9 +13,9 @@ namespace Coop
 // The host's pose to send now: only for a keyframed setting, no player's track on it, and a pose that changed.
 [[nodiscard]] std::optional<KeyframedPose> PlaceToSend(const BodySetting& aSent, bool aTracked,
                                                        const std::optional<KeyframedPose>& aHere);
-// A script's keyframe holds while MoveTo_Impl (56626) leaves the reference without a 3D and across a new one that is
-// still keyframed; any other new 3D gets what the engine restored.
-[[nodiscard]] bool KeepsKeyframe(uint32_t aMotion, bool aHas3D, bool aKeyframedNow);
+// MoveTo_Impl (56626) gives a script's keyframed item a new 3D, at once or later, keyframed still or dynamic. Another
+// motion ends with its 3D, and so does the setting of an item a player took.
+[[nodiscard]] SettingStep AfterNew3D(uint32_t aMotion, bool aKeyframed, bool aDynamic, bool aTaken);
 // Whether this game puts its keyframed item and its parts at the host's pose.
 [[nodiscard]] bool PlaceHere(const BodySetting& aSetting, const std::optional<KeyframedPose>& aHere);
 // A stranded item returns to where it stood and stays keyframed until the ground it fell to is loaded. A guest leaves

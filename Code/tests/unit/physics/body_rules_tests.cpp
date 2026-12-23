@@ -82,13 +82,16 @@ TEST_CASE("The host sends a keyframed item's place once for each move a script m
     CHECK_FALSE(SamePlace(zero, full));
 }
 
-TEST_CASE("A script's keyframe holds across a move's new 3D only while that 3D is keyframed", "[physics][placed]")
+TEST_CASE("A script's keyframe follows what a move's new 3D is", "[physics][placed]")
 {
-    CHECK(KeepsKeyframe(4, true, true));
-    CHECK(KeepsKeyframe(4, false, false));
-    CHECK_FALSE(KeepsKeyframe(4, true, false));
-    CHECK_FALSE(KeepsKeyframe(1, true, true));
-    CHECK_FALSE(KeepsKeyframe(1, false, false));
+    CHECK(AfterNew3D(4, true, false, false) == SettingStep::Hold);
+    CHECK(AfterNew3D(4, false, false, false) == SettingStep::Wait);
+    CHECK(AfterNew3D(4, false, true, false) == SettingStep::Free);
+    for (const bool dynamic : {true, false})
+    {
+        CHECK(AfterNew3D(4, !dynamic, dynamic, true) == SettingStep::End);
+        CHECK(AfterNew3D(1, !dynamic, dynamic, false) == SettingStep::End);
+    }
 }
 
 TEST_CASE("A stranded item returns to where it stood and is freed there once its ground is loaded",

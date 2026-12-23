@@ -51,6 +51,15 @@ enum class StrandedStep : uint8_t
     Free
 };
 
+// What a new 3D, or none, makes of a script's setting.
+enum class SettingStep : uint8_t
+{
+    Hold,   // the new 3D is keyframed too
+    Wait,   // no 3D, or its body cannot be read yet
+    Free,   // the new 3D is dynamic
+    End
+};
+
 struct BodyScene
 {
     bool observed{}; // A gated frame provides no evidence of a model unloading.
