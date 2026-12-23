@@ -502,7 +502,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             scene.settings.push_back({setting, m_pPort->ModelOf(id)});
     }
     if (apHost && (poll || !scene.settings.empty()))
-        apHost->Settings(scene.settings);
+        apHost->Settings(scene.settings, aNow);
     const auto stopped = [&](BodyId aId) {
         if (aId.life == LifeId{})
             return false;

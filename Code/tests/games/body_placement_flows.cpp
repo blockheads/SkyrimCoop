@@ -588,6 +588,31 @@ TEST_CASE_METHOD(BodyGames, "An item a script moved rests where the host has it,
     CHECK(prop.sample.parts.front().position.x == 40);
 }
 
+TEST_CASE_METHOD(BodyGames, "An item still falling when its new 3D is free lands on the floor, on every game",
+                 "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
+{
+    home.native.Keyframe(saucer);
+    Frame(40);
+    auto& prop = home.native.At(saucer);
+    auto& part = prop.sample.parts.front();
+    ++prop.model;
+    prop.sample.root.z = part.position.z = 128;
+    part.linear.z = -60;
+    home.native.keyframed.erase(saucer);
+    for (int i = 0; i < 200; ++i)
+    {
+        if (part.linear.z != 0)
+            part.position.z = std::max(0.f, part.position.z + part.linear.z * home.native.seconds);
+        if (part.position.z == 0)
+            part.linear.z = 0;
+        prop.sample.root.z = part.position.z;
+        Frame();
+    }
+    CHECK(part.position.z == 0); // The host never put its own to sleep in the air.
+    CHECK_FALSE(away.native.keyframed.contains(saucer));
+    CHECK(std::abs(away.native.At(saucer).sample.parts.front().position.z) < 1.f);
+}
+
 // Whiterun's goblet D27B0 falls into a cell that is not loaded while the players stand in the market.
 TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands where it fell from, on every game",
                  "[physics][placed][req:features/physics:R1][req:general/same-on-every-game:R1]")

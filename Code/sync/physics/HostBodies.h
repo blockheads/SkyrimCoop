@@ -68,7 +68,7 @@ class HostBodies
     void Leave(PlayerId aPlayer);
     void WriteSnapshot(PlayerId aPlayer, ActionId aSave = {});
     [[nodiscard]] std::vector<BodySample> PendingRests() const;
-    void Settings(std::span<const ModelSetting> aSettings);
+    void Settings(std::span<const ModelSetting> aSettings, uint64_t aNow);
     [[nodiscard]] std::vector<BodySample> Snapshot() const;
 
   private:
@@ -76,6 +76,7 @@ class HostBodies
     [[nodiscard]] bool Moving(PlayerId aSender, const BodyEdit& aEdit) const;
     void Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow);
     void Answer(PlayerId aSender, BodyId aId, uint64_t aNow);
+    bool Tell(BodyId aId, uint64_t aNow);
     void Install(BodyTrack aTrack, uint64_t aNow);
     void Close(BodySample aSample);
     void Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t aNow);

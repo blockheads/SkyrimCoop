@@ -142,6 +142,17 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
         m_out.SendTo(aSender, MessageFrom<NotifyBodyTrack>(*track));
 }
 
+// Every game takes the body as the host has it: resting, or on its way.
+bool HostBodies::Tell(BodyId aId, uint64_t aNow)
+{
+    auto read = m_pPort->Inspect(aId.subject);
+    if (!read || !ValidBody(read->sample))
+        return false;
+    read->sample.tick = aNow;
+    Install(InMotion(read->sample) ? BodyTrack{read->sample, m_host} : SetDown(read->sample, m_host), aNow);
+    return true;
+}
+
 void HostBodies::Answer(PlayerId aSender, BodyId aId, uint64_t aNow)
 {
     // A guest's local blast can move something the host never disturbed.
@@ -149,13 +160,8 @@ void HostBodies::Answer(PlayerId aSender, BodyId aId, uint64_t aNow)
     {
         if (const auto* track = Find(m_tracks, aId))
             return m_out.SendTo(aSender, MessageFrom<NotifyBodyTrack>(*track));
-        if (auto read = m_pPort->Inspect(aId.subject); read && ValidBody(read->sample))
-        {
-            read->sample.tick = aNow;
-            if (InMotion(read->sample))
-                return Install({read->sample, m_host}, aNow);
-            return Install(SetDown(read->sample, m_host), aNow);
-        }
+        if (Tell(aId, aNow))
+            return;
     }
     m_out.SendTo(aSender, MessageFrom<NotifyBodyRefused>(aId));
 }
@@ -390,7 +396,7 @@ void HostBodies::WriteSnapshot(PlayerId aPlayer, ActionId aSave)
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodyTrack>(track));
 }
 
-void HostBodies::Settings(std::span<const ModelSetting> aSettings)
+void HostBodies::Settings(std::span<const ModelSetting> aSettings, uint64_t aNow)
 {
     for (const auto& setting : aSettings)
     {
@@ -415,7 +421,6 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
         }
         m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
     }
-    std::vector<BodySample> freed;
     std::erase_if(m_settings, [&](auto& aRow) {
         auto& [id, setting] = aRow;
         const auto* item = m_world.item(id);
@@ -423,27 +428,20 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
         const auto model = m_pPort->ModelOf(id);
         if (model == setting.model && !taken)
             return false;
-        const auto body = m_pPort->Inspect(id);
-        const auto step = AfterNew3D(setting.value.motion, m_pPort->KeyframedPlace(id).has_value(), body.has_value(), taken);
+        const auto step = AfterNew3D(setting.value.motion, m_pPort->KeyframedPlace(id).has_value(),
+                                     m_pPort->Inspect(id).has_value(), taken);
         const bool waited = setting.model == 0;
         setting.model = step == SettingStep::Wait ? 0 : model;
         if (step == SettingStep::Hold || (step == SettingStep::Wait && waited))
             return false;
         // Without a 3D the item may be on its way or taken: no game holds it meanwhile.
         setting.value = {id, setting.value.motion};
-        if (step == SettingStep::Free)
-            freed.push_back(body->sample);
         m_out.Publish(MessageFrom<NotifyBodySetting>({id, step == SettingStep::Free ? 1u : 0u}));
+        // The move's own mark can pass before the new 3D is there to be read, so its place is told here.
+        if (const BodyId body{id}; step == SettingStep::Free && Available(body) && !m_tracks.contains(body))
+            Tell(body, aNow);
         return step != SettingStep::Wait;
     });
-    // The move's own mark can pass before the new 3D is there to be read, so the rest is told here.
-    for (auto& sample : freed)
-        if (!m_tracks.contains(sample.id))
-        {
-            const auto* item = m_world.item(sample.id.subject);
-            sample.action = std::max(m_lastRest, item ? item->pose.action : ActionId{});
-            Edit(m_host, {BodyChange::Place, m_world.hand(m_host).life, sample}, 0);
-        }
     for (auto& [id, setting] : m_settings)
         if (const auto pose = PlaceToSend(setting.value, m_tracks.contains(BodyId{id}), m_pPort->KeyframedPlace(id)))
         {

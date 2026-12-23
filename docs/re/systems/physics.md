@@ -55,7 +55,7 @@ had fallen on the guest (four of six traced, 2026-12-23). So the host remembers 
 no 3D that can be read and withdraws it from the guests, as a player may have taken the item. What the new 3D is
 decides the rest (`AfterNew3D`): keyframed, the host sends the setting again with the new place. Dynamic (motion 3:
 one gem in 2 of 8 traced arrivals, E607F and E6075, 2026-12-23; why is not read), the script no longer holds it: the
-host tells the guests so (motion 1) and sends its place as a rest, since theirs would stay keyframed where they fell
+host tells the guests so (motion 1) and sends its place, as a rest or while it falls as a live track, since theirs would stay keyframed where they fell
 and take no rest. Both messages are reliable and in order, and a guest applies a setting before it reads its bodies,
 so its own is free when the rest is played. One without a 3D then, or still keyframed, keeps the rest until it is free
 (GameTests "An item a script moved rests where the host has it, also when its new 3D is free"). Nothing carries such a
