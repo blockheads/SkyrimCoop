@@ -490,7 +490,7 @@ class PlayerEffects(unittest.TestCase):
         for cursor, moves in (([500, 400], [[440, 400], [500, 400]]), ([200, 100], [[500, 400]])):
             with self.subTest(cursor=cursor):
                 ctx = Mock()
-                ctx.cursor.return_value = cursor
+                ctx.game_state.return_value = {"cursor": cursor}
                 ctx.cursor_index.return_value = 1
                 with patch.object(mouse, "target", return_value={"row": {"_width": 120.0}, "point": [500, 400]}):
                     mouse.hover(ctx, "", 1, [0.5, 0.5], settle=False)

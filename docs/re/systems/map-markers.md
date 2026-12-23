@@ -37,8 +37,9 @@ is never sent back.
 
 - `map-marker-reaches-everyone` drives the box as a mouse player: the harness's `mouse` command sends a
   `MouseMoveEvent` (vtable 236703, idCode 0xA, deltas at `+0x28`) and mouse buttons through the control
-  map and the input dispatch; the menu cursor (`MenuCursor` 403551, window pixels, about 0.98 px per unit)
-  is in the status. "Remove It" is at (746, 393) and "Leave It" at (630, 393) at the test games' 1280x720.
+  map and the input dispatch; the menu cursor (`MenuCursor` 403551, window pixels, about 0.98 px per unit
+  in a 1280x720 window) is in the status, in the harness's 1280x720 layout. "Remove It" is at (746, 393) and "Leave It"
+  at (630, 393) there. The engine scales the deltas to its window (82538, 82539), so a move is in the layout too.
 - Keys from the harness go through `ControlMap::MapUserEvents` (68542) first, so P reaches the map as
   `PlacePlayerMarker` (`docs/re/systems/input.md`).
 - A game's first map shows the map tutorial, which takes the next key; test games turn tutorials off in

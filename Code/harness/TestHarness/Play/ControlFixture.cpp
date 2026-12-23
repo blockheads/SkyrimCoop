@@ -82,7 +82,12 @@ Json UiElement(const std::string& aId)
     if (!shown)
         return Failure("the UI is not up");
     if (const auto it = shown->find(aId); it != shown->end())
-        return {{"ok", true}, {"shown", true}, {"text", it->second.text}, {"box", it->second.box}};
+    {
+        auto box = it->second.box;
+        for (auto& side : box)
+            side *= LayoutScale();
+        return {{"ok", true}, {"shown", true}, {"text", it->second.text}, {"box", box}};
+    }
     return {{"ok", true}, {"shown", false}};
 }
 

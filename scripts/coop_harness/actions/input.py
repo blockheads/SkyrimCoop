@@ -430,7 +430,7 @@ class InputActions:
             subprocess.run(["xdotool", *command], env=env, check=True, stderr=subprocess.DEVNULL)
 
         send("windowfocus", window)
-        send("mousemove", "--window", window, "640", "360")
+        send("mousemove", "--window", window, *(str(side // 2) for side in ctx.window(_game=instance)))
         requested_us = time.time_ns() // 1000
         send(action, str(button))
         game = ctx.game(instance)

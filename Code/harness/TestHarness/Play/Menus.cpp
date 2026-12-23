@@ -1,4 +1,5 @@
 #include <AI/Movement/PlayerControls.h>
+#include <BSGraphics/BSGraphicsRenderer.h>
 #include <BSInput/InputEvent.h>
 #include <Functions/Core.h>
 #include <Interface/CompassFrames.h>
@@ -238,10 +239,16 @@ Json OpenMenus()
     return names;
 }
 
+float LayoutScale()
+{
+    const auto* window = BSGraphics::GetMainWindow();
+    return window && window->uiWindowWidth > 0 ? 1280.f / static_cast<float>(window->uiWindowWidth) : 1.f;
+}
+
 Json Cursor()
 {
     if (const auto* cursor = MenuCursor::Get())
-        return Json::array({cursor->cursorPosX, cursor->cursorPosY});
+        return Json::array({cursor->cursorPosX * LayoutScale(), cursor->cursorPosY * LayoutScale()});
     return nullptr;
 }
 

@@ -1,6 +1,5 @@
 """Replay native keyboard and map readings without input devices or a display."""
 import unittest
-from functools import partial
 from unittest.mock import call, patch
 
 from .actions.dialogue import DialogueActions
@@ -9,7 +8,7 @@ from .actions.interface import InterfaceActions, wait_pin
 from .actions.inventory import wait_menu
 from .actions.menus import OpenMenu
 from .checks import Missing, markers
-from .common import LAYOUT, ON_GROUND, QUICK_MAP_KEY, SHIFT_KEY, TWEEN_MENU_KEY
+from .common import ON_GROUND, QUICK_MAP_KEY, SHIFT_KEY, TWEEN_MENU_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
 from .offline import Failed, offline
 from .actions import hud, interface, keyboard, party_markers
@@ -73,20 +72,12 @@ class InputEvidence(unittest.TestCase):
         self.assertEqual(ctx.samples[-1]["polls"], 3)
 
     def test_cursor_moves_from_last_reply_even_when_first_status_is_lost(self):
-        # The same point of the layout, in a window as large and in one half its size.
-        for window in (LAYOUT, (640, 360)):
-            ctx = offline()
-            ctx.window.return_value = window
-            ctx.layout_scale = partial(InterfaceActions.layout_scale, ctx)
-            ctx.cursor = partial(InterfaceActions.cursor, ctx)
-            pixel = window[0] / LAYOUT[0]
-            ctx.game_state.side_effect = [dict(cursor=[0, 0]), {}, dict(cursor=[11 * pixel, 8 * pixel]),
-                                          dict(cursor=[20 * pixel, 20 * pixel])]
-            with self.subTest(window=window):
-                InterfaceActions.move_cursor(ctx, "", (20, 20))
-                self.assertEqual(ctx.player_command.call_args_list,
-                                 [call("", dict(cmd="mouse", dx=20, dy=20)), call("", dict(cmd="mouse", dx=9, dy=12))])
-                self.assertEqual(ctx.game_state.call_count, 4)
+        ctx = offline()
+        ctx.game_state.side_effect = [dict(cursor=[0, 0]), {}, dict(cursor=[11, 8]), dict(cursor=[20, 20])]
+        InterfaceActions.move_cursor(ctx, "", (20, 20))
+        self.assertEqual(ctx.player_command.call_args_list,
+                         [call("", dict(cmd="mouse", dx=20, dy=20)), call("", dict(cmd="mouse", dx=9, dy=12))])
+        self.assertEqual(ctx.game_state.call_count, 4)
 
     def test_closing_the_map_presses_tab_once_and_waits_for_control(self):
         clear = dict(session=dict(world_ready=True), player_id=1, player=dict(has_3d=True), menus=["HUD Menu"],
