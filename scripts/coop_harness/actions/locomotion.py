@@ -14,6 +14,7 @@ from ..objects import AnimTrace
 from .input import held_key
 from .play_verbs import SPRINT_AFTER
 
+STRAFE_HEADING = {"host": 90, "guest": 290}  # Both ways clear from their home spots in QASmoke.
 HALL_HEADING = 85  # East along the clear floor from the end of the guest's strafe in QASmoke.
 # The synced locomotion floats, and what the graph damps from them.
 LOCOMOTION = ("Direction", "DirectionDamped", "Speed", "SpeedSampled", "SpeedDamped", "TurnDelta")
@@ -74,6 +75,7 @@ class MovementCourse:
 
     def strafe(self):
         """Slowly, then quickly. Each way back covers the same ground."""
+        self.ctx.console_on(self.mover, f"player.setangle z {STRAFE_HEADING[self.mover]}")
         with self.leg("strafe"):
             for seconds, times in ((0.8, 3), (0.3, 6)):
                 for _ in range(times):
