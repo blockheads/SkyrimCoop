@@ -311,9 +311,9 @@ bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, Play
            (aNew.resting && !aNew.latest.tick && aNew.latest.place.lying);
 }
 
-PlaceCall CallFor(const Location& aFrom, const Location& aTo, bool aBorder)
+PlaceCall CallFor(const Location& aFrom, const Location& aTo, bool aBorder, bool aModel)
 {
-    return aFrom.cell == aTo.cell || aBorder ? PlaceCall::SetPosition : PlaceCall::MoveTo;
+    return aFrom.cell == aTo.cell || (aBorder && aModel) ? PlaceCall::SetPosition : PlaceCall::MoveTo;
 }
 
 bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder)

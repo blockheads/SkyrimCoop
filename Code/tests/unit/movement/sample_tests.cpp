@@ -83,6 +83,10 @@ TEST_CASE("A step over an outdoor border is a step, a door or a city gate is an 
     CHECK(Adjoins(here, over, false));
     CHECK_FALSE(ArrivesAt(here, over, true));
     CHECK(ArrivesAt(here, {over.cell, 4200, 100}, true));
+    CHECK(CallFor(here, over, true, true) == PlaceCall::SetPosition);
+    CHECK(CallFor(here, over, true, false) == PlaceCall::MoveTo); // SetPosition changes the cell of a drawn body only.
+    CHECK(CallFor(here, over, false, true) == PlaceCall::MoveTo);
+    CHECK(CallFor(here, here, false, false) == PlaceCall::SetPosition);
     // A city's worldspace has Tamriel's coordinates: without Skyrim's word its gate is an arrival.
     CHECK(ArrivesAt(here, over));
     CHECK(ArrivesAt(here, {SubjectId{0x1a273}, 4090, 100}));
