@@ -628,6 +628,7 @@ class TrapRounds(unittest.TestCase):
 
     def play(self, scenario, miss=()):
         ctx = offline(order=[])
+        ctx.player_health.return_value = 1000
         ctx.world_state.return_value = {0x7997E: dict(base=0x79922, position_3d=[5054, -3021, 143]), 0x1: dict(base=0x2)}
         rounds = []
 
@@ -745,6 +746,7 @@ class TrapRounds(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "flame jets"), patch.object(traps, "trap_round", return_value=dict(
                 before=100, actions=[], watch=[99.8])), patch.object(traps, "time"):
             ctx = offline()
+            ctx.player_health.return_value = 1000
             ctx.console_on.side_effect = lambda who, line: commands.append(line)
             scenario(ctx)
         self.assertEqual(commands.count("tcai"), 2)

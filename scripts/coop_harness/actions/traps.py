@@ -151,8 +151,7 @@ class Trap:
                 hang_still(ctx, game, site.blades)
             else:
                 time.sleep(TRAP_RESET_S)
-            ctx.console_on(game, f"player.restoreav health {site.health}")
-            time.sleep(0.5)
+            heal(ctx, game, site.health)
             parts = {"before": self.lying(game)} if site.parts else {}
             row = trap_round(ctx, game, site.at and site.at[victim], 0.0, plate, lever if by == victim else None,
                              lever if by != victim else None, site.walk_onto, site.within, site.seconds, site.health)
@@ -184,6 +183,17 @@ class Trap:
     def _expect(self, victim, results, rounds):
         check(self.ctx, f"[{victim}] hurt by the {self.site.name} on its own game",
               dict(results=results, rounds=rounds, least=1), traps.hurt)
+
+
+def heal(ctx, game, health):
+    """Full health that lasts: the gas of the round before goes on hurting for a while."""
+    def restored():
+        ctx.console_on(game, f"player.restoreav health {health}")
+        time.sleep(0.5)
+        return ctx.player_health(game)
+
+    until(ctx, f"[{game or 'host'}] full health before the trap", restored,
+          lambda value: traps.full_health(value, health), 10, setup=True)
 
 
 @contextmanager
