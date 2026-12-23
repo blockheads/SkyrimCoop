@@ -98,7 +98,7 @@ def recovery(before, rows):
                 problems.append(f"[{who}] {key} {row[key]}, expected {before[who][key]}")
         if row["blocked"] or row["attacker"]["dead"]:
             problems.append(f"[{who}] attacker dead or input blocked")
-        for key in ("exit_us", "settled", "host_rest"):
+        for key in ("exit_us", "settled"):
             if not row["watch"][key]:
                 problems.append(f"[{who}] missing {key}")
         for part in ("attacker", "victim"):
@@ -112,6 +112,10 @@ def recovery(before, rows):
     if not math.isfinite(gap) or gap > KILL_MOVE_APART:
         problems.append(f"resting positions differ by {gap:.1f}, expected at most {KILL_MOVE_APART}")
     return problems
+
+
+def rest(rows):
+    return [f"[{who}] missing host_rest" for who, row in rows.items() if not row["watch"]["host_rest"]]
 
 
 def walking(clean, rows, gait):
@@ -168,4 +172,4 @@ def sequence(rows):
 
 
 def problems(before, rows):
-    return participants(before, rows) + counts(before, rows, complete=True) + sequence(rows) + recovery(before, rows)
+    return participants(before, rows) + counts(before, rows, complete=True) + sequence(rows) + recovery(before, rows) + rest(rows)

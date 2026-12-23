@@ -261,9 +261,21 @@ class WatchedPair(unittest.TestCase):
         self.ctx.key_on.assert_called_once_with("guest", "r")
         self.assertEqual(self.stopped, ["host", "guest"])
         record = self.read()
-        self.assertEqual(list(record["steps"]), ["armed", "start", "blow", "death", "recovered", "walked", "end"])
+        self.assertEqual(list(record["steps"]), ["armed", "start", "blow", "death", "recovered", "rested", "walked", "end"])
         self.assertEqual(record["gait"]["frames"], 18)
         self.assertEqual(record["steps"]["end"]["guest"]["attacker"]["weapon_state"], pairs.WEAPON_SHEATHED)
+
+    def test_a_restless_body_gets_longer_than_the_controls(self):
+        for row in self.after.values():
+            row["watch"]["host_rest"] = False
+        with self.assertRaisesRegex(Failure, "missing host_rest"):
+            self.play()
+        controls, body = [c.args[2] for c in self.ctx.wait_for.call_args_list[-2:]]
+        self.assertEqual((controls, body), (10, pairs.BODY_REST))
+        self.after["guest"]["blocked"] = True
+        with self.assertRaisesRegex(Failure, "input blocked"):
+            self.play()
+        self.assertEqual(self.ctx.wait_for.call_args.args[2], 10)
 
     def test_guest_moved_but_host_copy_was_frozen(self):
         self.gait["played_tick"] = self.gait["first_tick"]

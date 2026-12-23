@@ -15,6 +15,7 @@ from ..utilities import atomic_write, log
 
 
 HALL = 0x32AE7
+BODY_REST = 20  # Skyrim keeps some dead wolves twitching for up to 15 s, and only a still body goes to the host.
 WOLF_SPOT = (700, 2048, 6978)  # Clear floor, facing west along the hall.
 
 
@@ -116,9 +117,9 @@ class PairWatch:
 
     def expect_recovered(self):
         """From here on every reading must also find the pair over and the body at rest."""
-        clean = self.until("recovered", "controls restored and the host took the resting body",
-                           lambda rows: pairs.recovery(self.before, rows), 10)
-        self.require("recovered", pairs.problems(self.before, clean))
+        self.until("recovered", "controls restored on both games", lambda rows: pairs.recovery(self.before, rows), 10)
+        clean = self.until("rested", "the host took the resting body", pairs.rest, BODY_REST)
+        self.require("rested", pairs.problems(self.before, clean))
         self.settled = True
         self.clean = clean
 
