@@ -1202,7 +1202,7 @@ class ExitCapture(unittest.TestCase):
         with self.assertRaises(GameCrash):
             self.film_plains(dict(host=smooth, guest=smooth), error=GameCrash("guest crashed"))
         self.assertEqual(len(self.stops), 4)
-        self.assertNotIn("_rider_watch", vars(self.ctx))
+        self.assertIsNone(self.ride.recording)
         self.assertFalse(self.ctx.OPEN_TRACES)
 
     def test_timeout_saves_both_games_even_when_cleanup_fails_on_one(self):

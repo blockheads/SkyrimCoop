@@ -959,9 +959,9 @@ def drawn(actor):
     return seen.get("drawn", seen.get("was_in_frustum", True))
 
 
-def unwatched_games(walked, games=("host", "client")):
+def unwatched_games(walked):
     """The games whose gait readouts never showed a drawn walk ({game: farthest units}): their check saw nothing."""
-    return [game for game in games if walked.get(game, 0.0) < SLIDE_DISTANCE]
+    return [game for game in ("host", "client") if walked.get(game, 0.0) < SLIDE_DISTANCE]
 
 
 # A playthrough's verdict (docs/design/playthrough-flows.md): what a player would see fails a step, the rest is reported.

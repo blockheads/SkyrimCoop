@@ -12,7 +12,6 @@ from ..checks.session import field
 from ..common import ACTIVATE_KEY, CREATED_ID, HORSE_RACE, PLAYER_FACTION, PLAYER_HORSE_FACTION
 from ..errors import Inconclusive
 from ..evidence import check, observing, sample, until
-from .mount_trace import judge_riders, start_riders
 
 
 FLANK_GAP = 130
@@ -23,8 +22,6 @@ def screen(game):
 
 
 def world(ctx, game):
-    if watch := vars(ctx).get("_rider_watch"):
-        watch.drain_if_due()
     snapshot = status(ctx, game).get("world")
     if not isinstance(snapshot, dict) or not isinstance(snapshot.get("20"), dict):
         raise Inconclusive(f"[{screen(game)}] no local player snapshot")
@@ -164,7 +161,7 @@ class MountsActions:
         """This game's form of the other player, when present."""
         return player_copy((ctx.game(instance).read_status() or {}).get("world") or {})
 
-    def spawn_horse(ctx, instance="", handle="horse"):
+    def spawn_horse(ctx, instance=""):
         """Type /spawn horse and name the party's new saddled horse on both games."""
         before = set(host_actors(ctx))
         ctx.say(instance, "/spawn horse")
@@ -189,8 +186,8 @@ class MountsActions:
         copy = ctx.copy_of("client", spawn_session(ctx, horse))
         for game, form in (("", horse), ("client", copy)):
             fade(ctx, game, form)
-        ctx.name_handle(handle, {"host": horse, "guest": copy})
-        return handle
+        ctx.name_handle("horse", {"host": horse, "guest": copy})
+        return "horse"
 
     def npc_beside_rider(ctx, instance, npc, horse, right=0.0, ahead=0.0):
         """Land and freeze a target beside a mounted player, then wait for its copy."""
@@ -266,38 +263,11 @@ class MountsActions:
                      dict(prompt=ctx.prompt_text(instance, target)),
                      lambda row: rides.prompt_lacks(row["prompt"], word))
 
-    def drives(ctx, instance, horse, seconds=2.5, least=300):
-        """Hold W once. A rider lost along the way cannot be replaced by a later seat."""
-        before = check(ctx, "before driving", riders(ctx, horse), lambda row: rides.drive_start(row, screen(instance)))
-        ctx.hold_key(instance, "w", seconds)
-
-        def moved():
-            now = riders(ctx, horse)
-            if lost := rides.lost_riders(before, now):
-                sample(ctx, "riders stayed aboard", now, lost)
-                raise ctx.failure("riders stayed aboard: " + " | ".join(lost))
-            return now
-
-        until(ctx, f"[{screen(instance)}] drives {least}+ units on both games", moved,
-              lambda now: rides.driven(before, now, least), 5)
-
-    def watch_riders(ctx):
-        """Exclude the staging move, then follow each player and its copy through the transition."""
-        rows = until(ctx, "each player's copy caught up before recording", lambda: riders(ctx), rides.copies_ready, 10,
-                     setup=True)
-        with observing("rider recording"):
-            start_riders(ctx, rows)
-
-    def riders_smooth(ctx, step, most=40.0, snap=0.0, forbid=(), pop=0.0):
-        """Allow a measured instant seat only during boarding. Check every body and clip on both screens."""
-        judge_riders(ctx, step, most, snap, forbid, pop)
-
-    def ride_once(ctx, instance, horse, gap=130, settle=0.0):
-        """Mount with Activate and measure the pose after a dismount at a chosen delay."""
-        ctx.place_before(instance, horse, gap)
+    def ride_once(ctx, instance, horse):
+        """Mount with Activate, get off at once and measure the pose."""
+        ctx.place_before(instance, horse, 130)
         ctx.use(instance, horse)
         ctx.wait_seated(instance)
-        time.sleep(settle)  # Measure how soon a dismount plays its exit clip.
         ctx.get_off(instance)
         who = screen(instance)
         other = "host" if who == "guest" else "guest"

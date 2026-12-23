@@ -1,13 +1,9 @@
 """Scripts, quests, crafting and gold on the two games."""
 from ..common import (
-    ACTIVATE_KEY,
     CLAW_DOOR_CELL,
     CLAW_KEYHOLE,
     CLIENT_NETNS,
-    CRAFTING_LIST,
-    CRAFTING_LISTS,
     CREATED_ID,
-    DOWN_KEY,
     DRAGON_SOULS,
     GOLD,
     KOLBJORN_PLATE,
@@ -16,14 +12,11 @@ from ..common import (
     SHRINES,
     SOLJUND_FIRE,
     SYNCED_QUEST_FLAGS,
-    TAB_KEY,
-    UP_KEY,
 )
 from ..checks import Missing, inventory, magic, quests, story
-from ..checks.story import expected
 from ..errors import Inconclusive
 from ..evidence import check, require_reading, until
-from .inventory import bags, count_now, open_menus, purses, wait_menu
+from .inventory import bags, count_now, purses, wait_menu
 from .magic import reading
 from .world import script_state
 from ..utilities import log
@@ -43,13 +36,6 @@ def story_trace(ctx, instance):
             or (outcomes is not None and not complete(outcomes, 3))):
         raise Inconclusive(f"[{instance or 'host'}] incomplete story trace")
     return captured, outcomes
-
-
-def crafting_count(ctx, instance):
-    count = ctx.crafting_entries(instance, "entryList.length")
-    if type(count) not in (int, float) or count < 0 or not float(count).is_integer():
-        raise Inconclusive(f"unreadable crafting list length {count!r}")
-    return int(count)
 
 
 def script_frames(ctx, prefix):
@@ -143,64 +129,6 @@ class StoryActions:
                     raise Inconclusive(f"unknown quest outcome for {event['event']}")
                 order.append((event["event"], event["started_quest"]))
         return order
-
-    def crafting_entries(ctx, instance, path):
-        """A crafting menu list's field (CRAFTING_LIST): its entries, the selection."""
-        return ctx.menu_var(instance, "Crafting Menu", f"{CRAFTING_LIST}.{path}")
-
-
-    def open_crafting_station(ctx, instance, station, what, side):
-        """Stand on the floor at that side of the station, press Activate on it, then enter its recipe list."""
-        tag = f"[{instance or 'host'}]"
-        ctx.place_before(instance, station, 90, side, rise=30)  # higher is on top of the station
-        ctx.activate_ref(instance, station, what)
-        wait_menu(ctx, instance, "Crafting Menu", True, 10, description=f"{tag} the {what}'s menu opens")
-
-        def state():
-            return ctx.menu_var(instance, "Crafting Menu", f"{CRAFTING_LISTS}.currentState")
-
-        until(ctx, f"{tag} the categories take the keys", state, lambda value: expected(value, 1, "list state"), 5)
-        ctx.tap_key(instance, ACTIVATE_KEY)
-        until(ctx, f"{tag} the item list takes the keys", state, lambda value: expected(value, 2, "list state"), 5)
-
-    def select_crafting_entry(ctx, instance, target, *, count=None):
-        """Each press must move the actual selection before another key can be sent."""
-        def selected():
-            value = ctx.crafting_entries(instance, "selectedIndex")
-            if type(value) not in (int, float) or not float(value).is_integer():
-                raise Inconclusive(f"unreadable crafting index {value!r}")
-            return int(value)
-
-        if count is None:
-            count = crafting_count(ctx, instance)
-        at = selected()
-        for _ in range(count):
-            if at == target:
-                return
-            ctx.tap_key(instance, DOWN_KEY if at < target else UP_KEY)
-            at = until(ctx, f"[{instance or 'host'}] crafting selection moves", selected,
-                       lambda value: story.changed(value, at), 3)
-        check(ctx, "crafting selection", at, lambda index: expected(index, target, "index"))
-
-    def leave_crafting_station(ctx, instance, what):
-        """Tab out, answer each box with its first button and wait for the exit animation."""
-        tag = f"[{instance or 'host'}]"
-        menus = open_menus(ctx, instance)
-        for _ in range(6):
-            if menus is None:
-                raise Inconclusive(f"{tag} cannot read crafting menus")
-            if "Crafting Menu" not in menus:
-                break
-            if "MessageBoxMenu" in menus:
-                ctx.presses_box_button(instance, 0)
-                menus = wait_menu(ctx, instance, "MessageBoxMenu", False, 3, description=f"{tag} the box closes")
-            else:
-                ctx.tap_key(instance, TAB_KEY)
-                menus = until(ctx, f"{tag} the menu closes or asks to quit",
-                              lambda: open_menus(ctx, instance), story.crafting_exit, 3)
-        until(ctx, f"{tag} stands up from the {what}", lambda: ctx.sit_state(instance, 0x14),
-              lambda sit: expected(sit, 0, "sit state"), 30)
-
 
     def client_steam_opens(ctx, url):
         """The client player's Steam opens a steam:// link, as clicking Join on an invite does: with the game running,
@@ -320,9 +248,9 @@ class StoryActions:
         until(ctx, f"both players read word {word:X}" + (f" and enable {enables:X}" if enables else ""),
               seen, story.word_wall, seconds)
 
-    def expect_wall_waits(ctx, instance, look_target, word, script="WordWallTriggerScript"):
-        until(ctx, f"the host runs {script}'s OnUpdate loop", lambda: ctx.script_stacks_of("", script),
-              lambda lines: [] if any(f"{script}.OnUpdate[" in line for line in lines)
+    def expect_wall_waits(ctx, instance, look_target, word):
+        until(ctx, "the host runs the wall trigger's OnUpdate loop", lambda: ctx.script_stacks_of("", "WordWallTriggerScript"),
+              lambda lines: [] if any("WordWallTriggerScript.OnUpdate[" in line for line in lines)
               else [f"no OnUpdate in {lines}"], 10)
         sees = ctx.script_answer(instance, "Actor", "HasLOS", [{"form": look_target}], on=0x14, player_action=True)
         check(ctx, f"[{instance or 'host'}] wall waits for another player's look",

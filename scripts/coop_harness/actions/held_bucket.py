@@ -119,7 +119,7 @@ class HeldBucket:
                         "seconds": PRESS_SECONDS + 2, "watch": [*self.against_lydia, {"name": "z", "z": self.bucket}]},
             self.other: {"name": "watches its bucket", "until": [{"for": PRESS_SECONDS}], "series": True,
                          "seconds": PRESS_SECONDS + 2, "watch": [{"name": "z", "z": self.forms[self.other]}],
-                         "allow_menus": True}}, expect=None)
+                         "allow_menus": True}})
         self.pressed, self.shown = both[self.game], both[self.other]
         check(self.ctx, f"[{self.player}] keeps the bucket against Lydia while watched",
               dict(host=outcome(both[""]), guest=outcome(both["client"])), bodies.exclusive)

@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <BSCore/LockOrder.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/Reference.h>
@@ -100,7 +101,10 @@ CrimeEngine::DetectionState* Heads::Detection(Actor* apActor, uint32_t aHandle, 
     if (player == s_turn.players->end())
         return nullptr;
     const auto held = s_turn.actors->Resolve(player->second);
-    return held.Get() ? apReal(apActor, held.Get(), 3) : nullptr;
+    if (!held.Get())
+        return nullptr;
+    const LockOrder::ChangedCall mark;
+    return apReal(apActor, held.Get(), 3);
 }
 
 bool Heads::Path(Actor* apActor, NiPoint3* apPoint) const

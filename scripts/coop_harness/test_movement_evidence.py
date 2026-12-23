@@ -109,6 +109,9 @@ class MovementEvidence(unittest.TestCase):
         late = observe(3)
         self.assertEqual(late["lags"], [50])
         self.assertEqual(len(movement.strafe(dict(late, stutters=[[1, 300, 600]]))), 2)
+        self.assertEqual(len(movement.strafe(observe(-6))), 1)
+        for lags, fine in (([-66, -25, 0], True), ([-60, -50], False), ([-100, 0, 0, 0], False)):
+            self.assertEqual(not movement.strafe(dict(late, lags=lags)), fine, lags)
         for gap in (dict(lags=[]), dict(lags=[16], judged=29), dict(tracking=None)):
             with self.assertRaises(Missing):
                 movement.strafe(dict(late, **gap))
@@ -389,7 +392,7 @@ class Town(unittest.TestCase):
 
     def test_aela_must_be_away_on_the_host_before_the_guest_alone_moves_her(self):
         ctx = offline()
-        ctx.actor_place.side_effect = [dict(has_3d=False), dict(has_3d=False)]
+        ctx.actor_place.side_effect = [dict(has_3d=False), dict(has_3d=False, position=town.BESIDE_GUEST)]
         town.Market(ctx).aela_walks_up_on_guest_alone()
         ctx.player_command.assert_called_once_with("guest", dict(cmd="move_actor", actor=town.AELA,
                                                                  position=town.BESIDE_GUEST))
@@ -399,6 +402,12 @@ class Town(unittest.TestCase):
             with self.subTest(place=place), self.assertRaises(Inconclusive):
                 town.Market(ctx).aela_walks_up_on_guest_alone()
             ctx.player_command.assert_not_called()
+
+    def test_a_guest_that_never_moved_aela_proves_nothing(self):
+        ctx = offline()
+        ctx.actor_place.side_effect = [dict(has_3d=False), dict(has_3d=False, position=[0, 0, 0])]
+        with self.assertRaisesRegex(Inconclusive, "Aela stands beside"):
+            town.Market(ctx).aela_walks_up_on_guest_alone()
 
     def test_the_dog_and_ten_copies_need_nearly_every_update(self):
         ctx = offline()

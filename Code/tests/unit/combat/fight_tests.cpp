@@ -119,7 +119,6 @@ TEST_CASE("Recent harm wins at any distance, except a close contest keeps its ta
     players[1].detection = 0;
     players[1].visible = true;
     CHECK(ChooseTarget(enemy, next, next, players, 10000) == first);
-    CHECK(ChooseTarget(enemy, next, next, {}, 10000) == ActorLife{});
 }
 
 TEST_CASE("Only real damage refreshes a player's share of the fight",
@@ -178,7 +177,8 @@ TEST_CASE("With no player it can pick, an enemy keeps Skyrim's pick, unless that
     CHECK(ChooseTarget(enemy, first, next, players, 0) == next);
     SECTION("Skyrim picked a player who is no candidate, such as the dead one")
     {
-        CHECK(ChooseTarget(enemy, first, first, players, 0) == ActorLife{});
+        CHECK(ChooseTarget(enemy, first, first, players, 0) == first);
+        CHECK(ChooseTarget(enemy, first, first, {}, 0) == first);
     }
     SECTION("The pick is invisible")
     {

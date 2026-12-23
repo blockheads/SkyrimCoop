@@ -73,12 +73,12 @@ class Lucan:
     # What each game shows
 
     def expect_at_counter_on_both_games(self):
-        with self.filmed("counter-before", self.forms(), video=False):
+        with self.filmed("counter-before", self.forms()):
             until(self.ctx, "both games show Lucan at his counter", self.entries,
                   lambda rows: counter.plays_clip(rows, COUNTER_IDLES), 60)
 
     def expect_arms_crossed_while_alone(self):
-        with self.filmed("counter-alone", {"": {LUCAN: "Lucan"}}, video=False):
+        with self.filmed("counter-alone", {"": {LUCAN: "Lucan"}}):
             until(self.ctx, "Lucan has his arms crossed while the guest is away", self.entries,
                   lambda rows: counter.latest_clips(rows, [ARMS_CROSSED]), 120)
         rows = self.graphs("host")
@@ -99,7 +99,7 @@ class Lucan:
     @contextmanager
     def watched_from_the_front(self):
         """Both players face him across the counter. Both screens are filmed."""
-        with self.filmed("npc-counter", self.forms()):
+        with self.filmed("npc-counter", self.forms(), video=True):
             yaw = until(self.ctx, "Lucan's current heading", self.heading, counter.readable_heading, 10, setup=True)
             heading = math.degrees(yaw) % 360
             self.ctx.place_before("", LUCAN, 170, bearing=heading)

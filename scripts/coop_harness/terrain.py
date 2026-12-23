@@ -179,8 +179,8 @@ def top_view(scan):
     return ["".join(line) for line in rows]
 
 
-def side_view(scan, samples=None, band=None):
-    """The ground along the line from the player to the target: one column a cell's length, one row `band` units
+def side_view(scan):
+    """The ground along the line from the player to the target: one column a cell's length, one row half a cell
     high, top row highest. '=' a floor reached, 'x' a floor not reached, '#' above a floor within its headroom."""
     toward = (scan.get("toward") or {}).get("at")
     if not toward:
@@ -189,8 +189,8 @@ def side_view(scan, samples=None, band=None):
     step, headroom = limits(scan)
     start, end = scan["player"], toward
     length = math.dist(start[:2], end[:2])
-    samples = samples or max(2, int(length // scan["cell"]) + 1)
-    band = band or scan["cell"] / 2
+    samples = max(2, int(length // scan["cell"]) + 1)
+    band = scan["cell"] / 2
     column, last = [], start[2]
     for i in range(samples):
         t = i / (samples - 1)

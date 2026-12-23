@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <Misc/GameVM.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -108,6 +109,7 @@ bool Dispatch::Check(Actor* apViewer, TESObjectREFR* apTarget, bool& aUsed, Engi
             return apReal(apViewer, apTarget, aUsed);
         aUsed = false;
         return Measure(m_actors, *view, only, SpatialTest::Sight, [&](Actor* actor) {
+            const LockOrder::ChangedCall mark;
             bool used{};
             const bool seen = apReal(apViewer, actor, used);
             aUsed |= used;
@@ -119,6 +121,7 @@ bool Dispatch::Check(Actor* apViewer, TESObjectREFR* apTarget, bool& aUsed, Engi
 
     const SightQuestion question{SightQuestion::Target(*view, entry->target), only};
     const auto* own = SpatialQuestion::Player(*view, 0x14);
+    const LockOrder::ChangedCall mark;
     aUsed = false;
     const bool local = own && question.Asks(*own) && apReal(PlayerCharacter::Get(), apTarget, aUsed);
     if (const auto answer = calls->sight.Read(*view, question, local))

@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .actions.inventory import InventoryActions
+from .actions.play_verbs import PlayerVerbs
 from .checks import PLAYERS, equipment as outfits, inventory, items, Missing, ownership
 from .common import (
     ACTIVATE_KEY, FIREBOLT, HEIRLOOM, HOME_CELL, IRON_SWORD, MENU_RIGHT_KEY, TAB_KEY,
@@ -48,6 +49,8 @@ class Wardrobe:
         ctx.takes_input.side_effect = lambda who: not self.menus
         ctx.tap_key.side_effect = self.key
         ctx.menu_var.return_value = 2
+        ctx.menus.side_effect = lambda who: set(self.menus)
+        ctx.open_inventory.side_effect = lambda who, category: PlayerVerbs.open_inventory(ctx, who, category)
 
     def give_sword(self, who):
         self.ctx.console_on(who, f"player.additem {IRON_SWORD:08X} 1")

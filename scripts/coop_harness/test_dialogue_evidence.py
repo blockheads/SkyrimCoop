@@ -449,7 +449,7 @@ class SharedTurn(unittest.TestCase):
         ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.game.return_value.read_status.return_value = dict(frames={})
         with self.assertRaises(Inconclusive):
-            party_dialogue.Conversation(ctx, 110).expect_highlight_stays(60, host=0, guest=1)
+            party_dialogue.Conversation(ctx).expect_highlight_stays(60, host=0, guest=1)
         ctx.dialogue.assert_not_called()
 
     def test_double_click_stays_two_real_clicks_and_racing_guest_clicks_twice(self):
@@ -462,7 +462,7 @@ class SharedTurn(unittest.TestCase):
         ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.game.return_value.read_status.return_value = {"frames": {"frames": 1}}
         ctx.dialogue.side_effect = [dict(self.host, frame=62), dict(self.guest, frame=62)]
-        party = party_dialogue.Conversation(ctx, 110)
+        party = party_dialogue.Conversation(ctx)
         party.expect_highlight_stays(60, host=1, guest=1)
         ctx.dialogue.side_effect = [self.host, dict(self.guest, swf=dict(cursor_index=0))]
         with self.assertRaisesRegex(Failure, "guest highlight"):

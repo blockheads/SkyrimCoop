@@ -213,7 +213,7 @@ class Shouts(unittest.TestCase):
     def test_the_reward_and_the_words_go_back_even_if_the_host_never_falls(self):
         ctx = context()
         with patch.object(shouts, "player_copy", return_value=9), patch.object(shouts, "shout_settings", return_value="saved"), \
-                patch.object(shouts, "black_book", side_effect=[False, True]), patch.object(shouts, "learn_force"), \
+                patch.object(shouts, "black_book", side_effect=[False, True]), patch.object(shouts, "learn_shout"), \
                 patch.object(shouts, "selected"), patch.object(shouts, "restore_force") as restore, \
                 patch.object(shouts, "knock_state", side_effect=[None, Inconclusive("standing")]), \
                 self.assertRaisesRegex(Inconclusive, "standing"):
@@ -483,7 +483,6 @@ class PartyFights(unittest.TestCase):
         game.rpc.return_value = dict(ok=True, candidates=[dict(actor=0x14), dict(actor=71)])
         game.read_status.return_value = dict(world={str(foes.ORGNAR): dict(ai=dict(combat_target=71))},
                                              game=dict(death=dict(down=False)))
-        ctx.host_world.return_value = dict(ai=dict(combat_target=0x14))
         with patch.object(foes, "wait_down"), self.assertRaisesRegex(Failure, "host still down"):
             host_dies_guest_still_fought.run(ctx)
         self.assertIn(call("host", f"{foes.ORGNAR:X}.stopcombat"), ctx.console_on.call_args_list)
@@ -491,23 +490,6 @@ class PartyFights(unittest.TestCase):
             self.assertEqual([c for c in ctx.god_mode.call_args_list if c.args[0] == who][-1], call(who, False))
         ctx.unstage.assert_called_once_with()
         ctx.scene.assert_called_with(at="coc QASmoke", pin=False)
-
-    def test_both_players_hit_orgnar_before_the_host_dies(self):
-        ctx = context()
-        ctx.client_on_host.return_value = 71
-        order = []
-        ctx.fight.side_effect = lambda game, npc, swings, **_: order.append((game, swings))
-        ctx.console_on.side_effect = lambda game, line: order.append(line) if line == "player.kill" else None
-        ctx.game.return_value.rpc.return_value = dict(ok=True, candidates=[dict(actor=0x14), dict(actor=71)])
-        ctx.host_world.return_value = dict(ai=dict(combat_target=0x14))
-        with patch.object(foes, "wait_down"), patch.object(host_dies_guest_still_fought, "expect_guest_fights_on"):
-            host_dies_guest_still_fought.run(ctx)
-        self.assertEqual(order, [("client", 1), ("", 3), "player.kill"])
-
-        # Struck, but no longer after the host: its death would turn nobody.
-        ctx.host_world.return_value = dict(ai=dict(combat_target=71))
-        with self.assertRaisesRegex(Failure, "host target"):
-            foes.both_strike_back(foes.Foe(ctx, 11, 11))
 
     def test_a_lost_fight_says_when_the_npc_last_fought_the_guest(self):
         def host(target, down=True):

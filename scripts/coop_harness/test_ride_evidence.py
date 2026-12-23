@@ -1,15 +1,12 @@
 """Replay the solo seat, both directions of the ride, and the older recorded transitions offline."""
 import json
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from .actions import mounts as mount_actions
 from .checks import Missing, mounted_join, rides
 from .common import ACTIVATE_KEY, HOME_CELL, HORSE, INN_DOOR_OUTSIDE
 from .errors import Inconclusive, TestFailure
-from .objects import AnimTrace
 from .actions import horse_race, horse_trap, horseback as mounts, native_mounts, saddle_fight
 from .offline import Failed, polls
 from .scenarios.movement import party_travel_mounted_guest
@@ -156,31 +153,6 @@ class RideEvidence(unittest.TestCase):
         with self.assertRaisesRegex(Failed, "passenger absent") as bad:
             ctx.passenger_seated("client", "horse")
         self.assertEqual(bad.exception.verdict, "FAIL")
-
-    def test_forward_compares_both_3d_distances_and_a_lost_rider_ends_the_drive(self):
-        ctx = self.ctx
-        ctx.worlds = Mock(side_effect=[(view(False), view(True)), (view(False, x=4300), view(True, x=4300))])
-        ctx.drives("", "horse")
-        ctx.hold_key.assert_called_once_with("", "w", 2.5)
-        ctx.worlds.side_effect = [(view(False), view(True)), (view(False, x=4299), view(True, x=4270))]
-        with self.assertRaisesRegex(Failed, "host.*299.*guest.*270"):
-            ctx.drives("", "horse")
-        self.host["31"]["placement"]["riding"] = False
-        ctx.worlds.side_effect = [(view(False), view(True)), (self.host, self.guest)]
-        with self.assertRaisesRegex(TestFailure, "riders stayed aboard"):
-            ctx.drives("", "horse")
-        self.assertEqual(ctx.hold_key.call_count, 3)
-        self.assertEqual(ctx.worlds.call_count, 6)
-
-    def test_missing_start_cannot_create_distance_and_the_key_is_never_sent(self):
-        del self.host[str(HOST_HORSE)]["placement"]["position"]
-        with self.assertRaises(Inconclusive):
-            self.ctx.drives("", "horse")
-        self.host[str(HOST_HORSE)] = actor(SUBJECT, ridden=True)
-        del self.guest["31"]["mod"]["life"]
-        with self.assertRaises(Inconclusive):
-            self.ctx.drives("", "horse")
-        self.ctx.hold_key.assert_not_called()
 
     def test_the_six_rays_ahead_of_a_horse_follow_the_slope(self):
         ctx = self.ctx
@@ -514,21 +486,8 @@ class RiderTraces(unittest.TestCase):
         self.events = {who: [dict(kind="clips", actor=form, t=0, clips=["Idle"], detail={"Idle": dict(loaded=True)})
                              for form in forms] for who, forms in self.forms.items()}
 
-    def review(self, **options):
-        return rides.smooth_riders(self.forms, self.bodies, self.events, **options)
-
-    def test_only_boarding_allows_the_two_close_snaps_per_body(self):
-        # party-shares-a-horse measured 169 to the seat and another 73 to the pose.
-        track = self.bodies["guest"][1::2]
-        for row, z in zip(track, (0, 169, 242, 242)):
-            row["pelvis"][2] = z
-        self.assertEqual(len(self.review().failures), 2)
-        report = self.review(snap=220, pop=0.05)
-        self.assertFalse(report.failures or report.missing)
-        self.assertEqual(len(report.notes), 2)
-        self.assertEqual(len(self.review(snap=220, pop=0.015).failures), 1)
-        track[-1]["pelvis"][2] += 70
-        self.assertIn("guest 1F", self.review(snap=220, pop=0.05).failures[0])
+    def review(self):
+        return rides.smooth_riders(self.forms, self.bodies, self.events)
 
     def test_a_step_is_judged_over_its_games_own_clock(self):
         def jumps(*frames):
@@ -538,7 +497,7 @@ class RiderTraces(unittest.TestCase):
                 t, (_, _, z), at = track[-1]
                 track.append((t + film * 1000, [0, 0, z + units], at + clock))
             report = rides.RideReport()
-            rides.check_steps(report, "horse", track, 0, 40.0, 0.0, 0.0)
+            rides.check_steps(report, "horse", track, 0)
             return report.failures
 
         stall = (52, 91, 11.2)  # the host's game, with the guest's horse at a gallop
@@ -548,17 +507,14 @@ class RiderTraces(unittest.TestCase):
             with self.subTest(label):
                 self.assertEqual(len(jumps(*frames)), 1)
 
-    def test_clip_gap_and_taken_entry_event_survive_missing_samples_on_the_other_game(self):
-        self.events["host"] += [dict(kind="input", actor=20, t=11, event="HorseEnter", taken=False),
-                                dict(kind="clips", actor=20, t=10, clips=[], detail={}),
-                                dict(self.events["host"][0], t=100010),
-                                dict(kind="graph", actor=31, t=101000, event="pa_HorseEnter")]
+    def test_a_clip_gap_survives_missing_samples_on_the_other_game(self):
+        self.events["host"] += [dict(kind="clips", actor=20, t=10, clips=[], detail={}),
+                                dict(self.events["host"][0], t=100010)]
         self.bodies["guest"].clear()
         self.events["guest"].clear()
-        report = self.review(forbid=("HorseEnter", "pa_HorseEnter"))
-        self.assertEqual(len(report.failures), 2)
+        report = self.review()
+        self.assertEqual(len(report.failures), 1)
         self.assertIn("no clip playing", " ".join(report.failures))
-        self.assertIn("played pa_HorseEnter", " ".join(report.failures))
         self.assertIn("no clip observations", " ".join(report.missing))
         self.assertIn("body samples", " ".join(report.missing))
 
@@ -569,41 +525,3 @@ class RiderTraces(unittest.TestCase):
         self.assertIn("missing from a frame", " ".join(report.missing))
         self.bodies["host"][-1]["actor_life"] += 1
         self.assertIn("rider replaced", " ".join(self.review().failures))
-
-    def test_each_recording_drains_both_games_and_keeps_motion_failure_despite_a_dropped_trace(self):
-        ctx = Session()
-        self.addCleanup(ctx.close)
-        ctx.wait_for = Mock(side_effect=polls(1))
-        ctx.observe = Mock()
-        ctx.worlds = Mock(return_value=(view(False), view(True)))
-        stops = []
-
-        def reply(who, request):
-            cmd = request["cmd"]
-            if not request.get("stop"):
-                return dict(ok=True, dropped=0, entries=[])
-            stops.append((who, cmd))
-            if cmd == "body_trace":
-                return dict(ok=True, entries=self.bodies[who], dropped=int(who == "guest"))
-            return dict(ok=True, entries=self.events[who])
-
-        for game, who in zip(ctx.games, self.forms):
-            game.rpc = Mock(side_effect=lambda request, timeout=3, who=who: reply(who, request))
-        with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ", COOP_TRACE_VIDEO="0"), \
-                patch.object(AnimTrace, "_logs"), patch("coop_harness.objects.log"):
-            ctx.run_dir = Path(folder)
-            ctx.watch_riders()
-            self.bodies["host"][-1]["pelvis"][2] = 140
-            with self.assertRaisesRegex(TestFailure, "jumped.*dropped") as error:
-                ctx.riders_smooth("get off")
-            self.assertEqual(error.exception.verdict, "FAIL")
-            self.assertCountEqual(stops, [(who, cmd) for who in self.forms for cmd in ("anim_trace", "body_trace")])
-            self.assertFalse(ctx.OPEN_TRACES)
-            step = ctx.observe.call_args.kwargs
-            self.assertEqual(step["differences"], self.review().failures)
-            path = Path(step["row"]["trace"])
-            self.assertEqual(json.loads(path.read_text())["bodies"], self.bodies)
-            self.assertTrue(path.with_name("trace.json").is_file())
-            with self.assertRaises(Inconclusive):
-                ctx.riders_smooth("get off")
-            self.assertEqual(len(stops), 4)

@@ -51,10 +51,12 @@ ActorLife ChooseTarget(const Enemy& aEnemy, ActorLife aCurrent, ActorLife aSkyri
 {
     const Candidate* best = nullptr;
     const Candidate* pick = nullptr;
+    bool listed{};
     float most{};
     float current{};
     for (const auto& player : aPlayers)
     {
+        listed |= player.player == aSkyrim;
         if (Hidden(player) || !std::isfinite(player.distance) || player.distance < 0)
             continue;
         pick = player.player == aSkyrim ? &player : pick;
@@ -78,6 +80,7 @@ ActorLife ChooseTarget(const Enemy& aEnemy, ActorLife aCurrent, ActorLife aSkyri
         return aCurrent;
     if (!best)
         best = pick; // Nobody qualifies: Skyrim's own pick stands (47195 falls back to the last one seen).
-    return best ? best->player : ActorLife{};
+    // That can be a player who just died, until the group drops them (44803). No target would end the fight (33234).
+    return best ? best->player : listed ? ActorLife{} : aSkyrim;
 }
 } // namespace Coop

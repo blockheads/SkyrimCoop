@@ -80,7 +80,7 @@ class KillMoves:
         """One kill move, with both games' clocks recorded from before the swing until the attacker walks on."""
         ctx = self.ctx
         swing = dict(row=describe(row), action=None, problems=[], slowest={})
-        clocks = AnimTrace(ctx, "kill-move-clocks", {game: {0x14: "player"} for game in INSTANCE.values()}, video=False)
+        clocks = AnimTrace(ctx, "kill-move-clocks", {game: {0x14: "player"} for game in INSTANCE.values()})
         try:
             with clocks:
                 report = ctx.kill_move_on(attacker=INSTANCE[self.attacker], base=row["base"], behind=row["behind"],

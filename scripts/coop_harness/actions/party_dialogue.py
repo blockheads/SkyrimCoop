@@ -12,16 +12,17 @@ from ..evidence import check, sample, until
 ANDURS, HULDA = "00013BA8", "00013BA3"
 LONG_ANSWER = 2  # Andurs talks long enough after this row for a player to leave
 SPEAKER = "speaker"
+GUEST_GAP = 110
 
 
 @contextmanager
-def conversation(ctx, base, *, host_gap=110, guest_gap=110):
+def conversation(ctx, base, *, host_gap=110):
     """The host and the guest stand on opposite sides of a new NPC who is free to turn."""
     try:
         ctx.stage(dict(npcs=[dict(name=SPEAKER, base=base, frozen=False)],
                        players=dict(host=dict(near=SPEAKER, gap=host_gap, bearing=90),
-                                    guest=dict(near=SPEAKER, gap=guest_gap, bearing=270))))
-        yield Conversation(ctx, guest_gap)
+                                    guest=dict(near=SPEAKER, gap=GUEST_GAP, bearing=270))))
+        yield Conversation(ctx)
     finally:
         with cleanup(ctx):
             ctx.close_dialogues()
@@ -30,8 +31,8 @@ def conversation(ctx, base, *, host_gap=110, guest_gap=110):
 
 
 class Conversation:
-    def __init__(self, ctx, guest_gap):
-        self.ctx, self.guest_gap = ctx, guest_gap
+    def __init__(self, ctx):
+        self.ctx = ctx
         self.scales = {}
 
     def enter(self, who):
@@ -118,7 +119,7 @@ class Conversation:
     def guest_returns_to_speaker(self):
         """The joining guest arrived with the host. Put it back on its own side of the NPC."""
         self.ctx.refresh_handles()
-        self.ctx.stage(dict(players=dict(guest=dict(near=SPEAKER, gap=self.guest_gap, bearing=270))))
+        self.ctx.stage(dict(players=dict(guest=dict(near=SPEAKER, gap=GUEST_GAP, bearing=270))))
 
     def guest_leaves_session_mid_line(self):
         """Once the host's NPC has begun its answer, the guest leaves and goes to its main menu."""

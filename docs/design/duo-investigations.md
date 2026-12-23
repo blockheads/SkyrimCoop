@@ -461,7 +461,7 @@ has three jobs.
    and any gaps. Unwind partial starts and release held inputs on exceptions. A failed cleanup
    must never replace the first failure.
 
-Reuse [watch_riders and riders_smooth](../../scripts/coop_harness/actions/mounts.py) from the
+Reuse [film_riders](../../scripts/coop_harness/actions/native_mounts.py) from the
 [earlier ride](../../scripts/coop_harness/scenarios/mounts/native_mounts.py). Extract their
 measurements into pure functions. Route animation reads through the shared
 [AnimTrace](../../scripts/coop_harness/objects.py) so an MCP recording still gets its entries.

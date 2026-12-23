@@ -6,6 +6,7 @@ from . import dialogue as talk, menus as shop, solo_save
 from .actors import spawn_session
 from .inventory import guest_record, wait_count, wait_menu
 from .journeys import PLAYER, carried, close_menu, expect_host_menu_closed, expect_kept, faded_in, restore_carried
+from .rest import party_rest
 from .travel import starting_cell
 from ..checks import PLAYERS, dialogue, inventory, join, menus, travel
 from ..checks.inventory import equals
@@ -112,7 +113,13 @@ class TownVisit:
 
     def guest_waits_past_midnight(self):
         """The guest's wait counts down on both screens, moves both calendars and heals the guest."""
-        self.ctx.shared_wait_roundtrip("client")
+        with party_rest(self.ctx) as rest:
+            rest.hurt("guest")
+            rest.set_evening()
+            rest.begin_wait("guest", hours=4)
+            rest.expect_over()
+            rest.expect_next_morning()
+            rest.expect_healed("guest")
 
     # An earlier save
 

@@ -1,6 +1,6 @@
 """One placed horse and both players. Every wait reads the two games together."""
 import math
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from time import monotonic
 
 from .input import aim_angles, key
@@ -17,8 +17,9 @@ from ..checks.terrain import STOP_SECONDS
 from ..common import CREATED_ID, OUTDOOR_CELL
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, observing, until
+from ..objects import AnimTrace
 from . import pickup, population
-from .mount_trace import start_riders, stop_riders, watch_ride, write_report
+from .mount_trace import RideCapture, save_riders, watch_ride
 
 HORSE = 0x109E3D
 PLAINS = "WhiterunWatchtowerExterior"  # Tamriel (0, -4). Its marker is about 310 units from two cell borders.
@@ -344,17 +345,20 @@ class Ride:
 
     @contextmanager
     def film_riders(self, section):
-        start_riders(self.ctx, {who: dict(copy=row["riders"][PLAYERS[other(who)]]) for who, row in self.agreed.items()})
-        self.recording = self.ctx._rider_watch
+        ctx = self.ctx
+        forms = {who: [0x14, row["riders"][PLAYERS[other(who)]]["form"]] for who, row in self.agreed.items()}
+        capture = RideCapture(ctx)
+        animation = AnimTrace(ctx, "riders", {ctx.game(who).name: dict(zip(ids, ("player", "copy"))) for who, ids in forms.items()})
         try:
-            yield
+            with animation, ExitStack() as stack:
+                for who, ids in forms.items():
+                    capture.start(stack, who, ids)
+                self.recording = capture
+                yield
         finally:
             self.recording = None
-            capture, events, path = stop_riders(self.ctx)
-            with cleanup(self.ctx):
-                report = rides.smooth_riders(capture.forms, capture.rows, events)
-                report.missing += capture.gaps
-                write_report(self, section, path.parent, report)
+            with cleanup(ctx):
+                save_riders(self, section, forms, capture, animation)
 
     def watch_from_flank(self, who, *, swap):
         # Both drivers climb on the left.

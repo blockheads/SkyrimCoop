@@ -3,10 +3,10 @@ from ..checks import Missing, dialogue, world
 from ..checks.story import expected
 from .dialogue import input_state
 from ..common import (
-    ESCAPE_KEY, HOME_CELL, INN, INSTANCE, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, WAIT_KEY,
+    ESCAPE_KEY, INSTANCE, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, WAIT_KEY,
 )
 from ..errors import Inconclusive, cleanup
-from ..evidence import check, sample, until
+from ..evidence import check, until
 
 BED = 0x5EDA7
 
@@ -72,40 +72,8 @@ def dismiss_rest(ctx):
                 ctx.tap_key(game, ESCAPE_KEY)
 
 
-def bed_owner(ctx, game):
-    return ctx.player_command(game, {"cmd": "form", "form": BED}).get("owner")
-
-
-def original_owner(ctx):
-    owner = bed_owner(ctx, "")
-    if type(owner) is not int or owner < 0:
-        raise Inconclusive(f"cannot restore unreadable bed owner {owner!r}")
-    return owner
-
-
-def set_owner(ctx, owner, *, setup=False):
-    ctx.console_on("", f"{BED:08X}.setownership {owner:08X}")
-    until(ctx, f"both games show bed owner {owner:X}",
-          lambda: {who: bed_owner(ctx, game) for who, game in INSTANCE.items()},
-          lambda row: world.both(row, owner), 5, setup=setup)
-
-
 def calendars(ctx):
     return {who: ctx.calendar(game) for who, game in INSTANCE.items()}
-
-
-def across_midnight(ctx, instance, sleeping):
-    ctx.console_on("", "set gamehour to 22.5")
-    until(ctx, "the guest is at the host's 22:30", lambda: ctx.calendar("client"), world.evening, 10)
-    day = ctx.calendar("").get("raw_days")
-    if type(day) not in (int, float):
-        raise Inconclusive("host calendar has no starting raw_days")
-    sample(ctx, "host day before the shared rest", dict(raw_days=day))
-    ctx.begin_shared_wait(instance, 4, sleeping)
-    finish_rest(ctx, "both games finish their shared countdown", 20)
-    check(ctx, "the shared 4-hour countdown reaches 02:30 the next day",
-          ctx.calendar(""), lambda clock: world.next_morning(clock, day))
-    until(ctx, "both calendars agree after the shared rest", lambda: calendars(ctx), world.calendar_problems, 5)
 
 
 class WorldActions:
@@ -126,10 +94,10 @@ class WorldActions:
         until(ctx, f"[{instance or 'host'}] has waited and the menu closed", lambda: input_state(ctx, instance),
               dialogue.input_problems, 10 + 2 * hours)
 
-    def same_calendar(ctx, tolerance=1 / 1440):
+    def same_calendar(ctx):
         """Compare the date, whole days passed and GameDaysPassed (within a game minute)."""
         try:
-            return not world.calendar_problems(calendars(ctx), tolerance)
+            return not world.calendar_problems(calendars(ctx))
         except Missing:
             return False
 
@@ -154,33 +122,6 @@ class WorldActions:
                   lambda text: world.question(text, sleeping))
             until(ctx, f"[{who}] its shared countdown starts", lambda: field("disableControls"),
                   world.countdown, 5)
-
-    def shared_wait_roundtrip(ctx, instance, sleeping=False):
-        """The starter recovers health while both calendars count across midnight."""
-        def health():
-            return (ctx.player_snapshot(instance).get("values") or {}).get("health")
-
-        owner = None
-        try:
-            if sleeping:
-                ctx.both_go(INN)
-                owner = original_owner(ctx)
-                set_owner(ctx, 7, setup=True)
-            before = check(ctx, "starter can take damage", health(), world.rest_health, setup=True)
-            ctx.console_on(instance, "player.damageav health 25")
-            until(ctx, "the starter has lost health before resting", health,
-                  lambda value: world.rest_health(value, before), 5, setup=True)
-            across_midnight(ctx, instance, sleeping)
-            until(ctx, "the starter's native rest restores its health", health,
-                  lambda value: world.rest_health(value, before, restored=True), 5)
-        finally:
-            dismiss_rest(ctx)
-            if sleeping:
-                with cleanup(ctx):
-                    if owner is not None:
-                        set_owner(ctx, owner)
-                with cleanup(ctx):
-                    ctx.both_go(HOME_CELL)
 
     def clock_speed(ctx, instance):
         """How fast the game's clock runs (1 normal, a kill cam or Slow Time slows it)."""

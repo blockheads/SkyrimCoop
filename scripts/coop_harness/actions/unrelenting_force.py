@@ -5,7 +5,7 @@ from . import combat as play
 from .duels import heal
 from .magic import selected, three_words
 from ..checks import combat
-from ..common import UNRELENTING_FORCE, UNRELENTING_FORCE_THREE
+from ..common import UNRELENTING_FORCE, UNRELENTING_FORCE_THREE, UNRELENTING_FORCE_WORDS
 from ..evidence import until
 
 
@@ -15,7 +15,7 @@ def unrelenting_force(ctx, *, shouter, target):
     saved = play.shout_settings(ctx, shouter)
     try:
         copy = play.player_copy(ctx, shouter)
-        play.learn_force(ctx, shouter)
+        play.learn_shout(ctx, shouter, UNRELENTING_FORCE, UNRELENTING_FORCE_WORDS)
         heal(ctx)
         play.stage_shout(ctx, shouter, target, copy)
         selected(ctx, shouter, UNRELENTING_FORCE, f"[{shouter}] Unrelenting Force is equipped")

@@ -12,7 +12,7 @@ from .actions import physics as actions
 from .checks import Missing, bodies
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import held_bucket, leveled_loot, native_physics, ragdolls, world_changes
-from .common import FIREBOLT, WORLD_CHANGES
+from .common import FIREBOLT, HOME_CELL, WORLD_CHANGES
 from .commands import Commands
 from .comparisons import Row, collision_difference, differing, world_rows
 from .offline import Failed, offline, polls
@@ -928,7 +928,7 @@ class SharedWorld(unittest.TestCase):
             if verdict:
                 with self.assertRaisesRegex(verdict, "is empty"):
                     guest_loots_hosts_roll.run(ctx)
-                self.assertEqual(ctx.both_go.call_args_list, [call(leveled_loot.INN), call(leveled_loot.HOME_CELL)])
+                self.assertEqual(ctx.both_go.call_args_list, [call(leveled_loot.INN), call(HOME_CELL)])
             else:
                 guest_loots_hosts_roll.run(ctx)
                 self.assertEqual(ctx.both_go.call_count, 4)
@@ -945,4 +945,4 @@ class SharedWorld(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             with leveled_loot.placed_leveled_items(ctx) as items:
                 items.expect_same_items_on_guest()
-        self.assertEqual(ctx.both_go.call_args_list[-1], call(leveled_loot.HOME_CELL))
+        self.assertEqual(ctx.both_go.call_args_list[-1], call(HOME_CELL))

@@ -599,7 +599,13 @@ TEST_CASE_METHOD(FightGames, "An NPC that loses both players goes on with the gu
     home.actors.player = Dressed(first);
     home.life.Die();
     Frames();
-    CHECK(home.native.Select(guard, std::span{both}.last(1)) == second);
+    const auto left = std::span{both}.last(1);
+    // The group lists the dead host until its next update (44703), so Skyrim can pick him once more.
+    CHECK(home.native.Select(guard, left) == first);
+    Frames();
+    CHECK(guest.game.InCombat(ben));
+    std::erase(home.native.local.at(guard.actor).enemies, first);
+    CHECK(home.native.Select(guard, left) == second);
     Frames();
     CHECK(guest.native.copies.at(guard.actor).target == second);
     CHECK(guest.game.InCombat(ben));

@@ -14,9 +14,11 @@ frame just inside the run is in that hook's F. Any other run is ours. The innerm
 
 - A frame's function is the start of its first unwind entry (chained entries lead to it). A leaf is its own start.
 - A lock taken by a caller in our DLL, held or asked for, makes the report ours whatever the frames say.
-- `CheckItem` (29924), `MoveJob` (56101) and a kill's `Dispatch` (36991) can run the engine's call with something changed.
-  They run it under `LockOrder::ChangedCall`, and every report on that thread until it returns is ours.
-- A callback that starts a second call of F from inside F's own hook reads as forwarded. No callback is known to do that.
+- Some callbacks run F for another actor, with something else changed, or a second time: `CheckItem` (29924), `MoveJob`
+  (56101), a kill's `Dispatch` (36991), and the crime, line of sight, script question, dialogue and head tracking
+  callbacks. From the frames alone such a call reads as forwarded, so each runs it under `LockOrder::ChangedCall`: every
+  report on that thread until it returns is ours. The same callbacks forward the unchanged call without the mark.
+- A new callback that changes its call needs the mark too. Nothing checks for it.
 
 Read in the 1.7.104 executable for the 34 hooks the hand-kept list had: 32 have an unwind entry of their own and never leave
 it by a jump (36991 and 29924 have a `switch` table inside). Two run in other functions, which the hook names in `kRunsIn`:

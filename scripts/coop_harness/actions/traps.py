@@ -10,6 +10,7 @@ from ..common import INSTANCE
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample
 from .physics import event_cursors
+from .travel import visiting
 
 TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with nobody on them.
 BARROW_DRAUGR = 0x39FE1  # It wakes and fights whoever stands by the pillars.
@@ -174,12 +175,8 @@ def toughened(ctx, game, health):
 
 @contextmanager
 def trap_cell(ctx, cell, **sites):
-    try:
-        ctx.scene(at=f"coc {cell}")
+    with visiting(ctx, f"coc {cell}"):
         yield SimpleNamespace(**{name: Trap(ctx, site) for name, site in sites.items()})
-    finally:
-        with cleanup(ctx):
-            ctx.unstage()
 
 
 @contextmanager

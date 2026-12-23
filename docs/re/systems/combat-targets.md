@@ -34,24 +34,38 @@ plain sight (`LOST`, not `KNOWN`, detection 1 or -1, stealth points 98 to 99). W
 target. At the first pick after his death (29 and 81 ms later) 47195 fell back to the guest's copy, 91 and 111 units away.
 Our rule found no player that counts and wrote nobody over it, so he stopped fighting.
 
-`ChooseTarget` now takes Skyrim's pick and keeps it when no player counts. It must be one of the candidates, and neither
-invisible nor sneaking undetected.
+`ChooseTarget` now takes Skyrim's pick and keeps it when no player counts, unless that player is invisible or sneaking
+undetected.
 
 With it he goes on with the guest for the scenario's 12 s (5 of 5 runs). Delphine joins him 0.4 and 1.9 s after the host's
 death (two recorded runs) and still fought the guest 60 s later, after Orgnar's own fight was ended.
 
-### A fight with no blow struck can end with the host (2026-12-22)
+### The pick can be the player who just died (2026-12-22)
 
-Read in the 1.7.104 executable (disassembly). `Actor::UpdateCombat` (38565) queues `StopCombat` when `ShouldStop` (33234)
-finds the controller's target gone and the NPC not mid-attack. `StopCombat` (38566) frees the controller and sets the
-actor's target (+0x104) to 0. The timeouts of a lost target (`fCombatDetectionLostRemoveTime`, 30 s) are longer than the
-scenario, so they do not end this fight.
+Read in the 1.7.104 executable (disassembly):
 
-Measured in one failing `host-dies-guest-still-fought`: the host died about 0.2 s after `startcombat`, with no blow struck
-and both players lost. The host was on its way back 10.1 s after its death, so no living player was in a fight for that
-whole time: Orgnar's had ended at once. About 0.5 s after the death his copy was seated. Why the pick fell on nobody this
-once was not measured. A player who hit him is chosen while in plain sight, detected or not (`ChooseTarget`), so the
-scenario's players hit him first.
+```
+the host dies, still listed by the NPC's group
+next Actor::UpdateCombat (38565):
+  47191: the cached target is dead -> pick (47195)
+    nobody counts -> the group's targets sorted by time since seen; the first that resolves and is
+    allowed (zone, child) wins. This path has no test for dead: the host can win.
+  ShouldStop (33234): stops on a target handle that resolves to nothing. A dead target still resolves.
+next CombatGroup__Update (44703): RemoveStaleTargets (44803) drops the dead (IsTargetStale 0x140821560)
+next pick: the guest
+```
+
+So Skyrim alone holds the dead target for a moment and fights on. We did not: the dead are no candidates, and with an unhurt
+guest `LOST` and undetected `ChooseTarget` answered nobody. `Fighting::Select` wrote a null target, `ShouldStop` queued
+`StopCombat` (38566, target +0x104 := 0) and the fight was over before the group had dropped the host. `ChooseTarget` now
+leaves a pick that is no candidate alone. A hidden pick still gives nobody.
+
+What it took: Skyrim's pick is the dead host, and the guest neither detected nor in the memory of a recent hit. A guest who
+had hit the NPC within 30 s was chosen in plain sight, so the scenario strikes nobody.
+
+This fits the failing `host-dies-guest-still-fought` (nobody had struck, both `LOST`, and the host was coming back 10.1 s
+after its death, so the fight had ended with it). That run holds no reading of the pick itself, so the link is inferred.
+A lost target's own timeouts (`fCombatDetectionLostRemoveTime`, 30 s) are too long to be the cause.
 
 ## A copy past the host's loaded cells
 

@@ -2,12 +2,13 @@
 from contextlib import contextmanager
 
 from .combat import (
-    black_book, disintegrates, knock_state, learn_force, measured, player_copy, restore_force, shout_settings, visibility,
+    black_book, disintegrates, knock_state, learn_shout, measured, player_copy, restore_force, shout_settings, visibility,
 )
 from .magic import frame, lightning, selected, three_words
+from .travel import visiting
 from ..checks import magic
 from ..checks.combat import expected, frames
-from ..common import INSTANCE, OUTDOOR_CELL, STORM_CALL, UNRELENTING_FORCE, UNRELENTING_FORCE_THREE
+from ..common import INSTANCE, OUTDOOR_CELL, STORM_CALL, UNRELENTING_FORCE, UNRELENTING_FORCE_THREE, UNRELENTING_FORCE_WORDS
 from ..errors import Inconclusive, cleanup
 from ..evidence import until
 
@@ -38,25 +39,15 @@ class Storm:
               lambda row: magic.bolts(row, INSTANCE[self.shouter], bolts, stopped=True), 8)
 
 
-@contextmanager
 def open_sky(ctx):
     """Both players stand outdoors in Riverwood."""
-    try:
-        ctx.scene(at=f"coc {OUTDOOR_CELL}")
-        yield
-    finally:
-        with cleanup(ctx):
-            ctx.unstage()
+    return visiting(ctx, f"coc {OUTDOOR_CELL}")
 
 
 @contextmanager
 def storm_called_by(ctx, shouter):
     """All three words of Storm Call, held through a full charge."""
-    for word in STORM_CALL_WORDS:
-        ctx.console_on(shouter, f"player.teachword {word:X}")
-        ctx.console_on(shouter, f"player.unlockword {word:X}")
-    for command in (f"addshout {STORM_CALL:X}", f"equipshout {STORM_CALL:X}", "setav shoutrecoverymult 0"):
-        ctx.console_on(shouter, f"player.{command}")
+    learn_shout(ctx, shouter, STORM_CALL, STORM_CALL_WORDS)
     selected(ctx, INSTANCE[shouter], STORM_CALL, "Storm Call is equipped")
     storm = Storm(ctx, shouter)
     try:
@@ -98,7 +89,7 @@ def host_lying_wounded(ctx):
         ctx.console_on("host", "set DLC2BlackBookReward3 to 1")
         until(ctx, "the guest holds the Black Book reward", lambda: black_book(ctx, "client"),
               lambda seen: expected(seen, True, "reward"), 5, setup=True)
-        learn_force(ctx, "client")
+        learn_shout(ctx, "client", UNRELENTING_FORCE, UNRELENTING_FORCE_WORDS)
         ctx.console_on("host", "player.restoreav health 10000")
         ctx.place_before("client", copy, 300, bearing=90)
         selected(ctx, "client", UNRELENTING_FORCE, "Unrelenting Force is equipped")

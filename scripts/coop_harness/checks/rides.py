@@ -3,7 +3,7 @@ import math
 
 from . import Missing, compare_each
 from .inventory import number, point
-from .riders import RideReport, bad_clip_spans, stands_with, step_limit
+from .riders import RideReport, bad_clip_spans, step_limit
 from .session import differences, field
 from .terrain import STOP_DISTANCE
 
@@ -131,72 +131,6 @@ def position(actor, label):
     return point(field(actor, "position"), label)
 
 
-def copies_ready(rows):
-    problems = []
-    for here, other in (("host", "guest"), ("guest", "host")):
-        copy = rows[here]["copy"]
-        if copy is None:
-            problems.append(f"[{here}] no copy of {other}")
-        elif not field(copy, "riding", bool):
-            shown, place = position(copy, f"[{here}] copy"), position(rows[other]["player"], other)
-            if not stands_with(place, shown, 20):
-                problems.append(f"[{here}] copy {math.dist(place, shown):.1f} units from {other}, expected at most 20")
-    return problems
-
-
-def identity(actor):
-    result = {name: field(actor, name, int) for name in ("form", "subject", "life")}
-    if result["subject"] == -1:
-        raise Missing(f"actor {result['form']:X} has no session identity")
-    return result
-
-
-def drive_start(rows, driver):
-    problems = []
-    for who in SCREENS:
-        horse = rows[who]["horse"]
-        if horse is None:
-            problems.append(f"[{who}] horse absent")
-        else:
-            identity(horse)
-            position(horse, f"[{who}] horse")
-        for key in ("player", "copy"):
-            rider = rows[who][key]
-            if rider is None:
-                problems.append(f"[{who}] {key} absent")
-            elif field(rider, "riding", bool):
-                identity(rider)
-            elif key == ("player" if who == driver else "copy"):
-                problems.append(f"[{who}] {driver} driver off the horse")
-    return problems
-
-
-def lost_riders(before, rows):
-    problems = []
-    for who in SCREENS:
-        for key in ("player", "copy", "horse"):
-            actor = before[who][key]
-            if key != "horse" and not actor["riding"]:
-                continue
-            expected = identity(actor)
-            expected["ridden" if key == "horse" else "riding"] = True
-            problems += actor_problems(rows[who][key], f"[{who}] {key}", **expected)
-    return problems
-
-
-def driven(before, rows, least):
-    problems = []
-    for who in SCREENS:
-        horse = rows[who]["horse"]
-        if horse is None:
-            problems.append(f"[{who}] horse absent")
-            continue
-        gap = math.dist(position(horse, who), position(before[who]["horse"], who))
-        if gap < least:
-            problems.append(f"[{who}] horse moved {gap:.1f} units, expected at least {least}")
-    return problems
-
-
 def still(row):
     gap = math.dist(point(row["before"], "before"), point(row["after"], "after"))
     return [] if gap < 2 else [f"moved {gap:.1f} units in 0.3 s, expected under 2"]
@@ -253,7 +187,7 @@ def beside(row, number, gap):
     check says whether it stands close enough to ride."""
     player = field(field(row, "riders", dict), number, dict)
     off = math.dist(position(player, "player")[:2], position(row["horse"], "horse")[:2])
-    problems = [] if off < gap + 20 else [f"{off:.1f} units from the horse, expected about {gap}"]
+    problems = [] if off < gap + 20 else [f"{off:.1f} units from the horse, expected under {gap + 20}"]
     return problems + differences(row, dict(first_person=True))
 
 
@@ -295,8 +229,8 @@ def border_routes(start):
     return sorted(routes)
 
 
-def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0):
-    """Replay the recorded passenger boarding or paired exit, including both copies."""
+def smooth_riders(forms, bodies, events):
+    """Both players and their copies move with their horse in every frame of a ride, each with a clip playing."""
     report = RideReport()
     for who in SCREENS:
         tracks = {form: [] for form in forms.get(who, [])}
@@ -321,19 +255,13 @@ def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0
         for row in events.get(who, []):
             try:
                 kind = field(row, "kind", str)
-                if kind not in ("graph", "input", "clips"):
+                if kind != "clips" or field(row, "actor", int) not in tracks:
                     continue
-                actor = field(row, "actor", int)
-                if actor not in tracks:
-                    continue
-                if kind == "clips":
-                    field(row, "t", int)
-                    field(row, "clips", list)
-                    for detail in field(row, "detail", dict).values():
-                        field(detail, "loaded", bool)
-                    clips.append(row)
-                elif forbid and field(row, "event", str) in forbid and (kind == "graph" or field(row, "taken", bool)):
-                    report.failures.append(f"[{who} {actor:X}] played {row['event']}")
+                field(row, "t", int)
+                field(row, "clips", list)
+                for detail in field(row, "detail", dict).values():
+                    field(detail, "loaded", bool)
+                clips.append(row)
             except Missing as error:
                 report.missing.append(f"[{who}] {error}")
         report.failures += bad_clip_spans(who, clips)
@@ -344,17 +272,17 @@ def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0
                 report.missing.append(f"{label} no clip observations")
             if len(track) < 2:
                 report.missing.append(f"{label} fewer than two body samples")
-            check_steps(report, label, track, began, most, snap, pop)
+            check_steps(report, label, track, began)
         if len({tuple(frame[0] for frame in track) for track in tracks.values()}) > 1:
             report.missing.append(f"[{who}] a body is missing from a frame")
     report.missing = list(dict.fromkeys(report.missing))
     return report
 
 
-def check_steps(report, label, track, began, most, snap, pop):
+def check_steps(report, label, track, began):
     """track: time, place and the game's clock in ms, a frame. A body shows what its game made of the frame before, so the
     way of a stalled frame comes in the next one."""
-    snaps, last = [], 0.0
+    last = 0.0
     for (previous, start, before), (now, end, clock) in zip(track, track[1:]):
         if now <= previous:
             report.missing.append(f"{label} body time did not advance")
@@ -362,16 +290,10 @@ def check_steps(report, label, track, began, most, snap, pop):
         ticked = (clock - before) / 1e3
         seconds, last = max((now - previous) / 1e6, ticked, last), ticked
         moved = math.dist(start, end)
-        limit = step_limit(seconds, most)
-        if moved <= limit:
-            continue
-        detail = (f"{label} jumped {moved:.1f} units (height {end[2]-start[2]:+.1f}) in "
-                  f"{seconds*1000:.1f} ms at {(now-began)/1e6:.3f} s, limit {limit:.1f}")
-        if moved <= snap and (not snaps or (pop and len(snaps) == 1 and now - snaps[0] <= pop * 1e6)):
-            snaps.append(now)
-            report.notes.append(f"allowed snap: {detail}")
-        else:
-            report.failures.append(detail)
+        limit = step_limit(seconds)
+        if moved > limit:
+            report.failures.append(f"{label} jumped {moved:.1f} units (height {end[2]-start[2]:+.1f}) in "
+                                   f"{seconds*1000:.1f} ms at {(now-began)/1e6:.3f} s, limit {limit:.1f}")
 
 
 def blow_passed(row):

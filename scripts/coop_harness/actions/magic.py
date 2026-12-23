@@ -4,7 +4,7 @@ from ..checks import magic as spells
 from ..checks.combat import expected, frames
 from ..checks.dialogue import after_frames
 from ..common import COMPANIONS_HOUSEKEEPING, STORM_CALL_BOLT, WEREWOLF_BEAST_RACE
-from ..errors import Inconclusive, cleanup
+from ..errors import Inconclusive
 from ..evidence import check, until
 
 
@@ -115,29 +115,3 @@ class MagicActions:
                        "PlayerOriginalRace", {"form": race})
         ctx.script_var(instance, COMPANIONS_HOUSEKEEPING, "CompanionsHousekeepingScript", "PlayerIsWerewolfVirgin", 0)
         return race
-
-    def storm_call(ctx, instance="", bolts=3):
-        """After the storm stops, each game must have replayed every bolt launched on the other."""
-        words, shout, spell = (0x6029A, 0x6029B, 0x6029C), 0x7097D, 0x1860D
-        for word in words:
-            ctx.console_on(instance, f"player.teachword {word:X}")
-            ctx.console_on(instance, f"player.unlockword {word:X}")
-        ctx.console_on(instance, f"player.addshout {shout:X}")
-        ctx.console_on(instance, f"player.equipshout {shout:X}")
-        ctx.console_on(instance, "player.setav shoutrecoverymult 0")
-        selected(ctx, instance, shout, "Storm Call is equipped")
-        before = lightning(ctx)
-
-        def since():
-            return {key: count - before[key] for key, count in lightning(ctx).items()}
-
-        try:
-            three_words(ctx, instance, spell, "the three-word Storm Call is cast")
-            strikes = until(ctx, f"[{instance or 'host'}] the storm strikes {bolts} times",
-                            since, lambda row: spells.bolts(row, instance, bolts), 30)
-        finally:
-            for game in ("", "client"):
-                with cleanup(ctx):
-                    ctx.console_on(game, "set MAGProjectileStormVar to 0")
-        return until(ctx, f"each game shows every bolt once (at stop {strikes})", since,
-                     lambda row: spells.bolts(row, instance, bolts, stopped=True), 8)

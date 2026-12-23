@@ -50,10 +50,9 @@ def regain_input(ctx, description):
                  rules.input_both, 10)
 
 
-def wait_open(ctx, game, speaker, seconds=10, *, listed=False):
-    label = "lists options" if listed else "opens"
-    return until(ctx, f"[{game or 'host'}] dialogue with {speaker:08X} {label}", lambda: ctx.dialogue(game),
-                 lambda state: rules.talking(state, speaker, listed=listed), seconds)
+def wait_open(ctx, game, speaker, seconds=10):
+    return until(ctx, f"[{game or 'host'}] dialogue with {speaker:08X} opens", lambda: ctx.dialogue(game),
+                 lambda state: rules.talking(state, speaker), seconds)
 
 
 def background(ctx, npc):
@@ -327,9 +326,9 @@ class DialogueActions:
         return f"{ray['ref']:08X}" if ray.get("ref") else "the cell"
 
 
-    def camera_report(ctx, instance, view=None):
+    def camera_report(ctx, instance):
         """One line on that game's camera, as a person would say what the screen shows."""
-        v = view or ctx.camera(instance)
+        v = ctx.camera(instance)
         state = v["state"]
         mode = CAMERA_STATES[state] if state < len(CAMERA_STATES) else f"state {state}"
         at = [round(x) for x in v["position"]]
@@ -409,13 +408,13 @@ class DialogueActions:
         return next((r["ref"] for r in rows if r["id"] == slot), 0)
 
 
-    def dismiss_follower(ctx, npc, slot=0):
+    def dismiss_follower(ctx, npc):
         """Dismisses the host's follower if it is that NPC (DialogueFollowerScript), emptying its slot."""
-        if ctx.follower_in_slot(slot) == npc:
+        if ctx.follower_in_slot(0) == npc:
             ctx.player_command("", {"cmd": "papyrus_call", "class": "DialogueFollowerScript",
-                                "function": "DismissAnimal" if slot else "DismissFollower",
-                                "self": FOLLOWER_QUEST, "args": [] if slot else [0, 0]})
-            ctx.wait_for(f"[host] {npc:08X} leaves the follower slot", lambda: ctx.follower_in_slot(slot) != npc, 15)
+                                "function": "DismissFollower",
+                                "self": FOLLOWER_QUEST, "args": [0, 0]})
+            ctx.wait_for(f"[host] {npc:08X} leaves the follower slot", lambda: ctx.follower_in_slot(0) != npc, 15)
 
 
     def judged_line(ctx, instance, topic, speaker, player):

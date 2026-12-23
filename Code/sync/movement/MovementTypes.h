@@ -99,7 +99,7 @@ struct DriveTarget
     ActorKey key;
     Location place;
     DriveKind kind{};
-    std::optional<LocalStep> advance{};
+    std::optional<LocalStep> advance;
 };
 enum class TravelStep : uint8_t
 {
