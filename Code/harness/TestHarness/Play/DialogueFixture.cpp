@@ -5,21 +5,15 @@
 #include <Functions/Actor.h>
 #include <Functions/Forms.h>
 #include <Functions/Interface.h>
-#include <Interface/FxDelegateArgs.h>
-#include <Interface/IMenu.h>
 #include <Interface/UI.h>
-#include <Misc/MenuTopicManager.h>
 #include <Play/Inputs.h>
 #include <Play/Online.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <TestHarness/Play/DialogueFixture.h>
-#include <TestHarness/Play/DialogueStatus.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Menus.h>
-#include <Values/Conversation.h>
 #include <Values/Screen.h>
-#include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/LineJudgement.h>
 #include <game/GameInput.h>
 #include <scenes/SceneCallbacks.h>
@@ -41,7 +35,7 @@ Json Failure(const char* apReason)
 
 bool ValidNumbers(const Json& aRequest)
 {
-    for (const auto* field : {"info", "topic", "speaker", "player", "index"})
+    for (const auto* field : {"info", "topic", "speaker", "player"})
         if (const auto it = aRequest.find(field); it != aRequest.end() &&
             (!it->is_number_integer() || it->get<uint64_t>() > UINT32_MAX))
             return false;
@@ -154,36 +148,6 @@ Json Judge(const Json& aRequest, TESTopicInfo* apInfo, const Coop::GameInput* ap
     return {{"ok", true}, {"line", line ? line->formID : 0u}};
 }
 
-Json Pick(uint32_t aIndex, bool aInParty)
-{
-    // Match the harness's menu_takes_pick. A background manager has no local vote.
-    const auto state = DialogueStatus(0);
-    if (!state.value("menu", false) || state.value("speaker_talking", true) || state["swf"]["state"] != 1 ||
-        state["swf"]["allow_progress"] != 1)
-        return Failure("the dialogue menu is not taking picks");
-    auto* ui = UI::Get();
-    auto* menu = ui && !ui->closingAllMenus ? ui->FindMenuByName("Dialogue Menu") : nullptr;
-    auto* manager = MenuTopicManager::Get();
-    if (!menu || !menu->uiMovie || !manager || manager->shutMenu || manager->closeInProgress)
-        return Failure("no active dialogue menu");
-    const Coop::Native::Reference speaker(manager->speaker);
-    if (!speaker.Get() || !speaker.Get()->currentProcess || speaker.Get()->formID != state.value("speaker", 0u))
-        return Failure("dialogue speaker unavailable");
-    const auto options = manager->Options();
-    if ((aInParty && aIndex >= Coop::kDialogueRows) || aIndex >= options.size() || options[aIndex]->hidden ||
-        !options[aIndex]->parentTopicInfo)
-        return Failure("no such visible dialogue option");
-
-    // TopicClicked uses the displayed turn. Only the host can select and say a shared line.
-    GFxValue row{};
-    row.type = GFxValue::kNumber;
-    row.value.number = aIndex;
-    const FxDelegateArgs args{{}, menu, menu->uiMovie, &row, 1};
-    ENGINE_FUNCTION(click, 51509);
-    click(&args);
-    return {{"ok", true}, {"requested", true}};
-}
-
 Json Question(const Coop::GameInput* apInput)
 {
     auto* ui = UI::Get();
@@ -211,18 +175,16 @@ Json Question(const Coop::GameInput* apInput)
 
 std::optional<nlohmann::json> DialogueFixture(std::string_view aCommand, const Json& aRequest)
 {
-    if (aCommand != "dialogue_pick" && aCommand != "question" && aCommand != "judged_line" &&
+    if (aCommand != "question" && aCommand != "judged_line" &&
         aCommand != "info_conditions" && aCommand != "info_responses" && aCommand != "info_said")
         return {};
     if (!aRequest.is_object() || !ValidNumbers(aRequest))
-        return Failure("expected unsigned form IDs and option index");
+        return Failure("expected unsigned form IDs");
     const auto input = Coop::Runtime::ActionInput();
     if (aCommand == "question")
         return Question(input.get());
 
     const bool available = input ? input->CanControl() : !Coop::LocalPlay::Active() && !Coop::Runtime::OnlineBusy();
-    if (aCommand == "dialogue_pick")
-        return available ? Pick(aRequest.value("index", 0u), input != nullptr) : Failure("player cannot act");
     if (aCommand == "judged_line")
         return available ? Judge(aRequest, nullptr, input.get()) : Failure("dialogue unavailable");
 

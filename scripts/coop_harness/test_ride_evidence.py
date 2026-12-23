@@ -43,8 +43,6 @@ class SoloJoin(unittest.TestCase):
         self.assertEqual(len(mounted_join.ready(dict(horse=dict(horse, mode="copy", root=None, dead=True)))), 3)
         with self.assertRaises(Missing):
             mounted_join.ready(dict(horse=horse))
-        self.assertFalse(mounted_join.offered({"player_can_ride": True}))
-        self.assertTrue(mounted_join.offered({"player_can_ride": False}))
         self.assertFalse(mounted_join.original(horse, horse))
         self.assertEqual(len(mounted_join.original(dict(form=10, handle=4), horse)), 2)
 
@@ -250,24 +248,20 @@ class RoundTrips(unittest.TestCase):
                 row["placement"].update(ridden=False, riding=False)
                 row["state"]["sit_sleep"] = 0
 
-    def ride(self, rider):
-        with mounts.horse_for(self.ctx, rider) as ride:
+    def ride(self):
+        with mounts.horse_for_guest(self.ctx) as ride:
             ride.board()
             ride.dismount()
 
-    def test_host_gets_on_the_host_reference_and_checks_the_host_rider_too(self):
-        self.ride("host")
-        self.ctx.use.assert_called_once_with("", HOST_HORSE)
-        self.ctx.tap_key.assert_called_once_with("", ACTIVATE_KEY)
+    def test_only_a_hosts_ride_blames_the_host_rider(self):
         wrong = ["player [host 00000014, sid 4]", "player [client 00000014, sid 5]",
                  f"horse [host FF001011, sid {SUBJECT}]", "cow [host 00000042, sid 17]"]
         self.assertEqual(rides.while_riding(wrong, SUBJECT, "host"), wrong[:3])
         self.assertEqual(rides.while_riding(wrong, SUBJECT, "guest"), wrong[1:3])
-        self.assertEqual(self.ctx.cleanup_errors, [])
 
     def test_guest_takes_only_the_horse_stream_and_returns_it_before_deletion(self):
         ctx = self.ctx
-        self.ride("guest")
+        self.ride()
         ctx.use.assert_called_once_with("client", GUEST_HORSE)
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
         self.assertEqual([c.args[0].name for c in ctx.graph_stream.call_args_list], ["client", "", "client", ""])
@@ -278,7 +272,7 @@ class RoundTrips(unittest.TestCase):
         self.assertEqual(ctx.cleanup_errors, [])
 
     def test_an_unlinked_form_is_a_gap_but_a_different_subject_is_a_replacement(self):
-        ride = mounts.RoundTrip(self.ctx, "client")
+        ride = mounts.RoundTrip(self.ctx)
         ride.copy, ride.subject, ride.rider_copy = self.copy, SUBJECT, 31
         link = self.views["client"][str(self.copy)]["mod"]
         link["session_id"] = -1
@@ -354,7 +348,7 @@ class RoundTrips(unittest.TestCase):
         ctx.tap_key.side_effect = None
         ctx.save_game.side_effect = TestFailure("save error")
         with self.assertRaisesRegex(Failed, "writer.*riding") as failed:
-            self.ride("guest")
+            self.ride()
         self.assertEqual(failed.exception.verdict, "FAIL")
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
         self.assertEqual(ctx.console_on.call_count, 1)
@@ -472,8 +466,8 @@ class StagedRide(unittest.TestCase):
         with self.assertRaises(Missing):
             rides.beside(self.row, "2", 130)
 
-    def test_a_horse_that_slid_as_the_guest_stepped_out_of_it_is_still_beside(self):
-        for off, near in ((119.5, True), (146.1, True), (109, False), (151, False)):
+    def test_a_horse_the_arriving_guest_pushed_is_still_beside(self):
+        for off, near in ((98.7, True), (146.1, True), (151, False)):
             self.row["riders"]["1"]["position"] = [off, 0, 0]
             self.assertEqual(not rides.beside(self.row, "1", 130), near)
 
@@ -513,7 +507,7 @@ class StagedRide(unittest.TestCase):
 class RiderTraces(unittest.TestCase):
     def setUp(self):
         self.forms = dict(host=[20, 31], guest=[20, 31])
-        self.bodies = {who: [dict(id=form, t=i*16000, pelvis=[0, 0, z], world=9, actor_life=4,
+        self.bodies = {who: [dict(id=form, t=i*16000, playback=i*16, pelvis=[0, 0, z], world=9, actor_life=4,
                                   subject=form, position_3d=[0, 0, 0])
                              for i, z in enumerate([10, 20, 30, 40]) for form in forms]
                        for who, forms in self.forms.items()}
@@ -536,46 +530,23 @@ class RiderTraces(unittest.TestCase):
         track[-1]["pelvis"][2] += 70
         self.assertIn("guest 1F", self.review(snap=220, pop=0.05).failures[0])
 
-    def test_the_step_after_a_stalled_frame_counts_with_it_but_a_jump_there_still_fails(self):
-        # 93 ms showed 10 units, the next 29 ms the other 49. At a border, 46 ms then 71 units.
-        def ridden(stall, gap, step):
-            for row, t, z in zip(self.bodies["guest"][1::2], (0, stall, stall + gap, stall + gap + 16), (0, 10, 10 + step, 20 + step)):
-                row.update(t=t * 1000, pelvis=[0, 0, z])
-            for row, other in zip(self.bodies["guest"][::2], self.bodies["guest"][1::2]):
-                row["t"] = other["t"]
-            return self.review()
-
-        report = ridden(93, 29, 49)
-        self.assertFalse(report.failures or report.missing)
-        self.assertIn("after a stalled frame", report.notes[0])
-        self.assertIn("jumped 120.0", ridden(93, 29, 120).failures[0])
-        self.assertIn("jumped 71.0", ridden(46, 5, 71).failures[0])
-        self.assertIn("jumped 49.0", ridden(17, 29, 49).failures[0])
-
-    def test_slow_frames_in_a_row_count_together_until_the_game_recovers(self):
-        def steps(*frames):
-            """(ms, units along z) a frame, after one even frame."""
-            t, z, track = 0, 0.0, [(0, [0, 0, 0.0])]
-            for ms, units in ((16, 8), *frames):
-                t, z = t + ms * 1000, z + units
-                track.append((t, [0, 0, z]))
+    def test_a_step_is_judged_over_its_games_own_clock(self):
+        def jumps(*frames):
+            """(ms of film, ms of the game's clock, units) a frame."""
+            track = [(0, [0, 0, 0.0], 0)]
+            for film, clock, units in frames:
+                t, (_, _, z), at = track[-1]
+                track.append((t + film * 1000, [0, 0, z + units], at + clock))
             report = rides.RideReport()
             rides.check_steps(report, "horse", track, 0, 40.0, 0.0, 0.0)
-            return report
+            return report.failures
 
-        # Four frames fall behind, the fifth shows the rest, 507 units/s in all.
-        hitch = ((60, 12.9), (54, 16.4), (18, 17), (49, 14))
-        report = steps(*hitch, (28, 45.7))
-        self.assertFalse(report.failures)
-        self.assertIn("after a stalled frame", report.notes[0])
-        for label, frames in dict(
-                border=((24, 11), (18, 10), (19, 11), (17, 9), (31, 70)),
-                one_slow_frame=((16, 8), (49, 14), (28, 45.7)),
-                too_far=(*hitch, (28, 95)),
-                recovered=(*hitch, (28, 30), (16, 45.7)),
-                there_and_back=((60, 60), (54, -60), (18, 17), (49, 14), (28, 45.7))).items():
+        stall = (52, 91, 11.2)  # the host's game, with the guest's horse at a gallop
+        self.assertFalse(jumps(stall, (24, 21, 41.1)))
+        for label, frames in dict(border=((16, 17, 6.7), (18, 16, 63.7)), too_far=(stall, (24, 21, 140)),
+                                  recovered=(stall, (24, 21, 41.1), (18, 22, 45))).items():
             with self.subTest(label):
-                self.assertTrue(steps(*frames).failures)
+                self.assertEqual(len(jumps(*frames)), 1)
 
     def test_clip_gap_and_taken_entry_event_survive_missing_samples_on_the_other_game(self):
         self.events["host"] += [dict(kind="input", actor=20, t=11, event="HorseEnter", taken=False),

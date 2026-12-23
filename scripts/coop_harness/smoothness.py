@@ -4,6 +4,7 @@ owner's. Pure measures below; run_course drives the duo."""
 import math
 import time
 from . import probes
+from .actions.magic import wait_frames
 from .errors import TestFailure
 
 MOVING = 40.0  # units/s: slower is standing, not measured
@@ -235,8 +236,7 @@ def run_course(ctx, mover, trace_type):
             segment("run", lambda: ctx.hold_key(mover, "w", 2.5))
             segment("strafe", lambda: [ctx.hold_key(mover, key, 0.6) for key in ("d", "a", "d", "a")])
             segment("curve", curve)
-            frame = ctx.game_frame(watcher)
-            ctx.wait_for("the copy has a second to finish", lambda: ctx.game_frame(watcher) > frame + 30, 5)
+            wait_frames(ctx, watcher, "the copy has a second to finish", 30, 5)
             wire_after = {game: wire_sample(ctx, game) for game in ("", "client")}
     finally:
         ctx.player_command(watcher, {"cmd": "act_cancel"})

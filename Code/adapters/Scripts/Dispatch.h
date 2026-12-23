@@ -55,19 +55,10 @@ class Dispatch final : public ScriptPort, public RewardPort
     void DiscardPlacement(const CreatedReference& aCreated) override;
     bool ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference) override;
 
-    enum class EventAction : uint8_t
-    {
-        Skip,
-        Run,
-        Scoped,
-    };
-    static constexpr size_t kEventBytes = 192;
-    static constexpr size_t kWalkBytes = sizeof(void*) * 3;
-
     static bool Box(const MessageText* apText, IMessageBoxCallback* apCallback, const MessageButtons* apButtons);
     static bool Notice(const char* apText);
-    EventAction BeforeEvent(uint64_t aHandle, const BSFixedString& aEvent, const void* apSender, void* apSlot);
-    static void AfterEvent(void* apSlot);
+    void Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,
+               Engine::SignatureOf<104800>* apReal);
     void Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs,
                const BSFixedString* apName);
     void Discard(const void* apQuery);
@@ -88,8 +79,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     BSScript::Variable* Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
                                Engine::SignatureOf<56098>* apReal);
     bool Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex, Engine::SignatureOf<24304>* apReal);
-    bool BeginList(const TESCondition* apList, const ConditionCheckParams& aParams, void* apSlot);
-    static bool EndList(const TESCondition* apList, bool aPassed, void* apSlot);
+    bool List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29889>* apReal);
     bool Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, double* apResult, ConditionCommand* apReal);
     bool Location(TESObjectREFR* apSubject, TESObjectREFR* apOther, void* apKeyword, Engine::SignatureOf<21801>* apReal);
     uint64_t Poll(SkyrimVM* apVm, Engine::SignatureOf<54037>* apReal);

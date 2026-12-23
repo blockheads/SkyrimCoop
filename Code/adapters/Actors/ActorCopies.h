@@ -131,7 +131,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool FinishRetirements(uint64_t aNowMs);
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
-    [[nodiscard]] bool Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait) override;
+    [[nodiscard]] std::optional<bool> Reveal(const PlaybackActor& aActor, std::string_view aLacks) override;
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
@@ -192,7 +192,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] Simulation ReadSimulation(const Actor* apActor) const;
     void KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
-    [[nodiscard]] bool FootHeight(Actor* apActor, const NiPoint3& aPosition) const;
+    void FeetPlaced(Actor* apActor, float aFrom) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void PlayerArrived(const Location& aPlace);
     void RiderLanded(const ActorKey& aRider, ActorLife aHorse, bool aLocal);

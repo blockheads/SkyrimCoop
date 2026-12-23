@@ -1,5 +1,5 @@
+#include <Actor.h>
 #include <CallSites.h>
-#include <BSCore/LockOrder.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
@@ -81,14 +81,17 @@ struct ApplyMovement : Detour<37356>
     }
 };
 
-struct ControllerPosition : Detour<19790>
+// The last write of a standing actor's height in a frame, after physics.
+struct PlaceFeet : Detour<43690>
 {
     static constexpr bool kRecorded = false;
-    static char Hook(Actor* apActor, NiPoint3& aPosition)
+    static char Hook(Actor* apActor)
     {
-        if (s_callbacks.height && s_callbacks.height(apActor, aPosition))
-            return 1;
-        return Real(apActor, aPosition);
+        const float from = apActor->position.z;
+        const char result = Real(apActor);
+        if (s_callbacks.feetPlaced)
+            s_callbacks.feetPlaced(apActor, from);
+        return result;
     }
 };
 
@@ -118,6 +121,7 @@ struct StartCombat : Detour<38561>
 
 struct CheckForNewPackage : Detour<39114>
 {
+    static constexpr uint32_t kRunsIn[]{39645, 40080};
     static bool Hook(void* apProcess, Actor* apActor, uint64_t aFlags)
     {
         if (s_callbacks.package && s_callbacks.package(apActor))
@@ -278,15 +282,12 @@ Initializer s_actors([] {
     {
         Install<QueuePostRender>();
         Install<RunDelete>();
-        LockOrder::IgnoreFrames(EntryOf<RunDelete>());
     }
     else
         spdlog::error("Cannot verify ObjectReference.Delete. Hosting and joining are disabled.");
     Install<LoadModel>();
     Install<CompleteModel<13022>>();
     Install<CompleteModel<13023>>();
-    LockOrder::IgnoreFrames(EntryOf<CompleteModel<13022>>());
-    LockOrder::IgnoreFrames(EntryOf<CompleteModel<13023>>());
     Install<ReadLevel>();
     Install<ReadScene>();
     Install<ReadPackage>();
@@ -294,7 +295,7 @@ Initializer s_actors([] {
     Install<UpdateAI>();
     Install<ApplyMovement>();
     if constexpr (SkyrimRuntime::PhysicsSites)
-        Install<ControllerPosition>();
+        Install<PlaceFeet>();
     Install<CompareFilterInfo>();
     Install<StartCombat>();
     Install<CheckForNewPackage>();
@@ -308,14 +309,6 @@ Initializer s_actors([] {
     Install<ChangeFaction<37688>>();
     Install<ChangeFaction<37381>>();
     Install<ClearFactions>();
-    LockOrder::IgnoreFrames(EntryOf<Regenerate>());
-    LockOrder::IgnoreFrames(EntryOf<ValueChanged>());
-    // Skyrim runs these jobs for every actor. Their Real calls are engine work.
-    // Work we initiate still has a separate callback and native adapter frame.
-    LockOrder::IgnoreFrames(EntryOf<UpdateAI>());
-    LockOrder::IgnoreFrames(EntryOf<ApplyMovement>());
-    LockOrder::IgnoreFrames(EntryOf<CheckForNewPackage>());
-    LockOrder::IgnoreFrames(EntryOf<PutPackage>());
 });
 } // namespace
 

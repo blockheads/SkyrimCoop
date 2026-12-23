@@ -190,3 +190,22 @@ time	op	id	rva	item
 2026-12-22T18:23:38Z	read	37864	0x6a77c0	{"name": "Character::sub_37864"}
 2026-12-22T18:23:39Z	read	37905	0x6abe40	{"name": "Actor::sub_37905"}
 2026-12-22T18:23:39Z	read	38706	0x6d3720	{"name": "Character::sub_38706"}
+2026-12-22T18:32:06Z	read	37318	0x677c40	{"name": "PlayerCharacter::sub_37318"}
+2026-12-22T18:32:07Z	read	40548	0x751580	{"name": "PlayerCharacter::ActivatePickRef"}
+2026-12-22T18:32:08Z	read	42420	0x7b2660	{"name": "ActivateHandler::ProcessButton"}
+2026-12-22T18:32:57Z	read	82168	0x116e0d0	{"name": "sub_14116E0D0"}
+2026-12-22T18:33:02Z	name	82168	0x116e0d0	{"addr": "0x14116E0D0", "name": "UIMessageQueue::HasMessage"}
+2026-12-22T18:33:02Z	name	38706	0x6d3720	{"addr": "0x1406D3720", "name": "Character::CanRide"}
+2026-12-22T18:33:02Z	name	37864	0x6a77c0	{"addr": "0x1406A77C0", "name": "Character::ActivateMount"}
+2026-12-22T18:33:02Z	name	37905	0x6abe40	{"addr": "0x1406ABE40", "name": "Actor::InitiateMountPackage"}
+2026-12-22T18:33:05Z	comment	82168	0x116e0d0	{"addr": "0x14116E0D0", "comment": "82168 UIMessageQueue::HasMessage(menu or empty for any, type): a message of that type waits in the queue"}
+2026-12-22T18:33:05Z	comment		0x7b27f7	{"addr": "0x1407B27F7", "comment": "The release of Activate does nothing while any menu's show message (type 1) waits in the UI queue. No sound, no text"}
+2026-12-22T18:33:05Z	comment		0x6d373e	{"addr": "0x1406D373E", "comment": "CanRide's first test is the RIDER in midair. The horse's own: flags1 0x1C0000 (flying state), dead (vf 0x4C8), kill queued (37318), ridden (38303). Reach is 3000 units (dword_1420A0FA0)"}
+2026-12-22T18:33:05Z	comment	37318	0x677c40	{"addr": "0x140677C40", "comment": "37318: true while the actor's process has a kill queued (ActorProcess::IsKillQueued)"}
+2026-12-22T18:33:05Z	comment	35672	0x61e9e0	{"addr": "0x14061E9E0", "comment": "not on any path read for the ride or the console: opened while looking for callers"}
+2026-12-22T18:33:05Z	comment	62447	0xb985e0	{"addr": "0x140B985E0", "comment": "not on any path read for the ride or the console: opened while looking for callers"}
+2026-12-22T19:14:34Z	read	41375	0x783d20	{"name": "sub_140783D20"}
+2026-12-22T19:19:51Z	comment	43690	0x7dd0f0	{"addr": "0x1407dd0f0", "comment": "The frame's last write of a standing actor's height, after physics. With foot IK: reference + the graph's error translation (on a 36 degree bank 16% of what is left a frame at 60 fps). Without: toward the controller's place by min(15 * Misc::seconds, 1). SkyrimCoop: PlaceFeet (Intercepts/Actors.cpp) then gives a copy its owner's height on the same floor (StepHeight)."}
+2026-12-22T19:19:51Z	comment	41375	0x783d20	{"addr": "0x140783D20", "comment": "41375: the same steps as UpdateRagdollPostPhysics (41447) for a handle passed by pointer: foot placement (43690) unless hidden, seated or in ragdoll, then 37480."}
+2026-12-22T19:19:52Z	name	41375	0x783d20	{"addr": "0x140783D20", "name": "coop_UpdateRagdollPostPhysics_ByHandlePtr"}
+2026-12-22T19:22:41Z	read	60898	0xb4cef0	{"name": "hkpRigidBody::setPositionAndRotation"}

@@ -16,14 +16,9 @@ struct SendEvent : Detour<104800>
     static constexpr bool kRecorded = false;
     static void Hook(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs)
     {
-        EventScope scope;
-        const auto* calls = s_calls.load();
-        const auto step = calls ? calls->beforeEvent(aHandle, aEvent, _ReturnAddress(), scope) : EventStep::Run;
-        if (step == EventStep::Skip)
-            return;
+        if (const auto* calls = s_calls.load())
+            return calls->event(apVm, aHandle, aEvent, apArgs, _ReturnAddress(), &Real);
         Real(apVm, aHandle, aEvent, apArgs);
-        if (step == EventStep::Scoped)
-            calls->afterEvent(scope);
     }
 };
 
@@ -122,8 +117,15 @@ struct MoveJob : Detour<56101>
     static BSScript::Variable* Hook(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult)
     {
         if (const auto* calls = s_calls.load())
-            if (const auto result = calls->move(apJob, apResult, &Real))
+            if (const auto result = calls->move(apJob, apResult, &Changed))
                 return *result;
+        return Real(apJob, apResult);
+    }
+
+  private:
+    static BSScript::Variable* Changed(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult)
+    {
+        const LockOrder::ChangedCall mark;
         return Real(apJob, apResult);
     }
 };
@@ -164,8 +166,15 @@ struct CheckItem : Detour<29924>
     static bool Hook(const TESConditionItem* apItem, ConditionCheckParams& aParams)
     {
         if (const auto* calls = s_calls.load())
-            if (const auto result = calls->condition(apItem, aParams, &Real))
+            if (const auto result = calls->condition(apItem, aParams, &Changed))
                 return *result;
+        return Real(apItem, aParams);
+    }
+
+  private:
+    static bool Changed(const TESConditionItem* apItem, ConditionCheckParams& aParams)
+    {
+        const LockOrder::ChangedCall mark;
         return Real(apItem, aParams);
     }
 };
@@ -186,9 +195,6 @@ Initializer s_install([] {
     Install<RemoveJob>();
     Install<CheckItem>();
     // The engine dispatches trigger events under its world lock and runs conditions across subsystems.
-    LockOrder::IgnoreFrames(EntryOf<SendEvent>());
-    LockOrder::IgnoreFrames(EntryOf<CheckItem>());
-    LockOrder::IgnoreFrames(EntryOf<MoveJob>());
 });
 } // namespace
 

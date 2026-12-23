@@ -1,4 +1,3 @@
-#include <BSCore/LockOrder.h>
 #include <DirectCall.h>
 #include <Functions/References.h>
 #include <HookSwitch.h>
@@ -94,7 +93,6 @@ Initializer s_followers([] {
     Install<BaseValue>();
     Install<FollowStart>();
     Install<Resolve>();
-    LockOrder::IgnoreFrames(EntryOf<Resolve>());
     Install<OpenInventory>();
     if (PatchesSuppressed() || !SkyrimRuntime::TeammateSneakCall)
         return;

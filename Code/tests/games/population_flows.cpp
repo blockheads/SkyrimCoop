@@ -1252,12 +1252,12 @@ TEST_CASE_METHOD(Sky, "A dragon in its worldspace's sky cell is named by the cel
         CHECK(away.positions.at(kDragon).cell == kPeak);
         CHECK(away.positions.at(kDragon).z == 36413);
         CHECK(awayActors.visible.contains(kDragon));
-        CHECK(copies.Waiting().timeouts == 0);
+        CHECK(copies.Late().empty());
         home.flying.erase(22);
         home.locations[22] = {kPeak, 59518, -49938, 35424};
         Scan();
         CHECK(away.positions.at(kDragon) == home.locations[22]);
-        CHECK(copies.Waiting().timeouts == 0);
+        CHECK(copies.Late().empty());
     }
     SECTION("It crosses a grid border in flight: the copy follows as any NPC")
     {
@@ -1275,7 +1275,7 @@ TEST_CASE_METHOD(Sky, "A dragon in its worldspace's sky cell is named by the cel
         }
         CHECK(away.positions.at(kDragon).cell == GeneratedCell(kTamriel, 15, -13));
         CHECK(away.positions.at(kDragon).x == 61450);
-        CHECK(copies.Waiting().timeouts == 0);
+        CHECK(copies.Late().empty());
     }
     SECTION("A guest without that grid attached gets no destination")
     {
@@ -1285,6 +1285,6 @@ TEST_CASE_METHOD(Sky, "A dragon in its worldspace's sky cell is named by the cel
         CHECK((!away.positions.contains(kDragon) || away.positions.at(kDragon).cell != kPeak));
         PlayFor(1000);
         Scan();
-        CHECK(copies.Waiting().timeouts == 1);
+        CHECK(copies.Late().size() == 1);
     }
 }

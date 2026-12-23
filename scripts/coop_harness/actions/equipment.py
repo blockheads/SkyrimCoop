@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .actors import host_npc
-from .inventory import open_menus, wait_menu
+from .inventory import chest_list, open_menus, wait_menu
 from .keyboard import press_r
 from ..checks import Missing, chest, equipment as rules, inventory, join
 from ..checks.inventory import equals, ready
@@ -217,6 +217,7 @@ class InventoryMenu:
         ctx.tap_key(self.who, MENU_RIGHT_KEY)
         ctx.tap_key(self.who, ACTIVATE_KEY)
         wait_menu(ctx, self.who, "InventoryMenu", True, 5)
+        chest_list(ctx, self.who, menu="InventoryMenu")
 
     def open_apparel(self):
         ctx = self.ctx

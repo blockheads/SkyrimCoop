@@ -2,7 +2,6 @@
 import copy
 import math
 import os
-import re
 import sys
 import threading
 import time
@@ -15,14 +14,13 @@ from .common import (
     DESYNC_WINDOW,
     FORM_TYPE_NAMES,
     KEPT_APART,
-    UNMEASURED_HOOKS,
     KNOWN_LOCK_PATTERNS,
     LOCK_PATTERN,
     ROOT,
     SYNCED_QUEST_FLAGS,
 )
 from .errors import Inconclusive, TestFailure
-from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, actor_world, choose_pairs, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, refused_replays,
+from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, actor_world, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, refused_replays,
                           unwatched_games)
 from .utilities import log
 
@@ -39,9 +37,8 @@ def lock_audit_problem(sample):
         return "lock audit disabled by SKYRIMCOOP_LOCKORDER=0"
     if sample.get("enabled") is not True:
         return "lock tracker unavailable, check hook installation in the plugin log"
-    for field in ("report_count", "unmeasured_hooks"):
-        if type(sample.get(field)) is not int or sample[field] < 0:
-            return f"missing or invalid lock_order.{field}"
+    if type(sample.get("report_count")) is not int or sample["report_count"] < 0:
+        return "missing or invalid lock_order.report_count"
     if type(sample.get("stretches_overlapped")) is not bool:
         return "missing or invalid lock_order.stretches_overlapped"
     reports = sample.get("reports")
@@ -53,9 +50,9 @@ def lock_audit_problem(sample):
 
 
 def fresh_orders(reports, known):
-    """A missed hook is a failure throughout. A newly attributable order is also new."""
+    """A newly attributable order is also new."""
     return [row for key, row in reports.items()
-            if key not in known or key == UNMEASURED_HOOKS or (row[2] and not known[key][2])]
+            if key not in known or (row[2] and not known[key][2])]
 
 
 def check_lock_orders(ctx, new_locks):
@@ -140,9 +137,9 @@ class Observations:
                     pairs[session] = (int(form), copies[session])
         return pairs
 
-    def graph_watch_start(ctx, every=0.25, lasting=2.0, wanted=(), limit=None, entering=None, strict=False, paused=False):
+    def graph_watch_start(ctx, every=0.25, lasting=2.0, wanted=(), entering=None, strict=False, paused=False):
         """Watches NPCs' graphs, owner against copy, on connections of its own until graph_watch_stop: `wanted` owner form ids,
-        else every pair, the first `limit` of them if given. Only a reading of both games counts: `seen`, `changes`, `gaps`
+        else every pair. Only a reading of both games counts: `seen`, `changes`, `gaps`
         (the longest time between two) and `entered` (times the owner entered an active state containing `entering`)."""
         games = [copy.copy(ctx.game("")), copy.copy(ctx.game("client"))]
         for game in games:
@@ -153,7 +150,7 @@ class Observations:
         if paused:
             pause_event.set()
             idle_event.set()
-        apart, started, actors = GraphApart(lasting, strict), time.time(), set()
+        apart, started = GraphApart(lasting, strict), time.time()
         seen, state = {}, {"error": None}  # owner -> [first read, last read, reads]; why it stopped
         changes, last_owner, gaps, entered, failed = {}, {}, {}, {}, {}
 
@@ -161,7 +158,7 @@ class Observations:
             return active_states((game.rpc({"cmd": "graph_state", "actor": form}) or {}).get("state", ""))
 
         def watch():
-            pairs, refreshed, pinned = [], 0.0, set()
+            pairs, refreshed = [], 0.0
             with ThreadPoolExecutor(1) as other:
                 while not stop.is_set():
                     if pause_event.is_set():
@@ -172,13 +169,11 @@ class Observations:
                     idle_event.clear()
                     if reset_event.is_set():
                         reset_event.clear()
-                        pairs, refreshed, pinned = [], 0.0, set()
+                        pairs, refreshed = [], 0.0
                         last_owner.clear()
                     if time.time() - refreshed > GRAPH_PAIRS_REFRESH:
-                        found = list(ctx.copy_pairs(games).values())
-                        pinned = choose_pairs(found, wanted, limit, pinned)
-                        pairs, refreshed = [pair for pair in found if pair[0] in pinned], time.time()
-                        actors.update(owner for owner, _ in pairs)
+                        pairs = [pair for pair in ctx.copy_pairs(games).values() if not wanted or pair[0] in wanted]
+                        refreshed = time.time()
                         watch_state["apart"].keep_only(owner for owner, _ in pairs)
                     for owner, copy_form in pairs:
                         if stop.is_set() or pause_event.is_set():
@@ -217,7 +212,7 @@ class Observations:
                     game.close()
 
         watch_state = {
-            "apart": apart, "started": started, "actors": actors, "seen": seen, "state": state,
+            "apart": apart, "started": started, "seen": seen, "state": state,
             "changes": changes, "gaps": gaps, "entered": entered, "failed": failed,
             "stop": stop, "pause": pause_event, "wake": wake_event, "idle": idle_event, "reset": reset_event,
             "lasting": lasting, "strict": strict,
@@ -328,9 +323,6 @@ class Observations:
                 raise Inconclusive(f"[{name or 'host'}] {issue}")
             # Kept apart stands only while the two stretches never ran at once in that game (lock-order.md).
             overlapped = sample["stretches_overlapped"]
-            if unmeasured := sample["unmeasured_hooks"]:
-                found.setdefault(UNMEASURED_HOOKS, (name or "host", f"{unmeasured} pass-through hooks not measured "
-                                                      "(LockOrder::IgnoreFrames: no unwind entry of their own)", True))
             for report in sample["reports"]:
                 match = LOCK_PATTERN.match(report)
                 sites = match.group(3)
@@ -349,7 +341,7 @@ class Observations:
         return found
 
     def new_lock_orders(ctx, known):
-        """lock_order_reports' (game, report, ours) since a baseline of them; an unmeasured hook stays a failure throughout."""
+        """lock_order_reports' (game, report, ours) since a baseline of them."""
         return fresh_orders(ctx.lock_order_reports(), known)
 
     def save_file(ctx, instance, name):
@@ -545,30 +537,8 @@ class Observations:
         return registers
 
 
-REVEALED = re.compile(r"Showing copy ([0-9A-F]+) after 1 s waiting for (\w+)(?: (\(.*\)))?$")
-LOADED = re.compile(r"Named \d+ of the image's \d+ created references")
-
-
-def _trail(game):
-    reply = game.rpc({"cmd": "log_trail", "since": 0}) or {}
-    lines = reply.get("lines") if reply.get("ok") else None
-    return [line for line in lines if isinstance(line, dict)] if isinstance(lines, list) else []
-
-
-def late_copies(game):
-    """That game's late reveals in its plugin log: [(time_ms, copy, reason, details)], oldest first (ActorCopies::Reveal)."""
-    return [(line.get("time_ms", 0), match[1], match[2], match[3] or "") for line in _trail(game)
-            if (match := REVEALED.search(str(line.get("text", ""))))]
-
-
 def clip_waits(game):
     """Each copy's wait for its clip files, as that game's harness saw Skyrim's file line (ClipLine.h)."""
     reply = game.rpc({"cmd": "clip_waits"}) or {}
     waits = reply.get("waits") if reply.get("ok") else None
     return waits if isinstance(waits, list) else []
-
-
-def finished_loads(game):
-    """When that game finished a load (Drops' image naming runs once a load), in the log's wall-clock ms."""
-    return [line.get("time_ms", 0) for line in _trail(game)
-            if LOADED.search(str(line.get("text", "")))]

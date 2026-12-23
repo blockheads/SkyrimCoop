@@ -193,7 +193,7 @@ TEST_CASE_METHOD(Reveal, "A long frame after a load does not use up the second a
         REQUIRE(job->Execute(awayActors.actors.at(guard.actor).key, away) == GraphResult::Applied);
         Frame();
         CHECK(awayActors.visible.contains(guard.actor));
-        CHECK(guest.Actors().Waiting().timeouts == 0);
+        CHECK(guest.Actors().Late().empty());
     }
     SECTION("It never gets its pose")
     {
@@ -204,7 +204,7 @@ TEST_CASE_METHOD(Reveal, "A long frame after a load does not use up the second a
         CHECK_FALSE(awayActors.visible.contains(guard.actor));
         PlayFor(200);
         CHECK(awayActors.visible.contains(guard.actor));
-        CHECK(guest.Actors().Waiting().timeouts == 1);
+        CHECK(guest.Actors().Late().size() == 1);
     }
 }
 
@@ -218,7 +218,7 @@ TEST_CASE_METHOD(Reveal, "A copy of a sneaking NPC keeps its stance and shows on
     Frames(3);
     Start();
     REQUIRE(awayActors.visible.contains(guard.actor));
-    CHECK(guest.Actors().Waiting().timeouts == 0);
+    CHECK(guest.Actors().Late().empty());
     PlayFor(500);
     CHECK(awayActors.actors.at(guard.actor).state.sneaking);
     // It stands up when its owner does.
@@ -251,12 +251,12 @@ TEST_CASE_METHOD(Reveal, "A late position, outfit or pose cannot leave an attack
     PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().oldestMs == 999);
-    CHECK(copies.Waiting().timeouts == 0);
+    CHECK(copies.Late().empty());
     PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().count == 0);
     CHECK(copies.Waiting().oldestMs == 0);
-    CHECK(copies.Waiting().timeouts == 1);
+    CHECK(copies.Late().size() == 1);
     REQUIRE(awayActors.warnings.size() == 1);
     CHECK(awayActors.warnings.front() == reason);
     now += 1200;
@@ -285,7 +285,7 @@ TEST_CASE_METHOD(Reveal, "A player still loading in another place stays hidden u
     Frames(3);
     CHECK_FALSE(awayActors.visible.contains(first.actor));
     CHECK(copies.Waiting().count == 1);
-    CHECK(copies.Waiting().timeouts == 0);
+    CHECK(copies.Late().empty());
 
     // Its own game shows it here: the copy appears where its owner stands.
     const Location spot{hall, 888, 42, 6, .8f};
@@ -295,7 +295,7 @@ TEST_CASE_METHOD(Reveal, "A player still loading in another place stays hidden u
     {
         REQUIRE(awayActors.visible.contains(first.actor));
         CHECK(away.positions.at(first.actor) == spot);
-        CHECK(copies.Waiting().timeouts == 0);
+        CHECK(copies.Late().empty());
         return;
     }
     // Any other wait counts from that first report here.
@@ -303,7 +303,7 @@ TEST_CASE_METHOD(Reveal, "A player still loading in another place stays hidden u
     CHECK_FALSE(awayActors.visible.contains(first.actor));
     PlayFor(1);
     CHECK(awayActors.visible.contains(first.actor));
-    CHECK(copies.Waiting().timeouts == 1);
+    CHECK(copies.Late().size() == 1);
     REQUIRE(awayActors.warnings.size() == 1);
     CHECK(awayActors.warnings.front() == "build");
 }
@@ -354,7 +354,7 @@ TEST_CASE_METHOD(Reveal, "A player arriving on this player's spot is first drawn
     CHECK(film.front() == spot);
     CHECK(film.back() == spot);
     CheckNoHop(film);
-    CHECK(guest.Actors().Waiting().timeouts == 0);
+    CHECK(guest.Actors().Late().empty());
 }
 
 TEST_CASE_METHOD(Reveal, "A landed copy whose cell this game detaches is shown without waiting for a fit",
@@ -374,7 +374,7 @@ TEST_CASE_METHOD(Reveal, "A landed copy whose cell this game detaches is shown w
     away.unloaded.insert(yard);
     PlayFor(300);
     CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(guest.Actors().Waiting().timeouts == 0);
+    CHECK(guest.Actors().Late().empty());
 }
 
 TEST_CASE_METHOD(Reveal, "A drawn copy fitted off this player stays drawn and returns to its owner's spot",
@@ -402,10 +402,17 @@ TEST_CASE_METHOD(Reveal, "One long frame of a load takes at most 100 ms of a cop
     // No frame runs while this game loads another place. That counts for 100 ms of its second.
     now += 1000;
     Frame();
-    CHECK(awayActors.lateAges.empty());
+    CHECK(guest.Actors().Late().empty());
     PlayFor(500);
     CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(awayActors.lateAges == std::vector<uint64_t>{1900});
+    REQUIRE(guest.Actors().Late().size() == 1);
+    const auto& late = guest.Actors().Late().front();
+    CHECK(late.copy == *guest.Actors().Status()->actors.at(guard.actor).binding);
+    CHECK(late.kind == CopyKind::Created);
+    CHECK(late.reason == "position");
+    CHECK(late.hidden);
+    CHECK(late.lastAge == 1896);
+    CHECK(late.age == 1900);
 }
 
 TEST_CASE_METHOD(Reveal, "An NPC reported from an unloaded place keeps the one-second deadline",
@@ -417,7 +424,7 @@ TEST_CASE_METHOD(Reveal, "An NPC reported from an unloaded place keeps the one-s
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
     PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(copies.Waiting().timeouts == 1);
+    CHECK(copies.Late().size() == 1);
 }
 
 TEST_CASE_METHOD(Reveal, "A city arriving several seconds behind asks for the owner's current pose",
@@ -502,7 +509,7 @@ TEST_CASE_METHOD(Reveal, "An arriving copy waiting for a fresh pose queues only 
         REQUIRE_FALSE(away.restores.empty());
         CHECK(away.restores.back().state == current.state);
         CHECK(awayActors.visible.contains(guard.actor));
-        CHECK(guest.Actors().Waiting().timeouts == 0);
+        CHECK(guest.Actors().Late().empty());
         return;
     }
     // With no answer the copy is still shown after its second, and then plays the pose it has.
@@ -624,7 +631,7 @@ TEST_CASE_METHOD(DistantHost, "An arriving copy level with playback is shown wit
     for (int i = 0; i < 4; ++i)
         Play();
     CHECK(awayActors.visible.contains(citizen.actor));
-    CHECK(guest.Actors().Waiting().timeouts == 0);
+    CHECK(guest.Actors().Late().empty());
 }
 
 TEST_CASE_METHOD(DistantHost, "An arriving copy behind playback stays hidden until it has caught up",
@@ -653,7 +660,7 @@ TEST_CASE_METHOD(DistantHost, "An arriving copy behind playback stays hidden unt
         hiddenJobs += !away.restores.empty() && !awayActors.visible.contains(citizen.actor);
     }
     REQUIRE(awayActors.visible.contains(citizen.actor));
-    CHECK(guest.Actors().Waiting().timeouts == 0);
+    CHECK(guest.Actors().Late().empty());
     CHECK(hiddenJobs >= 3);
     // What is left fits in the next job, as for any visible copy.
     CHECK(behind() <= 64);

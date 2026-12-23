@@ -249,8 +249,18 @@ struct CopyWaits
 {
     uint64_t count{};
     uint64_t oldestMs{};
-    uint64_t timeouts{};
     uint64_t drawCorrections{};
+};
+
+// A copy shown at its deadline: what it still lacked, its model's age then and when last looked at.
+struct LateReveal
+{
+    ActorKey copy;
+    CopyKind kind{};
+    std::string_view reason;
+    uint64_t age{};
+    uint64_t lastAge{};
+    bool hidden{}; // until then
 };
 
 // A new model's first-frame clock.
@@ -259,13 +269,6 @@ struct FirstFrameClock
     uint64_t since{};
     uint64_t checked{}; // the last time Reveal looked at it
     uint64_t running{}; // the game's running time since then, what the deadline counts
-};
-
-// A copy on its way to the screen: what it still lacks and its model's age.
-struct FirstFrameWait
-{
-    std::string_view reason;
-    uint64_t age{};
 };
 
 struct CopyView

@@ -281,7 +281,7 @@ def weather_fade(ctx, game, value, seconds):
 
 def graph(ctx, name, within, field, value, seconds):
     owner, seconds = ctx.resolve(name, "host"), seconds or 60.0
-    watch = ctx.graph_watch_start(0.25, within, {owner}, None, field, strict=True)
+    watch = ctx.graph_watch_start(0.25, within, {owner}, field, strict=True)
     try:
         watch["stop"].wait(seconds)
     finally:

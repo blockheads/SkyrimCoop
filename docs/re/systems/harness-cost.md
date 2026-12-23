@@ -23,20 +23,13 @@ read in IDA on the way, is not on that path: its frames were other samples'.)
 - Smaller, all the time: the status file (`BuildStatus().dump(2)` every 250 ms) 10.6 ms average, 80 ms at most, and
   each `status` request ~6 ms (the scene polls it ~6 times a second).
 
-## The fix
+## Today
 
-- `CommandServer` still runs each command on the main thread (the engine is only safe there) and answers it in the
-  same frame. A command with a large reply gathers instead (`Command::Gather`, `world_state`): it copies the references
-  out on the main thread and builds their JSON on a worker (`ReplyQueue`, std::async); replies go out in request order.
-- Replies are not all moved to the worker. A reply held for the next frame can meet a `coc`'s load frame (3.6 s), and
-  Python's 3 s RPC timeout then closes the connection (two runs of three, measured with a console line's output).
-- The status file is dumped and written on a worker; a write still running skips the next one.
-- A deferred reply whose JSON cannot be written (nlohmann throws on a non-UTF-8 name) answers as a refusal
-  (`DumpReply`), as before. A client that closes while its reply is still being built leaves the queue to finish on
-  its own (`CommandServer`'s closed list): Poll never waits for a worker; only Stop (unload) does.
-
-After, same scenario: `world_state` 21 ms average, 29 ms at most on the main thread; the status file 6.5 ms, 14 ms at
-most; no stall left in the scene's settle window (the remaining ones are the `coc` load and the arrival's cell loads).
-
-A harness command that builds a large reply should gather (read on the main thread, build in the returned call);
-`profile`'s `harness <cmd> us` counters show any that does not.
+- `CommandServer` runs each command on the main thread, where the engine is safe to read, and answers it in the same
+  frame. A reply held for the next frame can meet a `coc`'s load frame (3.6 s), and Python's 3 s timeout then closes the
+  connection (two runs of three, measured with a console line's output).
+- A reply whose JSON cannot be written (nlohmann throws on a non-UTF-8 name) is a refusal (`DumpCommandReply`).
+- From 2026-11-18 until the rewrite, `world_state` only copied the references on the main thread and a worker built
+  their JSON: 21 ms on average, 29 ms at most. The rewrite dropped that, and its queue went on 2026-12-22. One call now
+  holds the game for 0.28 s (2,671 references, 0.38 s at most). If a scenario needs a smooth game while it reads every
+  reference, bring it back (`git show 250d7f1a8`).

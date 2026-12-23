@@ -397,16 +397,42 @@ the every-frame path of 63587 empties its pose track after each update, and 6356
   for the gait (`skymp5-client/src/sync/movementApply.ts`): the engine moves them, it never teleports except
   across cells or past a distance.
 
-## A copy's rest height (2026-11-23)
+## A copy's rest height (2026-11-23, 2026-12-22)
 
 A copy is an NPC with a `bhkCharRigidBodyController`; its owner, a player, has a proxy. On the same floor the rigid body
-rests lower: body readouts put a player's feet 0.4 above a layer-30 floor ray and NPCs' 0.7 to 1.5 below; a guest's
-copy stood 0.53 under the guest on WarehouseTraps' gas plate, inside `CopyStep::kStill`, so never stepped up. What
-reads its place saw it there: an explosion placed at its feet went under the plate (`docs/design/traps.md`). The
-write-back after physics (`TESObjectREFR::SetPosition` 19790, `HookSetPosition`) now gives a stepped copy on its owner's
-place (within `kStill` across, `CopyStep::kRestBand` 4 units up or down) its owner's height; the capsule is not warped.
-Walking counts: the step lands 0.04 short. Left out: a copy its capsule's collision holds off its owner's place
-(furniture, an NPC) or a ledge apart, whose own height is the true one until it catches up.
+rests lower: body readouts put a player's feet 0.4 above a layer-30 floor ray and NPCs' 0.7 to 1.5 below. A guest's
+copy stood 0.53 under the guest on WarehouseTraps' gas plate, too little for a step up. What reads its place saw it
+there: an explosion placed at its feet went under the plate (`docs/design/traps.md`).
+
+So `StepHeight` gives a stepped copy on its owner's place (within half a unit across, 4 units up or down) its owner's
+height. The capsule is not warped. Walking counts: the step lands 0.04 short. Left out: a copy its capsule's collision
+holds off its owner's place (furniture, an NPC) or a ledge apart, whose own height is the true one until it catches up.
+
+### Who writes a standing actor's height (read in IDA on 1.7.104)
+
+```
+physics, move-finish event   37998 -> 43691   the controller's place; under foot IK the
+                                              height stays as it is
+after physics                41447 -> 43690   foot IK: height + the graph's correction
+                                              else: toward the controller, 15 x the
+                                              frame's seconds of the way
+```
+
+43690 has the frame's last word. It skips a hidden 3D (flag 0x100000), a seated actor and a ragdoll. It uses the graph's
+correction only on the ground (state 0) with controller flag 0x20000 clear, up to 32 units from the controller.
+
+### A slope (measured on the bank in Riverwood, 36 degrees, 2026-12-22)
+
+- The correction there is 20 to 22 units, and a frame takes 16% of what is left (4.1, 3.4, 2.9 units ...). A frame a
+  quarter longer took 1.27 times as much, so it goes by time.
+- A player in first person is not lowered: their 3D is hidden. Their copy's is.
+- The rule used to look at one frame's write. That write was 3.4 to 4.1 units from the owner's height, around its
+  limit of 4. In 103 of 104 recorded stands the copy was put back each frame and hung in the air with both feet level.
+  When a change of pose made one step larger, it sank the whole way and stayed down.
+- Now the rule asks where the feet belong: `from + (to - from) / min(15 x seconds, 1)`. Within 4 units of the owner's
+  height that is the same floor. Further off, Skyrim's own foot placement decides. A ridden horse is left out: it is
+  always on show, so its driver's game has already lowered it.
+- One detour on 43690 replaces the one on `TESObjectREFR::SetPosition` (19790), which every reference passes.
 
 ## A walk over an outdoor cell border (2026-12-18)
 

@@ -1,5 +1,6 @@
 #pragma once
 #include <NoCopyMove.h>
+#include <adapters/Actors/HeldRef.h>
 #include <world/WorldPort.h>
 
 struct Actor;
@@ -19,14 +20,12 @@ class HeldObject
 {
   public:
     explicit HeldObject(ObjectAddress aAddress);
-    NO_COPY_MOVE(HeldObject);
-    ~HeldObject();
     [[nodiscard]] bool Alive() const;
     [[nodiscard]] TESObjectREFR* Get() const&;
     [[nodiscard]] TESObjectREFR* Get() const&& = delete;
 
   private:
-    TESObjectREFR* m_ref{};
+    HeldRef m_ref;
     uint32_t m_form{};
 };
 

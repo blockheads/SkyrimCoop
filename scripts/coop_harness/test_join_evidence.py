@@ -88,7 +88,6 @@ class LocalVisits(unittest.TestCase):
         self.assertEqual(JoinActions.player_rests(ctx, "client"), [1.5, 0, 0])
         self.assertEqual(game.read_status.call_args_list, [call(live=True)] * 3)
         self.assertEqual(ctx.samples[-1]["row"]["resting_since"], 105)
-        ctx.game_frame.assert_not_called()
         ctx.my_position.assert_not_called()
 
     def test_reset_needs_both_clocks_the_level_and_over_180_new_frames_on_each_side(self):
@@ -97,10 +96,11 @@ class LocalVisits(unittest.TestCase):
         ctx.game_state.side_effect = [ready, ready, dict(ready, online=False), ready, ready, ready]
         ctx.player_record.side_effect = [dict(level=n) for n in (10, 9, 9, 9)]
         ctx.both_see_each_other.return_value = {"host": {21: [1, 0, 0]}, "client": {22: [0, 0, 0]}}
-        ctx.game_frame.side_effect = [10, 20, 191, 200, 192, 201]
+        frames = ctx.game.return_value.read_status
+        frames.side_effect = [dict(frames=dict(frames=n)) for n in (10, 20, 191, 200, 192, 201)]
         JoinActions.party_restored(ctx, 9)
         self.assertEqual(ctx.game_state.call_count, 6)
-        self.assertEqual(ctx.game_frame.call_count, 6)
+        self.assertEqual(frames.call_count, 6)
         ctx.remove_host_npc.assert_called_once_with(ctx.spawn_beside_host.return_value)
         ctx.game_state.side_effect = [ready] * 6
         ctx.player_record.side_effect = [dict(level=10)] * 3
@@ -116,7 +116,7 @@ class LocalVisits(unittest.TestCase):
             ctx.game_state.return_value = ready
             ctx.player_record.side_effect = levels
             ctx.both_see_each_other.return_value = {"host": {21: [1, 0, 0]}, "client": {22: [0, 0, 0]}}
-            ctx.game_frame.side_effect = [10, 20, 191, 201]
+            ctx.game.return_value.read_status.side_effect = [dict(frames=dict(frames=n)) for n in (10, 20, 191, 201)]
             JoinActions.party_restored(ctx, 9)
 
         refused = "[client] {'cmd': 'player_record'} refused: "

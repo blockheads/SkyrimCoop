@@ -212,7 +212,6 @@ quest completes here with an empty result. A supported call travels once to that
 An unsupported call for the local player runs unchanged. The cache checks the function,
 receiver type, pooled name pointer and parameter count. A reload reusing all four can still
 misclassify a method. The receiver always checks the installed binding independently.
-The population profiler's `script_method` covers the decision, excluding Skyrim's original.
 
 The receiver requires the current character, an independently owned quest and a directly
 declared normal void script method in the bound type with no named states. It verifies

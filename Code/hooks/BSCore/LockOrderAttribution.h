@@ -1,18 +1,30 @@
 #pragma once
 
-#include <string>
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
+#include <iterator>
 #include <span>
+#include <string>
 #include <utility>
 
 namespace LockOrderAttribution
 {
 using Range = std::pair<uintptr_t, uintptr_t>;
-// LockOrder::IgnoreFrames' slots; test_coop_harness checks the calls fit.
-inline constexpr size_t kMaxPassThrough = 40;
+// A return address and the start of the function it is in.
+struct Frame
+{
+    uintptr_t address{};
+    uintptr_t function{};
+};
+// A hook of ours and the engine function it stands before.
+struct Forward
+{
+    uintptr_t hook{};
+    uintptr_t engine{};
+    bool operator==(const Forward&) const = default;
+};
 
 // Status can run before delayed installation. Only a complete set of hooks is stable for this DLL's lifetime.
 class TrackingHooks
@@ -32,36 +44,30 @@ class TrackingHooks
     std::atomic<bool> m_verified{false};
 };
 
-// The frame that makes a stack ours: our DLL below an engine frame, not a pass-through hook; -1 when none.
-inline int OurFrame(std::span<const uintptr_t> aFrames, Range aModule, std::span<const Range> aPassThrough) noexcept
+// The frame that makes a stack ours, innermost first; -1 when none. The engine called a hook and the hook's own engine
+// function ran inside it: a forwarded call is not ours. The innermost run of our frames is the checker itself.
+inline int OurFrame(std::span<const Frame> aFrames, Range aModule, std::span<const Forward> aForwards) noexcept
 {
-    bool belowEngine = false;
-    for (size_t i = 0; i < aFrames.size(); ++i)
+    const auto ours = [&](const Frame& acFrame) {
+        return acFrame.address >= aModule.first && acFrame.address < aModule.second;
+    };
+    for (auto it = aFrames.begin(); it != aFrames.end();)
     {
-        const auto frame = aFrames[i];
-        bool ours = frame >= aModule.first && frame < aModule.second;
-        for (const auto& range : aPassThrough)
-            if (frame >= range.first && frame < range.second)
-                ours = false;
-        if (belowEngine && ours)
-            return static_cast<int>(i);
-        belowEngine |= !ours;
+        const auto run = std::find_if(it, aFrames.end(), ours);
+        it = std::find_if_not(run, aFrames.end(), ours);
+        if (run != it && run != aFrames.begin() &&
+            std::ranges::find(aForwards, Forward{std::prev(it)->function, std::prev(run)->function}) == aForwards.end())
+            return static_cast<int>(run - aFrames.begin());
     }
     return -1;
 }
 
-inline bool IntroducedByUs(std::span<const uintptr_t> aFrames, Range aModule, std::span<const Range> aPassThrough) noexcept
+// The RUNTIME_FUNCTION an UNWIND_INFO continues, or null when its entry is the function's first.
+inline const void* ChainedEntry(const uint8_t* apInfo) noexcept
 {
-    return OurFrame(aFrames, aModule, aPassThrough) >= 0;
-}
-
-// A pass-through hook's code from its unwind entry (RUNTIME_FUNCTION, image-relative): none unless the entry starts at
-// the hook. The entry ends before the hook's cleanup funclets, which run only while an exception unwinds.
-inline std::optional<Range> PassThroughRange(uintptr_t aStart, uintptr_t aImageBase, uint32_t aBegin, uint32_t aEnd) noexcept
-{
-    if (aBegin >= aEnd || aImageBase + aBegin != aStart)
-        return std::nullopt;
-    return Range{aStart, aImageBase + aEnd};
+    constexpr uint8_t kChained = 4; // UNW_FLAG_CHAININFO
+    const size_t codes = (apInfo[2] + 1u) & ~1u;
+    return (apInfo[0] >> 3) & kChained ? apInfo + 4 + 2 * codes : nullptr;
 }
 
 // The frame's stretches a lock order is taken in, as bits (lock-order.md, Orders the frame keeps apart).

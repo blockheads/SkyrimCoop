@@ -5,7 +5,7 @@ from ..checks import actors
 from ..common import LYDIA
 from ..errors import cleanup
 from ..evidence import until
-from .locomotion import wait_frames
+from .magic import wait_frames
 
 # After a 45 s hold, Riverwood's copies agreed again 5.4 s after the release.
 CATCH_UP_SECONDS = 15

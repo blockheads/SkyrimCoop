@@ -1,16 +1,14 @@
 """coop_test.py profile: where a running duo's time goes (docs/design/testing.md, Profiling).
 
 Per game over one window: fps and frame-time percentiles, CPU and memory, network bytes by message, each hook's calls
-per second (the plugin's `perf` command), our zones' total and self time (a Tracy capture, opened in Tracy's viewer
-to dig in) and, with --stacks, whole-process call stacks, engine and ours (the plugin's `sample` command).
+per second (the plugin's `perf` command) and, with --stacks, whole-process call stacks, engine and ours (the plugin's
+`sample` command). A Tracy capture beside them plots the frames in Tracy's viewer.
 """
 import argparse
 import bisect
 import collections
 import contextlib
-import csv
 import hashlib
-import io
 import json
 import os
 import shutil
@@ -44,10 +42,10 @@ WAITING_CALLS = re.compile(r"!(Nt|Zw)(WaitFor|Wait|DelayExecution|RemoveIoComple
 
 
 class Profiling:
-    def tracy_tool(ctx, name):
-        """Tracy's `capture` or `csvexport`: Windows from the release zip, Linux built from the tag's source."""
+    def tracy_capture(ctx):
+        """Tracy's capture tool: Windows from the release zip, Linux built from the tag's source."""
         if WINDOWS:
-            tool = TRACY_TOOLS / f"tracy-{name}.exe"
+            tool = TRACY_TOOLS / "tracy-capture.exe"
             if not tool.exists():
                 TRACY_TOOLS.mkdir(parents=True, exist_ok=True)
                 archive = TRACY_TOOLS / "windows.zip"
@@ -61,19 +59,20 @@ class Profiling:
                     zipped.extractall(TRACY_TOOLS)
             return tool
         source = (TRACY_TOOLS / "source").resolve()  # one real path: worktrees share third_party, CMake keys its cache by path
-        tool = source / name / "build" / f"tracy-{name}"
+        build = source / "capture" / "build"
+        tool = build / "tracy-capture"
         if not tool.exists():
             if not source.exists():
                 log(f"Fetching Tracy {TRACY_VERSION}'s source")
                 subprocess.run(["git", "clone", "--depth", "1", "--branch", f"v{TRACY_VERSION}",
                                 "https://github.com/wolfpld/tracy", str(source)], check=True)
-            log(f"Building tracy-{name} (once)")
+            log("Building tracy-capture (once)")
             # A cache configured at another path (a worktree's symlinked build/) refuses this one: start it over.
-            if (cache := source / name / "build" / "CMakeCache.txt").exists() and str(source / name) not in cache.read_text(errors="replace"):
-                shutil.rmtree(source / name / "build")
-            subprocess.run(["cmake", "-S", str(source / name), "-B", str(source / name / "build"),
-                            "-DCMAKE_BUILD_TYPE=Release", "-DNO_FILESELECTOR=ON"], check=True, stdout=subprocess.DEVNULL)  # the CLI tools pick no files: no D-Bus
-            subprocess.run(["cmake", "--build", str(source / name / "build"), "-j8"], check=True, stdout=subprocess.DEVNULL)
+            if (cache := build / "CMakeCache.txt").exists() and str(build.parent) not in cache.read_text(errors="replace"):
+                shutil.rmtree(build)
+            subprocess.run(["cmake", "-S", str(build.parent), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
+                            "-DNO_FILESELECTOR=ON"], check=True, stdout=subprocess.DEVNULL)  # it picks no files: no D-Bus
+            subprocess.run(["cmake", "--build", str(build), "-j8"], check=True, stdout=subprocess.DEVNULL)
         return tool
 
     def process_cpu_seconds(ctx, pid):
@@ -141,7 +140,7 @@ class Profiling:
         if not args.no_tracy:
             for game in games:
                 output = run_dir / f"{game.name or 'host'}.tracy"
-                command = [str(ctx.tracy_tool("capture")), "-o", str(output), "-a", "127.0.0.1", "-p", str(game.tracy_port),
+                command = [str(ctx.tracy_capture()), "-o", str(output), "-a", "127.0.0.1", "-p", str(game.tracy_port),
                            "-f", "-s", str(int(args.seconds))]
                 # In the game's network namespace when it has one (Linux duo): Tracy listens on its localhost.
                 command = ctx.as_instance_user(command, dict(os.environ), _game=game)
@@ -171,16 +170,13 @@ class Profiling:
             if after[game.name].get("vanilla"):
                 after[game.name]["perf"]["frame_ms"] = histogram_percentiles(before[game.name], after[game.name])
 
-        zones = {}
         for name, (output, process) in captures.items():
             try:
                 _, error = process.communicate(timeout=60)
             except subprocess.TimeoutExpired:
                 process.kill()
                 error = b"timed out"
-            if output.exists():
-                zones[name] = ctx.tracy_zones(output)
-            else:
+            if not output.exists():
                 log(f"[{name or 'host'}] no Tracy capture ({error.decode(errors='replace').strip()[-200:]})")
         stacks = {}
         for name, sample in samples.items():
@@ -202,7 +198,7 @@ class Profiling:
                 raise ctx.failure(f"[{name or 'host'}] missing stack samples at {result['file']}")
             stacks[name] = ctx.stack_report(path, run_dir / f"{name or 'host'}-stacks")
 
-        summary = ctx.profile_summary(games, before, after, zones, stacks, args)
+        summary = ctx.profile_summary(games, before, after, stacks, args)
         verdicts = check_budget(budget, games, before, after) if budget else []
         if verdicts:
             summary += "\n## Frame-time budget\n\n" + "\n".join(f"- {line}" for line, _ in verdicts) + "\n"
@@ -222,18 +218,6 @@ class Profiling:
             started = time.monotonic()
             ctx.run_console(line, timeout=30, _game=ctx.host)
             time.sleep(max(0.0, dwell - (time.monotonic() - started)))
-
-    def tracy_zones(ctx, capture):
-        """{zone: {calls, total_ms, self_ms, mean_us, max_us}} from a capture (tracy-csvexport, total and self)."""
-        tool = str(ctx.tracy_tool("csvexport"))
-        zones = {}
-        for flags, key in (([], "total_ms"), (["-e"], "self_ms")):
-            result = subprocess.run([tool, *flags, str(capture)], capture_output=True, text=True)
-            for row in csv.DictReader(io.StringIO(result.stdout)):
-                zone = zones.setdefault(row["name"], {})
-                zone[key] = int(row["total_ns"]) / 1e6
-                zone.update(calls=int(row["counts"]), mean_us=int(row["mean_ns"]) / 1e3, max_us=int(row["max_ns"]) / 1e3)
-        return zones
 
     def stack_report(ctx, samples, out_prefix):
         """The plugin's samples symbolized: each thread's top inclusive and self functions, and a speedscope file."""
@@ -381,7 +365,7 @@ class Profiling:
         path.write_text(json.dumps({"$schema": "https://www.speedscope.app/file-format-schema.json",
                                     "shared": {"frames": frames}, "profiles": profiles, "name": path.stem}))
 
-    def profile_summary(ctx, games, before, after, zones, stacks, args):
+    def profile_summary(ctx, games, before, after, stacks, args):
         lines = [f"# Profile {time.strftime('%Y-%m-%d %H:%M:%S')}", ""]
         if args.load:
             lines.append(f"Load: {args.load}")
@@ -439,12 +423,6 @@ class Profiling:
                 if syncs := network.get("syncs"):
                     shown = [f"ping {sync['ping']} -> {sync['correction_ms']:+d} ms" for sync in syncs[-4:]]
                     lines += [f"- clock syncs: {', '.join(shown)}"]
-            if game.name in zones:
-                ranked = sorted(zones[game.name].items(), key=lambda item: -item[1].get("total_ms", 0))
-                lines += ["", "Our zones (Tracy)", "", "| zone | calls | total ms | self ms | mean us | max us |",
-                          "|---|---|---|---|---|---|"]
-                lines += [f"| {zone} | {z.get('calls', 0)} | {z.get('total_ms', 0):.1f} | {z.get('self_ms', 0):.1f} | "
-                          f"{z.get('mean_us', 0):.0f} | {z.get('max_us', 0):.0f} |" for zone, z in ranked[:15]]
             if game.name in stacks:
                 report = stacks[game.name]
                 lines += ["", f"Call stacks (speedscope: {report['speedscope']})"]

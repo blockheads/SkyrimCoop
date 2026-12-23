@@ -299,7 +299,7 @@ class Commands:
     def command_world_diff(ctx, args):
         rows = ctx.shared_world_rows()
         differences = differing(rows)
-        notes = bodies.comparison_notes(bodies.loosened(rows))
+        notes = bodies.comparison_notes((), bodies.loosened(rows))
         if not differences:
             print("\n".join(["in sync: every reference in the loaded cells matches the host's", *notes]))
             return
@@ -1087,8 +1087,8 @@ class Commands:
         soak.add_argument("--seed", type=int, help="first round's shuffle seed; each round adds one")
         soak.add_argument("--tag", help="smoke test only these comma-separated scenario tags")
         soak.add_argument("--dry-run", action="store_true", help="print the scope without booting or stopping games")
-        profile = commands.add_parser("profile", help="where a running duo's time goes: fps, CPU, memory, network, hooks, "
-                                                     "our zones (Tracy) and, with --stacks, call stacks")
+        profile = commands.add_parser("profile", help="where a running duo's time goes: fps, CPU, memory, network, hooks "
+                                                     "and, with --stacks, call stacks")
         profile.add_argument("--seconds", type=float, default=20, help="the window (default 20; caps --scenario too)")
         profile.add_argument("--instance", choices=("host", "client", "both"), help="which game (default: both)")
         profile.add_argument("--load", metavar="wolves=N", help="a fight first: god mode for both players, N wolves at the host")

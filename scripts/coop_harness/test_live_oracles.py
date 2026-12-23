@@ -89,9 +89,11 @@ class LiveOracles(unittest.TestCase):
         self.ctx.open_inventory.side_effect = lambda game, category: PlayerVerbs.open_inventory(self.ctx, game, category)
         self.ctx.menus.side_effect = [{"TweenMenu"}, {"InventoryMenu"}]
         self.ctx.menu_flags.side_effect = [dict(flags=None), dict(flags=1)]
+        self.ctx.menu_var.side_effect = [3.0, 1.0]  # the lists slide in, then take keys
         PlayerVerbs.menu(self.ctx, "client", "InventoryMenu")
         self.assertEqual(self.ctx.tap_key.call_args_list, [
             call("client", TAB_KEY), call("client", MENU_RIGHT_KEY), call("client", ACTIVATE_KEY)])
+        self.assertEqual(self.ctx.menu_var.call_count, 2)
         self.ctx.select_entry.assert_not_called()
 
     def test_recorded_container_close_uses_input_and_open_requires_a_target(self):

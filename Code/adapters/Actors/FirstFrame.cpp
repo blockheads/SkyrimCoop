@@ -63,19 +63,20 @@ void ActorCopies::Entry::Release()
     }
 }
 
-bool ActorCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait)
+std::optional<bool> ActorCopies::Reveal(const PlaybackActor& aActor, std::string_view aLacks)
 {
     auto* entry = Find(aActor.Key());
     if (!entry || !entry->model)
-        return false;
+        return {};
     const auto ref = entry->Resolve();
     auto* actor = ref.Get();
     if (!actor || actor->GetNiNode() != entry->model)
-        return false;
+        return {};
+    const auto* root = actor->GetNiNode();
+    const bool hidden = root && root == entry->hiddenRoot && (root->flags & NiAVObject::kHidden);
     entry->Show(*actor);
-    if (!aWait.reason.empty())
-        spdlog::warn("Showing copy {:08X} after 1 s waiting for {} ({} ms after its model)", entry->key.form,
-                     aWait.reason, aWait.age);
-    return true;
+    if (!aLacks.empty())
+        spdlog::warn("Showing copy {:08X} after 1 s waiting for {}", entry->key.form, aLacks);
+    return hidden;
 }
 } // namespace Coop::Native

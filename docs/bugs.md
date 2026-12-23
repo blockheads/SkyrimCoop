@@ -61,6 +61,7 @@ every other section needs the duo.
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
 - [A guest crashes loading the baseline after a failed ride](#a-guest-crashes-loading-the-baseline-after-a-failed-ride): small
 - [A guest that came back stays travelling for the host](#a-guest-that-came-back-stays-travelling-for-the-host): small
+- [An arriving guest pushes the horse the host sits on](#an-arriving-guest-pushes-the-horse-the-host-sits-on): small
 
 **Plugin compatibility**
 
@@ -575,10 +576,12 @@ contact-mass rule. That site has four conditions (`docs/re/systems/physics.md`, 
 reference is gone, the grab spring is null, the spring's body or its wrapper is gone, or the player's controller
 stands on the held body alone. Which one fires is not measured.
 
-Agent task: add the spring's body and wrapper and the player's controller's support body and count (+0x2B0, +0x2A8)
-to the harness's `body_trace` rows, hold a bucket against a copy on the guest until the hand opens, and read which
-condition changed in that frame. Then the fake learns it and `GameTests` gets the case
-(`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand").
+Every let-go now logs those four values: "Grab let go from <address>: held, springs, entity, wrapper, support" in the
+plugin's log (`NativeProbes.cpp`). A line from `+0x754095` answers it; none has come yet (178 lines read 2026-12-22).
+
+Agent task: read that line from the next run where the hand opens. Then the fake learns it and `GameTests` gets the
+case (`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand"), and the probe goes with its
+types (`Trace::DestroySprings`, `PlayerCharacter::GrabSprings`).
 
 Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
 
@@ -727,6 +730,17 @@ Agent task: read 42774 and its caller in IDA (an animation graph's load from a s
 player, still seated or half on, the load reads freed.
 
 Size: small. Needs: IDA, the duo (`party-shares-a-horse`, until its get-on fails), heap history.
+
+### An arriving guest pushes the horse the host sits on
+
+A guest arrives on the host's spot. The two players pass through one another until they part (`DecideOverlaps`), but the
+host's horse does not, so the guest walks out of it and pushes it: 27 units on both games in `native-mounted-join`
+(2026-12-22), 10 to 16 in earlier runs. [Arriving later](requirements/general/arriving-later.md) R4 says nobody is pushed.
+
+Agent task: give an arriving player the pass a rider has after getting off (`PlayerOverlaps::landings`), for the horse of
+a player on the same spot. Then `rides.beside` can ask for the exact distance again.
+
+Size: small. Needs: GameTests, then the duo (`native-mounted-join`).
 
 ### A guest that came back stays travelling for the host
 

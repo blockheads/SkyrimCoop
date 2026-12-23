@@ -1,4 +1,3 @@
-#include <BSCore/LockOrder.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Spatial.h>
@@ -24,13 +23,12 @@ struct Phase : Detour<24304>
 struct List : Detour<29889>
 {
     static constexpr bool kRecorded = false;
+    static constexpr uint32_t kRunsIn[]{29895};
     static bool Hook(const TESCondition* apList, ConditionCheckParams& aParams)
     {
-        ConditionWalk walk;
-        const auto* calls = s_calls.load();
-        const bool tracking = calls && calls->beginList(apList, aParams, walk);
-        const bool passed = Real(apList, aParams);
-        return tracking ? calls->endList(apList, passed, walk) : passed;
+        if (const auto* calls = s_calls.load())
+            return calls->list(apList, aParams, &Real);
+        return Real(apList, aParams);
     }
 };
 
@@ -109,7 +107,6 @@ Initializer s_install([] {
     Install<Poll>();
     Install<Check>();
     Install<RegisterSight>();
-    LockOrder::IgnoreFrames(EntryOf<List>());
 });
 } // namespace
 

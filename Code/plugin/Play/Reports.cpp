@@ -45,10 +45,9 @@ std::string Snapshot(Game& aGame)
                               {"drawn", actor.state.drawn},
                               {"sneaking", actor.state.sneaking}});
         }
-    const auto waits = aGame.Actors().Waiting();
     const auto timing = Diagnostics::Frames().Last(60000);
     Json data{{"build", BuildCommit()},           {"session", static_cast<uint64_t>(aGame.World())},
-              {"actors", std::move(actors)},      {"copy_timeouts", waits.timeouts},
+              {"actors", std::move(actors)},      {"copy_timeouts", aGame.Actors().Late().size()},
               {"frame_p50_ms", timing.FrameP50},  {"frame_p95_ms", timing.FrameP95},
               {"update_p95_ms", timing.UpdateP95}};
     auto world = Ready() ? Diagnostics::WorldSnapshot(view.get()) : Json::object();

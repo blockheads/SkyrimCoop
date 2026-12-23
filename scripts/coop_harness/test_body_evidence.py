@@ -164,7 +164,7 @@ class BucketChecks(unittest.TestCase):
         bucket.assert_not_called()
         ctx.unstage.assert_called_once()
 
-    def test_the_bucket_rests_on_both_games_and_each_deletes_its_own(self):
+    def test_the_bucket_rests_on_both_games_and_is_removed_even_if_its_twin_never_shows(self):
         host, guest = 0xFF000010, 0xFF000020
         ctx = offline(1)
         ctx.place_object.return_value = dict(host=host, guest=guest)
@@ -175,9 +175,11 @@ class BucketChecks(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "the swing went wrong"), held_bucket.shared_bucket(ctx) as forms:
             self.assertEqual(forms, {"": host, "client": guest})
             raise TestFailure("the swing went wrong")
-        self.assertEqual(ctx.console_on.call_args_list, [
-            call("", "FF000010.disable"), call("", "FF000010.markfordelete"),
-            call("client", "FF000020.disable"), call("client", "FF000020.markfordelete")])
+        ctx.unstage.assert_called_once_with()
+        ctx.place_object.side_effect = TestFailure("no twin")
+        with self.assertRaisesRegex(TestFailure, "no twin"), held_bucket.shared_bucket(ctx):
+            self.fail("the guest shows no bucket")
+        self.assertEqual(ctx.unstage.call_count, 2)
 
     def test_both_players_swing_and_press_with_their_own_bucket(self):
         done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])
@@ -356,6 +358,39 @@ class RagdollChecks(unittest.TestCase):
         self.assertEqual([c.args[0] for c in npc.turn_to_host.call_args_list], ["front", "back", "front"])
         self.assertEqual(npc.expect_fell_and_rose_the_same.call_count, 3)
 
+    def hillside(self, **changes):
+        """The hillside round with Ralof beside the line of fire: who was where at each of the two shots, and the game."""
+        ctx, places, shots = offline(1), {7: [10, 130, 0], 8: [40, -60, 0]}, []
+        ctx.my_position.return_value, ctx.scene_spot.return_value = [0, 0, 0], [0, 450, 0]
+        ctx.nearby_shared.return_value = [dict(host=7), dict(host=8)]
+        ctx.floor_beneath.return_value = -300
+        ctx.stage_host_npc.side_effect = places.__setitem__
+        ctx.configure_mock(**changes)
+
+        def body(ctx, killer):
+            shots.append((killer, dict(places), ctx.freeze.call_count))
+            return MagicMock()
+
+        with patch.object(ragdoll_lies_as_host, "bandit_on_slope", body), \
+                patch.object(ragdoll_lies_as_host, "dies_the_same"):
+            ragdoll_lies_as_host.hillside(ctx)
+        return ctx, shots
+
+    def test_the_saves_companions_stand_out_of_both_fireballs_and_are_let_go(self):
+        ctx, shots = self.hillside()
+        self.assertEqual([killer for killer, *_ in shots], ["host", "guest"])
+        for killer, places, let_go in shots:
+            self.assertEqual(let_go, 0)
+            for npc, at in places.items():
+                with self.subTest(killer=killer, npc=npc):
+                    self.assertGreater(math.dist(at[:2], [0, 450]), ragdolls.BLAST_GAP + 320)  # Fireball's reach
+                    self.assertLess(at[1], -320)  # behind the host, who stands between them and the bandit
+        self.assertEqual(ctx.freeze.call_args_list, [call("", 7, False), call("", 8, False)])
+
+    def test_companions_without_a_place_to_stand_are_let_go_before_any_shot(self):
+        with self.assertRaisesRegex(Inconclusive, "no floor"):
+            self.hillside(**{"floor_beneath.return_value": None})
+
     def test_a_fallen_player_is_struck_once_and_gets_up_before_the_next_body(self):
         for killer, survivor, owner in (("host", "", "client"), ("guest", "client", "")):
             ctx = offline(1)
@@ -509,12 +544,26 @@ class SharedWorld(unittest.TestCase):
                          r"^still moving after 15 s \(awake on the host only, asleep on the guest, all the wait\): apart$")
         self.assertEqual(result["bucket"]["pose"], "still moving after 15 s (awake in both games): tipped")
 
+    def test_a_scene_skyrim_keeps_moving_notes_what_is_still_awake_on_the_host(self):
+        fall = {"corpse": dict(collision="turned", flags="1 vs 2"), "pot": dict(collision="apart"),
+                "bucket": dict(pose="tipped"), "cup": dict(collision="moved")}
+        state = {"corpse": (True, True), "pot": (False, True), "bucket": (True, False)}
+        ctx = offline(1)
+        self.readings(ctx, [(fall, dict(state, cup=(True, True))), (fall, state), (fall, state)])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+            result = actions.PhysicsActions.check_world(ctx, host_moving=True, notes=(notes := []))
+        self.assertEqual(notes, ["2 not compared, still moving on the host: bucket, corpse"])
+        self.assertEqual(result["corpse"], dict(flags="1 vs 2"))  # what has nothing to do with its motion still counts
+        self.assertNotIn("bucket", result)
+        self.assertRegex(result["pot"]["collision"], r"^still moving after 15 s \(awake on the guest only")
+        self.assertEqual(result["cup"], dict(collision="moved"))  # asleep in both and apart
+
     def test_the_last_reading_names_what_it_compared_loosely(self):
         # An unmoved body (world_state's 'moved' False on both games) passes within UNMOVED_TOLERANCE: counted, not hidden.
         ctx = offline(1)
         door = {"door": dict(lock="closed")}
         self.readings(ctx, [(door, {}, {"C9FE7": ["unmoved"], "CA00F": ["both asleep"]}), (door, {}, {"C9FE7": ["unmoved"]})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 4]), patch.object(actions, "log"):
+        with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx, notes=(notes := [])), door)
         self.assertEqual(notes, ["1 compared loosely: C9FE7 unmoved"])
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 unmoved"])

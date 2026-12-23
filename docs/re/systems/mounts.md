@@ -9,7 +9,8 @@ branch journal `docs/re/journal/1.7.104/agent-horse-riding.tsv` records each rea
 Actor::InitiateMountPackage (37905)            hooked: MountEvent (an own rider) -> a ride's HoldRequest, once started
   returns false for a refusal and for the at-once attach; true for the package
   mount null -> the rider's ExtraHorse (0x7B, 12033), else FindNearbyFreeHorse (38045)
-  Character::CanRide (38706) gates
+  Character::CanRide (38706) gates: false with the rider in midair or getting on or off; with the mount flying, dead,
+    about to be killed or ridden; past 3000 units; or with the player's 0xBEC bit 0x40
   low-process rider: MountInteraction (40345) attached at once (41532), no package   <- Actor::PutOnMount does this
   else: mount package (type 41), flags2 kGettingOnOffMount (8) on both, deferred kill on both
 the clip: PairedStopHandler (42868, sit state 2 -> 3); MountDismountEndHandler (42881) clears kGettingOnOffMount
@@ -70,6 +71,7 @@ ActivateHandler (42420) -> PlayerCharacter::ActivatePickRef (40548)
        ridden by another  -> nothing
 ```
 
+- The press acts on release, and does nothing at all while any menu's show message waits in the UI queue (82168).
 - A rider aiming at an NPC or another player activates that, and stays on: a scenario's rider looks clear first
   (`get_off`).
 - A copy runs no mount or dismount package, so `InitiateMountPackage` or `Dismount` on a copy leaves
@@ -90,7 +92,7 @@ the dismount package's step (AIProcess::DismountProcedureStep, 39670)
 Measured 2026-11-17, with no session too: a dismount within ~0.1 s of the rider's sit state 3, while the mount's own
 `pa_HorseEnter` half still runs (its `bIsSynced` on), is refused this way. The rider is off with no exit clip, its
 graph left in its riding pose: its body reads crouched (pelvis at its feet). A scenario's rider gets off only once the
-horse's half is over too (`seated_on_mount`).
+horse's half is over too.
 
 A passenger's own Activate always ends this way: its quick seat has no exit clip. Its capsule then stands over the
 horse's and over the rider still seated there. Where the saddle lies 16 to 24 units from the horse's reference (the
@@ -265,7 +267,8 @@ to whatever its feet found. Measured in `native-mounts-bank` (`20261222-114844`,
 
 Now the copy is placed and also takes Skyrim's step in the air. It leaves the ground with its driver, leans as the
 driver's did (-5.7 against -4.3) and lands by itself. The horse was not thrown in any of nine rides. What we had built
-against the throw is gone: this game's ground under the capsule, and a placement for a copy that bounced.
+against the throw is gone: this game's ground under the capsule, and a placement for a copy that bounced. The step is an
+adapter's, so its test is W1 of `native-mounts-bank`. The fake steps every goal it gets.
 
 The reference still keeps the driver's height in the air. A copy held on the rock for a few frames, because its driver's
 jump started a new path, does stand on the ground there, and 43690 then lowers it by up to 35 units.
@@ -368,9 +371,8 @@ kMountPointClear: Actor::UpdateMovement (37350) on the mount, only while unset: 
 - It looked guest-only: the host's first ride makes the horse its last ridden (`PlayerHorseStayPut` 9845C), so later
   host rides start outside the stall; a guest's ride leaves the host's horse walking back in.
 - So a get-off inside the shed does nothing, as in single player; ride out first. `party-buys-horse-host` does
-  (`ride_out`: 300 units along a bearing its rays clear at the horse's knee and chest height, then off): when its two flows merged (2026-12-02) the guest's get-off
-  moved into the stall and failed 2 of 3 runs of the 2026-12-06 audit, the guest seated at (18600, -11157). Harness `actor_place` and verb
-  `mount_readout` show `mount_point_clear`.
+  (300 units along a bearing its rays clear at the horse's knee and chest height, then off): when its two flows merged (2026-12-02) the guest's get-off
+  moved into the stall and failed 2 of 3 runs of the 2026-12-06 audit, the guest seated at (18600, -11157).
 
 ## Runs behind the mounted join tests
 

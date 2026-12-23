@@ -34,6 +34,10 @@ They run on the events a streamed copy's graph raises (graph-input-stream.md):
 killer's handle at `+0x108` (`Actor::killerHandle`). Its only caller in 1.7.104 is 39004 (xrefs): no graph handler
 enters a kill move. `EndKillMove` 38614 clears the flag and kills an actor with a recorded killer.
 
+`KillImpl` 37896 records the killer of any death, and `Actor::Resurrect` 37321 leaves it. A player whom the other player
+had killed, back on its feet, then died at the end of its own next kill move (2026-12-22): 38614 runs on the attacker
+too. A revival clears the handle (`ActorCopies::RecordRevival`). Skyrim alone never revives its player.
+
 ## Flying, and a kill in the air
 
 Read in IDA 1.7.104.

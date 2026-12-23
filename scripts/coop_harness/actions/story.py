@@ -19,9 +19,9 @@ from ..common import (
     TAB_KEY,
     UP_KEY,
 )
-from ..checks import Missing, crafting, inventory, magic, quests, story
+from ..checks import Missing, inventory, magic, quests, story
 from ..checks.story import expected
-from ..errors import Inconclusive, TestFailure
+from ..errors import Inconclusive
 from ..evidence import check, require_reading, until
 from .inventory import bags, count_now, open_menus, purses, wait_menu
 from .magic import reading
@@ -43,9 +43,6 @@ def story_trace(ctx, instance):
             or (outcomes is not None and not complete(outcomes, 3))):
         raise Inconclusive(f"[{instance or 'host'}] incomplete story trace")
     return captured, outcomes
-
-
-STATION_PITCHES = (40, 30)  # degrees below level, after the look at the station's foot
 
 
 def crafting_count(ctx, instance):
@@ -152,46 +149,11 @@ class StoryActions:
         return ctx.menu_var(instance, "Crafting Menu", f"{CRAFTING_LIST}.{path}")
 
 
-    def open_crafting_station(ctx, instance, station, what):
-        """Stand on the floor beside the station and look it over until the crosshair is on it, then enter its menu
-        and recipe list with E."""
+    def open_crafting_station(ctx, instance, station, what, side):
+        """Stand on the floor at that side of the station, press Activate on it, then enter its recipe list."""
         tag = f"[{instance or 'host'}]"
-        foot = (ctx.world_state(instance, [station]).get(station) or {}).get("position")
-        if not isinstance(foot, list) or len(foot) != 3:
-            raise Inconclusive(f"{tag} cannot read where the {what} stands ({foot!r})")
-        seen = {}
-
-        def targeted(view):
-            # The engine picks the crosshair's reference in a later frame than the turn.
-            try:
-                ctx.wait_for(f"{tag} the crosshair on the {what}", lambda: ctx.camera(instance).get("crosshair") == station, 2)
-                return True
-            except TestFailure:
-                seen[view] = ctx.camera_report(instance)
-                return False
-
-        def found():
-            for bearing in (0, 90, 180, 270):
-                placed = ctx.place_before(instance, station, 90, bearing)
-                with require_reading():
-                    on_it = crafting.beside(placed.get("position") or (), foot)
-                if on_it:
-                    seen[bearing] = on_it[0]
-                    continue
-                ctx.face(instance, station)
-                if targeted(f"{bearing} at its foot"):
-                    return True
-                # A forge's origin is the floor its smith stands on, a pick's length from the eye. Its body is higher.
-                for pitch in STATION_PITCHES:
-                    ctx.turn_to(instance, pitch=pitch, rate=180, seconds=3, name=f"looks up the {what}")
-                    if targeted(f"{bearing} looking {pitch} down"):
-                        return True
-            return False
-
-        if not found():
-            views = "; ".join(f"{view}: {reading}" for view, reading in seen.items())
-            raise Inconclusive(f"{tag} no view of the {what} puts the crosshair on it (from each side: {views})")
-        ctx.tap_key(instance, ACTIVATE_KEY)
+        ctx.place_before(instance, station, 90, side, rise=30)  # higher is on top of the station
+        ctx.activate_ref(instance, station, what)
         wait_menu(ctx, instance, "Crafting Menu", True, 10, description=f"{tag} the {what}'s menu opens")
 
         def state():

@@ -110,8 +110,7 @@ namespace Hooks
         using Fn = Ret (*)(Args...);
         Fn m_fn = nullptr;
 
-        // Inlined even unoptimized: a hook's frame sits right on the engine's (LockOrder::IgnoreFrames sees it).
-        __forceinline Ret operator()(Args... aArgs) const
+        Ret operator()(Args... aArgs) const
         {
             return m_fn(std::forward<Args>(aArgs)...);
         }

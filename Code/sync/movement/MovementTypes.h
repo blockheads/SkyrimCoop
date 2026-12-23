@@ -48,12 +48,19 @@ struct LocalStep
 };
 [[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep = false);
 
+// Skyrim fitting a standing actor's feet to the ground (43690): its height goes part of the way each frame.
+struct FootPlacement
+{
+    float x{}, y{};
+    float from{}, to{};
+    float seconds{};
+};
 struct StepHeightResult
 {
     float height{};
     bool earlyClimb{};
 };
-[[nodiscard]] StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver,
+[[nodiscard]] StepHeightResult StepHeight(const FootPlacement& aFeet, const Location& aGoal, bool aHasDriver,
                                           bool aStopped);
 // A goal published before the pair began never moves a body in it, a victim's above all.
 [[nodiscard]] bool KeepsToClip(bool aPaired, bool aSlides);

@@ -29,7 +29,7 @@ def player(row, role):
 
 def screen(local, other):
     actors = {"20": player(local, "own"), "4278192186": player(other, "copy")}
-    return dict(status(), world=actors, ok=True, unverified_callers=0, copy_waits={"timeouts": 0})
+    return dict(status(), world=actors, ok=True, unverified_callers=0, copy_waits={"late": []})
 
 
 class Batch(unittest.TestCase):

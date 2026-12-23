@@ -25,7 +25,7 @@ from .duo_lock import home_of
 from .checks import reveals as late_checks
 from .errors import Inconclusive, TestFailure
 from .loaded import run_loaded
-from .observations import check_lock_orders, clip_waits, finished_loads, late_copies
+from .observations import check_lock_orders, clip_waits
 from .registry import ScenarioPlan
 from .reporting import FlowResult as FlowResult
 from .attempt import Attempt, launch_record, validate_fixture, validate_games
@@ -265,19 +265,17 @@ class Runner:
                 failures.append(f"{name} unverified_callers={unverified}")
             report = status.get("copy_waits")
             log(f"{name} copy_waits: {report}")
-            count = report.get("timeouts") if isinstance(report, dict) else None
-            if type(count) is not int or count < 0:
-                gaps.append(f"{name} missing final copy counters")
-            elif count:
-                stop = getattr(ctx, "host_stop", None) if ctx.game(instance) is ctx.guest else None
+            reveals = report.get("late") if isinstance(report, dict) else None
+            if not isinstance(reveals, list):
+                gaps.append(f"{name} missing the late copies")
+            elif reveals:
                 game = ctx.game(instance)
-                reveals, waits = late_copies(game), clip_waits(game)
-                loads = [when for other in samples for when in finished_loads(ctx.game(other))]
-                excused, late = late_checks.late_reveals(name, count, reveals, loads, host_stop=stop, waits=waits)
-                for line in late_checks.describe_waits(reveals[-count:], waits):
+                stop = getattr(ctx, "host_stop", None) if game is ctx.guest else None
+                waits = clip_waits(game)
+                loads = [when for other in samples.values() for when in ((other or {}).get("copy_waits") or {}).get("loads", ())]
+                excused, late = late_checks.late_reveals(name, reveals, loads, host_stop=stop, waits=waits)
+                for line in late_checks.describe_waits(reveals, waits):
                     log(f"{name} {line}")
-                for note in excused:
-                    log(note)
                 notes.extend(excused)
                 if late:
                     failures.append(f"{name} revealed {len(late)} late (one-second copy deadline): " + ", ".join(late))
@@ -286,9 +284,10 @@ class Runner:
         if gaps:
             raise Inconclusive("native checks: " + " | ".join(gaps))
 
-    def comparison_checks(ctx, known_world, notes, own_checks=False):
+    def comparison_checks(ctx, known_world, notes, own_checks=False, host_moving=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
-        rest of a live place (walking animals, what each game created) is listed in `notes`, not failed."""
+        rest of a live place (walking animals, what each game created) is listed in `notes`, not failed.
+        host_moving (the tag `host-moving-bodies`): so is a body still awake on the host at the deadline."""
         until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
@@ -296,7 +295,7 @@ class Runner:
             notes.append("desync afterwards, outside this flow's own checks: " + " | ".join(problems))
         if dialogue := ctx.check_dialogue_trace():
             raise ctx.failure("the menus differ in a conversation: " + " | ".join(dialogue[:6]))
-        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), notes=notes):
+        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), host_moving=host_moving, notes=notes):
             described = f"world differs afterwards ({len(world)} references): " + " | ".join(describe_world_differences(world, 20))
             if not own_checks:
                 raise ctx.failure(described)
@@ -360,7 +359,8 @@ class Runner:
             if one_sided := ctx.head_track_one_sided_line():
                 log(f"head targets read on one game only: {one_sided}")
                 sample(ctx, "head targets read on one game only", one_sided)
-            ctx.comparison_checks(known_world, run.result.notes, own_checks="own-checks" in flow.tags)
+            ctx.comparison_checks(known_world, run.result.notes, own_checks="own-checks" in flow.tags,
+                                  host_moving="host-moving-bodies" in flow.tags)
 
         def restore():
             if leftovers := ctx.settle_baseline():
@@ -378,7 +378,6 @@ class Runner:
                 note = "the scene left the games off the baseline: " + " | ".join(leftovers)
             except Exception as error:
                 note = f"the scene's return home failed: {error}"
-            log(note)
             run.result.notes.append(note)
             return False
 
@@ -394,8 +393,7 @@ class Runner:
             if replay_marks is not None:
                 refused = run.step("replays", ctx.replay_refusals_line, ctx.flow_started, marks=replay_marks)
                 if refused:
-                    log(f"copies refused replayed animations: {refused}")
-                    run.result.notes.append(str(refused))
+                    run.result.notes.append(f"copies refused replayed animations: {refused}")
             if not run.result.failures:
                 run.step("comparison", comparison, run)
             run.save("final.json", run.inspect(ctx.games))

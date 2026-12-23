@@ -57,7 +57,7 @@ class RuntimeTests(unittest.TestCase):
                        f"[ours] live lock order inversion [{reviewed}]",
                        f"[ours] lock order inversion [{other}]"]
             ctx.game.return_value.read_status.return_value = {"lock_order": dict(
-                enabled=True, report_count=len(reports), reports=reports, stretches_overlapped=False, unmeasured_hooks=0)}
+                enabled=True, report_count=len(reports), reports=reports, stretches_overlapped=False)}
             with patch.object(observations, "KNOWN_LOCK_PATTERNS", root / filename):
                 found = Observations.lock_order_reports(ctx)
                 self.assertNotIn(reviewed, found)

@@ -56,24 +56,15 @@ TESObjectCELL* Cell(const SpellFlight& aShot)
 // GetSmartPointer pins even a projectile being retired. A deferred launch may have no pointer yet.
 bool Power(const BSPointerHandle<Projectile>* apResult, float& aPower, bool aReplay)
 {
-    if (!apResult || !apResult->handle.iBits)
+    const HeldRef held(apResult ? apResult->handle.iBits : 0);
+    auto* shot = ::Cast<Projectile>(held.Get());
+    if (!shot)
         return false;
-    ENGINE_FUNCTION(resolve, 17201);
-    TESObjectREFR* ref{};
-    auto handle = apResult->handle.iBits;
-    resolve(handle, ref);
-    if (!ref)
-        return false;
-    auto* shot = ::Cast<Projectile>(ref);
-    if (shot)
-    {
-        if (aReplay)
-            shot->fPower = aPower;
-        else
-            aPower = shot->fPower;
-    }
-    ref->handleRefObject.DecRefHandle();
-    return shot != nullptr;
+    if (aReplay)
+        shot->fPower = aPower;
+    else
+        aPower = shot->fPower;
+    return true;
 }
 } // namespace
 BSPointerHandle<Projectile>* Spells::Fire(BSPointerHandle<Projectile>* apResult, Projectile::LaunchData& d,

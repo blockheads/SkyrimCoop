@@ -46,14 +46,14 @@ def views(driver=None, passenger=False):
 POLLS = 12
 
 
-def solo_start(ctx, sit=3, rider=False, mount=False, offered=True):
+def solo_start(ctx, sit=3, rider=False, mount=False):
     horse = dict(form=0xff001122, base=mounts.HORSE, handle=100, yaw=0, position=[100, 100, 0],
                  mode="local", model=True, root=[100, 100, 0], dead=False)
     placement = dict(riding=True, ridden=True, getting_on_off=False)
     player = dict(state={"sit_sleep": sit}, placement=placement)
-    body = dict(mod={"fade_state": 0, "player_can_ride": offered}, placement=placement)
+    body = dict(mod={"fade_state": 0}, placement=placement)
     ctx.wait_for.side_effect = polls(1)
-    ctx.player_command.side_effect = [dict(actors=[]), dict(actors=[horse]), dict(actor=body), dict(actor=body),
+    ctx.player_command.side_effect = [dict(actors=[]), dict(actors=[horse]), dict(actor=body),
                                       dict(actor=player), dict(actor=body)]
     ctx.graph_bools.side_effect = [dict(bIsRiding=True, bIsSynced=rider), dict(bIsSynced=mount)]
     return horse
@@ -99,12 +99,7 @@ class NativeSeats(unittest.TestCase):
                     with self.assertRaisesRegex(Inconclusive, "seated"):
                         native_mounted_join.run(ctx)
                     ctx.activate_ref.assert_called_once_with("host", horse["form"], "horse")
-                    ctx.place_before.assert_called_once_with("host", horse["form"], 130, bearing=90, rise=50)
-            ctx = Mock(failure=Failure)
-            solo_start(ctx, offered=False)
-            with self.assertRaisesRegex(Inconclusive, "lets the host ride"):
-                native_mounted_join.run(ctx)
-            ctx.activate_ref.assert_not_called()
+                    ctx.place_before.assert_called_once_with("host", horse["form"], 130, bearing=90, rise=100)
             connect.assert_not_called()
 
     def test_an_exit_waits_for_ground_and_stable_capsules(self):
@@ -223,7 +218,7 @@ class NativeSeats(unittest.TestCase):
         row["eye"] = [*point, -60]
         with patch.object(mounts, "read", return_value=row), patch.object(mounts, "key") as key:
             mounts.approach(ctx, 7, "guest")
-        ctx.place_before.assert_called_once_with("guest", 99, 130, bearing=bearing, rise=50)
+        ctx.place_before.assert_called_once_with("guest", 99, 130, bearing=bearing, rise=100)
         self.assertFalse(any(".setpos" in command for (_, command), _ in ctx.console_on.call_args_list))
         key.assert_not_called()
 
@@ -774,7 +769,7 @@ def exit_samples(before, paths):
                        for i, b in enumerate(bodies[who])]
         horse = row["horse"]
         events[who].extend(dict(kind="pos", actor=horse["form"], f=i, t=b["t"], pos=horse["position"],
-                                controller={"filter": 30})
+                                controller={"filter": 30, "at": horse["position"]})
                            for i, b in enumerate(bodies[who]))
         events[who].append(dict(kind="clips", actor=form, t=26000, clips=["HorseExit"]))
     return bodies, events
@@ -1040,12 +1035,38 @@ class DismountChecks(unittest.TestCase):
             return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000, boarding="driver")
 
         self.assertFalse(board().failures or board().missing)
+        # On a slope the copy stands on its feet. The owner in first person does not.
+        with patch.dict(self.bodies["host"][0], position_3d=[193, 0, -22], pelvis=[193, 0, 50]):
+            self.assertFalse(board().failures)
+        with patch.dict(self.bodies["host"][0], position_3d=[193, 0, -35], pelvis=[193, 0, 37]):
+            self.assertIn("[host] guest pelvis step", " ".join(board().failures))
         with patch.dict(self.bodies["host"][1], position_3d=[50, 0, 0]):
             self.assertIn("[host] guest pelvis step", " ".join(board().failures))
         with patch.dict(self.bodies["host"][1], pelvis=[0, 0, 143]):
             self.assertIn("height +71", " ".join(board().failures))
         self.bodies["host"][4].update(pelvis=[193, 0, 72], position_3d=[193, 0, 0])
         self.assertEqual(len(board().failures), 2)
+
+    def test_sitting_down_lifts_the_driver_onto_the_horses_controller_once(self):
+        horse = self.before["guest"]["horse"]
+        for entries in self.events.values():
+            for entry in entries[:-1]:
+                entry["sit"] = 0 if entry["f"] == 0 else 2 if entry["f"] < 5 else 3
+            entries[-1]["clips"] = ["HorseEnter"]
+
+        def board(seated=5, lift=45, screen="guest"):
+            for who, frames in self.bodies.items():
+                for i, frame in enumerate(frames):
+                    frame["pelvis"] = [10, 20, 72 + 47 * (who == screen and i >= seated)]
+            for entry in self.events["guest"]:
+                if entry.get("actor") == horse["form"]:
+                    entry["controller"]["at"] = [10, 20, lift]
+            return " ".join(rider_motion(self.before, ["guest"], self.bodies, self.events, 20000, boarding="driver").failures)
+
+        self.assertEqual(board(), "")
+        self.assertIn("[guest] guest pelvis step 47.0", board(lift=30))
+        self.assertIn("[guest] guest pelvis step 47.0", board(seated=4))
+        self.assertIn("[host] guest pelvis step 47.0", board(screen="host"))
 
     def test_instant_seat_allowance_is_only_for_a_passenger_getting_on(self):
         for screen in checks.PLAYERS:
@@ -1146,7 +1167,8 @@ class ExitCapture(unittest.TestCase):
         self.ride.agreed = self.ride.last
         for who, number in checks.PLAYERS.items():
             other = self.ride.last[who]["riders"]["2" if number == "1" else "1"]["form"]
-            self.bodies[who] = [dict(t=16000 * i, id=form, world=11, subject=form, actor_life=5, pelvis=[x, 0, 100])
+            self.bodies[who] = [dict(t=16000 * i, playback=16 * i, id=form, world=11, subject=form, actor_life=5,
+                                     pelvis=[x, 0, 100])
                                 for i, x in enumerate(paths[who]) for form in (0x14, other)]
             self.events[who] = [dict(kind="clips", actor=form, t=0, clips=["HorseRun"],
                                      detail={"HorseRun": dict(loaded=True)}) for form in (0x14, other)]

@@ -1,5 +1,5 @@
 #pragma once
-#include <NoCopyMove.h>
+#include <adapters/Actors/HeldRef.h>
 #include <Values/Holdings.h>
 #include <party/OwnershipTypes.h>
 #include <span>
@@ -18,14 +18,14 @@ void SetAliasSelector(AliasSelector aSelect);
 class HeldItem
 {
   public:
-    explicit HeldItem(uint32_t aHandle);
-    NO_COPY_MOVE(HeldItem);
-    ~HeldItem();
+    explicit HeldItem(uint32_t aHandle) : m_ref(aHandle)
+    {
+    }
     [[nodiscard]] TESObjectREFR* Get() const&;
     [[nodiscard]] TESObjectREFR* Get() const&& = delete;
 
   private:
-    TESObjectREFR* m_ref{};
+    HeldRef m_ref;
 };
 // Between frames only. Adds a displayed role's alias to a lying item's list and runs nothing else of the fill.
 void BindItem(const HeldItem& aItem, BGSBaseAlias& aAlias);

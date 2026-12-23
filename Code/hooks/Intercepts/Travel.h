@@ -1,26 +1,12 @@
 #pragma once
 #include <Functions/Actor.h>
-#include <cstddef>
 #include <cstdint>
 
 namespace Hooks
 {
-enum class TravelStep : uint8_t
-{
-    Skip,
-    Run,
-    Track,
-};
-
-struct TravelScope
-{
-    alignas(void*) std::byte bytes[128]{};
-};
-
 struct TravelCallbacks
 {
-    TravelStep (*before)(PlayerCharacter*, TravelScope&);
-    void (*after)(uintptr_t aMoved, TravelScope&);
+    uintptr_t (*process)(PlayerCharacter*, Engine::SignatureOf<40438>*);
     void (*permission)(bool aQuery, bool aAllowed);
 };
 

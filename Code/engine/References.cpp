@@ -41,7 +41,7 @@ float CalculateRealDamage(const Actor* apHittee, float aDamage, bool aDontAdjust
 
 } // namespace GameplayFormulas
 
-// Actor::GetCurrentPackage (37399): what GetIsCurrentPackage (21529) and Papyrus read.
+// Actor::GetCurrentPackage (37399): what GetIsCurrentPackage and Papyrus read.
 TESPackage* Actor::GetCurrentPackage() const noexcept
 {
     ENGINE_FUNCTION(s_getCurrentPackage, 37399);

@@ -704,7 +704,7 @@ TEST_CASE_METHOD(PlaybackGames, "A stationary copy drained after a loading scree
     REQUIRE_FALSE(away.restores.empty());
     CHECK(away.restores.back().state == fresh.state);
     CHECK(awayActors.visible.contains(citizen.actor));
-    CHECK(guest.Actors().Waiting().timeouts == 0);
+    CHECK(guest.Actors().Late().empty());
 }
 
 TEST_CASE_METHOD(PlaybackGames, "Tightening a writer clock origin mid-walk never steps back or drops graph updates",

@@ -102,24 +102,16 @@ bool WorldRefs::Physical(const TESObjectREFR* apRef)
            (!apRef->IsTemporary() || Placeable(*apRef->baseForm));
 }
 
-HeldObject::HeldObject(ObjectAddress aAddress) : m_form(aAddress.form)
+HeldObject::HeldObject(ObjectAddress aAddress) : m_ref(aAddress.handle), m_form(aAddress.form)
 {
-    ENGINE_FUNCTION(resolve, 17201);
-    if (aAddress.handle)
-        resolve(aAddress.handle, m_ref);
-}
-
-HeldObject::~HeldObject()
-{
-    if (m_ref)
-        m_ref->handleRefObject.DecRefHandle();
 }
 
 TESObjectREFR* HeldObject::Get() const&
 {
-    if (!m_ref || (m_form && m_ref->formID != m_form))
+    auto* ref = m_ref.Get();
+    if (!ref || (m_form && ref->formID != m_form))
         return nullptr;
-    return WorldRefs::Physical(m_ref) || PlacedHazard(m_ref) ? m_ref : nullptr;
+    return WorldRefs::Physical(ref) || PlacedHazard(ref) ? ref : nullptr;
 }
 
 ObjectAddress WorldRefs::Spawned(uint32_t aHandle)
@@ -192,7 +184,8 @@ std::vector<uint32_t> WorldRefs::Attached(ObjectScan aScan) const
 bool HeldObject::Alive() const
 {
     // 36459 can unregister a form before releasing its handle. Compare while 17201 still pins the reference.
-    return m_ref && m_ref->formID == m_form && !m_ref->IsDeleted() && TESForm::GetById(m_form) == m_ref;
+    const auto* ref = m_ref.Get();
+    return ref && ref->formID == m_form && !ref->IsDeleted() && TESForm::GetById(m_form) == ref;
 }
 
 bool WorldRefs::Alive(ObjectAddress aObject) const

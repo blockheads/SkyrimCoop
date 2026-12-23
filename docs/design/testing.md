@@ -135,10 +135,10 @@ The check pins the reviewed observer headers and slots to their files and reject
   `OnlineFrame` as a player build, then serves commands. The harness-only
   [unload path](../../Code/harness/HotReload/PluginUnload.cpp) calls `Shutdown`. There is no
   separate harness update in production.
-- [NativeProbes](../../Code/harness/TestHarness/Play/NativeProbes.cpp) installs seven
+- [NativeProbes](../../Code/harness/TestHarness/Play/NativeProbes.cpp) installs its
   [trace detours](../../Code/hooks/Intercepts/TraceDetours.h) in harness builds. They cover fragment
-  lookup (53429), story outcomes (32374), console output (51110),
-  Havok activation (60849 and 61525) and animation file jobs (63980). The last can hold a job
+  lookup (53429), story outcomes (32374), console output (51110), Havok activation (60849 and 61525),
+  a grab's end (40557) and animation file jobs (63980). The last can hold a job
   at a scenario's request. Shutdown and world loss release it. Check actual installation before
   claiming an observation is available.
 
@@ -182,8 +182,8 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
   Check `harness.route` and `harness.staging`, the transcript and the resulting native state.
   For example, `store` can stage inventory directly. It cannot demonstrate that the menu works.
 - The [runner](../../scripts/coop_harness/runner.py) checks `unverified_callers` and
-  `copy_waits.timeouts` on both games. A nonzero counter fails the run. An absent
-  counter makes it inconclusive. Both outcomes exit nonzero.
+  the copies shown late, `copy_waits.late`, on both games. A nonzero counter or a late copy fails the run. A
+  missing one makes it inconclusive. Both outcomes exit nonzero.
   A late pose is noted instead when the copy waited for its turn in Skyrim's file line, which starts at most one load per
   update ([engine note](../re/systems/animation-file-loads.md)). `clip_waits` gives each copy's ask and finish, and
   when it was ready: it had played all that was due and one graph job held the rest. The copy's last wait is taken off,
@@ -206,8 +206,7 @@ arrives and samples overlap counters on new text or after 250 ms.
 
 [Batch comparison](../../scripts/coop_harness/observations.py) fails on missing or incomplete audit
 evidence, retrying once when text trails the count. Only the first 64 patterns have text.
-`SKYRIMCOOP_LOCKORDER=0` is a visible opt-out. An unmeasured pass-through hook fails even if
-present at baseline. New live inversions fail regardless of attribution or reviewed sites.
+`SKYRIMCOOP_LOCKORDER=0` is a visible opt-out. New live inversions fail regardless of attribution or reviewed sites.
 Other unreviewed `[ours]` reports fail unless the frame still keeps the stretches apart.
 The tag describes the reporting stack. Inspect both stacks in the plugin log when available.
 
@@ -1450,15 +1449,14 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 | CPU and memory | the game's process (psutil / `/proc`) |
 | messages by name and way, KB/s | [message trail](../../Code/plugin/Diagnostics/MessageTrail.h) and cumulative local session bytes |
 | each hook's calls per second | the breadcrumb counters (`Breadcrumbs::Totals`) |
-| our zones: total, self, mean, max | a Tracy capture (`<game>.tracy`, `tracy-csvexport`) |
 | call stacks, engine and ours | `--stacks`: the plugin's sampler (`harness/TestHarness/Sampler.cpp`) |
 
 **Tracy** (v0.11.1, BSD-3) is built in with the xmake option `profiler`:
 - On in `scripts/xmake-msvc.sh f`; off in player packages unless `--profiler=y`.
 - It is idle until a viewer connects, listens on localhost only (`TRACY_PORT`: the host 8086, the guest 8087), and is
   started and stopped by the plugin (`sync/core/Profile.h`), so hot reload works.
-- Keep zones in the update and out of hooks. [Profile.cpp](../../Code/plugin/Diagnostics/Profile.cpp)
-  plots hook calls per frame and periodically samples the working set.
+- It marks no zones. [Profile.cpp](../../Code/plugin/Diagnostics/Profile.cpp) plots hook calls per frame and
+  periodically samples the working set, which the report's other sections show too.
 - It has no call stacks: resolving them would hold our PDB open in the game and block relinking.
 - To dig in, open a `.tracy` in Tracy's viewer (`build/third_party/tracy-0.11.1/tracy-profiler.exe` on Windows), or
   connect the viewer to a running game's port.
@@ -1483,9 +1481,8 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 capture still records nothing there ("no Tracy capture ()", 2026-11-18); the plugin's readouts and `--stacks` work.
 
 The first finding is in [breadcrumbs-cost](../re/systems/breadcrumbs-cost.md).
-[Harness cost](../re/systems/harness-cost.md) records the older `Command::Gather` path.
-Current [dispatch](../../Code/harness/TestHarness/TestHarness.cpp) builds and serializes replies
-in the poll. Include polling and reply sizes when investigating frame costs.
+A [reply](../re/systems/harness-cost.md) is built and written in the game's frame. Include polling and
+reply sizes when investigating frame costs.
 
 ## Python ownership
 

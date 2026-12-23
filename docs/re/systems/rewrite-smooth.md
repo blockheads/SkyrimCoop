@@ -75,7 +75,7 @@ For a central guest-in-Whiterun check, take two host `population` samples while 
 in the market. Divide the differences in `sent_motion.samples` and `sent_motion.bytes` by the
 difference in `frame_ms` divided by 1000. These count per-recipient actor motion payloads with
 the envelope, excluding reliable edits and other traffic. On the guest inspect `copy_waits.count`,
-`oldest_ms` and cumulative `timeouts` after arrival. Compare guest frame p50/p95 and visible gait
+`oldest_ms` and the `late` copies after arrival. Compare guest frame p50/p95 and visible gait
 with the prior build. No live timing or traffic figures were collected in this lane.
 
 ## Placed actors leaving the host census

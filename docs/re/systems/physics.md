@@ -530,10 +530,10 @@ A corpse's spring is weaker the heavier the corpse (read in IDA, `CreateMouseSpr
 `fZKeyMaxForce` x a scale falling from `fZKeyMaxForceScaleHigh` (1.0) at `fZKeyMaxForceWeightLow` (0) to
 `fZKeyMaxForceScaleLow` (0.2) at `fZKeyMaxForceWeightHigh` (150 in game), by `NiAVObject::GetTotalMass` (26020, our
 name: every body under its 3D, recursively), then x0.2 for a ragdoll. Armor has no bodies; what the hands hold does.
-Measured (harness `ragdoll`'s `mass`): a dead player 82.4 of ragdoll plus 20.0 of the war axe it keeps
+Measured: a dead player 82.4 of ragdoll plus 20.0 of the war axe it keeps
 (`death-drops.md`), 102.4, scale 0.45; a bandit's corpse 80 plus 10, scale 0.52; the player stripped 82.4, 0.56.
 The hold (40556) scales its pull by the same mass, lighter pulling harder. What the hands hold is what stalls a drag
-(measured 2026-12-05 in one game with no session, `drag_npc_corpse` with `alone`, bandits `3DE53`, 1 s pulls): stripped
+(measured 2026-12-05 in one game with no session, bandits `3DE53`, 1 s pulls): stripped
 (80), 6 of 6 moved 46 to 69 units; with 9 of held gear 30 to 65; with 25 and 35 (a shield or a two-hander) 9.4 and 0.7.
 A dead player keeps its weapon in hand (`death-drops.md`), so its corpse dragged like a geared NPC's: on the duo the
 guest pulled the dead host 0 to 20 units in a second, and 59 to 62 (4 of 4) with the host's axe taken first. Its
@@ -547,7 +547,7 @@ the dragger walked off at full speed and lost the body after 0.5 s.
 Where the hand holds matters as much (measured 2026-12-05, `guest-drags-dead-host`, the dragger across the trunk
 walking back): by a spine bone (1, 2, 3) the body moved 69, 37 and 24 units; by the pelvis (0) 1 to 2 units, every
 time, the grab held. Pulled sideways by the pelvis the body pivots on it. The harness aims at the spine
-(`TRUNK_BONES`). Lifting (`drag_rounds` / `drag_npc_corpse` with `lift`, looking up at 20 degrees a second)
+(`TRUNK_BONES`). Lifting (looking up at 20 degrees a second)
 stays noisy round to round, the vanilla bandit's included (held 3 of 3, then 1 of 2 on another boot). Now (`docs/progress.md`): the host keys a copy's ragdoll
 and takes it while its player holds or moves it, any player may claim a dead actor's bodies (`HostBodies::MayClaim`), and the dead
 player's own game plays the dragger's states on its own body without claiming them back (`GuestBodies`). A dead
@@ -912,7 +912,9 @@ rises: placing it asleep broke fus-ro-dah-guest-hits-host (1c104b1c9).
 Skyrim alone keeps the vision's corpses moving. Last motion in seconds after they appear (2026-12-18): 1019A9 and
 1019DE 37.2 to 38.4 in three boots of one game and 37.8 on the host in a session, the others 0.9 to 36.4. Their island
 woke at 38.9 s with no event on them, while Hakon and the dragon hit each other (MQ206 stage 35 at 29 s, 40 at 41 s, 42
-at 55 s). The end comparison still holds: in the runs of 2026-12-20 and 21 nothing that differed was awake at its end.
+at 55 s). In 13 of the 24 runs from 2026-12-18 to 21, 3 of the 11 passes among them, one to five of them were still
+awake on the host 15 s into the end comparison, so there `host-moving-bodies` only notes them. Waiting instead does not
+work: two runs still had them awake after 30 s.
 
 A player sees the corpses snap to the host's rest during the vision's first seconds (the host's rests arrive over
 about 2.5 s while its ragdolls settle). That is the same as a dead actor's ragdoll rest today.

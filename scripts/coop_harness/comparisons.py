@@ -634,22 +634,6 @@ def active_states(hex_state, header=8):
     return states
 
 
-def choose_pairs(found, wanted, limit, watched):
-    """The owners to watch of these (owner, copy) pairs: `wanted` if given; else those already watched, then others up to
-    `limit`, so a newly loaded NPC never takes the place of one still read."""
-    owners = [owner for owner, _ in found]
-    if wanted:
-        return {owner for owner in owners if owner in wanted}
-    if limit is None:
-        return set(owners)
-    kept = {owner for owner in owners if owner in watched}
-    for owner in owners:
-        if len(kept) >= limit:
-            break
-        kept.add(owner)
-    return kept
-
-
 def graph_apart_line(apart, started):
     """The per-flow line of a GraphApart: '' if it read nothing."""
     if not apart.samples:

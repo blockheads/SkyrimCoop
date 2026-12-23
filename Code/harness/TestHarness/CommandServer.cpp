@@ -29,13 +29,9 @@ CommandServer::~CommandServer()
 
 void CommandServer::Stop()
 {
-    for (Client& client : m_clients)
-    {
-        client.Replies.Wait();
+    for (const Client& client : m_clients)
         CloseSocket(client.Socket);
-    }
     m_clients.clear();
-    m_closed.clear(); // waits: the workers run this DLL's code
     if (m_listener != ~uintptr_t(0))
         CloseSocket(m_listener);
     m_listener = ~uintptr_t(0);
@@ -86,7 +82,7 @@ void CommandServer::Poll()
     for (SOCKET accepted = 0; (accepted = accept(static_cast<SOCKET>(m_listener), nullptr, nullptr)) != INVALID_SOCKET;)
     {
         SetNonBlocking(accepted);
-        m_clients.push_back({static_cast<uintptr_t>(accepted), {}, {}, {}});
+        m_clients.push_back({static_cast<uintptr_t>(accepted), {}, {}});
     }
 
     for (Client& client : m_clients)
@@ -99,10 +95,9 @@ void CommandServer::Poll()
         if (received == 0 || (received < 0 && WSAGetLastError() != WSAEWOULDBLOCK))
         {
             // A caller that timed out: what it asked and what it never got.
-            if (!client.Inbound.empty() || !client.Outbound.empty() || !client.Replies.Empty())
-                spdlog::debug("Harness client closed: request unhandled '{}', {} reply bytes unsent{}",
-                              client.Inbound.substr(0, client.Inbound.find('\n')).substr(0, 120), client.Outbound.size(),
-                              client.Replies.Empty() ? "" : ", replies still being built");
+            if (!client.Inbound.empty() || !client.Outbound.empty())
+                spdlog::debug("Harness client closed: request unhandled '{}', {} reply bytes unsent",
+                              client.Inbound.substr(0, client.Inbound.find('\n')).substr(0, 120), client.Outbound.size());
             CloseSocket(client.Socket);
             client.Socket = ~uintptr_t(0);
             continue;
@@ -112,13 +107,9 @@ void CommandServer::Poll()
         {
             const std::string cRequest = client.Inbound.substr(0, end);
             client.Inbound.erase(0, end + 1);
-            // A command that ran is answered this frame: a long frame next (a load) must not hold its reply back.
-            if (Reply reply = m_handler(cRequest); reply.Later)
-                client.Replies.Push(std::move(reply.Later));
-            else
-                client.Replies.Push(std::move(reply.Ready));
+            // Answered this frame: a long frame next (a load) must not hold its reply back.
+            client.Outbound += m_handler(cRequest) + '\n';
         }
-        client.Replies.Drain(client.Outbound);
 
         while (!client.Outbound.empty())
         {
@@ -129,10 +120,6 @@ void CommandServer::Poll()
         }
     }
 
-    for (Client& client : m_clients)
-        if (client.Socket == ~uintptr_t(0) && !client.Replies.Finished())
-            m_closed.push_back(std::move(client.Replies));
     std::erase_if(m_clients, [](const Client& acClient) { return acClient.Socket == ~uintptr_t(0); });
-    std::erase_if(m_closed, [](const ReplyQueue& acReplies) { return acReplies.Finished(); });
 }
 } // namespace TestHarness
