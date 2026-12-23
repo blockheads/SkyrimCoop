@@ -83,7 +83,7 @@ def aims(ctx, instance, ref):
     row = ctx.actor_row(instance, ref)
     if row and (row.get("state") or {}).get("dead"):
         parts = ctx.ragdoll_of(instance, ref)  # from its pelvis outwards: it can lie well off its reference
-        yield from (part["position"] for part in parts[::4])
+        yield from [part["position"] for part in parts[::4]] or [ref]
         return
     yield ref  # an actor's chest, an object's origin
     x, y, z = ctx.place_of(instance, ref)
