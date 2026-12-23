@@ -69,7 +69,6 @@
 #include <copy/rules/Attributes.h>
 #include <copy/CopyTypes.h>
 #include <core/Profile.h>
-#include <death/rules/Life.h>
 #include <dialogue/rules/Intercept.h>
 #include <game/Game.h>
 #include <game/GameInput.h>
@@ -422,12 +421,6 @@ uint16_t ReadLevel(const Actor* apActor)
     return s_live->actors.Level(apActor);
 }
 
-void EndRevival(Actor* apActor)
-{
-    if (apActor && !KeepKiller(apActor->IsDead()))
-        apActor->killerHandle = 0;
-}
-
 void ValueChanged(const Actor* apActor, uint32_t aValue)
 {
     if (CanAct())
@@ -575,14 +568,12 @@ void ConnectHooks()
                  if (!CanAct())
                      return apReal(apActor, aReset);
                  s_live->actors.Resurrect(apActor, aReset, apReal);
-                 EndRevival(apActor);
              },
          .reanimate =
              [](Actor* apActor, void (*apReal)(Actor*)) {
                  if (!CanAct())
                      return apReal(apActor);
                  s_live->actors.FinishReanimate(apActor, apReal);
-                 EndRevival(apActor);
              },
          .update = [](Actor* apActor) { return InterceptActorJob(apActor, ActorJob::Update); },
          .package = [](Actor* apActor) { return InterceptActorJob(apActor, ActorJob::ChoosePackage); },

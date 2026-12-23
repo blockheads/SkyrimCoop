@@ -21,12 +21,6 @@ namespace Coop
     return aPlayerSummon && (!aDispelAll || aReturningCaster);
 }
 
-// 37321 leaves the killer of the last death recorded, and EndKillMove 38614 kills whoever has one.
-[[nodiscard]] constexpr bool KeepKiller(bool aDead)
-{
-    return aDead;
-}
-
 enum class BodyStep : uint8_t
 {
     None,

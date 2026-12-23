@@ -16,6 +16,7 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <copy/CopyTypes.h>
+#include <death/DeathTypes.h>
 #include <string_view>
 #include <utility>
 
@@ -113,23 +114,22 @@ void ActorCopies::Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, 
 {
     const bool dead = apActor && apActor->IsDead();
     apReal(apActor, aReset);
-    if (dead)
+    if (apActor && StartsLife(dead, apActor->IsDead()))
         RecordRevival(apActor);
 }
 
 void ActorCopies::FinishReanimate(Actor* apActor, void (*apReal)(Actor*))
 {
-    // 38820 can also be called without a reanimator. Only the actual transition starts a life.
     const bool dead = apActor && apActor->IsDead();
     apReal(apActor);
-    if (dead)
+    if (apActor && StartsLife(dead, apActor->IsDead()))
         RecordRevival(apActor);
 }
 
 void ActorCopies::RecordRevival(Actor* apActor)
 {
-    if (apActor->IsDead())
-        return;
+    // 37321 leaves the killer of the last death recorded, and EndKillMove (38614) kills whoever has one.
+    apActor->killerHandle = 0;
     if (apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local)
     {
         const std::lock_guard guard(m_modelLock);

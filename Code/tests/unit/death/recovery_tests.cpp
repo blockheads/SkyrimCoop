@@ -97,6 +97,13 @@ TEST_CASE("One authorization cannot issue two revives while waiting for native r
     CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Wiped, false));
 }
 
+TEST_CASE("Only an actor that was dead starts a new life", "[death][req:features/respawn:R2]")
+{
+    CHECK(StartsLife(true, false));
+    CHECK_FALSE(StartsLife(true, true));
+    CHECK_FALSE(StartsLife(false, false)); // Up from a knockdown (42880) with its own kill move's killer recorded.
+}
+
 TEST_CASE("A return stands up on its own landing, before the host's next life", "[death][travel][physics]")
 {
     // 37996 keeps a dead reference on its ragdoll each animation step: the landing's own update revives.

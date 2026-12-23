@@ -52,6 +52,12 @@ enum class LifeStage : uint8_t
     Dead
 };
 
+// Skyrim's revival calls (37321, 38820) also run on the living. Only an end of death starts a life.
+[[nodiscard]] constexpr bool StartsLife(bool aWasDead, bool aDead)
+{
+    return aWasDead && !aDead;
+}
+
 struct DeathObservation
 {
     LifeStage stage{};

@@ -160,8 +160,7 @@ struct FakeDeath final : DeathPort
     {
         ++revives;
         stood = travel.Here();
-        observation.stage = LifeStage::Alive;
-        if (!KeepKiller(false))
+        if (StartsLife(std::exchange(observation.stage, LifeStage::Alive) == LifeStage::Dead, false))
             recordedKiller = {};
         timed.clear();
         if (copies.player)
