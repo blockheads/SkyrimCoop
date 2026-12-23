@@ -1,16 +1,39 @@
 """Travel, staging and native water observations."""
 import math
 import time
+from contextlib import contextmanager
 
 from .physics import pressing
 from ..checks import PLAYERS, dialogue, Missing, travel
 from ..checks.inventory import equals
-from ..common import ON_GROUND, OUTDOOR_CELL
+from ..common import HOME_CELL, ON_GROUND, OUTDOOR_CELL
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 from .dialogue import input_state
 from .magic import reading, status
+
+
+@contextmanager
+def party_in(ctx, cell):
+    """Both players in that cell, and home again."""
+    try:
+        ctx.both_go(cell)
+        yield
+    finally:
+        with cleanup(ctx):
+            ctx.both_go(HOME_CELL)
+
+
+@contextmanager
+def visiting(ctx, at):
+    """The party at a place with the clock stopped. What was staged there goes at the end."""
+    try:
+        ctx.scene(at=at)
+        yield
+    finally:
+        with cleanup(ctx):
+            ctx.unstage()
 
 
 def starting_cell(ctx, game):

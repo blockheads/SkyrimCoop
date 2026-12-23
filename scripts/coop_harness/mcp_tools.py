@@ -527,8 +527,8 @@ def smoothness(mover: str = "host") -> dict:
     and p95 of a frame's speed off its neighbours', share over 20 %), turn-backs, the copy's delay and distance off
     its owner's path, and the movement and body messages' bytes/s on both games. Each one's pose too: the graph
     updates its frames ran and its feet's roughness against its root (the mover in third person, the watcher facing it)."""
-    from . import smoothness as measures
-    return {"ok": True, **measures.run_course(session, _game(mover), AnimTrace)}
+    from .actions.locomotion import measure_smoothness
+    return {"ok": True, **measure_smoothness(session, "guest" if _game(mover) else "host")}
 
 
 @tool

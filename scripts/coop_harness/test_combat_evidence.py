@@ -270,7 +270,7 @@ class Hits(unittest.TestCase):
     def test_each_player_is_thrown_gets_up_and_walks(self):
         ctx = context()
         ctx.my_position.side_effect = [[0, 0, 0], [31, 0, 0], [0, 0, 0], [30, 0, 0]]
-        with patch.multiple(play, shout_settings=Mock(), player_copy=Mock(return_value=33), learn_force=Mock(), stage_shout=Mock(),
+        with patch.multiple(play, shout_settings=Mock(), player_copy=Mock(return_value=33), learn_shout=Mock(), stage_shout=Mock(),
                             restore_force=Mock(), knock_state=Mock(), walk=Mock()), \
                 patch.multiple(unrelenting_force, selected=Mock(), three_words=Mock()):
             with self.assertRaisesRegex(Failure, "moved 30.00"):

@@ -3,9 +3,10 @@ from contextlib import contextmanager
 
 from .inventory import open_menus
 from .menus import OpenMenu
+from .travel import party_in
 from ..checks import menus as rules
 from ..checks.inventory import equals, ready
-from ..common import HOME_CELL, OUTDOOR_CELL, TYPED_KEYS
+from ..common import OUTDOOR_CELL, TYPED_KEYS
 from ..errors import cleanup
 from ..evidence import check, until
 
@@ -13,15 +14,9 @@ MAP = "MapMenu"
 LOCAL_MAP_KEY = 0x26
 
 
-@contextmanager
 def riverwood(ctx):
     """The party stands outdoors, where the map can open."""
-    try:
-        ctx.both_go(OUTDOOR_CELL)
-        yield
-    finally:
-        with cleanup(ctx):
-            ctx.both_go(HOME_CELL)
+    return party_in(ctx, OUTDOOR_CELL)
 
 
 @contextmanager

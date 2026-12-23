@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from time import monotonic
 
 from . import expectations
+from .travel import visiting
 from ..checks import npcs as rules
 from ..common import OUTDOOR_CELL
 from ..errors import cleanup
@@ -18,17 +19,15 @@ GUEST_BESIDE_HOST = dict(z=3000, x=26300, y=-33700)
 @contextmanager
 def outdoor_walk(ctx):
     """Both players in Riverwood, safe from the wolves and from falls."""
-    try:
-        ctx.scene(at=f"coc {OUTDOOR_CELL}")
-        for who in ("", "client"):
-            ctx.god_mode(who, True)
-        yield Walk(ctx)
-    finally:
-        for who in ("", "client"):
-            with cleanup(ctx):
-                ctx.god_mode(who, False)
-        with cleanup(ctx):
-            ctx.unstage()
+    with visiting(ctx, f"coc {OUTDOOR_CELL}"):
+        try:
+            for who in ("", "client"):
+                ctx.god_mode(who, True)
+            yield Walk(ctx)
+        finally:
+            for who in ("", "client"):
+                with cleanup(ctx):
+                    ctx.god_mode(who, False)
 
 
 class Walk:

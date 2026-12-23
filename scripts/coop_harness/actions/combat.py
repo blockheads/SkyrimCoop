@@ -27,7 +27,6 @@ from ..common import (
     TRUNK_BONES,
     MELEE_GAP,
     ON_GROUND,
-    UNRELENTING_FORCE,
     UNRELENTING_FORCE_WORDS,
     TURN_UN_DISINTEGRATE,
     WOLF,
@@ -840,12 +839,12 @@ def shout_settings(ctx, attacker):
     return recovery, words
 
 
-def learn_force(ctx, attacker):
-    for word in UNRELENTING_FORCE_WORDS:
+def learn_shout(ctx, attacker, shout, words):
+    for word in words:
         ctx.console_on(attacker, f"player.teachword {word:X}")
         ctx.console_on(attacker, f"player.unlockword {word:X}")
-    ctx.console_on(attacker, f"player.addshout {UNRELENTING_FORCE:X}")
-    ctx.console_on(attacker, f"player.equipshout {UNRELENTING_FORCE:X}")
+    ctx.console_on(attacker, f"player.addshout {shout:X}")
+    ctx.console_on(attacker, f"player.equipshout {shout:X}")
     ctx.console_on(attacker, "player.setav shoutrecoverymult 0")
 
 

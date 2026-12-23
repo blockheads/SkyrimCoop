@@ -213,7 +213,7 @@ class Shouts(unittest.TestCase):
     def test_the_reward_and_the_words_go_back_even_if_the_host_never_falls(self):
         ctx = context()
         with patch.object(shouts, "player_copy", return_value=9), patch.object(shouts, "shout_settings", return_value="saved"), \
-                patch.object(shouts, "black_book", side_effect=[False, True]), patch.object(shouts, "learn_force"), \
+                patch.object(shouts, "black_book", side_effect=[False, True]), patch.object(shouts, "learn_shout"), \
                 patch.object(shouts, "selected"), patch.object(shouts, "restore_force") as restore, \
                 patch.object(shouts, "knock_state", side_effect=[None, Inconclusive("standing")]), \
                 self.assertRaisesRegex(Inconclusive, "standing"):
