@@ -404,6 +404,11 @@ class PartyHeldInCombat(unittest.TestCase):
                 self.fail("the wolf does not hold the fight on the stage")
             self.assertIn("00000AAA.markfordelete", self.lines(ctx))
 
+    def test_a_searching_wolf_holds_the_respawn_and_one_at_peace_does_not(self):
+        row = dict(target=0x14, in_combat=True)
+        self.assertEqual(combat.respawn_hold(dict(row, wolf_combat=2), 0x14), [])
+        self.assertTrue(combat.respawn_hold(dict(row, wolf_combat=0), 0x14))
+
     def test_only_a_standing_guest_needs_the_host_unseen_and_only_while_the_wolf_picks(self):
         for standing, expected in (("", []), ("client", ["player.setav invisibility 1", "player.setav invisibility 0"])):
             ctx = self.held(standing)

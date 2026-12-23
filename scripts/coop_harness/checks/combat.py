@@ -113,9 +113,10 @@ def single_hit(row):
 
 
 def respawn_hold(row, target):
-    """A wolf holding the 10 s respawn must both be fighting and have put the standing player in combat."""
+    """A wolf holding the 10 s respawn has put the standing player in combat. Fighting (1) or searching (2), both hold it
+    (FightingNow), and a frozen wolf that loses sight of the player goes on searching."""
     return (expected(row.get("target"), target, "wolf target")
-            + expected(row.get("wolf_combat"), 1, "wolf combat state")
+            + ([] if row.get("wolf_combat") in (1, 2) else [f"wolf combat state {row.get('wolf_combat')}, expected 1 or 2"])
             + expected(row.get("in_combat"), True, "standing player in combat"))
 
 
