@@ -4,7 +4,7 @@ border, and both games show the same riders, horse and steering.
 Every frame is checked as they get on, ride and get off: nobody jumps, floats or stops animating.
 """
 # hand-written: observe the actual single slot, each native installation and the copy's rendered gait.
-from ...actions.native_mounts import PLAINS, plains_horse, riverbank_horse
+from ...actions.native_mounts import PAST_THE_ROCK, PLAINS, plains_horse, riverbank_horse
 from ...registry import Round
 
 
@@ -38,6 +38,7 @@ def bank(ctx):
     with riverbank_horse(ctx) as ride:
         host_drives_the_guest(ride)
         both_get_on(ride, driver="guest", passenger="host")
+        ride.face("guest", PAST_THE_ROCK)
         ride_straight(ride, "guest")
 
 

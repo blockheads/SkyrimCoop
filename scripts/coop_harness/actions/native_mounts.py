@@ -25,6 +25,7 @@ PLAINS = "WhiterunWatchtowerExterior"  # Tamriel (0, -4). Its marker is about 31
 PLAINS_HEADING = 210  # Level for 1,100 units, the length of one ride. The stop is then 870 units from a border.
 ROAD_HEADING = 80  # Riverwood's default heading runs into trees, then a bank where even a solo horse bobs.
 BANK_HEADING = 58.73
+PAST_THE_ROCK = 50  # straight on, a horse that stands 10 units lower wedges against the next rock
 LEAST_RIDE = 300
 LANDED_SECONDS = 0.3
 
@@ -139,8 +140,11 @@ class Ride:
                 continue
         else:
             raise Inconclusive("no clear mounted route across the cell border")
-        self.ctx.console_on(driver, f"{here['form']:08X}.setangle z {self.bearing}")
-        self.ctx.console_on(driver, f"player.setangle z {self.bearing}")
+        self.face(driver, self.bearing)
+
+    def face(self, driver, bearing):
+        for ref in (f"{self.agreed[driver]['horse']['form']:08X}", "player"):
+            self.ctx.console_on(driver, f"{ref}.setangle z {bearing}")
 
     def drive_across_border(self, driver):
         """Hold Forward until the driver is in another cell, with the other player watching."""
