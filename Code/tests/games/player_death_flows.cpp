@@ -347,6 +347,21 @@ TEST_CASE_METHOD(DeathGames, "A spell ending while its caster is dead is never r
     CHECK(home.copies.actors.at(second.actor).key.registration != caster.registration);
 }
 
+TEST_CASE_METHOD(DeathGames, "A guest killed by the host survives the end of its own next kill move",
+                 "[death][req:features/respawn:R2]")
+{
+    away.death.Die(first);
+    Frames(6);
+    now += 11000;
+    Frames(24);
+    REQUIRE(away.death.revives == 1);
+    REQUIRE(host.PlayingCharacter(ben)->alive);
+    away.death.EndKillMove();
+    Frames(6);
+    CHECK(away.death.observation.stage == LifeStage::Alive);
+    CHECK(host.PlayingCharacter(ben)->alive);
+}
+
 TEST_CASE_METHOD(DeathGames, "The reload order reaching a dead guest is not a departure",
                  "[death][summon][load][req:features/magic:R2]")
 {

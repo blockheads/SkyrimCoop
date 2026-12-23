@@ -130,8 +130,6 @@ void ActorCopies::RecordRevival(Actor* apActor)
 {
     if (apActor->IsDead())
         return;
-    // EndKillMove (38614) kills whoever has a recorded killer, also the one whose kill move it was.
-    apActor->killerHandle = 0;
     if (apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local)
     {
         const std::lock_guard guard(m_modelLock);
