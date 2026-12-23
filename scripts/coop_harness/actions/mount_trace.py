@@ -106,7 +106,7 @@ def watch_ride(ride, section, *players, boarding=None, driver=None):
         actors[ctx.game(screen).name] = {**riders, row["horse"]["form"]: "horse"}
 
     capture = RideCapture(ctx)
-    animation = AnimTrace(ctx, section, actors, video=False)
+    animation = AnimTrace(ctx, section, actors)
     try:
         with animation, ExitStack() as cleanup:
             for who, row in before.items():

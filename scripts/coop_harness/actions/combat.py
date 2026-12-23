@@ -115,7 +115,7 @@ class CombatActions:
         for game in GAMES:
             copy_near_death(ctx, game, copies[game], 10, 5)
         actors = {g: {0x14: "player", copies[g]: "other"} for g in GAMES}
-        with AnimTrace(ctx, "kill-moves-cross", actors, video=False) as trace:
+        with AnimTrace(ctx, "kill-moves-cross", actors) as trace:
             paired, problems = combat.exchange(cross_swings(ctx, trace, copies, first) or {})
             if problems:
                 raise ctx.failure("the two swings: " + "; ".join(problems))
@@ -214,7 +214,7 @@ class CombatActions:
 
             watched = {game: {victim[game]: "victim"} for game in games}
             watched[attacker][0x14] = "attacker"
-            with AnimTrace(ctx, "kill-move-ragdoll", watched, video=False) as trace, \
+            with AnimTrace(ctx, "kill-move-ragdoll", watched) as trace, \
                     RagdollTrace(ctx, "kill-move-ragdoll", {game: {victim[game]: "victim"} for game in games}) as bodies:
                 with pressing(ctx, attacker, "right"):
                     started = trace.wait_state(attacker, "attacker", "kill_move", True, 3)
@@ -1086,7 +1086,7 @@ def stage_pair(ctx, report, attacker, other, victims, behind, healthy):
 
 def trace_pair(ctx, report, attacker, other, killers, victims):
     actors = {g: {killers[g]: "attacker", victims[g]: "victim"} for g in GAMES}
-    with AnimTrace(ctx, "kill-move-on", actors, video=False) as trace:
+    with AnimTrace(ctx, "kill-move-on", actors) as trace:
         def start():
             trace.take()
             return next((e for e in trace.entries if e["game"] == attacker and e["who"] == "attacker"

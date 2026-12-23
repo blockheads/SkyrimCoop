@@ -147,7 +147,7 @@ class Duel:
         attacker_copy = play.player_copy(self.ctx, self.victim)
         actors = {mine: {0x14: "attacker", self.copy: "victim"}, theirs: {0x14: "victim", attacker_copy: "attacker"}}
         bodies = {self.victim: {0x14: "the victim"}, self.attacker: {self.copy: "its copy"}}
-        with AnimTrace(self.ctx, "player-backstab", actors, video=False) as trace, \
+        with AnimTrace(self.ctx, "player-backstab", actors) as trace, \
              RagdollTrace(self.ctx, "player-backstab", bodies) as fall:
             yield Backstab(self, trace, fall, moving_swing(self.ctx, trace, self))
 

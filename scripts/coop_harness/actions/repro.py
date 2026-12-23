@@ -1133,7 +1133,7 @@ class ReproActions:
         games = screens(game)
         reach = max(within, 60.0)
         ctx.refresh_handles()
-        trace = AnimTrace(ctx, f"skeleton-{name}", {instance: {ctx.resolve(name, label): "actor"} for label, instance in games}, video=False)
+        trace = AnimTrace(ctx, f"skeleton-{name}", {instance: {ctx.resolve(name, label): "actor"} for label, instance in games})
         with trace:
             started = time.monotonic()
             ctx.wait_for(f"{name}: read for {seconds or 1.0:g} s", lambda: time.monotonic() - started >= (seconds or 1.0), (seconds or 1.0) + 2)
@@ -1496,7 +1496,7 @@ class PressTiming:
                       (line.split() for line in trace.read_text().splitlines())]
         else:
             from ..objects import AnimTrace
-            with AnimTrace(ctx, f"press-{instance or 'host'}", {instance: {0x14: "me"}}, video=False) as recorded:
+            with AnimTrace(ctx, f"press-{instance or 'host'}", {instance: {0x14: "me"}}) as recorded:
                 press_all(lambda: wait_frames(ctx, instance, "standing still", 50, 5))
                 wait_frames(ctx, instance, "a last second", 60, 5)
             points = [(e["time"], tuple(e["pos"][:2])) for e in recorded.entries if e["kind"] == "pos" and e["who"] == "me"]
@@ -1548,8 +1548,7 @@ class RefSteps:
                     points[int(ref, 16)].append((float(x), float(y)))
         else:
             from ..objects import AnimTrace
-            with AnimTrace(ctx, f"ref-steps-{instance or 'host'}", {instance: {ref: f"{ref:X}" for ref in refs}},
-                           video=False) as recorded:
+            with AnimTrace(ctx, f"ref-steps-{instance or 'host'}", {instance: {ref: f"{ref:X}" for ref in refs}}) as recorded:
                 go()
                 started = time.monotonic()
                 ctx.wait_for(f"{seconds}s traced", lambda: time.monotonic() - started >= seconds, seconds + 5)

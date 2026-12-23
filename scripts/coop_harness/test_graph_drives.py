@@ -109,7 +109,7 @@ class GraphReads(unittest.TestCase):
 
     def test_trace_overflow_and_missing_flags_are_failures(self):
         self.guest.rpc.return_value = dict(ok=False, error="trace overflow")
-        trace = AnimTrace(self.ctx, "copy", {"client": {72: "copy"}}, video=False)
+        trace = AnimTrace(self.ctx, "copy", {"client": {72: "copy"}})
         with self.assertRaisesRegex(Failure, "trace overflow"):
             trace.take()
         self.ctx.player_command.return_value = dict(values={"bIsSynced": False}, missing=["bIsSynced"])

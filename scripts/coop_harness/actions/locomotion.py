@@ -40,8 +40,7 @@ def movement_course(ctx, mover):
     try:
         ctx.player_command(mover, {"cmd": "third_person"})
         ctx.act_start(watcher, {"name": "faces the copy", "turn": {"face": copy, "rate": 720}, "seconds": 120})
-        with AnimTrace(ctx, f"course-{mover}", actors, bools=("bInJumpState",), video=False,
-                       floats=LOCOMOTION) as trace:
+        with AnimTrace(ctx, f"course-{mover}", actors, bools=("bInJumpState",), floats=LOCOMOTION) as trace:
             yield MovementCourse(ctx, trace, mover, watcher)
     finally:
         with cleanup(ctx):

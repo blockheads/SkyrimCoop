@@ -712,7 +712,7 @@ class PlayerVerbs:
         ids = {0x14: "me"}
         with contextlib.suppress(TestFailure):
             ids.setdefault(ctx.resolve(target, instance), "target")
-        return AnimTrace(ctx, f"{verb}-{instance or 'host'}", {instance: ids}, video=False)
+        return AnimTrace(ctx, f"{verb}-{instance or 'host'}", {instance: ids})
 
     def actor_row(ctx, instance, ref):
         """That game's snapshot of an actor (status world), {} when it has none."""
@@ -796,7 +796,7 @@ class PlayerVerbs:
         """As `use`, with `target`'s own graph watched in both games until each raised graph event `until`: each game's
         object got exactly the input events `inputs` (a lever furniture's pull on the host's lever, once on the puller's)."""
         refs = {game: ctx.resolve(target, game) for game in ("", "client")}
-        with AnimTrace(ctx, f"use-graphs-{target}", {game: {refs[game]: target} for game in refs}, video=False) as trace:
+        with AnimTrace(ctx, f"use-graphs-{target}", {game: {refs[game]: target} for game in refs}) as trace:
             ctx.use(instance, target)
             seen = lambda kind: {game: [e["event"] for e in trace.entries if e["kind"] == kind and e["game"] == game]
                                  for game in ("", "client")}

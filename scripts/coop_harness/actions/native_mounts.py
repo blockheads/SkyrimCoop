@@ -347,8 +347,7 @@ class Ride:
         ctx = self.ctx
         forms = {who: [0x14, row["riders"][PLAYERS[other(who)]]["form"]] for who, row in self.agreed.items()}
         capture = RideCapture(ctx)
-        animation = AnimTrace(ctx, "riders", {ctx.game(who).name: dict(zip(ids, ("player", "copy"))) for who, ids in forms.items()},
-                              video=False)
+        animation = AnimTrace(ctx, "riders", {ctx.game(who).name: dict(zip(ids, ("player", "copy"))) for who, ids in forms.items()})
         try:
             with animation, ExitStack() as stack:
                 for who, ids in forms.items():
