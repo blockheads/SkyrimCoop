@@ -65,7 +65,8 @@ TRIALS = {
     # Picked up and dropped on a pile: the first item grabbed, lifted (`raise` degrees, before the walk: `lift_first`),
     # carried over the pile, held still there and let go, so it falls onto a pile asleep (docs/re/systems/physics.md,
     # "A body landing on a sleeping pile"). A bucket onto a tavern pile, a cheese wheel onto wheels, a cabbage onto
-    # standing bottles.
+    # standing bottles. Each goes as far as vanilla's walk of 0.3 s took it: with the bucket the player walks (80 units/s),
+    # with the others it runs (350).
     "drop_on_pile": {"items": [(BUCKET, 90, 0)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
                                                          POTATO], columns=3, first=140, spacing=24),
                      "lift": 14, "walk": 0, "grab": 0, "raise": 28, "lift_first": True, "moves": [("forward", 23)], "hold": 0.8, "group": True},
@@ -288,7 +289,7 @@ def vanilla_problems(row):
     return wrong + gaps
 
 
-def outside(row):
+def rounds_fail(row):
     """Whether the rounds so far fail. A lost measurement says nothing about them."""
     try:
         return bool(vanilla_problems(row))
@@ -475,7 +476,7 @@ class CollisionActions:
                     raise
                 runs.append(run)
                 sample(ctx, f"{kind} round {len(runs)}", run)
-            if not outside(row):
+            if not rounds_fail(row):
                 break
         traces = ", ".join(run["trace"].rsplit("/", 1)[-1] for run in runs)
         label = f"collision {kind}, {walker or 'host'} walks, {len(runs)} rounds ({traces})"
