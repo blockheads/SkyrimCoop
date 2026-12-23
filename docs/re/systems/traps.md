@@ -213,6 +213,14 @@ guest's copy and on the host's own player alike, each missed some runs. Walked i
 twice where the host's own player is hit once (inferred, not traced): its contacts are its own game's, and the hit's
 push reaches its player a round trip late, so the return swing meets it still standing.
 
+Where the player stands across the swing decides the hit (traced on the guest, 2026-12-23). The mace's head swings the
+same way every time, along x = 1538, and passes the player at about 310 units a second.
+
+- Walked there along the navmesh (10 rounds): the way passes beside the mace, so the player stood 38 to 43 units off that
+  plane and was grazed, then pushed out to 47 to 50. All ten hit. The one missed round of the scenario was not traced;
+  its player ended 48 units off, never hit, so that the mace passed it by is inferred.
+- Run there in a straight line (6 rounds): within 3 units of the plane, standing before the mace comes. All six hit.
+
 ## Darts carry their damage (read in IDA and measured, 2026-11-23)
 
 - Read in IDA: a relaunched dart is built by `Projectile::Constructor` (44100) from the launch data's weapon and ammo

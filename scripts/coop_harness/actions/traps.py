@@ -29,7 +29,7 @@ class Site:
     away: dict
     at: dict | None = None
     trigger: str | tuple | None = None  # A lever, or where the other player stands. None: the victim's own step.
-    walk_onto: str | None = None  # Walked into from `away`, as these miss a player who is placed there.
+    walk_onto: str | None = None  # Run into from `away`, straight, as these miss a player who is placed there.
     within: float = 60.0
     seconds: float = 6.0
     reset: float = TRAP_RESET_S  # From the end of a round until the trap can be set off again.
@@ -55,6 +55,7 @@ FIRE_PLATE = Site("fire plate", at=dict(host=(3328, -480, -128), guest=(3328, -4
 ROCKS = Site("falling rocks", at=dict(host=(5115, -3048, -121), guest=(5120, -2491, -121)),
              away=FIRE_PLATE.away,  # A player against a fallen rock keeps the rocks and the tripwire's rope awake.
              health=300, parts=(0x79922, 0x79923))
+# It swings along x = 1538, and the navmesh's way there passes 40 units beside it: it only grazes who walks that.
 MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D")
 LOGS = Site("log pile", at=dict(guest=(5500, -650, -128)), away=dict(guest=(5300, -700, -128)), trigger="78EE0")
 # The plate does nothing while the gas it let out is on, for 15 s (TrapPoisonGas).
@@ -97,7 +98,7 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
     before = check(ctx, "health before trap fires", ctx.player_health(game),
                    lambda value: traps.full_health(value, health), setup=True)
     if walk_on:
-        ctx.reach(game, walk_on, walk_within, False)
+        ctx.steer_to(game, walk_on, walk_within)
         actions.append(ctx.player_health(game))
     elif not separate_trigger:
         ctx.put_player(game, at, gap)
