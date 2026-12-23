@@ -162,8 +162,8 @@ nlohmann::json BodyPose(Actor& aActor)
                     {"skeleton", (skeleton ? skeleton : root)->world.translate.z - floor},
                     {"pelvis", pelvis->world.translate.z - floor}, {"head", head->world.translate.z - floor},
                     {"floor", hit->Reference}, {"skipped", std::move(skipped)}};
-        // Skip trigger volumes, actors and loose items (keyframed where the other game moves them). Keep what was passed:
-        // the actor may stand on it.
+        // Skip trigger volumes, actors and loose items, also while keyframed. Keep what was passed: the actor may stand
+        // on it.
         skipped.push_back({{"ref", hit->Reference}, {"layer", hit->Layer}, {"simulated", hit->Simulated},
                            {"actor", actor}, {"gap", p.z - floor}});
         from[2] = floor - .5f;
