@@ -690,6 +690,39 @@ TEST_CASE_METHOD(PushedBodies, "A rest beside a standing copy sleeps on its pose
     CHECK_FALSE(away.native.At(saucer).awake);
 }
 
+TEST_CASE_METHOD(PushedBodies, "A rest that only holds asleep is kept while a moving copy beside it wakes its island",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // The copy's controller activates the island in every step (79201, 60849). Awake, the bucket tips off its rest ever
+    // faster (measured: 7.6 times its lean a second, turning about a point 19 units away).
+    bool walks = true;
+    float furthest{};
+    away.native.after = [&](std::span<const BodyCommand>) {
+        auto& read = away.native.At(bucket);
+        if (!walks || !away.Has(bucket) || !away.Track(bucket).resting)
+            return;
+        read.awake = true;
+        auto& part = read.sample.parts.front();
+        const float lean = part.position.x - 150.f;
+        part.linear.x = lean < 6.8f ? 7.6f * (lean + 0.05f) : 0.f; // There it lies still, awake.
+        part.angular.z = part.linear.x / 19.f;
+        part.position.x += part.linear.x * away.native.seconds;
+        read.sample.root.x = part.position.x;
+        const float turn = (part.position.x - 150.f) / 19.f;
+        part.rotation = {0, 0, std::sin(turn / 2), std::cos(turn / 2)};
+        furthest = std::max(furthest, part.position.x - 150.f);
+    };
+    MoveAndStop(bucket, 150.f);
+    Frame(300);
+    REQUIRE(away.Track(bucket).resting);
+    CHECK(furthest < 0.5f);
+
+    walks = false;
+    Frame(100);
+    CHECK_FALSE(away.native.At(bucket).awake);
+    CHECK(away.native.At(bucket).sample.parts.front().position.x == Approx(150.f).margin(0.5f));
+}
+
 TEST_CASE_METHOD(PushedBodies, "The host's own push just after its rest is granted moves the object on both games",
                  "[physics][pile][rest][req:features/physics:R1]")
 {

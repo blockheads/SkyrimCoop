@@ -1574,6 +1574,33 @@ The graph lock alone gives no world write protection. No additional plugin lock 
   which now accepts a still `kCharacter` (`7`) body under the same speed and turn limits while still refusing
   `kKeyframed` (`4`), `kFixed` (`5`) and any moving body.
 
+### A rest that only holds asleep, beside a moving copy (2026-12-23)
+
+Read in the 1.7.104 executable (disassembly):
+
+```
+our Sleep write: 60850 clears the island's activeMark (+0x32 bits 2-3) and queues it (61523)
+before the queue is drained, a controller's velocity differs from its body's:
+  62456 / 62458 -> 60849 -> 61525 sets activeMark again; only that body's counts are zeroed
+61522 drains: marked active and still in the active list -> nothing to do, the island goes on
+```
+
+- So `IsActive` reads false from our write until the next step although the island never slept. A trace taken after our
+  pass shows such a body asleep and moving.
+- Measured (`push_mixed` `20261223-001152`, the guest's bucket, an island of 2): the host slept it alone, leaning on a
+  pose that does not hold awake. The host's player is a phantom there and in no island; its copy on the guest is a
+  rigid body. The bucket was placed at 4.12, 4.39 and 4.67 s, each time after it had crept 0.2 units. Then the two
+  corrections were spent: it tipped over at a speed 7.6 times its lean a second and lay 6.8 units off, still but awake.
+  The trace reads asleep until 6.13 s, the end of the 2 s window: those are our own writes.
+- **Inferred:** that the second body is the host player's copy (the trace records no copy here). In the last 60
+  `push_mixed` traces this is the one shared island that stayed awake, and the one with the host's player beside it
+  (26 to 30 units, still drifting 0.2 units/s). The four others slept, that player at rest 387 units or more away.
+- **Fix:** `CreepsOff` tells such a creep (moving, but slower than `InMotion`, less than 1 unit and 0.05 rad off) from a
+  shove. `KeepRest` undoes it whatever the count of corrections, and each one starts the window again, so the body is
+  watched until it stays or its island sleeps. A contact that holds a body still off its rest is not a creep.
+- **Left:** below about 28 frames a second a creep can pass `InMotion` between two frames and is then a shove. A body
+  woken after its window has closed is put back once its island sleeps, as before.
+
 ## A host body jittering on a dropped rest (2026-12-21)
 
 - **Measured (`carry_into_pile`, `20261221-161239`, host island 13, 13 objects):** with zero mod writes on the pile
