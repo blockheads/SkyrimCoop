@@ -93,6 +93,13 @@ struct LocalObject
     bool removed{};
 };
 
+// Skyrim flagged a placed item as deleted (SetDelete 14636), also as it frees the references of a cell it unloads.
+struct Deletion
+{
+    LooseItem item;
+    bool cellUnloading{};
+};
+
 struct HostHand
 {
     uint64_t lastPress{};

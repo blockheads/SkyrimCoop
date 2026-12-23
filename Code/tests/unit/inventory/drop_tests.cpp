@@ -174,6 +174,8 @@ TEST_CASE("A disabled, deleted or form-reused drop retires without touching unlo
     CHECK_FALSE(LeavesWorld(&drop, false));
     CHECK(LeavesWorld(nullptr, false));
     CHECK_FALSE(LeavesWorld(nullptr, true));
+    CHECK(LeavesWorld(Deletion{}, nullptr, false));
+    CHECK_FALSE(LeavesWorld(Deletion{.cellUnloading = true}, nullptr, false));
     CHECK(DropImage(drop, form) == 0);
     CHECK_FALSE(ReusedDropImage(first, drop, form, second, form));
 

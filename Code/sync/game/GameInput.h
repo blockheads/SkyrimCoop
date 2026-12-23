@@ -35,7 +35,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     Posted<NativeDrop> drops;
     Posted<SubjectId> appeared;
     Posted<SubjectId> picks; // The host's picks of placed leveled items (CHANGE_REFR_BASEOBJECT on XLIB).
-    Posted<LooseItem> deleted; // Placed items this game deleted (SetDelete 14636 marks CHANGE_FORM_FLAGS).
+    Posted<Deletion> deleted; // Placed items this game deleted (SetDelete 14636 marks CHANGE_FORM_FLAGS).
     Posted<ItemId> changed;
     std::atomic<std::shared_ptr<TravelGate>> travel;
     std::atomic<std::shared_ptr<ScreenPlayback>> screen;

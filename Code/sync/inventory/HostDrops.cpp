@@ -89,15 +89,16 @@ void HostInventory::Retire(LooseItem& aItem)
     m_out.Publish(MessageFrom<NotifyLooseItem>(aItem));
 }
 
-void HostInventory::Deleted(const LooseItem& aItem)
+void HostInventory::Deleted(const Deletion& aDeletion)
 {
-    auto* known = Find(m_objects, aItem.object);
-    if (!LeavesWorld(known, PendingPickup(aItem.object)))
+    const auto& item = aDeletion.item;
+    auto* known = Find(m_objects, item.object);
+    if (!LeavesWorld(aDeletion, known, PendingPickup(item.object)))
         return;
     if (known)
         Retire(*known);
     else
-        Place(aItem);
+        Place(item);
 }
 
 void HostInventory::RetireMissingDrops(Inventory& aLocal)
