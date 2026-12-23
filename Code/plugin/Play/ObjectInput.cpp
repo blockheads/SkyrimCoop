@@ -26,7 +26,6 @@
 #include <adapters/World/GlobalForms.h>
 #include <adapters/World/LoadedAliases.h>
 #include <adapters/World/WorldRefs.h>
-#include <animation/ClipHolds.h>
 #include <core/Profile.h>
 #include <game/GameInput.h>
 #include <world/WorldInput.h>
@@ -44,7 +43,6 @@ namespace
 using Native::WorldRefs;
 
 Native::ActorCopies* s_copies{};
-ClipHolds<const void*> s_clips;
 
 std::shared_ptr<WorldInput> Input()
 {
@@ -221,8 +219,7 @@ void Animation(TESObjectREFR* apRef, std::string_view aName)
     const auto input = Input();
     if (!input || !input->Hosting() || aName.empty() || !WorldRefs::Physical(apRef))
         return;
-    if (auto* node = apRef->GetNiNode())
-        s_clips.Hold(node, std::chrono::steady_clock::now());
+    WorldRefs::KeepMoving(*apRef);
     input->Animate(apRef->formID, std::string(aName));
 }
 
@@ -342,7 +339,7 @@ WorldPort& ObjectPort(Native::ActorCopies& aActors)
 
 void DetachObjects()
 {
-    s_clips.Clear();
+    WorldRefs::ForgetMoving();
 }
 
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies)
@@ -371,7 +368,7 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
         .snap = &Snap,
         .animation = &Animation,
         .held = [](const void* apNode) {
-            return s_clips.HeldIfActive(apNode, [] { return std::chrono::steady_clock::now(); }) && Input() != nullptr;
+            return WorldRefs::Moving(apNode) && Input() != nullptr;
         },
         .damage = &Damage,
         .repair =

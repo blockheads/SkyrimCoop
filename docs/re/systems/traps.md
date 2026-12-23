@@ -135,6 +135,12 @@ So with the host's camera away from the wall, its graph is not stepped, "Done" n
 fix (`FarAnimations`: 19384 also answers yes for an object the host's script animated in the last 15 s): 8 of 8.
 In vanilla the player is always near what its own trap does, so this cannot happen there (inferred).
 
+A guest plays the host's clips (`WorldRefs::Play`) and needs the same hold. Without it WarehouseTraps' blade FDA71 stood
+still in mid-swing while the guest looked away, refused the next swings ("Single", every 8 s) as its clip had not ended,
+and each was dropped after 15 s (`KeepClip`): a guest walking up to it saw it hang for 16 s through two of the host's
+swings (measured 2026-12-23). `WorldObjects::Present` now keeps an object moving with each clip (GameTests "A trap keeps
+swinging on a guest whose camera is turned away").
+
 ## A guest's graph refuses an event in a clip (measured, 2026-11-23)
 
 `ObjectReference.PlayAnimation*` on a guest returned false for the host's "180Back" while its own "180For" still ran

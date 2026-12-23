@@ -54,6 +54,8 @@ struct WorldPort
     virtual void Apply(ObjectAddress aObject, const ObjectReport& aReport, NativeEdit aEdit) = 0;
     [[nodiscard]] virtual PullResult Activate(ObjectAddress aObject, ActorLife aPlayer, bool aHere) = 0;
     virtual void HarvestEvent(ObjectAddress aPlant, ActorLife aPlayer) = 0;
+    // Skyrim stops an object's clip while this game's camera does not see it. It runs on for a clip's time after this.
+    virtual void KeepMoving(ObjectAddress aObject) = 0;
     [[nodiscard]] virtual bool Play(ObjectAddress aObject, const std::string& aEvent) = 0;
     [[nodiscard]] virtual bool Touch(ObjectAddress aTrap, const TrapTouch& aTouch) = 0;
     virtual void Hit(ObjectAddress aTrap, const TrapBlow& aBlow) = 0;

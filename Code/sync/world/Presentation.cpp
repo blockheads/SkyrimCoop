@@ -164,11 +164,15 @@ void WorldObjects::Present(ObjectId aId, uint64_t aNow)
         {
             const auto& pending = std::get<PlayClip>(item);
             const auto here = Here(aId);
-            if (here && KeepClip(pending.since, aNow, here->model) && !m_port->Play(here->address, pending.clip.event))
+            if (here && KeepClip(pending.since, aNow, here->model))
             {
-                // PlayAnimation can reject the return swing until this game's forward clip has ended.
-                m_work.insert(aId);
-                return;
+                m_port->KeepMoving(here->address);
+                if (!m_port->Play(here->address, pending.clip.event))
+                {
+                    // PlayAnimation can reject the return swing until this game's forward clip has ended.
+                    m_work.insert(aId);
+                    return;
+                }
             }
         }
         record.ordered.pop_front();

@@ -60,6 +60,7 @@ class WorldRefs final : public WorldPort
     void Apply(ObjectAddress aObject, const ObjectReport& aReport, NativeEdit aEdit) override;
     PullResult Activate(ObjectAddress aObject, ActorLife aPlayer, bool aHere) override;
     void HarvestEvent(ObjectAddress aPlant, ActorLife aPlayer) override;
+    void KeepMoving(ObjectAddress aObject) override;
     bool Play(ObjectAddress aObject, const std::string& aEvent) override;
     bool Touch(ObjectAddress aTrap, const TrapTouch& aTouch) override;
     void Hit(ObjectAddress aTrap, const TrapBlow& aBlow) override;
@@ -79,6 +80,11 @@ class WorldRefs final : public WorldPort
     // 13723 places an explosion in an interior cell given, else at the position in the worldspace.
     [[nodiscard]] static std::optional<ScriptBlast> Blast(const TESForm* apBase, const NiPoint3* apPoint,
                                                           const TESObjectCELL* apCell, const TESWorldSpace* apWorld);
+
+    // The objects IsFadedIn 19384 calls visible, so their clips run on out of sight.
+    static void KeepMoving(TESObjectREFR& aRef);
+    [[nodiscard]] static bool Moving(const void* apNode);
+    static void ForgetMoving();
 
     inline static thread_local bool applying{};
     inline static thread_local bool relaying{};
