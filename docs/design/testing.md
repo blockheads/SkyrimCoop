@@ -972,6 +972,9 @@ The games start at nice -10 (`start_game`, passwordless `sudo`). A Wine server s
 starts, so it gets its priority once the plugin is alive (`raise_wine_server`). On 2026-12-23 another project's browser tests put 69
 jobs on 28 threads. The games fell from 55 to 15 frames a second, and two of three `native-mounts` failed on it.
 
+A collision trial's round in which either game took over 20 ms a frame counts neither way and is played again, up to 12
+times a trial (`at_full_speed`): vanilla was measured at 17 ms.
+
 ### Two pairs
 
 **One duo runs at a time unless the machine allows two:** `COOP_DUO_PAIRS=2` in the environment or

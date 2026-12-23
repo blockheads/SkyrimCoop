@@ -81,9 +81,10 @@ def worst_second(turns):
     return best
 
 
-def frame_ms(path):
-    """How long its game took for a frame, in the middle one."""
-    return 1000 * statistics.median(after[0] - before[0] for before, after in zip(path, path[1:]))
+def frame_ms(entries, ref):
+    """How long its game took for a frame, in the middle one, by a body traced in each. 0: not traced."""
+    times = [entry["t"] for entry in entries if entry.get("id") == ref and not entry.get("rendered")]
+    return statistics.median(after - before for before, after in zip(times, times[1:])) / 1000 if len(times) > 1 else 0.0
 
 
 def peak_over(path, frames):

@@ -4,8 +4,8 @@ are traced each frame; collision_metrics turns the traces into numbers, and a va
 import gzip
 import json
 import math
-import statistics
 import time
+from contextlib import contextmanager
 
 from .. import collision_metrics
 from ..checks import Missing, bodies, collisions
@@ -134,11 +134,31 @@ def stage_level(ctx, kind, objects, games, mine):
     raise Inconclusive(f"{kind}: {problem} after {LEVEL_TRIES} stagings")
 
 
-class Taken(Inconclusive):
-    """The release's tap took the held object into the player's inventory."""
+class Again(Inconclusive):
+    """A round that says nothing about the mod: it is played again."""
 
 
-TAKEN_TRIES = 3
+REPLAYS = 12  # A trial. The machine's other work comes in bursts of a few minutes.
+# A slower game throws and drops things faster than vanilla did, at 17: a held wheel's peak is over vanilla's in 2 % of
+# rounds at that pace, in 43 % from 20 ms on.
+SLOWEST_FRAME_MS = 20.0
+
+
+@contextmanager
+def at_full_speed(samples):
+    """Whatever a round showed, good or bad, it counts only if both games kept vanilla's pace."""
+    failure = None
+    try:
+        yield
+    except GameCrash:
+        raise
+    except TestFailure as error:
+        failure = error
+    pace = max(collision_metrics.frame_ms(entries, 0x14) for entries in samples.values())
+    if pace > SLOWEST_FRAME_MS:
+        raise Again(f"a frame took {pace:.0f} ms" + (f", and {failure}" if failure else "")) from failure
+    if failure:
+        raise failure
 
 
 def release(ctx, walker, held):
@@ -152,7 +172,7 @@ def release(ctx, walker, held):
     until(ctx, f"[{who}] lets go of it", lambda: ctx.local_player(walker).get("grabbed"),
           lambda value: equals(value, 0, "grabbed"), 4)
     if ctx.body_of(walker, held) is None:
-        raise Taken(f"[{who}] the tap that let go of {held:X} took it: the hand let go before Activate's key-up (42420)")
+        raise Again(f"[{who}] the tap that let go of {held:X} took it: the hand let go before Activate's key-up (42420)")
 
 
 def wait_for_pile(ctx, games, objects, drain):
@@ -206,7 +226,7 @@ def compact_pose(poses):
 
 def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
     trial = TRIALS[kind]
-    result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {}, "frame_ms": {},
+    result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},
               "objects": [f"{base} {o['']:X}" for o, (base, *_) in zip(objects, trial["items"])]}
     distances = {}
     if trial.get("carry"):
@@ -220,17 +240,11 @@ def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
             collisions.paths(entries, [o[game] for o in objects], label)
         paths = [collision_metrics.path_of(entries, o[game]) for o in objects]
         result[label], result["rests"][label] = round_metrics(trial, paths, result.get("held_z"))
-        result["frame_ms"][label] = round(collision_metrics.frame_ms(paths[0]), 1)
         distances[label] = [collision_metrics.measure(path)["moved"] for path in paths]
         if "grab" in trial:
             result.setdefault("slept_moving", {})[label] = collision_metrics.slept_moving(entries, objects[trial["grab"]][game])
     check(ctx, f"{kind} moved objects", distances, collisions.movement)
     return result
-
-
-# A slower game (the machine's other work) throws and drops things faster than vanilla did, and is no evidence either way:
-# a held wheel's peak is over vanilla's in 2 % of rounds at 17 ms a frame, in 43 % from 20 ms on.
-SLOWEST_FRAME_MS = 20.0
 
 
 def vanilla_problems(row):
@@ -269,9 +283,6 @@ def vanilla_problems(row):
                 objects = runs[0].get("objects") or []
                 what = collision_metrics.object_name(key, objects) if len(objects) == count else key
                 wrong.append(f"[{game}] {what}: " + ", ".join(off))
-    slow = statistics.median(max(run["frame_ms"].values()) for run in runs) if wrong else 0
-    if slow > SLOWEST_FRAME_MS:
-        raise Missing(f"a frame took {slow:.0f} ms, vanilla was measured at 17: " + " | ".join(wrong + gaps))
     if gaps and not wrong:
         raise Missing(" | ".join(gaps))
     return wrong + gaps
@@ -376,7 +387,8 @@ class CollisionActions:
 
         refs = {game: sorted(o[game] for o in objects) + [0x14] for game in games}
         samples = {game: [] for game in games}
-        with record_bodies(ctx, f"collision-{kind}", refs, samples, objects=objects, items=trial["items"]) as (folder, drain):
+        with at_full_speed(samples), record_bodies(ctx, f"collision-{kind}", refs, samples, objects=objects,
+                                                   items=trial["items"]) as (folder, drain):
             action = walk_trial(ctx, walker, kind, objects, mine)
             rest = wait_for_pile(ctx, games, objects, drain)
         return measure_trial(ctx, kind, walker, objects, samples, folder, action, rest[mine])
@@ -445,21 +457,18 @@ class CollisionActions:
         except (OSError, KeyError, TypeError, ValueError) as error:
             raise Inconclusive(f"no usable vanilla baseline of {kind}: {error}") from error
 
-        runs = []
+        runs, replays = [], 0
         row = dict(kind=kind, ranges=ranges, limits=limit, rounds=rounds, runs=runs)
         for total in (rounds, 2 * rounds):
             row["rounds"] = total
             while len(runs) < total:
                 try:
-                    for tries in range(TAKEN_TRIES, 0, -1):
-                        try:
-                            run = ctx.collision_trial(walker, kind)
-                            break
-                        except Taken as error:
-                            if tries == 1:
-                                raise
-                            log(f"{kind} round {len(runs) + 1}: {error}: played again")
+                    run = ctx.collision_trial(walker, kind)
                 except Inconclusive as error:
+                    if isinstance(error, Again) and replays < REPLAYS:
+                        replays += 1
+                        log(f"{kind} round {len(runs) + 1}: {error}: played again")
+                        continue
                     if runs:
                         row["interrupted"] = str(error)
                         check(ctx, f"collision {kind} interrupted: {error}", row, vanilla_problems)

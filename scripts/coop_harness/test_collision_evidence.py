@@ -27,7 +27,7 @@ class VanillaTrials(unittest.TestCase):
         for n, row in enumerate(metrics[:3]):
             places = [[i, 1, 0] for i in range(len(trial["items"]))]
             result = dict(objects=trial["items"], trace=f"trace{n}", host=copy.deepcopy(row), client=copy.deepcopy(row),
-                          rests=dict(host=places, client=copy.deepcopy(places)), frame_ms=dict(host=17, client=17))
+                          rests=dict(host=places, client=copy.deepcopy(places)))
             if "carried" in row:
                 result["held_to_the_end"] = True
             if "released" in row:
@@ -79,15 +79,6 @@ class VanillaTrials(unittest.TestCase):
                 actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", "tavern")
             self.assertEqual(ctx.collision_trial.call_count, 6)
             self.assertEqual(len(ctx.observe.call_args.kwargs["row"]["runs"]), 6)
-
-    def test_rounds_of_a_slow_game_prove_nothing_wrong(self):
-        for ms, verdict in ((17, Failed), (38, Inconclusive)):
-            runs = self.runs("pile_carry_release")
-            for run in runs:
-                run["client"]["released"]["peak"] *= 2
-                run["frame_ms"]["host"] = ms
-            with self.subTest(ms=ms), self.assertRaisesRegex(verdict, "peak"):
-                self.run_trial("pile_carry_release", runs)
 
     def test_a_habit_of_a_quarter_slower_or_a_third_further_fails(self):
         def habit(**scale):
@@ -217,7 +208,6 @@ class VanillaTrials(unittest.TestCase):
                                     "trace", dict(position=[0, 0, 25]), [[9, 0, 0], [9, 0, 0]])
         self.assertEqual(run["client"]["released"]["fell"], 25)
         self.assertEqual(run["host"]["released"]["moved"], 9)
-        self.assertEqual(run["frame_ms"], dict(host=17, client=17))
         self.assertFalse(collisions.round_problems(run, 2, actions.REST_APART, True))
         for bad in ([], entries[1:], entries[:-1], entries[:4]):
             with self.assertRaises(Missing):
@@ -405,23 +395,41 @@ class Release(unittest.TestCase):
         held = iter([dict(grabbed=0xDBC), dict(grabbed=0)])
         ctx.local_player.side_effect = lambda _: next(held)
         ctx.body_of.return_value = None
-        with self.assertRaisesRegex(actions.Taken, "took it"):
+        with self.assertRaisesRegex(actions.Again, "took it"):
             actions.release(ctx, "client", 0xDBC)
         ctx.tap.assert_called_once_with("client", "activate")
 
-    def test_a_round_whose_release_took_the_object_is_played_again(self):
+    def test_a_round_that_says_nothing_is_played_again(self):
         vanilla = VanillaTrials()
         vanilla.vanilla = json.loads(actions.BASELINE.read_text())
         runs = vanilla.runs("carry_into_pile")
-        for taken, outcome in ((2, None), (3, actions.Taken)):
+        for again, outcome in ((actions.REPLAYS, None), (actions.REPLAYS + 1, Inconclusive)):
             ctx = offline(1)
-            ctx.collision_trial.side_effect = [actions.Taken("took it")] * taken + runs
+            ctx.collision_trial.side_effect = [runs[0]] + [actions.Again("took it")] * again + runs[1:]
             if outcome:
                 with self.assertRaises(outcome):
                     actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", "carry_into_pile")
             else:
                 actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", "carry_into_pile")
-            self.assertEqual(ctx.collision_trial.call_count, 3 if outcome else taken + 3)
+            self.assertEqual(ctx.collision_trial.call_count, again + (1 if outcome else 3))
+
+    def test_a_round_of_a_slow_game_counts_neither_for_nor_against_the_mod(self):
+        def play(ms, failure=None):
+            samples = {"": [dict(id=0x14, t=n * 17000) for n in range(9)], "client": []}
+            with actions.at_full_speed(samples):
+                samples["client"] += [dict(id=0x14, t=n * ms * 1000) for n in range(9)]
+                if failure:
+                    raise failure
+        lost = Failed("grabbed 0")
+        play(17)
+        with self.assertRaises(Failed):
+            play(17, lost)
+        with self.assertRaisesRegex(actions.Again, "38 ms$"):
+            play(38)
+        with self.assertRaisesRegex(actions.Again, "38 ms, and .*grabbed 0"):
+            play(38, lost)
+        with self.assertRaises(GameCrash):
+            play(38, GameCrash("gone"))
 
 
 class GrabAndStackAim(unittest.TestCase):
