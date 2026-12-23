@@ -99,7 +99,7 @@ class NativeSeats(unittest.TestCase):
                     with self.assertRaisesRegex(Inconclusive, "seated"):
                         native_mounted_join.run(ctx)
                     ctx.activate_ref.assert_called_once_with("host", horse["form"], "horse")
-                    ctx.place_before.assert_called_once_with("host", horse["form"], 130, bearing=90, rise=50)
+                    ctx.place_before.assert_called_once_with("host", horse["form"], 130, bearing=90, rise=100)
             connect.assert_not_called()
 
     def test_an_exit_waits_for_ground_and_stable_capsules(self):
@@ -218,7 +218,7 @@ class NativeSeats(unittest.TestCase):
         row["eye"] = [*point, -60]
         with patch.object(mounts, "read", return_value=row), patch.object(mounts, "key") as key:
             mounts.approach(ctx, 7, "guest")
-        ctx.place_before.assert_called_once_with("guest", 99, 130, bearing=bearing, rise=50)
+        ctx.place_before.assert_called_once_with("guest", 99, 130, bearing=bearing, rise=100)
         self.assertFalse(any(".setpos" in command for (_, command), _ in ctx.console_on.call_args_list))
         key.assert_not_called()
 

@@ -480,8 +480,8 @@ def flank(ctx, who, horse, partner=None):
     # Dismount can leave the previous driver on the next player's usual approach.
     if partner and not partner["interaction"] and math.dist(near, partner["position"][:2]) < 100:
         bearing += 180
-    # Skyrim offers no Ride from the rocks of the Riverwood bank, 58 to 140 units above the horse.
-    ctx.place_before(who, horse["form"], FLANK_GAP, bearing=bearing % 360, rise=50)
+    # From rocks 116 units or more above the horse, a player lost the Ride prompt or did not reach the saddle.
+    ctx.place_before(who, horse["form"], FLANK_GAP, bearing=bearing % 360, rise=100)
 
 
 def approach(ctx, subject, who):
