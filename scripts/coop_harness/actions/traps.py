@@ -56,7 +56,7 @@ ROCKS = Site("falling rocks", at=dict(host=(5115, -3048, -121), guest=(5120, -24
              away=FIRE_PLATE.away,  # A player against a fallen rock keeps the rocks and the tripwire's rope awake.
              health=300, parts=(0x79922, 0x79923))
 # It swings along x = 1538, and the navmesh's way there passes 40 units beside it: it only grazes who walks that.
-MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D")
+MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D", health=300)
 LOGS = Site("log pile", at=dict(guest=(5500, -650, -128)), away=dict(guest=(5300, -700, -128)), trigger="78EE0")
 # The plate does nothing while the gas it let out is on, for 15 s (TrapPoisonGas).
 GAS_PLATE = Site("gas plate", away=dict(host=(-1121, -2420, 266), guest=(-1121, -2420, 266)),
