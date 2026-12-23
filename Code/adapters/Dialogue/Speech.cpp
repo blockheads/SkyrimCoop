@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <BSCore/LockOrder.h>
 #include <Misc/SubtitleManager.h>
 #include <PlayerCharacter.h>
 #include <ScopedSet.h>
@@ -55,7 +56,10 @@ void Conversations::Look(AIProcess* apProcess, TESObjectREFR* apTarget, Engine::
         const Reference speaker(target->speaker);
         const Reference player(target->player);
         if (speaker.Get() && speaker.Get()->currentProcess == apProcess && player.Get())
+        {
+            const LockOrder::ChangedCall mark;
             return apReal(apProcess, player.Get());
+        }
     }
     apReal(apProcess, apTarget);
 }
@@ -74,6 +78,7 @@ bool Conversations::Rotate(Actor* apActor, Engine::SignatureOf<38011>* apReal)
     if (!m_decide.turn(turns, high->talkingToPC, player.Get() && player.Get() == process->GetHeadTrackTarget()))
         return turns;
     const ScopedSet release(high->talkingToPC, false);
+    const LockOrder::ChangedCall mark;
     return apReal(apActor);
 }
 

@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <BSCore/LockOrder.h>
 #include <Crime.h>
 #include <Forms/TESFaction.h>
 #include <Forms/TESPackage.h>
@@ -272,6 +273,7 @@ void Justice::Assault(Actor* apVictim, Actor* apAttacker, bool aHostile, uint32_
     if (route == Accusation::Ignore)
         return;
     const ScopedSet<Actor*> scope(s_doer, apAttacker == player && s_doer ? s_doer : apAttacker);
+    const LockOrder::ChangedCall mark;
     apReal(apVictim, player, aHostile, aValue);
 }
 
@@ -284,6 +286,7 @@ void Justice::Murder(Actor* apVictim, Actor* apAttacker, Engine::SignatureOf<374
     if (route == Accusation::Ignore)
         return;
     const ScopedSet<Actor*> scope(s_doer, apAttacker == player && s_doer ? s_doer : apAttacker);
+    const LockOrder::ChangedCall mark;
     apReal(apVictim, player);
 }
 
@@ -299,6 +302,7 @@ void Justice::Werewolf(Actor* apWitness, Actor* apActor, Engine::SignatureOf<374
         return apReal(apWitness, apActor);
 
     const ScopedSet<Actor*> scope(s_doer, apActor == player && s_doer ? s_doer : apActor);
+    const LockOrder::ChangedCall mark;
     apReal(apWitness, player);
 }
 
@@ -315,12 +319,16 @@ void Justice::Trespass(Actor* apActor, TESObjectREFR* apRef, TESForm* apOwner, u
         return apReal(apActor, apRef, apOwner, aCrime);
 
     const ScopedSet<Actor*> scope(s_doer, apActor == player && s_doer ? s_doer : apActor);
+    const LockOrder::ChangedCall mark;
     apReal(player, apRef, apOwner, aCrime);
 }
 
 void* Justice::Knowledge(void* apProcess, Actor* apWitness, Actor* apTarget, Engine::SignatureOf<39515>* apReal) const
 {
-    return apReal(apProcess, apWitness, s_doer && apTarget == PlayerCharacter::Get() ? s_doer : apTarget);
+    if (!s_doer || apTarget != PlayerCharacter::Get())
+        return apReal(apProcess, apWitness, apTarget);
+    const LockOrder::ChangedCall mark;
+    return apReal(apProcess, apWitness, s_doer);
 }
 
 int32_t Justice::Detection(Actor* apWitness, Actor* apTarget, uint32_t aPriority,
@@ -455,6 +463,7 @@ bool Justice::Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_
     if (Grudge(apActor, apOther) && PlayerCharacter::Get())
     {
         const ScopedSet scope(s_doer, apOther);
+        const LockOrder::ChangedCall mark;
         return apReal(apActor, PlayerCharacter::Get(), aAggression, aFlags);
     }
     return m_combat.Attack(apActor, apOther, aAggression, aFlags, apReal);
@@ -466,7 +475,10 @@ int32_t Justice::Reaction(Actor* apActor, Actor* apOther, bool aIgnore, Engine::
     if (normal == 1 || aIgnore || !Grudge(apActor, apOther))
         return normal;
     auto* player = PlayerCharacter::Get();
-    return player && player->currentProcess ? apReal(apActor, player, aIgnore) : normal;
+    if (!player || !player->currentProcess)
+        return normal;
+    const LockOrder::ChangedCall mark;
+    return apReal(apActor, player, aIgnore);
 }
 
 WarningTarget Justice::Recipient(TESObjectREFR* apPassed, bool aStart)

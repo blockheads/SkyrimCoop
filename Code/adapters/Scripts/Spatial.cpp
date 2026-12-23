@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <Components/TESCondition.h>
 #include <ScopedSet.h>
 #include <adapters/Dialogue/Conversations.h>
@@ -112,7 +113,10 @@ bool Dispatch::Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, 
         double local{};
         const auto* own = SpatialQuestion::Player(read->view, 0x14);
         if (own && sight.Asks(*own))
+        {
+            const LockOrder::ChangedCall mark;
             apReal(apSubject, apFirst, apSecond, &local);
+        }
         const auto answer = read->calls.sight.Read(read->view, sight, local != 0.);
         read->waiting = !answer;
         *apResult = answer.value_or(false) ? 1. : 0.;
@@ -130,6 +134,7 @@ bool Dispatch::Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, 
             ENGINE_FUNCTION(distance, 19823);
             return static_cast<double>(distance(source, static_cast<TESObjectREFR*>(argument), true, false));
         }
+        const LockOrder::ChangedCall mark;
         double value{};
         apReal(source, argument, second ? actor : apSecond, &value);
         return value;
@@ -148,6 +153,7 @@ bool Dispatch::Location(TESObjectREFR* apSubject, TESObjectREFR* apOther, void* 
         return apReal(apSubject, apOther, apKeyword);
     const ScopedSet<Reading*> scope(s_reading, nullptr);
     return Measure(m_actors, read->view, read->only, SpatialTest::Place, [&](Actor* actor) {
+        const LockOrder::ChangedCall mark;
         return apReal(apSubject == player ? actor : apSubject, apOther == player ? actor : apOther, apKeyword);
     }) != 0.;
 }
