@@ -329,8 +329,9 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
         entry->placed = true;
         RefreshOverlaps(aKey.registration, &aPlace);
     }
-    // Over an outdoor border Skyrim changes the cell itself (37352). MoveTo there takes a rider off its horse.
-    const bool carried = !aArrival && actor->GetNiNode() && Borders(PlaceKey(*actor), aPlace.cell);
+    // Over an outdoor border Skyrim changes the cell itself (37352), also for a copy that fell far behind while the cells
+    // loaded. MoveTo there takes a rider off its horse.
+    const bool carried = actor->GetNiNode() && Borders(PlaceKey(*actor), aPlace.cell);
     if (actor->parentCell != cell && !carried)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.

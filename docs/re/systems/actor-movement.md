@@ -448,6 +448,8 @@ same controller, so its cell follows its steps too.
   cells of one worldspace were not compared.
 - **Now:** `MovementPort::Borders` answers for two attached, neighbouring outdoor cells of one worldspace. Only that step
   is ordinary, and only under the usual arrival distance. Interpolation names the cell by `GridOf`.
+- **2026-12-23:** a copy further behind than that (the host's game stood 171 ms while it loaded the next cells) is put on
+  its owner's point with `SetPosition` as inside one cell. `MoveTo` had taken the guest off its horse for a moment.
 - A city's worldspace uses Tamriel's coordinates, so its grid alone cannot tell a gate from a border: the port compares
   the worldspaces.
 - **What the host accepts** (2026-12-19) is a separate question, because `Borders` needs both cells attached and a guest
