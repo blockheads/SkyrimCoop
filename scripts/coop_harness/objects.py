@@ -65,7 +65,7 @@ class AnimTrace:
             for game in self.actors:
                 _game = ctx.game(game)
                 path = self.dir / f"{game or 'host'}.mp4"
-                capture = start_video(_game.display, path)
+                capture = start_video(ctx, _game, path)
                 self.captures[game] = [capture, path, None]
         self.start = time.time()
         opened = ctx.__dict__.setdefault("OPEN_TRACES", [])

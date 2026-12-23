@@ -972,6 +972,13 @@ The games start at nice -10 (`start_game`, passwordless `sudo`). A Wine server s
 starts, so it gets its priority once the plugin is alive (`raise_wine_server`). On 2026-12-23 another project's browser tests put 69
 jobs on 28 threads. The games fell from 55 to 15 frames a second, and two of three `native-mounts` failed on it.
 
+Priority was not enough: under that load a game's main thread waited for a processor 7 % of the time and ran 29 %. The
+frame rate hung on `dxvk-submit`, busy 90 % of a quiet game. NVIDIA's driver cannot give a frame to the off-screen
+display server, so that thread writes each through a socket: 11 ms at 1280x720, 3 ms at 640x360 (vkcube, 2026-12-23). So
+an unseen game's window is 640x360 (`Runtime.window`). A game on the desktop keeps 1280x720, and so do the points the
+harness clicks (`LAYOUT`). With the small window the thread is busy 39 %, and three trials kept 16.4 ms a frame, one of
+them through a short burst of load (a long one is not measured yet).
+
 A collision trial's round in which either game took over 20 ms a frame counts neither way and is played again, up to 12
 times a trial (`at_full_speed`): vanilla was measured at 17 ms.
 

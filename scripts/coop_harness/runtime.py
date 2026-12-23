@@ -17,7 +17,9 @@ from skyrim_runtime import game_executable
 from .errors import GameCrash, LaunchDeath
 from .reporting import deployed_hashes
 from .common import (
+    LAYOUT,
     PACK,
+    WINDOW_SIZE,
     WINE_ERRORS,
     parse_cgroup_size,
     VERSIONLIB_NAME,
@@ -816,6 +818,10 @@ class Runtime:
         _game = ctx.game(_game)
         return ctx.VISIBLE is True or (isinstance(ctx.VISIBLE, (set, frozenset)) and _game.name in ctx.VISIBLE)
 
+    def window(ctx, *, _game=None):
+        """That game's window in pixels. A player on the desktop gets the whole layout."""
+        return LAYOUT if not WINDOWS and ctx.shown(_game=_game) else WINDOW_SIZE
+
     def ui_assets(ctx, *, _game=None):
         """The UI's folder for this game: the repo's, unless its user cannot read that (a worktree in a private home): then
         the copy deploy_ui made. Without it the party and join panels never load."""
@@ -952,11 +958,12 @@ class Runtime:
             # Tutorial popups (the map's, "Magicka Low") swallow all input until closed. A Skyrim.ini
             # setting (gIni_bShowTutorials_Interface): SkyrimPrefs.ini ignores it.
             "Interface": {"bShowTutorials": "0"}})
+        width, height = ctx.window(_game=_game)
         set_ini(prefs_ini, {# The main menu's Anniversary Edition box (52156) while unseen: `coc` takes it, empty and
                                 # unanswerable, into the world (docs/re/systems/message-boxes.md).
                                 "General": {"bFreebiesSeen": "1"},
                                 "Display": {"bFull Screen": "0", "bBorderless": "0",
-                                        "iSize W": "1280", "iSize H": "720",
+                                        "iSize W": str(width), "iSize H": str(height),
                                         "iLocation X": "0", "iLocation Y": "0"},
                                 # Silent test games. (Muting via PulseAudio would be remembered per app
                                 # name and silence normal Skyrim too.)

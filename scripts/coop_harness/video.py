@@ -10,11 +10,12 @@ from .errors import Inconclusive
 from .utilities import log
 
 
-def start_video(display, path, *, max_bytes=None):
+def start_video(ctx, game, path, *, max_bytes=None):
+    width, height = ctx.window(_game=game)
     limit = ["-fs", str(max_bytes)] if max_bytes else []
     return subprocess.Popen(
         ["ffmpeg", "-y", "-hide_banner", "-nostats", "-f", "x11grab", "-framerate", "30",
-         "-video_size", "1280x720", "-i", f"{display}+4,30", "-c:v", "libx264",
+         "-video_size", f"{width}x{height}", "-i", f"{game.display}+4,30", "-c:v", "libx264",
          "-preset", "ultrafast", "-pix_fmt", "yuv420p", *limit, str(path)],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 
@@ -66,7 +67,7 @@ def review(ctx, names, folder=None):
             for game in ctx.games:
                 screen = "guest" if game.name else "host"
                 path = folder / f"{screen}.mp4"
-                cleanup.callback(stop, screen, path, start_video(game.display, path, max_bytes=1 << 30))
+                cleanup.callback(stop, screen, path, start_video(ctx, game, path, max_bytes=1 << 30))
             yield
     except BaseException as error:
         failure = str(error) or type(error).__name__

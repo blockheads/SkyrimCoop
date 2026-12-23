@@ -46,7 +46,7 @@ def target(ctx, instance, index, scale):
     row = next((row for row in visible if row['index'] == index), None)
     if row is None:
         raise ctx.failure(f'dialogue option {index} has no visible clip: {visible}')
-    cursor = ctx.game_state(instance)['cursor']
+    cursor = ctx.cursor(instance)
     local = [row['_xmouse'], row['_ymouse']]
     size = [row['_width'], row['_height']]
     point = [round(cursor[axis] + (size[axis] / 2 - local[axis]) * scale[axis]) for axis in range(2)]
@@ -57,7 +57,7 @@ def hover(ctx, instance, index, scale, settle=True):
     result = target(ctx, instance, index, scale)
     point = result['point']
     # The list recenters under a resting cursor (another player's keys): a row is highlighted on rollover only.
-    if interface.resting(ctx.game_state(instance)['cursor'], point):
+    if interface.resting(ctx.cursor(instance), point):
         ctx.move_cursor(instance, interface.off_row(point, result['row']['_width'], scale))
     ctx.move_cursor(instance, point)
     if settle:

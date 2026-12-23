@@ -6,6 +6,7 @@ from ..checks import Missing, dialogue, interface, markers, menus
 from ..checks.session import differences
 from ..common import (
     ENTER_KEY,
+    LAYOUT,
     PLACE_MARKER_KEY,
     QUICK_MAP_KEY,
     REMOVE_IT_BUTTON,
@@ -145,12 +146,22 @@ class InterfaceActions:
             return set(names)
         return set((ctx.game(instance).read_status() or {}).get("menus") or [])
 
+    def layout_scale(ctx, instance):
+        """Layout units in a pixel of that game's window."""
+        return LAYOUT[0] / ctx.window(_game=instance)[0]
+
+    def cursor(ctx, instance):
+        """Where that game's menu cursor is, in the layout. None: not read."""
+        at, scale = (ctx.game_state(instance) or {}).get("cursor"), ctx.layout_scale(instance)
+        return at and [value * scale for value in at]
+
     def move_cursor(ctx, instance, target):
-        """Steer by the observed pixel delta. Each next move starts at the last measured position."""
+        """Steer by the observed delta. Each next move starts at the last measured position. The engine scales a mouse's
+        move to its window itself, so a move is in the layout too."""
         who = instance or "host"
 
         def read():
-            return (ctx.game_state(instance) or {}).get("cursor")
+            return ctx.cursor(instance)
 
         try:
             position = interface.cursor(read())

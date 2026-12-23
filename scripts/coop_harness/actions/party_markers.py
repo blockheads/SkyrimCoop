@@ -147,5 +147,6 @@ def evidence(ctx, game, label, menu, paths):
     stem = folder / f"{label}-{game}"
     stem.with_suffix(".json").write_text(json.dumps(paths, indent=2))
     if not WINDOWS:
+        width, height = ctx.window(_game=game)
         subprocess.run(["import", "-display", ctx.game(game).display, "-window", "root",
-                        "-crop", "1280x720+4+30", "+repage", str(stem.with_suffix(".png"))], check=True, timeout=10)
+                        "-crop", f"{width}x{height}+4+30", "+repage", str(stem.with_suffix(".png"))], check=True, timeout=10)

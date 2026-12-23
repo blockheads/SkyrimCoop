@@ -943,7 +943,7 @@ class Commands:
         view = subprocess.Popen(
             ["ffplay", "-loglevel", "error", "-window_title", f"Skyrim {'guest' if other else 'host'} (watching)",
              "-left", str(x), "-top", str(y), "-x", "1280", "-y", "720",
-             "-f", "x11grab", "-framerate", "30", "-video_size", "1280x720", "-i", f"{ctx.game(other).display}+4,30"])
+             "-f", "x11grab", "-framerate", "30", "-video_size", "{}x{}".format(*ctx.window(_game=other)), "-i", f"{ctx.game(other).display}+4,30"])
         if window := game_window():
             subprocess.run(["xdotool", "windowactivate", window], capture_output=True)
         follower = Follower(ctx, other)
@@ -1324,7 +1324,7 @@ class Commands:
                 viewers.append(subprocess.Popen(
                     ["ffplay", "-loglevel", "error", "-window_title", f"Skyrim {name or 'host'} (coop test)",
                      "-left", str(40 + index * 660), "-top", "40", "-x", "640", "-y", "360",
-                     "-f", "x11grab", "-framerate", "30", "-video_size", "1280x720", "-i", f"{_game.display}+4,30"]))
+                     "-f", "x11grab", "-framerate", "30", "-video_size", "{}x{}".format(*ctx.window(_game=_game)), "-i", f"{_game.display}+4,30"]))
             for viewer in viewers:
                 viewer.wait()
         elif args.command == "setup-display":

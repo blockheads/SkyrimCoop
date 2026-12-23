@@ -35,7 +35,7 @@ class Review(unittest.TestCase):
         self.start_video = recording.start()
         self.addCleanup(recording.stop)
 
-    def start(self, display, path, *, max_bytes):
+    def start(self, ctx, game, path, *, max_bytes):
         self.assertEqual(max_bytes, 1 << 30)
         path.write_bytes(b"movie")
         process = Mock(returncode=0)
@@ -102,10 +102,10 @@ class Review(unittest.TestCase):
             process.communicate.assert_called_once_with("q", timeout=15)
 
     def test_second_display_launch_failure_stops_first(self):
-        def fail(display, path, *, max_bytes):
+        def fail(ctx, game, path, *, max_bytes):
             if self.captures:
                 raise OSError("second capture failed")
-            return self.start(display, path, max_bytes=max_bytes)
+            return self.start(ctx, game, path, max_bytes=max_bytes)
 
         self.start_video.side_effect = fail
         with self.assertRaisesRegex(OSError, "second capture failed"), review(self.ctx, ["ride"]):

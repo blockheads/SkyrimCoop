@@ -25,7 +25,6 @@ from .common import (
     STEAM_GAME,
     TEST_HOME,
     UI_SOURCE,
-    WINDOW_SIZE,
 )
 from .runtime import Runtime
 from .utilities import (
@@ -246,7 +245,7 @@ class WindowsRuntime(Runtime):
                              "Camera": {"fAutoVanityModeDelay": "1000000"},
                              "Interface": {"bShowTutorials": "0"}})
         # Read at the game's start: the games launch one after the other, side by side on the desktop.
-        width, height = WINDOW_SIZE
+        width, height = ctx.window(_game=_game)
         # bFreebiesSeen: the main menu's Anniversary Edition box (52156) while unseen; `coc` takes it, empty and
         # unanswerable, into the world (docs/re/systems/message-boxes.md).
         set_ini(prefs_ini, {"General": {"bFreebiesSeen": "1"},

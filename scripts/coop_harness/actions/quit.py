@@ -11,7 +11,7 @@ from ..common import ACTIVATE_KEY, DOWN_KEY, JOURNAL_SYSTEM, UP_KEY
 from ..errors import Inconclusive
 from ..evidence import check, until
 from ..utilities import log
-from .join import journal_category, journal_cursor
+from .join import journal_category
 from .magic import frame, status
 
 
@@ -49,7 +49,7 @@ def quit_to_menu(ctx, instance):
         return ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "PCQuitList.selectedIndex")
 
     open_quit_panel(ctx, instance)
-    journal_cursor(ctx, instance, (700, 150))
+    ctx.move_cursor(instance, (700, 150))
     selected = selection()
     if not join.index(selected):
         raise Inconclusive(f"unreadable Quit selection {selected}")
@@ -60,7 +60,7 @@ def quit_to_menu(ctx, instance):
     until(ctx, "the quit confirmation opens",
           lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "iCurrentState"),
           lambda page: expect("page", page, 9), 5)
-    journal_cursor(ctx, instance, (700, 560))
+    ctx.move_cursor(instance, (700, 560))
     ctx.click(instance)
     until(ctx, "the game returns to the main menu", lambda: ctx.game_state(instance).get("main_menu"),
           lambda shown: equals(shown, True, "main menu"), 30)
@@ -93,7 +93,7 @@ def quit_to_desktop(ctx, instance, *, main_menu, before_confirm=None):
                      lambda: "HUD Menu" in ctx.menus(instance) and ctx.takes_input(instance), 15)
         # The journal's Quit panel is the same one used by the main-menu session scenarios.
         open_quit_panel(ctx, instance)
-        journal_cursor(ctx, instance, (700, 150))
+        ctx.move_cursor(instance, (700, 150))
         if ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "PCQuitList.selectedIndex") != 1:
             ctx.tap_key(instance, DOWN_KEY)
         ctx.wait_for("Desktop is selected", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "PCQuitList.selectedIndex") == 1, 5)
@@ -105,7 +105,7 @@ def quit_to_desktop(ctx, instance, *, main_menu, before_confirm=None):
     if main_menu:
         request = {"cmd": "key", "scan": ACTIVATE_KEY, "down": True}
     else:
-        journal_cursor(ctx, instance, (700, 560))
+        ctx.move_cursor(instance, (700, 560))
         if before_confirm:
             before_confirm()
         ctx.player_command(instance, {"cmd": "mouse", "button": 0, "down": True})

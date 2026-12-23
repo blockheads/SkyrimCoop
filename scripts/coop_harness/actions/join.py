@@ -25,8 +25,6 @@ from ..common import (
     KILLED_GAME_DROP,
     HEAD_CATEGORY,
     JOURNAL_ROOT,
-    WINDOW_SIZE,
-    WINDOWS,
     JOURNAL_SYSTEM,
     KHAJIIT_RACE,
     MENU_RIGHT_KEY,
@@ -86,23 +84,17 @@ def _close_journal(ctx, instance):
     ctx.wait_for("control returns after closing the Journal", lambda: ctx.takes_input(instance), 10)
 
 
-def journal_cursor(ctx, instance, point):
-    """A point of the 1280 by 720 layout, in the pixels of this game's window."""
-    width, height = WINDOW_SIZE if WINDOWS else (1280, 720)
-    ctx.move_cursor(instance, (round(point[0] * width / 1280), round(point[1] * height / 720)))
-
-
 def journal_category(ctx, instance, category):
     def value(path):
         return ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + path)
 
     ctx.tap_key(instance, ESCAPE_KEY)
     ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(instance), 5)
-    journal_cursor(ctx, instance, (910, 100))
+    ctx.move_cursor(instance, (910, 100))
     ctx.click(instance)
     until(ctx, "the system tab opens", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab"),
           lambda tab: [] if tab == 2 else [f"current tab {tab}"], 5)
-    journal_cursor(ctx, instance, (700, 300))
+    ctx.move_cursor(instance, (700, 300))
     selected = value("CategoryList.selectedIndex")
     for _ in range(12):
         if not join.index(selected):
@@ -155,7 +147,7 @@ def _select_save(ctx, instance, value, row):
     until(ctx, "the save list opens",
           lambda: dict(page=value("iCurrentState"), length=value(JOURNAL_LIST + "entryList.length")),
           lambda r: join.list_problems(r, row), 10)
-    journal_cursor(ctx, instance, (700, 150))
+    ctx.move_cursor(instance, (700, 150))
     for _ in range(40):
         selected = value(JOURNAL_LIST + "selectedIndex")
         if not join.index(selected):
@@ -802,7 +794,7 @@ class JoinActions:
         until(ctx, "the overwrite confirmation opens", lambda: value("iCurrentState"),
               lambda page: [] if page == 2 else [f"Journal page {page}"], 5)
         # The list can enter state 2 before its prompt starts accepting confirmation.
-        journal_cursor(ctx, instance, (683, 561))
+        ctx.move_cursor(instance, (683, 561))
         ctx.held_a_frame(instance)
         check(ctx, "the overwrite prompt stays open for confirmation", value("iCurrentState"),
               lambda page: [] if page == 2 else [f"Journal page {page}"])
@@ -864,7 +856,7 @@ class JoinActions:
         ctx.tap_key(instance, ACTIVATE_KEY)
         until(ctx, "the load confirmation opens", lambda: value("iCurrentState"),
               lambda page: [] if page == 2 else [f"Journal page {page}"], 5)
-        journal_cursor(ctx, instance, (700, 560))  # the confirmation's Yes button
+        ctx.move_cursor(instance, (700, 560))  # the confirmation's Yes button
         ctx.click(instance)
 
 
@@ -963,7 +955,7 @@ class JoinActions:
 
 
     def race_pointer(ctx):
-        """Where the race menu's movie has the mouse (window pixels)."""
+        """Where the race menu's movie has the mouse (the layout)."""
         return tuple(ctx.menu_var("client", RACE_MENU, f"_root._{axis}mouse") for axis in "xy")
 
 

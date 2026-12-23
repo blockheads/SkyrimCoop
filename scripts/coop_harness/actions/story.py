@@ -306,8 +306,8 @@ class StoryActions:
 
 
     def box_button(ctx, instance, index):
-        """The open message box's button `index`, in window pixels: the movie centres the box on its stage (the test games'
-        1280x720 window) and places each button by its centre (MessageBox.as, reference/plugins/skyrimui)."""
+        """The open message box's button `index`, in the layout: the movie centres the box on its stage (1280x720)
+        and places each button by its centre (MessageBox.as, reference/plugins/skyrimui)."""
         def at(path):
             value = ctx.menu_var(instance, "MessageBoxMenu", f"_root.MessageMenu.{path}")
             if value is None:

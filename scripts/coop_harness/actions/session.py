@@ -124,8 +124,9 @@ class SessionActions:
 
 
     def ui_element(ctx, instance, element_id):
-        """Our UI's element of that id: {"shown", "text", "box": [x, y, width, height] in window pixels}."""
-        return ctx.player_command(instance, {"cmd": "ui_element", "id": element_id})
+        """Our UI's element of that id: {"shown", "text", "box": [x, y, width, height] in the layout}."""
+        element, scale = ctx.player_command(instance, {"cmd": "ui_element", "id": element_id}), ctx.layout_scale(instance)
+        return element and {**element, "box": [value * scale for value in element.get("box") or ()]}
 
 
     def clicks_ui(ctx, what, element_id):
