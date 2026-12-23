@@ -88,13 +88,16 @@ struct FakeCombat final : CombatPort
         for (const auto& target : aVisible)
             if (std::ranges::find(fight.enemies, target.player) == fight.enemies.end())
                 fight.enemies.push_back(target.player);
-        // 47195: a detected target, else whichever of the group's others it saw last.
+        // 47195: a detected target, else whichever of the group's others it saw last, dead or not.
         const auto seen = std::ranges::find_if(aVisible, [](const Candidate& aPlayer) {
             return !aPlayer.lost && aPlayer.detection > 0 && aPlayer.stealth <= 0;
         });
-        const auto pick = seen != aVisible.end() ? seen->player : aVisible.empty() ? ActorLife{} : aVisible.front().player;
-        fight.target = CombatCallbacks::Select(it->second, fight.target, pick, aVisible, tick);
-        return fight.target;
+        const auto pick = seen != aVisible.end() ? seen->player : fight.enemies.empty() ? ActorLife{} : fight.enemies.front();
+        const auto target = CombatCallbacks::Select(it->second, fight.target, pick, aVisible, tick);
+        fight.target = target;
+        if (target == ActorLife{})
+            fight = {aNpc}; // No target ends the fight (33234, 38566).
+        return target;
     }
     bool Present(PlayerId aOwner, const Fight& aFight) override
     {
