@@ -23,6 +23,8 @@
 #include <physics/BodyGroupTypes.h>
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <utility>
 
 namespace Diagnostics
 {
@@ -135,6 +137,40 @@ Attention ReadAttention(Actor& aActor, ActorRead aRead)
     return read;
 }
 
+namespace
+{
+struct Floor
+{
+    float height{};
+    uint32_t reference{};
+    nlohmann::json skipped = nlohmann::json::array();
+};
+
+// Passes trigger volumes, actors and loose items, also while keyframed. Keeps what it passed: the actor may stand on it.
+std::optional<Floor> FloorUnder(const Actor& aActor, float aX, float aY)
+{
+    const float z = aActor.position.z;
+    Floor floor;
+    float from[]{aX, aY, z + 50.f};
+    const float to[]{aX, aY, z - 2000.f};
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto hit = GameRaycast::CastRay(from, to, 30, aActor.formID, aActor.parentCell);
+        if (!hit || !hit->Hit)
+            return {};
+        floor.height = hit->Point[2];
+        floor.reference = hit->Reference;
+        const bool actor = GameRaycast::ActorHit(*hit);
+        if (hit->Layer != 12 && !hit->Simulated && !Coop::BodyGroups::IsLoose(hit->Layer) && !actor)
+            return floor;
+        floor.skipped.push_back({{"ref", hit->Reference}, {"layer", hit->Layer}, {"simulated", hit->Simulated},
+                                 {"actor", actor}, {"gap", z - floor.height}});
+        from[2] = floor.height - .5f;
+    }
+    return {};
+}
+} // namespace
+
 nlohmann::json BodyPose(Actor& aActor)
 {
     auto* root = aActor.Get3D1(false);
@@ -147,28 +183,23 @@ nlohmann::json BodyPose(Actor& aActor)
         return nullptr;
     const auto* skeleton = root->GetByName(s_root);
     const auto& p = aActor.position;
-    float from[]{p.x, p.y, p.z + 50.f};
-    const float to[]{p.x, p.y, p.z - 2000.f};
-    auto skipped = nlohmann::json::array();
-    for (int i = 0; i < 4; ++i)
+    auto floor = FloorUnder(aActor, p.x, p.y);
+    // At an edge the feet still stand on what a ray down their middle misses.
+    constexpr float kFoot = 8.f, kStep = 10.f;
+    for (const auto& [x, y] : {std::pair{kFoot, 0.f}, {-kFoot, 0.f}, {0.f, kFoot}, {0.f, -kFoot}})
     {
-        const auto hit = GameRaycast::CastRay(from, to, 30, aActor.formID, aActor.parentCell);
-        if (!hit || !hit->Hit)
-            return nullptr;
-        const float floor = hit->Point[2];
-        const bool actor = GameRaycast::ActorHit(*hit);
-        if (hit->Layer != 12 && !hit->Simulated && !Coop::BodyGroups::IsLoose(hit->Layer) && !actor)
-            return {{"floor_gap", p.z - floor}, {"root", root->world.translate.z - floor},
-                    {"skeleton", (skeleton ? skeleton : root)->world.translate.z - floor},
-                    {"pelvis", pelvis->world.translate.z - floor}, {"head", head->world.translate.z - floor},
-                    {"floor", hit->Reference}, {"skipped", std::move(skipped)}};
-        // Skip trigger volumes, actors and loose items, also while keyframed. Keep what was passed: the actor may stand
-        // on it.
-        skipped.push_back({{"ref", hit->Reference}, {"layer", hit->Layer}, {"simulated", hit->Simulated},
-                           {"actor", actor}, {"gap", p.z - floor}});
-        from[2] = floor - .5f;
+        if (floor && p.z - floor->height < kStep)
+            break;
+        if (auto beside = FloorUnder(aActor, p.x + x, p.y + y); beside && std::abs(p.z - beside->height) < kStep)
+            floor = std::move(beside);
     }
-    return nullptr;
+    if (!floor)
+        return nullptr;
+    const float z = floor->height;
+    return {{"floor_gap", p.z - z}, {"root", root->world.translate.z - z},
+            {"skeleton", (skeleton ? skeleton : root)->world.translate.z - z},
+            {"pelvis", pelvis->world.translate.z - z}, {"head", head->world.translate.z - z},
+            {"floor", floor->reference}, {"skipped", std::move(floor->skipped)}};
 }
 
 nlohmann::json Ragdoll(const Actor& aActor)
