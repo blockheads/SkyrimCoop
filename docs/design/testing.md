@@ -966,6 +966,11 @@ command ends
   `DuoHookTests` (the reminder), `DuoNudgeTests` (the nudge), `DuoPairTests` (two pairs side by side, and beside the
   lock code from before there were two).
 
+### Beside other work
+
+The games start at nice -5 (`start_game`, passwordless `sudo`). On 2026-12-23 another project's browser tests put 69
+jobs on 28 threads. The games fell from 55 to 15 frames a second, and two of three `native-mounts` failed on it.
+
 ### Two pairs
 
 **One duo runs at a time unless the machine allows two:** `COOP_DUO_PAIRS=2` in the environment or

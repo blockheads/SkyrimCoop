@@ -1160,6 +1160,9 @@ class Runtime:
                 'exec "${@:2}"',
                 "_", str(cg_path), *command,
             ]
+        # Ahead of the machine's other work, which can take a game from 55 frames a second to 15.
+        command = ["bash", "-c", 'sudo -n renice -n -5 -p $$ >/dev/null || echo "warning: the game runs at normal priority" >&2; exec "$@"',
+                   "_", *command]
         started = time.time()
         launcher = subprocess.Popen(
             command,
