@@ -4,15 +4,17 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
 
-from ..checks import Missing, traps
+from ..checks import Missing, combat, traps
 from ..checks.inventory import number, point
 from ..common import INSTANCE
+from ..comparisons import pose_difference
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
-from ..evidence import check, sample
+from ..evidence import check, sample, until
 from .physics import event_cursors
 from .travel import visiting
 
-TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with nobody on them.
+TRAP_RESET_S = 3.0  # The wall and the plates return to rest with nobody on them.
+SWING_S = 2.4  # One swing of the blades. BladeTrap ends the one it plays after the chain is pulled.
 BARROW_DRAUGR = 0x39FE1  # It wakes and fights whoever stands by the pillars.
 PILLAR_ROOM = (5000, -500, -754)
 # Where coc arrives. Far from the pillars too: a puzzle pillar plays its start pose on a game once that game's player
@@ -32,12 +34,14 @@ class Site:
     seconds: float = 6.0
     health: int = 100
     far: tuple | None = None  # Out of sight, where a game's camera no longer keeps the trap's animation running.
+    blades: tuple = ()  # They swing until `chain` is pulled, whoever leaves the trigger.
+    chain: str | None = None
     parts: tuple = ()  # Bases of what falls: where each lies goes in the round's sample, so a miss says if it fell.
 
 
 BLADES = Site("swinging blades", at=dict(host=(6336, -7168, -2300), guest=(6336, -7168, -2300)),
               away=dict(host=(7400, -7168, -2300), guest=(7480, -7168, -2300)),
-              trigger=(8212, -6622, -2112), health=1000)
+              trigger=(8212, -6622, -2112), health=1000, blades=(0x3AC33, 0x3AC35, 0x3AC37), chain="FDA45")
 DARTS = Site("pillar darts", at=dict(host=(5000, -1050, -767), guest=(5000, -1050, -767)),
              away=dict(host=PILLAR_ROOM, guest=PILLAR_ROOM), trigger="AA8C3", seconds=4)
 SPIKE_WALL = Site("spike wall", at=dict(host=(8589, -5338, -2045), guest=(8589, -5338, -2045)),
@@ -56,7 +60,30 @@ GAS_PLATE = Site("gas plate", away=dict(host=(-1121, -2420, 266), guest=(-1121, 
                  walk_onto="FDA6B", within=35.0, seconds=5, health=300)
 
 
-def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, seconds):
+def hang_still(ctx, game, blades):
+    """That game's blades have not moved for longer than a swing."""
+    held, since = None, None
+
+    def read():
+        nonlocal held, since
+        poses = {ref: row.get("pose") for ref, row in ctx.world_state(game, blades).items()}
+        if not all(poses.get(ref) for ref in blades):
+            raise Missing(f"no pose of every blade: {sorted(poses)}")
+        now = time.monotonic()
+        if held is None or any(pose_difference(held[ref], poses[ref]) for ref in blades):
+            held, since = poses, now
+        return now - since
+
+    until(ctx, f"[{game or 'host'}] the blades hang still", read, lambda still: combat.elapsed(still, SWING_S), 12, setup=True)
+
+
+def pull_lever(ctx, game, lever):
+    ctx.put_player(game, lever, 120.0)
+    ctx.name_handle("trap_lever", {"host": int(lever, 16), "guest": int(lever, 16)})
+    ctx.use(game, "trap_lever")
+
+
+def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, seconds, health):
     other = "client" if not game else ""
     actions = []
     # Stage a stationary victim before a separate trigger. A pressure plate, on the other
@@ -65,7 +92,8 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
     if separate_trigger and not walk_on:
         ctx.put_player(game, at, gap)
     since = event_cursors(ctx)
-    before = check(ctx, "health before trap fires", ctx.player_health(game), traps.initial_health, setup=True)
+    before = check(ctx, "health before trap fires", ctx.player_health(game),
+                   lambda value: traps.full_health(value, health), setup=True)
     if walk_on:
         ctx.reach(game, walk_on, walk_within, False)
         actions.append(ctx.player_health(game))
@@ -77,9 +105,7 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
         ctx.name_handle("trap_lever", {"host": int(use, 16), "guest": int(use, 16)})
         ctx.use(game, "trap_lever")
     if pull:
-        ctx.put_player(other, pull, 120.0)
-        ctx.name_handle("trap_lever", {"host": int(pull, 16), "guest": int(pull, 16)})
-        ctx.use(other, "trap_lever")
+        pull_lever(ctx, other, pull)
 
     end = time.monotonic() + seconds
     if use or pull:
@@ -121,19 +147,24 @@ class Trap:
         plate = site.trigger if lever is None else None
         with toughened(ctx, game, site.health):
             ctx.put_player(game, site.away[victim])
-            if plate:
-                ctx.put_player(INSTANCE[by], site.away[by])
-            time.sleep(TRAP_RESET_S)
+            if site.blades:
+                hang_still(ctx, game, site.blades)
+            else:
+                time.sleep(TRAP_RESET_S)
             ctx.console_on(game, f"player.restoreav health {site.health}")
             time.sleep(0.5)
             parts = {"before": self.lying(game)} if site.parts else {}
             row = trap_round(ctx, game, site.at and site.at[victim], 0.0, plate, lever if by == victim else None,
-                             lever if by != victim else None, site.walk_onto, site.within, site.seconds)
+                             lever if by != victim else None, site.walk_onto, site.within, site.seconds, site.health)
             if site.parts:
                 row["parts"] = {**parts, "after": self.lying(game)}
             self.rounds[victim].append(row)
             sample(ctx, f"[{victim}] {site.name} round {len(self.rounds[victim])}, set off by the {by}", row)
             ctx.put_player(game, site.away[victim])
+            if site.chain:
+                pull_lever(ctx, INSTANCE[by], site.chain)
+            if plate:
+                ctx.put_player(INSTANCE[by], site.away[by])
 
     def lying(self, game):
         """Where each of the trap's parts is on that game: {reference: [x, y, z]}."""

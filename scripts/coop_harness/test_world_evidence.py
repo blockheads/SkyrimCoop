@@ -619,22 +619,26 @@ class TrapRounds(unittest.TestCase):
                 ctx.player_health.side_effect = lambda who: health
                 ctx.engine_events.return_value = ([], 0)
                 ctx.actor_place.return_value = dict(position=[0, 0, 0])
-                result = traps.trap_round(ctx, "client", (1, 2, 3), 0, plate, None, None, None, 60, 6)
-                self.assertEqual(result["before"], 90 if plate else 100)
-                self.assertEqual(result["hits"], [10])
+                play = lambda: traps.trap_round(ctx, "client", (1, 2, 3), 0, plate, None, None, None, 60, 6, 100)
+                if plate:  # Hurt before the trap was set off: the last swing's, and it can throw the player clear.
+                    with self.assertRaisesRegex(Inconclusive, "90.*of 100"):
+                        play()
+                else:
+                    self.assertEqual(play()["hits"], [10])
 
     def play(self, scenario, miss=()):
-        ctx = offline()
+        ctx = offline(order=[])
         ctx.world_state.return_value = {0x7997E: dict(base=0x79922, position_3d=[5054, -3021, 143]), 0x1: dict(base=0x2)}
         rounds = []
 
-        def measure(ctx, game, at, gap, holder_at, use, pull, walk_on, within, seconds):
+        def measure(ctx, game, at, gap, holder_at, use, pull, walk_on, within, seconds, health):
             rounds.append(dict(victim="guest" if game else "host", holder=holder_at, use=use, pull=pull, walk=walk_on))
             n = len(rounds)
             watch = [] if miss == "unread" else [100 if n in miss else 60]
             return dict(before=100, actions=[], watch=watch)
 
-        with patch.object(traps, "trap_round", side_effect=measure), patch.object(traps, "time"):
+        with (patch.object(traps, "trap_round", side_effect=measure), patch.object(traps, "time"),
+              patch.object(traps, "hang_still", side_effect=lambda *a: ctx.order.append("still"))):
             try:
                 scenario(ctx)
             finally:
@@ -679,7 +683,29 @@ class TrapRounds(unittest.TestCase):
         ctx, rounds = self.play(part)
         self.assertEqual([row["victim"] for row in rounds], ["host", "host", "guest", "guest"])
         self.assertEqual({row["holder"] for row in rounds}, {traps.BLADES.trigger})
-        self.assertIn(call("client", traps.BLADES.away["guest"]), ctx.put_player.call_args_list[:2])
+        # The trigger only starts the blades. The holder pulls the chain as its round ends, and the next victim waits
+        # until they hang still.
+        self.assertEqual(ctx.put_player.call_args_list[1:4], [
+            call("", traps.BLADES.away["host"]), call("client", "FDA45", 120.0), call("client", traps.BLADES.away["guest"])])
+        self.assertEqual(ctx.use.call_args_list, [call(game, "trap_lever") for game in ("client", "client", "", "")])
+        self.assertEqual(ctx.order, ["still"] * 4)
+
+    def test_blades_hang_still_only_after_a_whole_swing_without_moving(self):
+        def turned(x):
+            return dict(pose=dict(Blade=dict(position=[0, 0, 0], rotate=[1, x, 0, -x, 1, 0, 0, 0, 1])))
+        for xs, still in (((0, 0, 0), True), ((0, 0, 0.1), False), ((0, 0.1, 0.1), False)):
+            ctx = offline(3)
+            ctx.world_state.side_effect = [{1: turned(x), 2: turned(0)} for x in xs]
+            with self.subTest(xs=xs), patch.object(traps.time, "monotonic", side_effect=[0, 1.5, 3]):
+                if still:
+                    traps.hang_still(ctx, "client", (1, 2))
+                else:
+                    with self.assertRaisesRegex(Inconclusive, "hang still"):
+                        traps.hang_still(ctx, "client", (1, 2))
+        ctx = offline(3)
+        ctx.world_state.return_value = {1: turned(0)}
+        with self.assertRaisesRegex(Inconclusive, "blade"):
+            traps.hang_still(ctx, "client", (1, 2))
 
     def test_random_darts_need_one_hit_in_three_pulls_of_each_player(self):
         part = self.barrow(scythes_hurt_both.darts_hit_whoever_pulls_the_lever, "darts")
