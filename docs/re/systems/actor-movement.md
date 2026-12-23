@@ -446,7 +446,7 @@ correction only on the ground (state 0) with controller flag 0x20000 clear, up t
   in view were level. A copy already at rest kept its height out of view (60 of 60), likely because 43691 keeps it.
 - An explosion placed at such a copy starts under the floor. Its height also kept the copy stepping (physics.md, "A copy
   lower than its owner never stood still").
-- `HeldAtWrite`: a copy out of view is held at the write (19790), as a ridden horse is. In view 43690 decides.
+- `HeldHeight`: a copy out of view is held at the write (19790), as a ridden horse is. In view 43690 decides.
 - On a slope a body out of view keeps its controller's height until it is seen. Then its feet come down.
 
 ## A walk over an outdoor cell border (2026-12-18)

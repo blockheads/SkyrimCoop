@@ -268,21 +268,14 @@ void Simulation::ReadStranded(BodyScene& aScene)
             return false;
         const auto* cell = object->GetParentCellEx();
         auto* world = cell->worldspace;
-        const auto* ground = world ? world->FindCellAt(item.x, item.y) : nullptr;
+        const auto* ground = world && item.grid ? world->FindCellAt(item.grid->x, item.grid->y) : nullptr;
         const auto& at = object->position;
         const auto& turn = object->rotation;
         const auto& hangs = object->GetNiNode()->world.translate;
-        // An item someone carried to another cell stays where Skyrim put it back.
-        auto start = object->GetStartingLocation();
-        auto angle = object->GetStartingAngle();
-        if (GridCell(start.x) != GridCell(at.x) || GridCell(start.y) != GridCell(at.y))
-        {
-            start = at;
-            angle = turn;
-        }
+        const auto angle = object->GetStartingAngle();
         aScene.stranded.emplace(*id, StrandedItem{item.motion,
                                                   {cell->formID, {hangs.x, hangs.y, hangs.z}, {turn.x, turn.y, turn.z}},
-                                                  {cell->formID, {start.x, start.y, start.z}, {angle.x, angle.y, angle.z}},
+                                                  {cell->formID, {at.x, at.y, at.z}, {angle.x, angle.y, angle.z}},
                                                   ground && ground->IsFullyLoaded()});
         return true;
     });

@@ -546,7 +546,7 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
 }
 
 // Whiterun's goblet D27B0 falls into a cell that is not loaded while the players stand in the market.
-TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands where it started, on every game",
+TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands where it fell from, on every game",
                  "[physics][placed][req:features/physics:R1][req:general/same-on-every-game:R1]")
 {
     const bool atHome = GENERATE(true, false), atAway = GENERATE(true, false);
@@ -569,6 +569,10 @@ TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands whe
     CHECK(home.native.keyframed.contains(saucer) == atHome);
     CHECK(away.native.keyframed.contains(saucer) == (atHome || atAway));
     CHECK(observer.native.keyframed.contains(saucer) == atHome);
+    const bool guestFirst = GENERATE(true, false);
+    (guestFirst ? away : home).native.groundLoaded = true;
+    Frame(40);
+    CHECK(away.native.keyframed.contains(saucer) == (guestFirst ? atHome : atAway && !atHome));
     home.native.groundLoaded = away.native.groundLoaded = true;
     Frame(40);
     for (auto* game : {&home, &away, &observer})

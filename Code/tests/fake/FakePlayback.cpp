@@ -146,16 +146,11 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
 void FakePlayback::WriteHeight(SubjectId aActor, Location& aAt, float aHeight, const DriveTarget* apGoal)
 {
     aAt.z = aHeight;
-    if (!apGoal || !HeldAtWrite(apGoal->kind, !outOfView.contains(aActor)))
+    if (!apGoal)
         return;
-    if (!Ridden(apGoal->kind))
-    {
-        aAt.z = StandingHeight({aAt.x, aAt.y, aHeight, aHeight, frameSeconds}, apGoal->place);
-        return;
-    }
-    const auto ride = RideHeight(aAt.x, aAt.y, aHeight, apGoal->place, apGoal->kind == DriveKind::StoppedRide);
-    aAt.z = ride.height;
-    if (ride.earlyClimb)
+    const auto held = HeldHeight(apGoal->kind, !outOfView.contains(aActor), aAt.x, aAt.y, aHeight, apGoal->place);
+    aAt.z = held.height;
+    if (held.earlyClimb)
         earlyClimbs.emplace(aActor, apGoal->key);
 }
 

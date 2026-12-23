@@ -166,10 +166,10 @@ struct FakeBodies final : BodyPort
         for (const auto id : stranded)
         {
             const auto here = KeyframedPlace(id.subject)->place;
-            auto lies = here, start = here;
+            auto lies = here, stood = here;
             lies.position[0] = At(id).sample.parts.front().position.x;
-            start.rotation = {};
-            result.stranded.emplace(id.subject, StrandedItem{2, lies, start, groundLoaded});
+            stood.rotation = {};
+            result.stranded.emplace(id.subject, StrandedItem{2, lies, stood, groundLoaded});
         }
         for (auto& [id, read] : scene.reads)
         {

@@ -57,9 +57,11 @@ bool PlaceHere(const BodySetting& aSetting, const std::optional<KeyframedPose>& 
     return aSetting.motion == 4 && aSetting.place && aHere && !SamePose({*aSetting.place, aSetting.parts}, *aHere);
 }
 
-StrandedStep NextStep(const StrandedItem& aItem)
+StrandedStep NextStep(const StrandedItem& aItem, bool aHostHolds)
 {
-    if (!SamePlace(aItem.lies, aItem.start))
+    if (aHostHolds)
+        return StrandedStep::Stay;
+    if (!SamePlace(aItem.lies, aItem.stood))
         return StrandedStep::Return;
     return aItem.groundLoaded ? StrandedStep::Free : StrandedStep::Stay;
 }

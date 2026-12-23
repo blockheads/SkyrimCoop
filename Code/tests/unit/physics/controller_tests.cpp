@@ -28,13 +28,18 @@ TEST_CASE("A stepped copy keeps small height differences off the capsule",
     CHECK(StandingHeight(At(0.5f, 0, 99), goal) == 99);
 }
 
-TEST_CASE("Skyrim's last write of a body's height is its feet's only for a walker in view",
+TEST_CASE("The write of a body's place holds a horse's height, and a walker's only out of view",
           "[physics][copy-step][req:features/movement:E3]")
 {
-    CHECK_FALSE(HeldAtWrite(DriveKind::Walk, true));
-    CHECK(HeldAtWrite(DriveKind::Walk, false));
-    CHECK(HeldAtWrite(DriveKind::Ride, true));
-    CHECK(HeldAtWrite(DriveKind::StoppedRide, false));
+    const Location goal{SubjectId{8}, 0, 0, 100};
+    CHECK(HeldHeight(DriveKind::Walk, true, 0, 0, 98.25f, goal).height == 98.25f);
+    CHECK(HeldHeight(DriveKind::Walk, false, 0, 0, 98.25f, goal).height == goal.z);
+    CHECK(HeldHeight(DriveKind::Walk, false, 0, 0, 120, goal).height == 120);
+    CHECK(HeldHeight(DriveKind::Walk, false, 3, 0, 98.25f, goal).height == 98.25f);
+    CHECK(HeldHeight(DriveKind::Ride, true, 0, 0, 98.25f, goal).height == goal.z);
+    CHECK(HeldHeight(DriveKind::Ride, true, 0, 0, 120, goal).height == 120);
+    CHECK(HeldHeight(DriveKind::StoppedRide, true, 0, 0, 120, goal).height == goal.z);
+    CHECK(HeldHeight(DriveKind::Ride, true, 0, 0, 170, goal).earlyClimb);
 }
 
 TEST_CASE("A copy's own feet decide its height on a slope at any frame rate",

@@ -86,10 +86,11 @@ for as long as the players stood in the market (13641 returned none for 16 s). W
 A save carries the reference, so a guest who joins has it on the shelf. No body track can carry a keyframed body, so
 nothing repaired it.
 
-`Simulation::FollowNode` remembers the item, its motion type and the cell it fell into. Each game puts it back where its
-plugin has it (`GetStartingLocation`, `GetStartingAngle`), as 19826 itself does with an item below the land, and leaves
-it keyframed. Once that cell is loaded it gets its motion type back (`NextStep`). The host announces both like a
-script's SetMotionType, so guests and later joiners follow it.
+`Simulation::FollowNode` remembers the item, its motion type and the cell it fell into, also through the end of the old
+world after a load: the item fell while the new one loaded. Each game puts it back where 19826 left its reference, also
+one the party had moved, at its plugin's angle (`GetStartingAngle`), and leaves it keyframed. Once that cell is loaded it
+gets its motion type back (`NextStep`). The host announces both like a script's SetMotionType, so guests and later
+joiners follow it. A guest whose ground is loaded first waits for the host's.
 
 ## A keyframed body and its node
 

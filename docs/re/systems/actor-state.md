@@ -36,7 +36,7 @@ enters a kill move. `EndKillMove` 38614 clears the flag and kills an actor with 
 
 `KillImpl` 37896 records the killer of any death, and `Actor::Resurrect` 37321 leaves it. A player whom the other player
 had killed, back on its feet, then died at the end of its own next kill move (2026-12-22): 38614 runs on the attacker
-too. A revival clears the handle (`KeepKiller`, asked by the revival callbacks). Skyrim alone never revives its player.
+too. A revival clears the handle (`ActorCopies::RecordRevival`). Skyrim alone never revives its player.
 
 ## Flying, and a kill in the air
 

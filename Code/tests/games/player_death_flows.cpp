@@ -350,6 +350,7 @@ TEST_CASE_METHOD(DeathGames, "A spell ending while its caster is dead is never r
 TEST_CASE_METHOD(DeathGames, "A guest killed by the host survives the end of its own next kill move",
                  "[death][req:features/respawn:R2]")
 {
+    // The fake forgets the killer itself. In the plugin ActorCopies::RecordRevival does, which no fast test runs.
     away.death.Die(first);
     Frames(6);
     now += 11000;
