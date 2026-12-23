@@ -968,7 +968,7 @@ command ends
 
 ### Beside other work
 
-The games start at nice -5 (`start_game`, passwordless `sudo`). On 2026-12-23 another project's browser tests put 69
+The games and their Wine servers run at nice -10 (`go_first`, passwordless `sudo`). On 2026-12-23 another project's browser tests put 69
 jobs on 28 threads. The games fell from 55 to 15 frames a second, and two of three `native-mounts` failed on it.
 
 ### Two pairs

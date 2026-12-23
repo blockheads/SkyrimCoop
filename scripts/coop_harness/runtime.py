@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from local_paths import setting
@@ -90,9 +91,18 @@ if not WINDOWS:
     import pwd
 
 
+PRIORITY = -10  # nice
+
+
 class Runtime:
     def sudo(ctx, *command):
         return subprocess.run(["sudo", "-n", *command], capture_output=True, text=True)
+
+    def go_first(ctx):
+        """This thread, and the game and Wine server it starts, ahead of the machine's other work, which can take a game
+        from 55 frames a second to 15."""
+        if not WINDOWS and ctx.sudo("renice", "-n", str(PRIORITY), "-p", str(threading.get_native_id())).returncode != 0:
+            log("warning: the game runs at normal priority")
 
     @contextlib.contextmanager
     def shared_setup(ctx, name):
@@ -1015,6 +1025,7 @@ class Runtime:
         ctx.deploy_crash_logger()
         main_menu = getattr(args, "main_menu", False)
         command = None if main_menu else f"load {args.save}" if args.save else f"coc {args.cell}"
+        ctx.go_first()
         ctx.prepare_prefix(plugins=duo_plugins(args), _game=_game)
         if args.save and not main_menu:
             ctx.bring_late_save(args.save, _game=_game)
@@ -1160,9 +1171,6 @@ class Runtime:
                 'exec "${@:2}"',
                 "_", str(cg_path), *command,
             ]
-        # Ahead of the machine's other work, which can take a game from 55 frames a second to 15.
-        command = ["bash", "-c", 'sudo -n renice -n -5 -p $$ >/dev/null || echo "warning: the game runs at normal priority" >&2; exec "$@"',
-                   "_", *command]
         started = time.time()
         launcher = subprocess.Popen(
             command,

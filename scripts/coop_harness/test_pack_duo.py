@@ -307,7 +307,6 @@ class PackDuoTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0)
             self.assertIn("started-ok", res.stdout)
             self.assertIn("warning: could not attach", res.stderr)
-            self.assertIn("warning: the game runs at normal priority", res.stderr)
 
             # stop_game cleans up cgroup.
             with patch.multiple(runtime, PACK=pack_meta), \

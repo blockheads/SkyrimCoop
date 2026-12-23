@@ -37,7 +37,7 @@ class LaunchRecord(unittest.TestCase):
         ctx.crash_logs = Mock(return_value=[])
         ctx.prefix_processes = Mock(return_value=[])
         ctx.shown = Mock(return_value=False)
-        for operation in ("stop_game", "check_prerequisites", "ensure_virtual_display", "deploy_dll", "deploy_crash_logger",
+        for operation in ("stop_game", "check_prerequisites", "go_first", "ensure_virtual_display", "deploy_dll", "deploy_crash_logger",
                           "prepare_prefix", "start_game", "await_launch", "collect_logs", "check_for_crash"):
             setattr(ctx, operation, Mock())
 
