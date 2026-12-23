@@ -38,7 +38,7 @@ TEST_CASE("A copy's own feet decide its height on a slope at any frame rate",
         const float part = 1 - std::exp(-10.5f * seconds);
         const auto stand = [&](float aGround) {
             float z = goal.z;
-            for (float t = 0; t < 2; t += seconds)
+            for (int frames = static_cast<int>(2 / seconds); frames >= 0; --frames)
             {
                 const float next = StepHeight({0, 0, z, z + (aGround - z) * part, seconds}, goal, false, false).height;
                 CHECK(next <= z); // It never comes back up.
