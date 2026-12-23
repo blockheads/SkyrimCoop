@@ -29,7 +29,6 @@ every other section needs the duo.
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
-- [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
 - [A rider's copy is unseated between tries of a get-on](#a-riders-copy-is-unseated-between-tries-of-a-get-on): small
 - [An arrow sticks in a player's copy's inventory](#an-arrow-sticks-in-a-players-copys-inventory): small
 
@@ -337,23 +336,6 @@ Size: small. Needs: the duo (`copies_keep_place_on_arrival`), then GameTests.
   (2026-12-06, agent/copy-combat-ai): every run of `copies_keep_place_on_arrival` (4 of 4) and 3 of 5 runs of
   `follower-travels-with-anchor`, at the end comparison after the party's arrival in Riverwood. Also on dev's own build
   (dec1a0d2d, 1 of 1), so not this branch's combat or sit changes.
-
-### Seated copies shake as they get up
-
-Agent task: find why a copy leaving its chair turns back on itself, where its owner does not.
-
-Size: small. Needs: the duo (`copy-leaves-furniture-steady`, `jitter`), then GameTests.
-
-- **`copy-leaves-furniture-steady`: "copies shook, frames turned back"** (2026-12-06): Frodnar 22-36 frames, Embry
-  13-52, in 3 of 3 runs, dev's build included (dec1a0d2d).
-- On 2026-12-20 in `233708`, Embry turned back 12 times over 1,202 frames. Only three came
-  during his 111 frames in furniture. In the separate `223823` recording Frodnar turned back
-  14 times walking, at most four in any 60 frames. The earlier short-step bug in `204956`
-  gave Embry 29 reversals in 60 frames while walking and none in furniture. The check now
-  counts turns in furniture and the worst 60 consecutive frames across the whole recording.
-  Either count over ten still fails, including a burst across the first step out of the chair.
-
-## Ragdolls and death poses
 
 ### A script's reference added to a body is not on the guest's copy
 
@@ -1540,9 +1522,6 @@ Size: medium. Needs: the duo.
   `rejoined-guest-sees-rider`, `two-players-race-for-horse`, 2026-11-26/27), a ladle and the sharpening wheel (the
   Ivarstead crime scenarios), a coin and a wine bottle (`guest-theft-at-bar-bounty`), a door among 45-52 references
   (`copies_follow_owners_graphs_in_town`, 2026-11-09).
-- The same scenarios' guest `take` from Arvel's body missed twice in four runs ("the crosshair is on nothing, not
-  arvel: 130/191 units off"): the body still moving after the console kill. `take` should wait for the body to rest
-  (`wait_rest`) before it aims.
 
 ### Scenario checks that misjudge
 

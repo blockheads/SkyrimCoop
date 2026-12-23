@@ -807,7 +807,7 @@ islandDeactivatedCallback (25850), each body
   waits in the task queue, flies with its node standing.
 - `hkpRigidBody::setPositionAndRotation` (60898) is a teleport: the motion is set, then
   `hkpEntity_updateMovedBodyInfo` (60918) updates the broadphase, redoes the body's collision agents and activates
-  it. Nothing is swept and its contacts start over: a body placed every frame never keeps a contact.
+  it. Nothing is swept. A small teleport keeps the contact points it had (seen on a wheel put back on its rest).
 - The character push has no player test: `bhkCharacterController::ScaleObjectImpulse` (our name, 78304, from
   79133) runs for every controller that steps, so a stepping copy pushes the bodies it walks into. It zeroes the
   impulse for a body with no mass (keyframed) or at `fCharacterPushMassLimit` (389158) and above, scales by
