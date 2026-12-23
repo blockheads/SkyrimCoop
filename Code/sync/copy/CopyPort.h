@@ -30,7 +30,7 @@ struct CopyPort
     virtual void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) = 0;
     // Release only the model held for this registration, and tell whether it was hidden until now. None if it
     // changed during setup.
-    [[nodiscard]] virtual std::optional<bool> Reveal(const PlaybackActor& aActor, std::string_view aLacks) = 0;
+    [[nodiscard]] virtual bool Reveal(const PlaybackActor& aActor, std::string_view aLacks) = 0;
     [[nodiscard]] virtual NpcDeparture Departure(const ActorSource& aSource) const = 0;
     virtual void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) = 0;
     virtual void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) = 0;

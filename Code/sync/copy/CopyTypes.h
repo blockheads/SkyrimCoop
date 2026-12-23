@@ -252,15 +252,12 @@ struct CopyWaits
     uint64_t drawCorrections{};
 };
 
-// A copy shown at its deadline: what it still lacked, its model's age then and when last looked at.
+// A copy shown at its deadline: what it still lacked and its model's age then.
 struct LateReveal
 {
     ActorKey copy;
-    CopyKind kind{};
     std::string_view reason;
     uint64_t age{};
-    uint64_t lastAge{};
-    bool hidden{}; // until then
 };
 
 // A new model's first-frame clock.

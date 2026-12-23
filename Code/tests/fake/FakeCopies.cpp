@@ -210,17 +210,16 @@ bool FakeCopies::FinishRetirements()
         [](const ActorKey&) {});
 }
 
-std::optional<bool> FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aLacks)
+bool FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aLacks)
 {
     const auto& key = aActor.Key();
     const auto it = actors.find(key.body.actor);
     if (it == actors.end() || it->second.key != key || !key.model)
-        return {};
+        return false;
     if (!aLacks.empty())
         warnings.emplace_back(aLacks);
-    const bool hidden = !visible.contains(key.body.actor);
     visible[key.body.actor] = key;
-    return hidden;
+    return true;
 }
 
 NpcDeparture FakeCopies::Departure(const ActorSource& aSource) const

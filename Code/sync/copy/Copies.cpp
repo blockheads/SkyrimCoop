@@ -425,7 +425,6 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
         if (!landed && aElsewhere(key.body))
             RestartFirstFrame(clock, aNow);
         const auto elapsed = aNow - std::min(aNow, clock.since);
-        const auto last = clock.checked;
         clock = RunFirstFrame(clock, aNow);
         std::optional<uint64_t> point;
         std::optional<uint64_t> through;
@@ -453,15 +452,13 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
             dressed = seen && seen->key == key && DressedForDisplay(next, seen->state, target.state);
         }
         const auto reason = WaitingFor(built, landed, posed, dressed);
-        const auto hidden = HoldFirstFrame(reason, clock.running) ? std::nullopt
-                                                                  : m_pPort->Reveal(PlaybackActor(key), reason);
-        if (!hidden)
+        if (HoldFirstFrame(reason, clock.running) || !m_pPort->Reveal(PlaybackActor(key), reason))
         {
             m_oldest = std::max(m_oldest, elapsed);
             return false;
         }
         if (!reason.empty())
-            m_late.push_back({key, KindOf(row->record), reason, elapsed, last - std::min(last, clock.since), *hidden});
+            m_late.push_back({key, reason, elapsed});
         return true;
     });
 }
