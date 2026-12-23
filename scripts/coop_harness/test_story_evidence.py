@@ -746,7 +746,8 @@ class PartyDeeds(unittest.TestCase):
         ctx.console_on.side_effect = lambda who, _: ["GetStage >> 10.00"] if who in ("host", "") else ["GetStage >> 0.00"]
         with self.assertRaisesRegex(Failure, "FreeformRiverwood01 at stage 10"):
             run(ctx, "faendal-letter")
-        ctx.talk.assert_called_once_with("", "faendal", ["problem with Sven", "hope", 0])
+        ctx.talk.assert_called_once_with("", "faendal", ["problem with Sven", "hope"])
+        ctx.wait_npc_quiet.assert_called_once_with()
 
 
 class PartyScripts(unittest.TestCase):

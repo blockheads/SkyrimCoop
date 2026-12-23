@@ -6,7 +6,7 @@ from .travel import visiting
 from ..errors import cleanup
 
 LETTER_QUEST = "FreeformRiverwood01"
-ASKED_TO_HELP = ["problem with Sven", "hope", 0]  # the two lines by their words, then the only answer left
+ASKED_TO_HELP = ["problem with Sven", "hope"]
 
 
 @contextmanager
@@ -28,6 +28,7 @@ class Faendal:
 
     def host_offers_help(self):
         self.ctx.talk("", "faendal", ASKED_TO_HELP)
+        self.ctx.wait_npc_quiet()
 
     def expect_letter_quest_on_both(self):
         expectations.stage(self.ctx, LETTER_QUEST, 10, 5)

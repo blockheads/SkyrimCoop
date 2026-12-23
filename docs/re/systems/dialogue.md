@@ -559,6 +559,9 @@ Checked in IDA on 1.6.1170 for the open items of `shared-dialogue.md`.
   until the next step's list comes.
 - **`PlayerCharacter` +0x938 `skillTrainingsThisLevel`:** `TrainingMenu::Train` compares it with
   `iTrainingNumAllowedPerLevel` and increments it (CommonLibSSE-NG's `INFO_RUNTIME_DATA` at 0x8D8 + 0x60).
+- **The training menu opens over the dialogue menu** as the trainer's answer ends. Tab then closes the training menu
+  alone: the conversation shows its list again and takes a second Tab. The same with a guest and without a session
+  (Faendal, 2026-12-23).
 - **Force greets** reach 37200 with `forceGreet` set, through the same start filter: the harness's `force_greet`
   calls it as a ForceGreet package ends. Copies run no AI, so the host's game opens the greeting for everyone.
 - **A line's choices** are kept per info in a global map: 25659 (0x3ed950) `(info)` returns its
