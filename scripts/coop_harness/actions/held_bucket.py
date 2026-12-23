@@ -25,7 +25,8 @@ def shared_bucket(ctx):
         ref, forms = placed["host"], {"": placed["host"], "client": placed["guest"]}
         home, stage = ctx.load_home("")["position"], ctx.stage_spot()
         spot = [(home[0] + stage[0]) / 2, (home[1] + stage[1]) / 2, home[2]]
-        ctx.place("", f"{ref:X}", spot, ref_row(ctx, "", ref)["position"])
+        ctx.console_on("", f"{ref:X}.setangle x 90")  # on its side: a high drop can leave it rocking on its rim
+        ctx.place("", f"{ref:X}", spot, ref_row(ctx, "", ref)["position"], lift=30)
         rest = until(ctx, f"[host] bucket rests near {spot}", dropping(ctx, ref, lambda body: carry.bucket_down(body, spot[2])),
                      lambda body: bodies.asleep(body) + carry.bucket_down(body, spot[2]), 15, setup=True)["position"]
         until(ctx, "[guest] shows the host's bucket where it rests", lambda: ctx.body_of("client", forms["client"]),

@@ -194,11 +194,11 @@ def skipped_line(ctx, instance):
 
 
 class DialogueActions:
-    def place(ctx, instance, ref, goal, current):
-        """Moves `ref` to `goal` in an instance's game by lifting it 100 units, sliding it over and
+    def place(ctx, instance, ref, goal, current, lift=100):
+        """Moves `ref` to `goal` in an instance's game by lifting it, sliding it over and
         letting it drop onto the floor there. Separate setpos x/y/z at floor height can slide it into
         furniture or under the floor, and it then falls through the world."""
-        ctx.console_on(instance, f"{ref}.setpos z {max(current[2], goal[2]) + 100:.0f}")
+        ctx.console_on(instance, f"{ref}.setpos z {max(current[2], goal[2]) + lift:.0f}")
         ctx.console_on(instance, f"{ref}.setpos x {goal[0]:.0f}")
         ctx.console_on(instance, f"{ref}.setpos y {goal[1]:.0f}")
 

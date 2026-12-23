@@ -153,6 +153,6 @@ def lasted(elapsed, seconds):
 
 
 def bucket_down(body, floor):
-    if (height := body["position"][2] - floor) > 30:  # its centre at rest; ctx.place drops it from 100 up
+    if (height := body["position"][2] - floor) > 30:  # on its side its centre is at 18, on its rim at 46
         return [f"bucket {height:.1f} units over the floor"]
     return []
