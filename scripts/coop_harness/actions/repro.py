@@ -549,11 +549,12 @@ class ReproActions:
 
     def place_object(ctx, base):
         """The host places a new object at its player's feet; returns its id and its twin's in the guest's game."""
-        code = base if isinstance(base, str) else f"{base:X}"
+        base = int(base, 16) if isinstance(base, str) else base
         before = {game: set(ctx.world_state(game)) for game in ("", "client")}
-        ctx.console_on("", f"player.placeatme {code} 1")
-        made = ctx.wait_for("[host] the new object", lambda: set(ctx.world_state("")) - before[""], 5)
-        host = next(iter(made))
+        ctx.console_on("", f"player.placeatme {base:X} 1")
+        # The world makes objects too: a skirmish far off drops its own.
+        host = ctx.wait_for("[host] the new object", lambda: next((ref for ref, row in ctx.world_state("").items()
+                                                                  if ref not in before[""] and row["base"] == base), None), 5)
         ctx.staged().append(("object", host))
         guest = ctx.twin_in("client", before["client"], ctx.world_state("", [host])[host])
         ctx.staged().append(("guest-object", guest))

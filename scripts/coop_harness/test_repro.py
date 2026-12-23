@@ -757,6 +757,14 @@ class Repro(unittest.TestCase):
         guest["world"]["9"]["state"]["anim_objects"] = [[468903, True]]
         self.assertEqual(props_differences(host, guest), ({}, 1))
 
+    def test_a_placed_object_is_the_new_one_of_its_base(self):
+        from coop_harness.actions.repro import ReproActions
+        old, soldiers, trap = {1: dict(base=0x7144D)}, {2: dict(base=0x12EB7)}, {3: dict(base=0x7144D)}
+        ctx = Mock(wait_for=polls(3))
+        ctx.world_state.side_effect = [old, {}, old | soldiers, old | soldiers | trap, trap]
+        ctx.twin_in.return_value = 9
+        self.assertEqual(ReproActions.place_object(ctx, "7144D"), dict(host=3, guest=9))
+
     def test_a_recording_exports_as_a_scenario_keeping_its_failing_expect(self):
         from coop_harness.actions import repro
         entries = [
