@@ -149,7 +149,9 @@ class HostInventory
     void ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted);
     void PublishDrops(Inventory& aLocal);
     void RetireMissingDrops(Inventory& aLocal);
-    void RetireDrop(LooseItem& aItem);
+    void Retire(LooseItem& aItem);
+    // Its game deleted a placed item without a pickup: it leaves every game.
+    void Deleted(const LooseItem& aItem);
     void RememberImage(SubjectId aObject, uint32_t aForm);
     void Consume(LooseItem& aItem);
     void ForgetImage(LooseItem& aItem);

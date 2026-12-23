@@ -124,6 +124,11 @@ void Inventory::PlacedPicked(SubjectId aObject)
         m_picks.insert(aObject);
 }
 
+void Inventory::PlacedDeleted(const LooseItem& aItem)
+{
+    m_deleted.push_back(aItem);
+}
+
 void Inventory::ArmHostPick(SubjectId aObject)
 {
     // A tracked item (moved, dropped, held) has the host's record instead. A pending tap keeps its own step.

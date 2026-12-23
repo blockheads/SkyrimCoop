@@ -20,6 +20,14 @@ The existing [script dispatch](rewrite-scripts.md) covers RemoveItem 56218, its 
   and orders each result. A story's reward uses the host's player's level (The party's R2). A form list (0x5b) adds
   every item in it and is still refused for a guest. Read in the executable, not journaled.
 
+* The one-object path (`0x140a564c0`) takes the reference itself. It removes it from the world (`0x1402f38a0`: vfunc
+  0x23, `TESObjectREFR::SetDelete` 19565) and then adds the item (`0x1402e7b60`). 19565 tail-calls
+  `TESForm::SetDelete` 14636: that sets the deleted flag (0x20) and then calls vfunc +0x50, `AddChange` 14607 with
+  flag 1, so the change hook sees a reference already flagged (disassembled, 2026-12-23; no IDA database was open).
+  `defaultAddToLinkOnLoadScript` does this when its cell loads, on the host only: BleakFallsBarrow01's scroll 3C5A9
+  goes into 67DCC. Nobody picked it up, so the guest's lay there still. The host now orders every placed item its
+  game deletes out of the world (`HostInventory::Deleted`). A created item is followed as a drop.
+
 ## Scope
 
 Resolve the script variables before PlayerRef substitution. At the job's run, resolve the handles
