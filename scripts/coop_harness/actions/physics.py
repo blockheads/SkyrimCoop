@@ -421,6 +421,7 @@ class PhysicsActions:
     def shared_world_rows(ctx, idle_samples=IDLE_SAMPLES):
         """world_rows over the cells both games have loaded (the exterior grids around two players differ)."""
         worlds = ctx.sample_worlds(idle_samples)
+        ctx.WORLDS_READ = worlds[:2]
         cells = {r["cell"] for r in worlds[0].values()} & {r["cell"] for r in worlds[1].values()}
         if not cells:
             raise Inconclusive("no loaded cells in common for the world comparison")

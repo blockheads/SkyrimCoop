@@ -8,7 +8,7 @@ from coop_harness.checks import Missing
 from coop_harness.comparisons import actor_world
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
-from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, lost_items, reference_differences, refused_replays, world_differences, world_rows
+from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, loose_items, lost_items, reference_differences, refused_replays, world_differences, world_rows
 
 
 EXPL_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "EXPL")
@@ -192,15 +192,16 @@ class LooseClutter(unittest.TestCase):
         self.assertIn("position", reference_differences(host, {**guest, "flags": 0}))
 
     def test_an_item_gone_from_both_games_is_lost_unless_taken(self):
-        start = {self.LADLE["id"]: {**self.LADLE, "has_3d": True}}
+        lies = {self.LADLE["id"]: {**self.LADLE, "has_3d": True}}
+        items = loose_items(lies, lies)
         def lost(host=(), guest=()):
             gone = {**self.LADLE, "collision": [], "has_3d": False, "flags": 0x82B}
-            return len(lost_items((start, start), [{gone["id"]: {**gone, **dict(row)}} for row in (host, guest)]))
+            return len(lost_items(items, *({gone["id"]: {**gone, **dict(row)}} for row in (host, guest))))
         self.assertEqual(lost(), 1)
         self.assertEqual(lost(host={"taken_by": 0}), 0)  # the host's own player is 0
         self.assertEqual(lost(host={"has_3d": True}), 0)
         self.assertEqual(lost(guest={"has_3d": True}), 0)
-        self.assertEqual(lost_items((start, start), ({}, {})), [])  # its cell is not loaded
+        self.assertEqual(lost_items(items, {}, {}), [])  # its cell is not loaded
 
     def test_a_created_items_place_is_still_compared(self):
         dropped = {**self.LADLE, "id": 0xFF000901}

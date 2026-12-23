@@ -32,6 +32,7 @@ from .attempt import Attempt, launch_record, validate_fixture, validate_games
 from .evidence import sample, until
 from .comparisons import (
     describe_world_differences,
+    loose_items,
     loose_items_apart,
     lost_items,
     world_pairs,
@@ -304,7 +305,8 @@ class Runner:
             if not own_checks:
                 raise ctx.failure(described)
             notes.append(described + " (outside this flow's own checks)")
-        if (start := vars(ctx).get("START_WORLDS")) and (lost := lost_items(start, ctx.sample_worlds(idle_samples=0)[:2])):
+        # The comparison's own last reading. The items of the start and of every scene (ReproActions.scene).
+        if (items := vars(ctx).get("LOOSE_ITEMS")) and (lost := lost_items(items, *ctx.WORLDS_READ)):
             raise ctx.failure(f"{len(lost)} loose items gone from both games: " + " | ".join(lost[:20]))
 
     def keep_failure(ctx, name, error, *, directory=None):
@@ -349,7 +351,7 @@ class Runner:
             ctx.check_dialogue_trace()  # From here on, only this flow's conversations.
             replay_marks = ctx.replay_refusals_mark()
             ctx.flow_started = time.time()
-            ctx.START_WORLDS = ctx.sample_worlds(idle_samples=0)[:2]
+            ctx.LOOSE_ITEMS = loose_items(*ctx.sample_worlds(idle_samples=0)[:2])
             if watch_graphs:
                 if shared_graph_watch is None:
                     watch = ctx.graph_watch_start()

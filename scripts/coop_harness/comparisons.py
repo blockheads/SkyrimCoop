@@ -496,15 +496,17 @@ def loose_items_apart(pairs):
                    and LOOSE_ITEM_TYPES & set(re.findall(r"[A-Z]{4}", label))}
 
 
-def lost_items(start, end):
-    """The loose items that had a body in both games at the start and are without 3D in both now, which no comparison
-    of the two games shows. start, end: each game's world. Not one a player took (the host's NotifyTaken, "taken_by"),
-    nor one whose cell is no longer loaded."""
-    def lost(host, guest):
-        return not (host["has_3d"] or guest["has_3d"] or "taken_by" in host)
-    return [reference_label(row) for i, row in sorted(start[0].items())
-            if i in start[1] and i in end[0] and i in end[1] and loose_object(row) and loose_object(start[1][i])
-            and lost(end[0][i], end[1][i])]
+def loose_items(host, guest):
+    """The loose items lying in both worlds with a body: {id: label}."""
+    return {i: reference_label(row) for i, row in sorted(host.items())
+            if i in guest and loose_object(row) and loose_object(guest[i])}
+
+
+def lost_items(items, host, guest):
+    """Those of loose_items without 3D in both games now, which no comparison of the two shows. Not one a player took
+    (the host's NotifyTaken, "taken_by"), nor one whose cell is no longer loaded."""
+    return [label for i, label in items.items() if i in host and i in guest
+            and not (host[i]["has_3d"] or guest[i]["has_3d"] or "taken_by" in host[i])]
 
 
 def describe_world_differences(differences, limit=None):
