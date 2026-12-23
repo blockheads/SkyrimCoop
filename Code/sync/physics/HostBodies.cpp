@@ -392,34 +392,13 @@ void HostBodies::WriteSnapshot(PlayerId aPlayer, ActionId aSave)
 
 void HostBodies::Settings(std::span<const ModelSetting> aSettings)
 {
-    const auto keeps = [&](const ModelSetting& aSetting, uint64_t aModel) {
-        return KeepsKeyframe(aSetting.value.motion, aModel != 0,
-                             m_pPort->KeyframedPlace(aSetting.value.object).has_value());
-    };
-    // Only 56332 changes the host's model. A replacement gets whatever the
-    // engine restored or the cell's scripts set on that new 3D.
-    std::erase_if(m_settings, [&](auto& aRow) {
-        const auto model = m_pPort->ModelOf(aRow.first);
-        if (model == aRow.second.model)
-            return false;
-        const bool kept = keeps(aRow.second, model);
-        if (kept)
-            aRow.second.model = model;
-        if (kept && model)
-            return false;
-        // Without a 3D the item may be on its way or taken: no game holds it until it is back, keyframed.
-        aRow.second.value.place.reset();
-        aRow.second.value.parts.clear();
-        m_out.Publish(MessageFrom<NotifyBodySetting>({aRow.first}));
-        return !kept;
-    });
-    for (auto setting : aSettings)
+    for (const auto& setting : aSettings)
     {
         const auto id = setting.value.object;
         const auto model = m_pPort->ModelOf(id);
-        if (!ValidSetting(setting.value) || !setting.model || (model != setting.model && !keeps(setting, model)))
+        // Only a keyframe outlives the 3D it was set on.
+        if (!ValidSetting(setting.value) || !setting.model || (model != setting.model && setting.value.motion != 4))
             continue;
-        setting.model = model;
         // The script's command again: keep the place already sent with it.
         if (const auto* known = Find(m_settings, id);
             known && known->model == setting.model && SameCommand(known->value, setting.value))
@@ -434,9 +413,37 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
             m_flights.erase(body);
             m_placed.erase(body);
         }
-        if (model)
-            m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
+        m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
     }
+    std::vector<BodySample> freed;
+    std::erase_if(m_settings, [&](auto& aRow) {
+        auto& [id, setting] = aRow;
+        const auto* item = m_world.item(id);
+        const bool taken = item && !item->present;
+        const auto model = m_pPort->ModelOf(id);
+        if (model == setting.model && !taken)
+            return false;
+        const auto body = m_pPort->Inspect(id);
+        const auto step = AfterNew3D(setting.value.motion, m_pPort->KeyframedPlace(id).has_value(), body.has_value(), taken);
+        const bool waited = setting.model == 0;
+        setting.model = step == SettingStep::Wait ? 0 : model;
+        if (step == SettingStep::Hold || (step == SettingStep::Wait && waited))
+            return false;
+        // Without a 3D the item may be on its way or taken: no game holds it meanwhile.
+        setting.value = {id, setting.value.motion};
+        if (step == SettingStep::Free)
+            freed.push_back(body->sample);
+        m_out.Publish(MessageFrom<NotifyBodySetting>({id, step == SettingStep::Free ? 1u : 0u}));
+        return step != SettingStep::Wait;
+    });
+    // The move's own mark can pass before the new 3D is there to be read, so the rest is told here.
+    for (auto& sample : freed)
+        if (!m_tracks.contains(sample.id))
+        {
+            const auto* item = m_world.item(sample.id.subject);
+            sample.action = std::max(m_lastRest, item ? item->pose.action : ActionId{});
+            Edit(m_host, {BodyChange::Place, m_world.hand(m_host).life, sample}, 0);
+        }
     for (auto& [id, setting] : m_settings)
         if (const auto pose = PlaceToSend(setting.value, m_tracks.contains(BodyId{id}), m_pPort->KeyframedPlace(id)))
         {

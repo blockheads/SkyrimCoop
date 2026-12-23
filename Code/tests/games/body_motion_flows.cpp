@@ -144,11 +144,25 @@ TEST_CASE_METHOD(BodyGames, "Host 3D owns the script command through unload, rep
         home.native.scene.settings.push_back({keyed, model});
         ++model;
     }
-    JoinObserver();
+    // The host looks once a second: a guest can join before it sees its new 3D, or after.
+    const bool joinsBefore = GENERATE(true, false);
+    if (joinsBefore)
+        JoinObserver();
     Frame(35);
+    if (!joinsBefore)
+        JoinObserver();
     ++away.native.At().model;
     Frame(35);
     CHECK(home.native.applied.empty());
+    // The host's new 3D is free: the guest's, held until now, is told so once.
+    CHECK(away.native.applied.at(bucket.subject) == BodySetting{bucket.subject, 1});
+    if (joinsBefore)
+    {
+        CHECK(observer.native.applied.at(bucket.subject) == BodySetting{bucket.subject, 1});
+        observer.native.applied.clear();
+    }
+    away.native.applied.clear();
+    Frame(70);
     CHECK(away.native.applied.empty());
     CHECK(observer.native.applied.empty());
 

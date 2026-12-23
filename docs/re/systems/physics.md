@@ -48,16 +48,22 @@ A world script can keyframe a loose item and move its reference: `WeaponRackMidA
 the reference is not a world row (`WorldRefs::Physical` excludes item bases). The host's `NotifyBodySetting` for
 motion 4 carries the reference's place (`HostBodies::Settings`, the pure `PlaceToSend`): read once a second, sent only
 when it changed, never for a body a player's track already carries. The script's MoveToNode queues a MoveToFunctor
-(56202, run by 56101) whose `MoveTo_Impl` (56626) disables and enables the reference: a new 3D, still keyframed, right
-after the SetMotionType. The new 3D can come later than the move: WarehouseTraps' soul gems (`MagicTrap` keyframes
-each, then moves it into its holder) were read without one, and those the host then gave up lay where they had fallen
-on the guest (four of six traced, 2026-12-23). So the host remembers a motion 4 setting while the item has no 3D
-(`KeepsKeyframe`) and withdraws it from the guests, as a player may have taken the item. It sends it again with the
-new place once the 3D is back and still keyframed; any other new 3D ends it. Each game puts its keyframed item there
-(`PlaceHere`, `Simulation::PlaceKeyframed`, within its own cell), and the body follows its node (78378 below). A new
-setting, the item leaving the world (taken) or a new 3D that is not keyframed ends it. Found in
-two-players-race-for-horse 20261220-113051: the host's sword and bow hung on the rack, the guest's lay 110 units
-below.
+(56202, run by 56101) whose `MoveTo_Impl` (56626) disables and enables the reference: a new 3D, nearly always still
+keyframed, right after the SetMotionType. It can come later than the move: WarehouseTraps' soul gems (`MagicTrap`
+keyframes each, then moves it into its holder) were read without one, and those the host then gave up lay where they
+had fallen on the guest (four of six traced, 2026-12-23). So the host remembers a motion 4 setting while the item has
+no 3D that can be read and withdraws it from the guests, as a player may have taken the item. What the new 3D is
+decides the rest (`AfterNew3D`): keyframed, the host sends the setting again with the new place. Dynamic (motion 3:
+one gem in 2 of 8 traced arrivals, E607F and E6075, 2026-12-23; why is not read), the script no longer holds it: the
+host tells the guests so (motion 1) and sends its place as a rest, since theirs would stay keyframed where they fell
+and take no rest. Both messages are reliable and in order, and a guest applies a setting before it reads its bodies,
+so its own is free when the rest is played. One without a 3D then, or still keyframed, keeps the rest until it is free
+(GameTests "An item a script moved rests where the host has it, also when its new 3D is free"). Nothing carries such a
+gem: it stays 128 above the trap's marker because it sleeps, on both games. The reference's move mark cannot do that,
+as it lasts one frame and the 3D may not be there yet. Each game puts its keyframed item there (`PlaceHere`,
+`Simulation::PlaceKeyframed`, within its own cell), and the body follows its node (78378 below). A new setting or the
+item leaving the world (taken) ends it. Found in two-players-race-for-horse 20261220-113051: the host's sword and bow
+hung on the rack, the guest's lay 110 units below.
 
 A keyframe moves no part: `NiAVObject::SetMotionType` (77866) visits each collision object (77883) and only sets its
 body's motion (`NiAVObject__SetMotionType_BodyVisitor`, bhkWorldObject vfunc +0x170). A part that fell while dynamic
