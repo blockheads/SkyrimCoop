@@ -1,5 +1,7 @@
 #pragma once
 #include <Values/ActorMotion.h>
+#include <movement/MovementTypes.h>
+#include <optional>
 
 namespace Coop
 {
@@ -20,19 +22,15 @@ struct Correction
     float x{}, y{}, z{}, yaw{}, pitch{};
 };
 
-// A grounded controller can miss some of its first step out of a stop, including a turn.
 struct GroundStride
 {
     Location goal;
     bool still{};
-    uint64_t first{};
-    float length{};
-    Correction recovery{};
     bool shortStep{};
+    std::optional<LocalStep> advance; // how far the owner walked since the last stride
 };
 
-[[nodiscard]] GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const Location& aGoal,
-                                      uint64_t aTick);
+[[nodiscard]] GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const Location& aGoal);
 
 [[nodiscard]] Correction CorrectPath(const Location& aShown, const Location& aPath, uint64_t aTick);
 [[nodiscard]] Location FollowPath(Location aTarget, const Correction& aOffset, uint64_t aTick);

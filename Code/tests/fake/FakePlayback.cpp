@@ -88,7 +88,7 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
     earlyClimbs.clear();
     for (const auto& target : aTargets)
     {
-        const auto& [key, place, kind] = target;
+        const auto& [key, place, kind, advance] = target;
         if (!Live(key))
             continue;
         targets[key.body.actor] = place;
@@ -108,12 +108,18 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         {
             const auto& at = positions.at(key.body.actor);
             controller->second = CopyTranslation(place.x - at.x, place.y - at.y, place.z - at.z, place.yaw,
-                                                 kind == DriveKind::ShortStep);
+                                                 kind == DriveKind::ShortStep, advance);
             if (controller->second == LocalStep{})
                 continue;
         }
         const float shown = positions[key.body.actor].z;
-        positions[key.body.actor] = place;
+        const auto from = std::exchange(positions[key.body.actor], place);
+        if (advance)
+        {
+            const auto move = CopyTranslation(place.x - from.x, place.y - from.y, 0, 0, false, advance);
+            positions[key.body.actor].x = from.x + move.x;
+            positions[key.body.actor].y = from.y + move.y;
+        }
         positions[key.body.actor].collides = collided || !seated;
         if (seated && collided)
         {

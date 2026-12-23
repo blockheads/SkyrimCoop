@@ -28,39 +28,23 @@ MovementFrame PaceMovement(MovementFrame aLast, uint64_t aNow, float aSeconds)
     return {aNow, aLast.tick + whole, paced - static_cast<double>(whole)};
 }
 
-GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const Location& aGoal, uint64_t aTick)
+GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const Location& aGoal)
 {
     if (aSeen.cell != aGoal.cell || !aGoal.grounded || !aGoal.collides || aGoal.lying)
         return {aGoal};
+    const auto& last = aLast.goal;
+    const LocalStep advance{aGoal.x - last.x, aGoal.y - last.y};
+    const float length = std::hypot(advance.x, advance.y);
+    if (last.cell == aGoal.cell && length >= .5f && length <= kPlaceDistance)
+        return {.goal = aGoal, .advance = advance};
     const float x = aGoal.x - aSeen.x;
     const float y = aGoal.y - aSeen.y;
-    if (CopyTranslation(x, y, aGoal.z - aSeen.z, 0) == LocalStep{})
-    {
-        // A standing copy leaves nearby clutter asleep. A slow walk can cover less than that gap every frame.
-        const auto& last = aLast.goal;
-        if (last.cell == aGoal.cell && (aGoal.x - last.x) * x + (aGoal.y - last.y) * y > 0.f)
-            return {.goal = aGoal, .shortStep = true};
-        return {aGoal, true};
-    }
-    if (aLast.goal.cell != aGoal.cell)
+    if (CopyTranslation(x, y, aGoal.z - aSeen.z, 0) != LocalStep{})
         return {aGoal};
-    if (aLast.still)
-        return {aGoal, false, aTick, std::hypot(x, y)};
-
-    // A frame with no step can be followed by a short step: recover only the unfinished stride along the path.
-    auto recovery = aLast.recovery;
-    if (aLast.first && aTick > aLast.first)
-    {
-        const float dx = aLast.goal.x - aSeen.x;
-        const float dy = aLast.goal.y - aSeen.y;
-        const float missing = std::hypot(dx, dy);
-        if (missing >= .5f && missing <= aLast.length &&
-            dx * (aGoal.x - aLast.goal.x) + dy * (aGoal.y - aLast.goal.y) > 0.f)
-            recovery = {aLast.first, 100, -dx, -dy};
-    }
-    if (!recovery.duration || aTick < recovery.start || aTick - recovery.start >= recovery.duration)
-        return {aGoal};
-    return {FollowPath(aGoal, recovery, aTick), false, 0, 0, recovery};
+    // A standing copy leaves nearby clutter asleep. A slow walk can cover less than that gap every frame.
+    if (last.cell == aGoal.cell && advance.x * x + advance.y * y > 0.f)
+        return {.goal = aGoal, .shortStep = true};
+    return {aGoal, true};
 }
 
 Correction CorrectPath(const Location& aShown, const Location& aPath, uint64_t aTick)

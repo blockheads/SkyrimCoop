@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <cmath>
 #include <copy/rules/Representation.h>
 #include <core/rules/Playback.h>
 #include <movement/rules/Motion.h>
@@ -43,69 +44,75 @@ TEST_CASE("A small gap matters when the walking path is advancing past the copy"
           "[copy-clock][slow-walk][req:general/close-enough:R2]")
 {
     const Location origin{SubjectId{1}, 0, 0, 5};
-    const auto stopped = NextStride({}, origin, origin, 1000);
+    const auto stopped = NextStride({}, origin, origin);
     REQUIRE(stopped.still);
     auto step = origin;
     step.x = .15f;
     step.y = .20f;
-    const auto walking = NextStride(stopped, origin, step, 1020);
+    const auto walking = NextStride(stopped, origin, step);
     CHECK_FALSE(walking.still);
     CHECK(walking.goal == step);
     CHECK(CopyTranslation(step.x, step.y, 0, 0, walking.shortStep) == LocalStep{step.x, step.y, 0});
 
     auto shortOfGoal = step;
     shortOfGoal.y -= .04f;
-    CHECK(NextStride(walking, shortOfGoal, step, 1040).still);
+    CHECK(NextStride(walking, shortOfGoal, step).still);
     auto ahead = step;
     ahead.y += .04f;
-    CHECK(NextStride(stopped, ahead, step, 1020).still);
+    CHECK(NextStride(stopped, ahead, step).still);
     auto turn = origin;
     turn.yaw = 1.f;
     turn.z += .2f;
-    CHECK(NextStride(stopped, origin, turn, 1020).still);
+    CHECK(NextStride(stopped, origin, turn).still);
     auto other = stopped;
     other.goal.cell = SubjectId{2};
-    CHECK(NextStride(other, origin, step, 1020).still);
+    CHECK(NextStride(other, origin, step).still);
 }
 
-TEST_CASE("Only the missing part of the first ground step is recovered over the next strides",
+TEST_CASE("A copy keeps its owner's pace through a turn when its body is shown a physics step late",
           "[copy-clock][strafe][req:general/close-enough:R2]")
 {
-    const Location origin{SubjectId{1}, 0, 0, 5};
-    const auto stopped = NextStride({}, origin, origin, 1000);
-    Location first = origin;
-    first.x = 8.f;
-    const auto started = NextStride(stopped, origin, first, 1020);
-    REQUIRE(started.goal == first);
-    auto half = first;
-    half.x = 4.f;
-    half.z = 3.f;
-    auto next = first;
-    next.x = 16.f;
-    next.yaw = 1.f;
-    auto stride = NextStride(started, half, next, 1040);
-    CHECK(stride.goal.x == Approx(12.8f));
-    CHECK(stride.goal.z == next.z);
-    CHECK(stride.goal.yaw == next.yaw);
-    for (uint64_t tick = 1060; tick <= 1120; tick += 20)
+    const auto lead = GENERATE(0.f, .5f, 1.f); // the share of a step shown only in the next frame
+    CAPTURE(lead);
+    constexpr float pace = 6.f;
+    Location owner{SubjectId{1}, 0, 0, 5};
+    Location shown = owner;
+    auto stride = NextStride({}, shown, owner);
+    float pending{};
+    for (int frame = 0; frame < 90; ++frame)
     {
-        next.x += 8;
-        const auto shown = stride.goal;
-        stride = NextStride(stride, shown, next, tick);
-        CHECK(stride.goal.x - shown.x == Approx(8.8f));
+        const float step = frame / 30 % 2 ? -pace : pace;
+        owner.x += step;
+        stride = NextStride(stride, shown, owner);
+        const auto move = CopyTranslation(owner.x - shown.x, 0, 0, 0, stride.shortStep, stride.advance).x;
+        const float moved = move * (1 - lead) + pending;
+        pending = move * lead;
+        shown.x += moved;
+        if (frame % 30 >= 6)
+            CHECK(moved == Approx(step).epsilon(.35));
+        CHECK(std::abs(moved) < pace * 1.5f);
     }
-    CHECK(stride.goal == next);
+    CHECK(shown.x == Approx(owner.x).margin(pace));
+    for (int frame = 0; frame < 20; ++frame)
+    {
+        stride = NextStride(stride, shown, owner);
+        shown.x += CopyTranslation(owner.x - shown.x, 0, 0, 0, stride.shortStep, stride.advance).x;
+    }
+    CHECK(shown.x == Approx(owner.x).margin(.5));
+    CHECK(stride.still);
+}
 
-    next.x = 16.f;
-    CHECK(NextStride(started, first, next, 1040).goal == next);
-    CHECK(NextStride(started, half, next, 1200).goal == next);
-    CHECK(NextStride(started, half, origin, 1040).goal == origin);
-    auto pushed = half;
-    pushed.x = -30.f;
-    CHECK(NextStride(started, pushed, next, 1040).goal == next);
-    auto door = next;
-    door.cell = SubjectId{2};
-    CHECK(NextStride(started, half, door, 1040).goal == door);
+TEST_CASE("A copy's stride counts from the last goal only on the same walk", "[copy-clock][strafe][req:general/close-enough:R2]")
+{
+    const Location origin{SubjectId{1}, 0, 0, 5};
+    auto next = origin;
+    next.x = 8;
+    CHECK(NextStride({origin}, origin, next).advance == LocalStep{8, 0, 0});
+    next.x = 65;
+    CHECK_FALSE(NextStride({origin}, origin, next).advance);
+    next = {SubjectId{2}, 8, 0, 5};
+    CHECK_FALSE(NextStride({origin}, next, next).advance);
+    CHECK_FALSE(NextStride({origin}, origin, next).advance);
 }
 
 TEST_CASE("A fast display pays back fractional clock steps after jitter and stays current for an hour",

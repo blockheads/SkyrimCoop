@@ -46,7 +46,11 @@ struct LocalStep
     float x{}, y{}, z{};
     bool operator==(const LocalStep&) const = default;
 };
-[[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep = false);
+// A walking copy goes aAdvance with its owner and closes its gap over a few frames. Skyrim shows a body up to a physics
+// step behind its capsule, so a step across the whole gap asks for part of it twice and overshoots.
+[[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep = false,
+                                        const std::optional<LocalStep>& aAdvance = {});
+inline constexpr float kPlaceDistance = 64.f; // a copy this far off its goal is placed there
 
 // Skyrim fitting a standing actor's feet to the ground (43690): its height goes part of the way each frame.
 struct FootPlacement
@@ -95,6 +99,7 @@ struct DriveTarget
     ActorKey key;
     Location place;
     DriveKind kind{};
+    std::optional<LocalStep> advance{};
 };
 enum class TravelStep : uint8_t
 {

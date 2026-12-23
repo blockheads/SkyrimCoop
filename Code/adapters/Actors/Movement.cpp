@@ -374,7 +374,7 @@ void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
             if (auto* actor = ref.Get())
             {
                 entry.placed = true;
-                goal = StepGoal{target->place, {}, target->kind};
+                goal = StepGoal{target->place, {}, target->kind, target->advance};
                 if (Ridden(target->kind))
                     goal->ride = current && current->ride ? current->ride : std::make_shared<RideStep>();
                 if (actor->rotation.z != target->place.yaw || actor->rotation.x != target->place.pitch)
@@ -467,7 +467,8 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         const float dx = goal.x - at.x;
         const float dy = goal.y - at.y;
         const float dz = goal.z - at.z;
-        const auto local = CopyTranslation(dx, dy, dz, apActor->rotation.z, body.goal->kind == DriveKind::ShortStep);
+        const auto local = CopyTranslation(dx, dy, dz, apActor->rotation.z, body.goal->kind == DriveKind::ShortStep,
+                                           body.goal->advance);
         apActor->Move(aDelta, NiPoint3(glm::vec3(local.x, local.y, local.z)));
         return true;
     }

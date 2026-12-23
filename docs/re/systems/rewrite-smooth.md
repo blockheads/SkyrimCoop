@@ -68,8 +68,8 @@ delay. A 50 ms walker alone therefore adds no delay to 16 ms actors. The 60 ms b
 covers a normal 50 ms interval. A genuinely late packet from either tier can set the shared
 frame maximum for three seconds. The maximum delay target is 400 ms. A handover installs the
 new writer and last authoritative pose immediately. When the receiver has already displayed
-the inherited position for over 100 ms, its next late stride catches up using the same bounded
-correction as a missing opening stride. A disconnect still places the final accepted pose.
+the inherited position for over 100 ms, it closes the gap over the next strides,
+15% a frame. A disconnect still places the final accepted pose.
 
 For a central guest-in-Whiterun check, take two host `population` samples while the guest stands
 in the market. Divide the differences in `sent_motion.samples` and `sent_motion.bytes` by the

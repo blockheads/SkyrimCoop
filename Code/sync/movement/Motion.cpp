@@ -381,7 +381,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         {
             const bool ridden = track.state.driver != ActorLife{};
             if (!ridden && !slides && !seen->ragdolled)
-                track.stride = NextStride(prior, seen->place, target, m_clock.Tick());
+                track.stride = NextStride(prior, seen->place, target);
             else
                 track.stride = {target};
             auto kind = track.stride.shortStep ? DriveKind::ShortStep : DriveKind::Walk;
@@ -389,7 +389,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                 kind = StoppedRide(prior.goal, target) ? DriveKind::StoppedRide : DriveKind::Ride;
             else if (slides)
                 kind = DriveKind::Slide;
-            targets.push_back({seen->key, track.stride.goal, kind});
+            targets.push_back({seen->key, target, kind, track.stride.advance});
             break;
         }
         }
