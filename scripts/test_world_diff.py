@@ -183,7 +183,7 @@ class ClosedContainers(unittest.TestCase):
 
 
 class LooseClutter(unittest.TestCase):
-    """Where a placed physics object lies is each game's own (piece-f-plan.md, F2)."""
+    """Where a placed physics object lies may differ a little, not by more than POSITION_TOLERANCE."""
     LADLE = {"id": 0x32AFE, "base": 0x319E5, "type": 32, "cell": 0x32AE7, "flags": 0, "position": [2623.0, 1985.0, 7043.0],
              "rotation": [0.0, 0.0, 1.0],
              "collision": [{"node": "WoodenLadle01", "in_world": True, "motion": 2, "position": [2623.0, 1985.0, 7043.0],
@@ -194,6 +194,16 @@ class LooseClutter(unittest.TestCase):
         moved = {**self.LADLE, "position": [2628.0, 1985.0, 7043.0], "rotation": [0.0, 0.0, 1.3], "changes": 0x2,
                  "collision": [body]}
         self.assertEqual(reference_differences(self.LADLE, moved), {})
+
+    def test_a_gem_that_fell_from_its_holder_on_one_game_only_is_named(self):
+        def gem(z):  # free on both games
+            place = [-169.0, -1084.0, z]
+            return {"id": 0xE6075, "base": 0x2E4E3, "type": 52, "cell": 0x32AE7, "flags": 0, "changes": 0x2, "position": place,
+                    "position_3d": place, "rotation": [0.0, 0.0, 0.0], "collision": [
+                        {"node": "SoulGemPettyDummy01", "in_world": True, "motion": 2, "position": place, "rotation": [0.0, 0.0, 0.0, 1.0]}]}
+        self.assertEqual(FORM_TYPE_NAMES[gem(0)["type"]], "SLGM")
+        self.assertLessEqual({"position", "position_3d", "collision"}, set(reference_differences(gem(128.0), gem(0.0))))
+        self.assertEqual(reference_differences(gem(128.0), gem(124.0)), {})
 
     def test_a_ladle_whose_body_left_the_world_on_one_game_is_still_reported(self):
         body = {**self.LADLE["collision"][0], "in_world": False}
