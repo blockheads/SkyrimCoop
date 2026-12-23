@@ -337,6 +337,8 @@ Size: small. Needs: the duo (`copies_keep_place_on_arrival`), then GameTests.
   `follower-travels-with-anchor`, at the end comparison after the party's arrival in Riverwood. Also on dev's own build
   (dec1a0d2d, 1 of 1), so not this branch's combat or sit changes.
 
+## Ragdolls and death poses
+
 ### A script's reference added to a body is not on the guest's copy
 
 Papyrus `AddItem` of a reference into dead Arvel (2026-11-23, 1 of 1): the host's body held it, and the guest's Take
