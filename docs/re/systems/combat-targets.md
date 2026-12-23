@@ -40,6 +40,19 @@ invisible nor sneaking undetected.
 With it he goes on with the guest for the scenario's 12 s (5 of 5 runs). Delphine joins him 0.4 and 1.9 s after the host's
 death (two recorded runs) and still fought the guest 60 s later, after Orgnar's own fight was ended.
 
+### A fight with no blow struck can end with the host (2026-12-22)
+
+Read in the 1.7.104 executable (disassembly). `Actor::UpdateCombat` (38565) queues `StopCombat` when `ShouldStop` (33234)
+finds the controller's target gone and the NPC not mid-attack. `StopCombat` (38566) frees the controller and sets the
+actor's target (+0x104) to 0. The timeouts of a lost target (`fCombatDetectionLostRemoveTime`, 30 s) are longer than the
+scenario, so they do not end this fight.
+
+Measured in one failing `host-dies-guest-still-fought`: the host died about 0.2 s after `startcombat`, with no blow struck
+and both players lost. The host was on its way back 10.1 s after its death, so no living player was in a fight for that
+whole time: Orgnar's had ended at once. About 0.5 s after the death his copy was seated. Why the pick fell on nobody this
+once was not measured. A player who hit him is chosen while in plain sight, detected or not (`ChooseTarget`), so the
+scenario's players hit him first.
+
 ## A copy past the host's loaded cells
 
 Outdoors, a guest walking on past the host's loaded cells (about 10,700 units from a dead host's body): the copy leaves

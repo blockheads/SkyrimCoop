@@ -1,8 +1,8 @@
-"""Orgnar fights both players in his inn, and Delphine may join him. The host dies and he turns to the guest. The host
-stays down while the guest fights on and comes back once nobody fights."""
+"""Orgnar fights both players in his inn, and Delphine may join him. Both hit him, the host more. The host dies and he
+turns to the guest. The host stays down while the guest fights on and comes back once nobody fights."""
 from ...actions.party_aggro import (
-    expect_fights_both, expect_guest_fights_on, expect_host_returns, host_dies, innkeepers_stop_fighting,
-    orgnar_between_players,
+    both_strike_back, expect_fights_both, expect_guest_fights_on, expect_host_returns, host_dies,
+    innkeepers_stop_fighting, orgnar_between_players,
 )
 
 
@@ -17,6 +17,7 @@ TESTS = ("test_magic_evidence",)
 def run(ctx):
     with orgnar_between_players(ctx) as orgnar:
         expect_fights_both(orgnar)
+        both_strike_back(orgnar)
         host_dies(ctx)
         expect_guest_fights_on(orgnar)
         innkeepers_stop_fighting(ctx)
