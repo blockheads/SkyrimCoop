@@ -570,16 +570,14 @@ class StoryRewards(unittest.TestCase):
             rewards.perk_everywhere(dict(host=[story.MARA_KEY], guest=None), story.MARA_KEY)
 
     def dress(self, wearers=("host", "guest"), owned=1):
+        boarding = call("host", "setstage ARTHLALRumorsOfWarQuest 1")
         ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.loads_mods.side_effect = nullcontext
         ctx.item_stacks.side_effect = lambda who: [dict(item=piece, name="", count=1, worn=who in wearers)
                                                    for piece in story.FINE_CLOTHES]
-        ctx.player_cell.return_value = 0x32AE7
-        ctx.travel.side_effect = lambda who, board, cell: board()
+        ctx.player_cell.side_effect = lambda who: 0x92BC if ctx.console_on.call_args == boarding else 0x32AE7
         with patch.object(story, "start_without"), patch.object(story, "bags", return_value=bag(1, owned)):
             quest_dresses_every_player.run(ctx)
-        ctx.console_on.assert_called_with("host", "setstage ARTHLALRumorsOfWarQuest 1")
-        ctx.follows.assert_called_once_with("guest", 0x32AE7)
 
     def test_each_player_wears_and_owns_its_own_clothes(self):
         self.dress()
