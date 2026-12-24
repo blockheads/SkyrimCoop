@@ -39,6 +39,9 @@ class PlacedPickup(unittest.TestCase):
         self.ctx.hold_duo_for = Mock()
         self.ctx.duo_finish = Mock()
         self.ctx.check_for_crash = Mock()
+        pace = patch("coop_harness.runtime.PACE")  # these games' replies are scripted one by one
+        pace.start()
+        self.addCleanup(pace.stop)
 
     @staticmethod
     def status(player_id=0, request=""):

@@ -98,6 +98,9 @@ additional flags. Use module names in `TESTS` and numbered requirements or engin
 - Stage only the preconditions. Drive the behavior under test with one real input.
   Use `evidence.until` to repeat a read up to a deadline and `evidence.check` to judge a
   single observation. Avoid sleeps, action retries and second reads for diagnostics.
+- A wait's seconds are seconds of play (`pace.py`): below 60 frames a second it lasts longer, up to three
+  times. What a player sees (a jump, how far a copy lags) keeps its limit at any frame rate. To play at a
+  low one, launch with `DXVK_FRAME_RATE=24`.
 - Read each bag on its owner's game. Read the guest's record on the host. A player copy
   shows worn pieces and hands. An NPC copy can hold inventory. A menu shows visibility
   and a container shows quantity.

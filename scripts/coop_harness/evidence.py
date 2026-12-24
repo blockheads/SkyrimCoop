@@ -1,9 +1,9 @@
 """Compare a reading once and keep the same evidence that decided the check."""
 from contextlib import contextmanager
-from time import monotonic
 
 from .checks import Missing
 from .errors import GameCrash, Inconclusive, TestFailure
+from .pace import played
 from .utilities import log
 
 
@@ -60,8 +60,8 @@ def check(ctx, description, row, problems, *, setup=False):
 
 
 def until(ctx, description, read, problems, seconds, *, setup=False):
-    """Only repeat the read. Keep the last complete comparison even if the next read is lost."""
-    deadline = monotonic() + seconds
+    """Only repeat the read, for that many seconds of play (pace.py). Keep the last complete comparison even if the next read is lost."""
+    deadline = played() + seconds
     last = None
     differences = []
     gap = None
@@ -73,7 +73,7 @@ def until(ctx, description, read, problems, seconds, *, setup=False):
         row = None
         try:
             row = read()
-            late = monotonic() > deadline
+            late = played() > deadline
             found = compare(row, problems)
         except (Missing, Inconclusive) as error:
             gap = dict(reason=str(error), row=row)
