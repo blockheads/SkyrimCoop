@@ -291,8 +291,6 @@ class Runner:
         rest of a live place (walking animals, what each game created) is listed in `notes`, not failed.
         host_moving (the tag `host-moving-bodies`): so is a body still awake on the host at the deadline.
         What differed at a start passes, but for a loose item: one lying elsewhere in a game is a bug of its own."""
-        if apart := sorted({*loose_items_apart(known_world), *vars(ctx).get("SCENE_APART", ())}):
-            raise ctx.failure(f"{len(apart)} loose items already lay apart at the start: " + " | ".join(apart[:20]))
         until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
@@ -310,6 +308,9 @@ class Runner:
         # The comparison's own last reading. The items of the start and of every scene (ReproActions.scene).
         if (items := vars(ctx).get("LOOSE_ITEMS")) and (lost := lost_items(items, *ctx.WORLDS_READ)):
             raise ctx.failure(f"{len(lost)} loose items gone from both games: " + " | ".join(lost[:20]))
+        # Last: what this scenario itself left apart is told first.
+        if apart := sorted(vars(ctx).get("SCENE_APART", ())):
+            raise ctx.failure(f"{len(apart)} loose items already lay apart at the start: " + " | ".join(apart[:20]))
 
     def keep_failure(ctx, name, error, *, directory=None):
         """Persist original evidence before the runner restores the fixture."""
@@ -337,7 +338,8 @@ class Runner:
         """Batch setup and restoration. The actor and world comparisons run before restoring anything."""
         flow = ctx.registry.launches[name]
         known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()
-        ctx.SCENE_KNOWN_WORLD, ctx.SCENE_APART = set(), set()
+        # The pair's first scenario answers for the items that lay apart as the pair started.
+        ctx.SCENE_KNOWN_WORLD, ctx.SCENE_APART = set(), loose_items_apart(known_world) if first else set()
         replay_marks = None
         watch = None
 

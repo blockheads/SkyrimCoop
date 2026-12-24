@@ -184,6 +184,16 @@ def horse_moved(first, rows, *, horizontal=False):
                >= STOP_DISTANCE for who in SCREENS)
 
 
+def horses_along(rows, bearing):
+    """The horse's own heading on each game, within 3 degrees."""
+    problems = []
+    for who, row in rows.items():
+        yaw = math.degrees(field(row["horse"], "yaw", float, int))
+        if abs((yaw - bearing + 180) % 360 - 180) > 3:
+            problems.append(f"[{who}] horse faces {yaw % 360:.0f}, expected {bearing:.0f}")
+    return problems
+
+
 def beside(row, number, gap):
     """Near the horse. A guest that arrived inside it pushes it on its way out (docs/bugs.md), and the crosshair's own
     check says whether it stands close enough to ride."""

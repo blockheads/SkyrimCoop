@@ -12,7 +12,7 @@ from ..checks import Missing, bodies, collisions
 from ..checks.inventory import equals
 from ..common import ROOT
 from ..duo_lock import home_of
-from ..comparisons import first_body
+from ..comparisons import REST_APART, first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check, observing, sample, until
 from .physics import dropping, record_bodies
@@ -32,8 +32,6 @@ def baseline_paths():
 # The lane every trial runs on, in QASmoke (the hall's floor from the coc spot, clear for 600 units): the same line in
 # a game alone and in the duo, whoever walks it.
 LANE = {"from": [-363.0, 2035.0, 6976.0], "along": [1.0, 0.0]}
-# Two games' rests of one object agree within this (the send rule's limit is 2 units).
-REST_APART = 2.0
 
 CHEESE_WHEEL, CABBAGE, BUCKET, APPLE, BREAD, POTATO, TOMATO, SWEET_ROLL = "64B33", "64B3F", "747FB", "64B2F", "65C97", "64B41", "64B42", "64B3D"
 NORD_MEAD, ALTO_WINE, CAST_IRON_POT, KETTLE = "34C5D", "3133B", "318FA", "318FB"

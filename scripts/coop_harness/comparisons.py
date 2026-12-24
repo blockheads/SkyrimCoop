@@ -123,7 +123,7 @@ def pose_difference(a, b, a_again=(), b_again=(), turn=None, tolerance=NODE_TOLE
             moved.append(f"{name} {'host only' if name in a else 'client only'}")
         elif not near(a[name]["position"], b[name]["position"], tolerance):
             moved.append(f"{name} at {show_value('position', a[name]['position'])} vs {show_value('position', b[name]['position'])}")
-        elif (not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE) if turn is None
+        elif (not near(a[name]["rotate"], b[name]["rotate"], BODY_TURN_TOLERANCE) if turn is None
               else matrix_turn(a[name]["rotate"], b[name]["rotate"]) > turn):
             moved.append(f"{name} turned {show_value('rotation', a[name]['rotate'])} vs {show_value('rotation', b[name]['rotate'])}"
                          f" ({math.degrees(matrix_turn(a[name]['rotate'], b[name]['rotate'])):.1f}°)")
@@ -293,8 +293,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
                 differences[field] = " vs ".join("not empty" if full else "empty" for full in shown)
             continue
         if field == "changes":
-            read = all(ref.get(k) is not None for ref in (host, guest) for k in ("position", "rotation"))
-            in_place = placeless or (read and not {"position", "rotation"} & differences.keys())
+            in_place = placeless or not {"position", "rotation"} & differences.keys()
             a, b = synced_changes(host, guest, closed, in_place)
         if field in WORLD_TOLERANCES and a is not None and b is not None:
             tolerance = WORLD_TOLERANCES[field]

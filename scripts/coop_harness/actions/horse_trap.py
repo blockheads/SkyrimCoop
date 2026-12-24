@@ -1,7 +1,7 @@
 """A bear trap on the path of the guest's horse. The host's game owns the horse and takes the hit, and the guest's copy shows it."""
 import math
 
-from .mounts import look_along, position, way_blocked
+from .mounts import forward, way_blocked
 from .physics import event_cursors
 from .traps import horse_health
 from ..checks import rides, traps
@@ -50,11 +50,7 @@ class BearTrap:
         self.since = event_cursors(ctx)
 
     def guest_rides_over(self):
-        """Forward, held until the rider is past the trap. It steers all the way: the horse follows the camera."""
-        look_along(self.ctx, "client", self.bearing)
-        self.ctx.act("client", {"name": "rides over the bear trap", "ready": ["takes_input"], "buttons": ["forward"],
-                                "turn": {"yaw": self.bearing, "rate": 90}, "seconds": 10,
-                                "until": [{"far_xy": [0x14, position(self.ctx, "client", riding=True), AHEAD + PAST]}]})
+        forward(self.ctx, "client", self.bearing, AHEAD + PAST, 10)
 
     def expect_horse_hit_once(self):
         self.hurt = until(self.ctx, "[host] the trap hurts the horse once", self.hits, traps.horse_hurt, 5)

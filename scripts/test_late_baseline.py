@@ -364,7 +364,7 @@ class LateBaseline(unittest.TestCase):
              patch.object(self.session, 'presses_box_button'), \
              patch.object(self.session, 'check_for_crash'), \
              patch('coop_harness.runtime.time.sleep'), \
-             patch('coop_harness.runtime.time.monotonic', side_effect=itertools.count(0.0, 1.0)), \
+             patch('coop_harness.runtime.played', side_effect=itertools.count(0.0, 1.0)), \
              patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
             with self.assertRaises(TestFailure):
                 self.session.dismiss_pack_popups()

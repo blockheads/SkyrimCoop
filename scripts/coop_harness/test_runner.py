@@ -196,9 +196,22 @@ class ScenarioRunner(unittest.TestCase):
                 ends(item(2, **gone))
 
     def test_a_loose_item_apart_in_the_baseline_fails_a_played_scenario(self):
+        apart = {("E607D (SLGM 2E4E3)", "position")}
+        session = self.runner_fixture()
+        session.comparison_checks = Mock()
+        for first, answers in ((True, {"E607D (SLGM 2E4E3)"}), (False, set())):  # the pair's first scenario alone
+            session.run_flow("first", apart, first=first)
+            self.assertEqual(session.SCENE_APART, answers)
+
+    def test_a_scenes_loose_item_apart_is_told_after_the_scenarios_own_differences(self):
         from coop_harness.runner import Runner
-        with self.assertRaisesRegex(Failed, "at the start: E607D"):
-            Runner.comparison_checks(Mock(failure=Failed), {("E607D (SLGM 2E4E3)", "position")}, [])
+        ctx = Mock(failure=Failed, SCENE_APART={"E607D (SLGM 2E4E3)"}, SCENE_KNOWN_WORLD=set(), LOOSE_ITEMS={})
+        ctx.world_sync_problems.return_value = []
+        ctx.check_desync.side_effect = [["the guest's copy"], []]
+        ctx.check_dialogue_trace.return_value = ctx.check_world.return_value = []
+        for told in ("desync afterwards", "at the start: E607D"):
+            with self.assertRaisesRegex(Failed, told):
+                Runner.comparison_checks(ctx, frozenset(), [])
 
     def test_a_scenario_does_not_answer_for_an_earlier_ones_scenes(self):
         session = self.runner_fixture()

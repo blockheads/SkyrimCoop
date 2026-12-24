@@ -81,6 +81,7 @@ OLD_DLL_NAME = "SkyrimTogetherClient.dll"
 CGROUP_ROOT = Path("/sys/fs/cgroup/skyrimcoop-pack")
 
 from .duo_lock import home_of
+from .pace import PACE, played
 from .pair_reuse import footprint, game_readings
 from .game import main_menu_ready, player_loaded, playing_as
 from .utilities import (
@@ -974,20 +975,21 @@ class Runtime:
             ctx.enable_bundled_start(plugins, _game=_game)
 
     def wait_for(ctx, description, predicate, timeout, launcher=None, *, explain=None, _game=None):
-        """Polls predicate until truthy. explain(): what was seen, added to a timeout's message only (a crash stays
+        """Polls predicate until truthy, for `timeout` seconds of play (pace.py). explain(): what was seen, added to a timeout's message only (a crash stays
         as it is)."""
         _game = ctx.game(_game)
         log(description + "...")
         ctx.CURRENT_STEP.update(description=description, time=time.time())
         ctx.observe("checkpoint", phase=ctx.phase, description=description)
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+        deadline = played() + timeout
+        while played() < deadline:
             result = predicate()
             if result:
                 return result
             if launcher is not None and launcher.poll() is not None and not ctx.prefix_processes(_game=_game):
                 raise ctx.failure(f"Skyrim exited while waiting: {description}")
             ctx.check_for_crash()
+            PACE.watch(ctx.games)
             time.sleep(0.05)
         raise ctx.failure(f"Timed out after {timeout:.0f}s: {description}" + (f" ({explain()})" if explain else ""))
 

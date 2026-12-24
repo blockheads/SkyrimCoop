@@ -57,17 +57,17 @@ class Evidence(unittest.TestCase):
             self.assertEqual(self.read.call_count, 2)
 
     def test_late_match_cannot_replace_in_time_measurement(self):
-        with patch("coop_harness.evidence.monotonic", side_effect=[1, 2, 4.01]), self.assertRaisesRegex(Inconclusive, "deadline"):
+        with patch("coop_harness.evidence.played", side_effect=[1, 2, 4.01]), self.assertRaisesRegex(Inconclusive, "deadline"):
             self.poll(self.wrong, self.right)
         self.assertEqual(self.evidence()["row"], self.wrong)
         self.assertEqual(self.evidence()["gap"]["row"], self.right)
 
     def test_complete_mismatches_on_both_sides_of_the_deadline_still_fail(self):
-        with patch("coop_harness.evidence.monotonic", side_effect=[1, 2, 4.01]), self.assertRaisesRegex(Failed, "host has 2") as raised:
+        with patch("coop_harness.evidence.played", side_effect=[1, 2, 4.01]), self.assertRaisesRegex(Failed, "host has 2") as raised:
             self.poll(self.wrong, self.wrong)
         self.assertEqual(raised.exception.verdict, "FAIL")
         self.assertEqual(self.evidence()["gap"]["differences"], self.evidence()["differences"])
-        with patch("coop_harness.evidence.monotonic", side_effect=[1, 4.01]), self.assertRaises(Inconclusive):
+        with patch("coop_harness.evidence.played", side_effect=[1, 4.01]), self.assertRaises(Inconclusive):
             self.poll(self.wrong)
 
     def test_failure_to_record_does_not_replace_the_failed_check(self):

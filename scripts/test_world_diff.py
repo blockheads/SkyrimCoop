@@ -12,7 +12,7 @@ from coop_harness.checks import Missing
 from coop_harness.comparisons import actor_world
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
-from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, loose_items, lost_items, reference_differences, refused_replays, world_differences, world_rows
+from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, loose_items, lost_items, pose_difference, reference_differences, refused_replays, world_differences, world_rows
 
 
 EXPL_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "EXPL")
@@ -48,6 +48,14 @@ class NodeComparison(unittest.TestCase):
                     "pose": {"PressurePlate01": {"position": [-1121.0, -2566.0, z], "rotate": [1.0] + [0.0] * 8}}}
         self.assertIn("pose", reference_differences(plate(265.8), plate(263.0)))
         self.assertEqual(reference_differences(plate(265.8), plate(265.0)), {})
+
+    def test_a_drawn_part_may_turn_as_far_as_the_body_it_moves(self):
+        """A door loaded open rests 0.0114 rad short of one that swung open, in vanilla too (form-state.md)."""
+        def leaf(turn):
+            c, s = math.cos(turn), math.sin(turn)
+            return {"object07": dict(position=[0.0, 0.0, 0.0], rotate=[c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0])}
+        self.assertEqual(pose_difference(leaf(0.0), leaf(0.0114)), "")
+        self.assertIn("object07 turned", pose_difference(leaf(0.0), leaf(0.03)))
 
 
 class ContainerComparison(unittest.TestCase):

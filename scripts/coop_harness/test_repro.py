@@ -584,6 +584,7 @@ class Scenes(unittest.TestCase):
         from coop_harness.runtime import Runtime
         ctx = Mock()
         ctx.failure = Failed
+        ctx.games = ()
         ctx.wait_for = lambda *args, **kw: Runtime.wait_for(ctx, *args, **kw)
         ctx.expect_actor = lambda *args: ReproActions.expect_actor(ctx, *args)  # the real check, through ctx
         ctx.handles.return_value = {}

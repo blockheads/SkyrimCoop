@@ -8,6 +8,7 @@ from .actors import wait_copy
 from .inventory import bags
 from .party_items import (CLAW_QUEST, GOLDEN_CLAW, expect_once, golden_claw, leave_behind,
                           own_gold_kept, stacks, start_without)
+from .travel import arrival, starting_cell
 from ..checks import PLAYERS, inventory as holders, items, quests, rewards
 from ..checks.story import expected, integer
 from ..errors import Inconclusive, cleanup
@@ -298,8 +299,12 @@ class ShipStart:
         self.ctx = ctx
 
     def host_boards_the_ship(self):
-        """The stage dresses the player with Player.EquipItem, which adds the clothes it lacks."""
+        """The stage dresses the player with Player.EquipItem, which adds the clothes it lacks, and sails to Solitude.
+        A game answers nothing while it loads. The character menu opens on arrival, so the controls stay taken."""
+        before = {who: starting_cell(self.ctx, who) for who in PLAYERS}
         self.ctx.console_on("host", "setstage ARTHLALRumorsOfWarQuest 1")
+        for who, cell in before.items():
+            arrival(self.ctx, who, cell, "the ship has docked at Solitude")
 
     def expect_everyone_dressed(self):
         until(self.ctx, "both players wear the fine clothes",
