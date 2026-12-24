@@ -615,19 +615,20 @@ class Bodies(unittest.TestCase):
         # 12 is the dead body's copy, which the guest retires (pair-2 09:24: FF000DBD stayed dead, FF000DBE rose).
         world["12"] = dict(body, state=dict(dead=True), mod=dict(runtime=dict(life_state=2)))
         ctx.game.return_value.read_status.return_value = dict(world=world)
-        # The stage's own clutter stays. Each game's pile has its own id.
-        clutter, piles = {5: dict(type=24)}, {"": 61, "client": 62}
+        # The stage's own clutter stays. The first pile goes with the draugr and another comes.
+        clutter, piles = {5: dict(base=9, has_3d=True)}, {"": 61, "client": 62}
 
         def refs(game):
-            killed = ctx.console_on.call_args_list.count(call("host", "B.kill")) % 2 == 0
-            return {**clutter, piles[game]: dict(type=24)} if killed and ctx.reanimate.called else clutter
+            removed = ctx.remove_host_npc.called
+            first = {51: dict(base=dead.ASH_PILE, has_3d=not removed)}
+            return {**clutter, **first, **({piles[game]: dict(base=dead.ASH_PILE, has_3d=True)} if removed else {})}
         ctx.world_state.side_effect = refs
         with patch.object(dead, "player_copy", return_value=91):
             reanimated_npc_stands_on_copies.run(ctx)
         for game, pile in piles.items():
             self.assertIn(call(game, f"{pile:08X}.disable"), ctx.console_on.call_args_list)
             self.assertIn(call(game, f"{pile:08X}.markfordelete"), ctx.console_on.call_args_list)
-        self.assertFalse([c for c in ctx.console_on.call_args_list if c.args[1].startswith("00000005")])
+        self.assertEqual(sum("markfordelete" in c.args[1] for c in ctx.console_on.call_args_list), 2)
         ctx.reanimate.assert_called_once_with(11)
         self.assertEqual(ctx.copy_of.call_args_list, [call("client", 2)])  # after the rejoin; the raise reads by session
         self.assertEqual(ctx.console_on.call_args_list.count(call("host", "B.kill")), 2)

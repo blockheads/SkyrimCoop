@@ -35,6 +35,7 @@ every other section needs the duo.
 
 **Ragdolls and death poses**
 
+- [An ash pile's copy keeps an unseen body](#an-ash-piles-copy-keeps-an-unseen-body): small
 - [A ragdolled copy holds its pose between updates](#a-ragdolled-copy-holds-its-pose-between-updates): small
 - [A script's reference added to a body is not on the guest's copy](#a-scripts-reference-added-to-a-body-is-not-on-the-guests-copy): small
 - [Revive leaves the body wrong](#revive-leaves-the-body-wrong): medium
@@ -384,6 +385,16 @@ All found nothing. Not traced: whether the guest's copy lacked the item, or the 
 Agent task: read the guest's copy's items after the call, then what raises an NPC's items part for it.
 
 Size: small. Needs: duo, then GameTests.
+
+### An ash pile's copy keeps an unseen body
+
+Agent task: when an NPC turns to ash, have its body go on every game as it goes on the owner's.
+
+- **A raised NPC that turned to ash still has its body on the guest** (2026-12-23). `reanimated-npc-stands-on-copies`
+  left alone for 12 s after the last kill (20261223-190101): the host's draugr has lost its 3D (critical stage 4,
+  `docs/re/systems/death-disintegrate.md`), the guest's copy still has its own at alpha 0, in the pile. Nobody sees it.
+  Not checked: whether it can be pressed or bumped into. Start: which of the ash script's steps runs on a copy
+  (`SetAlpha` and `AttachAshPile` do, `SetCriticalStage` does not seem to), and whether the owner's stage is sent.
 
 ### A ragdolled copy holds its pose between updates
 
