@@ -1,6 +1,7 @@
 """A named guest lies dead beside the host, who tries to loot it."""
 from contextlib import contextmanager
 
+from .combat import finished_dying
 from .corpses import BELETHOR, slain
 from .dialogue import input_state
 from .inventory import chest_list, count_now, guest_record
@@ -60,6 +61,7 @@ class Guest:
         with slain(ctx, BELETHOR, restrained=True) as corpse:
             corpse.kill()
             corpse.expect_dead_on_both()
+            finished_dying(ctx, corpse.npc)
             press_activate(ctx, corpse.npc, "the dead NPC")
             with opened(ctx, "", CONTAINER, seconds=5):
                 chest_list(ctx, "")  # an opening menu drops the closing Tab

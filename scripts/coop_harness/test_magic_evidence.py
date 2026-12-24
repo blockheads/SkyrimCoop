@@ -544,7 +544,7 @@ class Bodies(unittest.TestCase):
     def test_clothes_go_to_the_guest_alone_and_the_menu_is_closed_after(self):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
-        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True), mod=dict(runtime=dict(life_state=2)))
         ctx.actors_on.return_value = {"12": dict(dead=True)}
         ctx.menus.return_value = {"ContainerMenu"}
         ctx.game.return_value.read_status.return_value = dict(menus=[])
@@ -553,12 +553,14 @@ class Bodies(unittest.TestCase):
         after = dict(corpse=0, copy=0, guest=1, record=1, host=0)
         listed = dict(menus=["ContainerMenu"], entries=["Clothes"])
         with patch.object(dead.Loot, "clothes", side_effect=[before, after]), \
-                patch.object(dead, "open_menus", return_value=listed["menus"]):
+                patch.object(dead, "open_menus", return_value=listed["menus"]), \
+                patch("coop_harness.actions.combat.body_asleep"):
             ctx.menu_entries.return_value = listed["entries"]
             guest_loot_menu_follows_corpse.run(ctx)
         ctx.loot.assert_called_once_with("client", 12, "Clothes")
         ctx.tap_key.assert_called_once_with("client", TAB_KEY)
         with patch.object(dead.Loot, "clothes", side_effect=[before, dict(after, host=1, copy=1)]), \
+                patch("coop_harness.actions.combat.body_asleep"), \
                 self.assertRaisesRegex(Failure, "copy 1, expected 0.*host 1, expected 0"):
             guest_loot_menu_follows_corpse.run(ctx)
 
