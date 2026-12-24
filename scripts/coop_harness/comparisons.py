@@ -123,7 +123,7 @@ def pose_difference(a, b, a_again=(), b_again=(), turn=None, tolerance=NODE_TOLE
             moved.append(f"{name} {'host only' if name in a else 'client only'}")
         elif not near(a[name]["position"], b[name]["position"], tolerance):
             moved.append(f"{name} at {show_value('position', a[name]['position'])} vs {show_value('position', b[name]['position'])}")
-        elif (not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE) if turn is None
+        elif (not near(a[name]["rotate"], b[name]["rotate"], BODY_TURN_TOLERANCE) if turn is None
               else matrix_turn(a[name]["rotate"], b[name]["rotate"]) > turn):
             moved.append(f"{name} turned {show_value('rotation', a[name]['rotate'])} vs {show_value('rotation', b[name]['rotate'])}"
                          f" ({math.degrees(matrix_turn(a[name]['rotate'], b[name]['rotate'])):.1f}°)")
