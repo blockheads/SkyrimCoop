@@ -293,8 +293,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
                 differences[field] = " vs ".join("not empty" if full else "empty" for full in shown)
             continue
         if field == "changes":
-            read = all(ref.get(k) is not None for ref in (host, guest) for k in ("position", "rotation"))
-            in_place = placeless or (read and not {"position", "rotation"} & differences.keys())
+            in_place = placeless or not {"position", "rotation"} & differences.keys()
             a, b = synced_changes(host, guest, closed, in_place)
         if field in WORLD_TOLERANCES and a is not None and b is not None:
             tolerance = WORLD_TOLERANCES[field]
