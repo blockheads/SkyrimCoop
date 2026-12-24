@@ -68,7 +68,6 @@ struct FakeBodies final : BodyPort
     std::map<SubjectId, BodySetting> applied;
     std::set<BodyId> unloaded, keyframed, stranded;
     bool groundLoaded{};
-    bool indoors{}; // An interior has no grid to look its ground up in.
     std::map<BodyId, RigidPose> nodes;
     // A contact holds one loose body this far (radians) off a pose it was placed or steered to while awake (MQ206's
     // bloody skull: 1 degree, and steering never removed it).
@@ -177,7 +176,7 @@ struct FakeBodies final : BodyPort
             auto lies = here, stood = here;
             lies.position[0] = At(id).sample.parts.front().position.x;
             stood.rotation = {};
-            result.stranded.emplace(id.subject, StrandedItem{2, lies, stood, indoors ? std::nullopt : std::optional{groundLoaded}, true});
+            result.stranded.emplace(id.subject, StrandedItem{2, lies, stood, groundLoaded});
         }
         for (auto& [id, read] : scene.reads)
         {

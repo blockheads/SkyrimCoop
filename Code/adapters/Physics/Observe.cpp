@@ -285,7 +285,7 @@ void Simulation::ReadStranded(BodyScene& aScene)
             return false;
         const auto* cell = object->GetParentCellEx();
         auto* world = cell->worldspace;
-        const auto* ground = world && item.grid ? world->FindCellAt(item.grid->x, item.grid->y) : nullptr;
+        const auto* ground = !world ? cell : item.grid ? world->FindCellAt(item.grid->x, item.grid->y) : nullptr;
         const auto& at = object->position;
         const auto& turn = object->rotation;
         const auto& hangs = object->GetNiNode()->world.translate;
@@ -293,9 +293,7 @@ void Simulation::ReadStranded(BodyScene& aScene)
         aScene.stranded.emplace(*id, StrandedItem{item.motion,
                                                   {cell->formID, {hangs.x, hangs.y, hangs.z}, {turn.x, turn.y, turn.z}},
                                                   {cell->formID, {at.x, at.y, at.z}, {angle.x, angle.y, angle.z}},
-                                                  world ? std::optional{ground && ground->IsFullyLoaded()}
-                                                        : std::nullopt,
-                                                  cell->IsFullyLoaded()});
+                                                  ground && ground->IsFullyLoaded()});
         return true;
     });
     if (done.empty())

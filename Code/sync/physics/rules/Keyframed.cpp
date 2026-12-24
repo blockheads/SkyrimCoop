@@ -67,6 +67,6 @@ StrandedStep NextStep(const StrandedItem& aItem, bool aHostHolds)
         return StrandedStep::Stay;
     if (!SamePlace(aItem.lies, aItem.stood))
         return StrandedStep::Return;
-    return aItem.gridLoaded.value_or(aItem.cellLoaded) ? StrandedStep::Free : StrandedStep::Stay;
+    return aItem.groundLoaded ? StrandedStep::Free : StrandedStep::Stay;
 }
 } // namespace Coop

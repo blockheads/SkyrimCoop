@@ -102,11 +102,6 @@ TEST_CASE("A stranded item returns to where it stood and is freed there once its
     CHECK(NextStep({2, fallen, stood, true}, false) == StrandedStep::Return);
     CHECK(NextStep({2, stood, stood, false}, false) == StrandedStep::Stay);
     CHECK(NextStep({2, stood, stood, true}, false) == StrandedStep::Free);
-    // Outdoors its own cell says nothing of the one below. Indoors there is no other.
-    CHECK(NextStep({2, stood, stood, false, true}, false) == StrandedStep::Stay);
-    CHECK(NextStep({2, stood, stood, {}, true}, false) == StrandedStep::Free);
-    CHECK(NextStep({2, stood, stood, {}, false}, false) == StrandedStep::Stay);
-    CHECK(NextStep({2, fallen, stood, {}, true}, false) == StrandedStep::Return);
     // The host's setting says where it is and when it is free.
     CHECK(NextStep({2, fallen, stood, true}, true) == StrandedStep::Stay);
     CHECK(NextStep({2, stood, stood, true}, true) == StrandedStep::Stay);

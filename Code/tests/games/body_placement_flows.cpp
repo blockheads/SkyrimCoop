@@ -656,7 +656,7 @@ TEST_CASE_METHOD(BodyGames, "An item stranded in an interior is free again where
 {
     const bool atHome = GENERATE(true, false), atAway = GENERATE(true, false);
     for (auto* game : {&home, &away})
-        game->native.indoors = true;
+        game->native.groundLoaded = true; // its own cell
     if (atHome)
         home.native.Strand(saucer, 1);
     if (atAway)
