@@ -488,7 +488,7 @@ class PhysicsActions:
                         not_compared = sorted(ref for ref in held if seen[ref][-1][0] and ref not in far)
                     turned = sorted(ref for ref in held if all(seen[ref][-1]) and ref in in_place and ref not in not_compared)
                     moving = {ref: fields for ref, fields in held.items() if ref not in (*not_compared, *turned)}
-                    for ref, fields in bodies.still_moving(moving, seen, WORLD_SETTLE).items():
+                    for ref, fields in bodies.still_moving(moving, seen, WORLD_SETTLE, 1 + len(readings)).items():
                         persistent[ref].update(fields)
                     persistent = dict(persistent)
                     return persistent

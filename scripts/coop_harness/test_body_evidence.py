@@ -673,6 +673,15 @@ class SharedWorld(unittest.TestCase):
                          r"^still moving after 15 s \(awake on the host only, asleep on the guest, all the wait\): apart$")
         self.assertEqual(result["bucket"]["pose"], "still moving after 15 s (awake in both games): tipped")
 
+    def test_all_the_wait_is_said_only_of_a_body_apart_since_the_first_reading(self):
+        ctx = offline(1)
+        apart, awake = dict(collision="apart"), {"pot": (False, True), "cup": (False, True)}
+        self.readings(ctx, [({"pot": apart}, awake), ({"pot": apart}, awake), ({"pot": apart, "cup": apart}, awake)])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+            result = actions.PhysicsActions.check_world(ctx)
+        self.assertIn("(awake on the guest only, asleep on the host, all the wait)", result["pot"]["collision"])
+        self.assertEqual(result["cup"]["collision"], "still moving after 15 s (awake on the guest): apart")
+
     def test_a_scene_skyrim_keeps_moving_notes_what_is_still_awake_on_the_host(self):
         fall = {"corpse": dict(collision="turned", flags="1 vs 2"), "pot": dict(collision="apart"),
                 "bucket": dict(pose="tipped"), "cup": dict(collision="moved")}

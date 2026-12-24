@@ -232,14 +232,14 @@ def comparison_notes(not_compared, turned, loose):
     return notes
 
 
-def still_moving(held, seen, seconds):
-    """A held difference at the deadline, with the game its reference was awake in: on one game only for the whole
-    wait, or as last read."""
+def still_moving(held, seen, seconds, readings):
+    """A held difference at the deadline, with the game its reference was awake in: on one game only in all of the
+    wait's readings, or as last read."""
     games = {(True, False): "on the host", (False, True): "on the guest", (True, True): "in both games"}
     result = {}
     for ref, fields in held.items():
         states = seen.get(ref) or []
-        if states and all(state == states[0] for state in states) and states[0] in ((True, False), (False, True)):
+        if len(states) == readings and len(set(states)) == 1 and states[0] in ((True, False), (False, True)):
             other = "on the guest" if states[0] == (True, False) else "on the host"
             who = f"awake {games[states[0]]} only, asleep {other}, all the wait"
         else:
