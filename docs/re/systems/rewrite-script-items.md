@@ -28,13 +28,19 @@ The existing [script dispatch](rewrite-scripts.md) covers RemoveItem 56218, its 
   goes into 67DCC. Nobody picked it up, so the guest's lay there still. The host now orders every placed item its
   game deletes out of the world (`HostInventory::Deleted`). A created item is followed as a drop.
 
-* An unload flags its references too. The cell unload (13721, `0x1401bbc80`) sets the cell's state (`+0x44`) to 1 at
-  `0x1401bbd43` and then calls 19113 (`0x1402c5890`), which has no other caller. For each reference it picks, 19113
-  stores its changes (35570) and calls GarbageCollector::Add 36459 (`0x14064dab0`; return address `0x1402c5a01`). 36459
-  calls SetDelete(true) through vfunc +0x118 (returns to `0x14064db57`), then drops the reference's handle and its own
-  hold. A reference someone else still holds keeps its flag, so the flag alone does not say the item is gone.
-  The parent cell is still set at SetDelete, and `TESObjectCELL::IsUnloading` tells the two apart there. Seen on both
-  games in QASmoke (ladles 32AFE, 32AFF, 32B00) as the party left. The other callers of 36459 are not read.
+* Skyrim flags what it frees, too. GarbageCollector::Add 36459 (`0x14064dab0`) calls SetDelete(true) through vfunc
+  +0x118 (`0x14064db51`), and in the same call takes the form id away, whoever still holds the reference: 14627 at
+  `0x14064dcc7` erases it from the form map, SetFormID(0) follows at `0x14064de0d`. So a freed item is not found by its
+  id, while a placed one really removed is found with its flag: RemoveItem (56098), the console (22510) and an NPC's
+  pickup (37521) free only a reference no plugin file holds (14621), and Delete (56154) only one with a created id
+  (IsTemporaryFormID 14633). The host therefore asks again between frames
+  (`Inventory::BetweenFrames`), and only an item found with its flag leaves the world. Items freed to come back:
+  - The cell's unload: 13721 (`0x1401bbc80`) calls 19113 (`0x1402c5890`), which stores each one's changes (35570) and
+    frees it. Seen on both games in QASmoke (ladles 32AFE, 32AFF, 32B00) as the party left.
+  - A quest's or script's hold that outlasts the unload: DemoteReference 15331 frees it at `0x140204d55`
+    ([copy lifecycle](copy-lifecycle.md)). Seen in QASmoke: a ladle a quest held stayed in the host's memory after the
+    unload and was gone from it once the quest let go.
+  - A move to a place that is not loaded: 19799 clears its parent cell and frees it at `0x1402f267f`.
 
 ## Scope
 

@@ -124,9 +124,9 @@ void Inventory::PlacedPicked(SubjectId aObject)
         m_picks.insert(aObject);
 }
 
-void Inventory::PlacedDeleted(const Deletion& aDeletion)
+void Inventory::PlacedDeleted(const LooseItem& aItem)
 {
-    m_deleted.push_back(aDeletion);
+    m_deleted.push_back(aItem);
 }
 
 void Inventory::ArmHostPick(SubjectId aObject)

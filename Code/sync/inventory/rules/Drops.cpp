@@ -73,11 +73,6 @@ bool LeavesWorld(const LooseItem* apKnown, bool aPendingPickup)
     return !aPendingPickup && (!apKnown || apKnown->present);
 }
 
-bool LeavesWorld(const Deletion& aDeletion, const LooseItem* apKnown, bool aPendingPickup)
-{
-    return !aDeletion.cellUnloading && LeavesWorld(apKnown, aPendingPickup);
-}
-
 bool DropGone(const LooseItem& aItem, bool aRemoved, bool aPendingPickup)
 {
     return aItem.drop && aRemoved && LeavesWorld(&aItem, aPendingPickup);
