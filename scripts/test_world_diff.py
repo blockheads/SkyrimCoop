@@ -191,7 +191,7 @@ class ClosedContainers(unittest.TestCase):
 
 
 class LooseClutter(unittest.TestCase):
-    """A placed item lies where the other game's does, as any body: asleep on both, up to REST_APART."""
+    """A placed item lies where the other game's does, as any body: up to REST_APART apart."""
     LADLE = {"id": 0x32AFE, "base": 0x319E5, "type": 32, "cell": 0x32AE7, "flags": 0, "position": [2623.0, 1985.0, 7043.0],
              "rotation": [0.0, 0.0, 1.0],
              "collision": [{"node": "WoodenLadle01", "in_world": True, "motion": 2, "position": [2623.0, 1985.0, 7043.0],
@@ -416,13 +416,13 @@ class RestingBodies(unittest.TestCase):
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=7.0)
         self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep"])])
 
-    def test_a_body_asleep_on_both_games_may_lie_up_to_two_units_apart_and_is_counted(self):
-        # A log trap's rock asleep 1.4 units apart, bodies and place alike.
-        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, x=-312.6)
-        self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep"])])
-        awake = self.ladle(0xFF000DBC, x=-312.6, awake=True)
-        fields = only_pair(host, awake)
-        self.assertIn("position", fields)
+    def test_a_body_may_lie_up_to_two_units_apart_asleep_or_awake(self):
+        for awake in (False, True):
+            with self.subTest(awake=awake):
+                host = self.ladle(0x32AFE)
+                self.assertEqual([row[1:] for row in compared(host, self.ladle(0x32AFE, x=-312.6, awake=awake))], [({}, [])])
+                self.assertEqual(only_pair(host, self.ladle(0x32AFE, x=-311.0, awake=awake)).keys(),
+                                 {"position", "pose", "collision"})
 
     def test_a_body_asleep_on_both_games_turned_further_fails_with_its_angle_and_states(self):
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=12.0)
