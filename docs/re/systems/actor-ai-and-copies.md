@@ -1105,6 +1105,10 @@ Of `SetLifeState`'s other callers with 2: `InitItemImpl`, `FinishLoadGame`, `Kil
 the dying-to-dead write for a loaded actor remained unknown until the
 [high process update and terminal death event](rewrite-pairs.md#finishing-a-dying-copy) were traced on 2026-12-12.
 
+Read 2026-12-23: `TESNPC::Activate` (24715) first asks `Actor::IsNotInScene` (37559), which returns false in life
+state 1. So Activate on a body still dying opens no loot, in vanilla too, and the press is lost. Measured: a press 1.2 s
+after the kill opened nothing, presses 3.2 s after it opened the loot (`host-cannot-loot-guest`).
+
 
 ### Empty copied packages (2026-11-02 review, Steam 1.7.104)
 

@@ -71,9 +71,10 @@ def rider_problems(label, rider, horse, slot, seated, original):
         problems.append(f"{label} missing seat serial")
     for key in ("position", "root"):
         if rider[key] is not None and horse[key] is not None:
-            gap = math.dist(rider[key][:2], horse[key][:2])
-            if not gap < 80:
-                problems.append(f"{label} {key} is {gap:.1f} units from saddle, expected <80")
+            # The saddle leans with a horse on a slope: 124 to 135 units from its feet in every reading, 82 up at least.
+            gap, up = math.dist(rider[key], horse[key]), rider[key][2] - horse[key][2]
+            if not (110 < gap < 150 and up > 60):
+                problems.append(f"{label} {key} is {gap:.1f} units from the horse's feet, {up:.1f} up: not in the saddle")
     return problems
 
 

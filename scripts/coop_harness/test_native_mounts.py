@@ -21,6 +21,9 @@ from .runner import Runner
 from .scenarios.mounts import native_mounted_join, native_mounts
 
 
+SADDLE = 130  # how high over its horse's feet a rider sits
+
+
 def views(driver=None, passenger=False):
     result = {}
     for who, number in checks.PLAYERS.items():
@@ -32,7 +35,8 @@ def views(driver=None, passenger=False):
         for player in checks.PLAYERS.values():
             handle = base + int(player)
             seated = passenger or player == driver
-            riders[player] = dict(body, form=handle, handle=handle, nodes=True, interaction=seated, rider=handle if seated else 0,
+            at = [10, 20, SADDLE if seated else 0]
+            riders[player] = dict(body, root=at, position=[*at], form=handle, handle=handle, nodes=True, interaction=seated, rider=handle if seated else 0,
                                    target=base if seated else 0, pending=False, sit=3 if seated else 0, pose=seated,
                                    serial=handle + 10 if seated else 0, slot=horse["driver"] + 10 if driver else 0,
                                    adopted=False, graph=seated, controller=seated, installed=seated, readers=0,
@@ -247,6 +251,18 @@ class NativeSeats(unittest.TestCase):
         rows["host"]["riders"]["1"]["serial"] += 1
         self.assertTrue(checks.seat_problems(rows, "1", True))
 
+    def test_a_rider_leans_with_its_horse_and_never_stands_beside_it(self):
+        def problems(horse, rider):
+            rows = views("1")
+            for row in rows.values():
+                row["horse"].update(position=horse, root=horse)
+                row["riders"]["1"].update(position=rider, root=rider)
+            return checks.seat_problems(rows, "1")
+        # Both games as the horse stood across the bank's rock (20261223-180821).
+        self.assertFalse(problems([18910.4, -46472.9, -96.6], [18824.7, -46525.7, -14.0]))
+        for rider in ([75, 20, 0], [140, 20, 0], [10, 20, 0], [10, 20, 200]):
+            self.assertIn("not in the saddle", " ".join(problems([10, 20, 0], rider)))
+
     def test_copy_must_really_follow_with_both_bindings(self):
         for key, value in (("position", [120, 20, 0]), ("root", [120, 20, 0]), ("pose", False), ("graph", False),
                            ("controller", False), ("installed", False), ("target", 0), ("rider", 0)):
@@ -426,7 +442,7 @@ class Stable:
         row["horse"].update(form=self.horse(who), position=[*self.at], root=[*self.at], graph=7, played=next(self.tick))
         for player, number in checks.PLAYERS.items():
             off = 0 if player in self.aboard else self.away[player]
-            at = [self.at[0] + off, *self.at[1:]]
+            at = [self.at[0] + off, self.at[1], self.at[2] + (SADDLE if player in self.aboard else 0)]
             row["riders"][number].update(position=at, root=at, combined_radii=50,
                                          passes_horse=player not in self.aboard and off <= 50)
         free = who not in self.aboard
@@ -709,7 +725,7 @@ class Rides(unittest.TestCase):
                 at = frame.get("root", [0, 0, 0])
                 row["horse"].update(frame, position=at, root=at, handle=200, life=5)
                 for player in row["riders"].values():
-                    player.update(position=at, root=at)
+                    player.update(position=[*at[:2], at[2] + SADDLE], root=[*at[:2], at[2] + SADDLE])
                 row["riders"]["1"].update(rider)
                 return row
 

@@ -216,16 +216,22 @@ class Loot(unittest.TestCase):
         with self.assertRaisesRegex(Failed, "body was activated"):
             self.looted(*closed, activated=(44, 43))
 
-    def control(self, *menus):
+    def control(self, *menus, life=2):
         ctx = self.ctx
         ctx.spawn_host_npc.return_value = (51, 9, 52)
-        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True), mod=dict(runtime=dict(life_state=life)))
         ctx.copy_state.return_value = dict(dead=True)
         ctx.menu_var.return_value = 2
         ctx.menus.side_effect = lambda *_, **__: {"ContainerMenu"} if any(menus) else set()
         ctx.engine_events.return_value = [], 6
         ctx.game.return_value.read_status.side_effect = [heartbeat(n, *names) for n, names in enumerate(menus)]
-        player_body.Guest(ctx).expect_press_opens_npc_loot()
+        with patch("coop_harness.actions.combat.body_asleep"):
+            player_body.Guest(ctx).expect_press_opens_npc_loot()
+
+    def test_an_npc_still_dying_is_not_pressed(self):
+        with self.assertRaisesRegex(Failed, "life state"):
+            self.control((), life=1)
+        self.ctx.activate_ref.assert_not_called()
 
     def test_the_press_must_open_a_dead_npcs_loot_first(self):
         self.control((), ("ContainerMenu",), ("ContainerMenu",), ())
