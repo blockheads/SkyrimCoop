@@ -25,6 +25,8 @@ class WorldObjects
         return m_input;
     }
     void Appeared(uint32_t aForm);
+    // A plain reference raises no TESObjectLoadedEvent (19731). What waits for one tries again with each loaded cell.
+    void CellLoaded();
     [[nodiscard]] ObjectId Shared(uint32_t aForm) const;
     [[nodiscard]] std::optional<ObjectAddress> ReplicaOf(ObjectId aId) const;
     void Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal);

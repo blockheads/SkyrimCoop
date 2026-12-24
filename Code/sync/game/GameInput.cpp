@@ -136,7 +136,10 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     if (readersFinished.exchange(false))
         aGame.Items().ReadersFinished();
     if (cellLoaded.exchange(false))
+    {
         aGame.Items().CellLoaded();
+        aGame.Objects().CellLoaded();
+    }
     for (const auto& lesson : tuition.Drain())
         if (aReady && CanAct())
             aGame.Trained(lesson);

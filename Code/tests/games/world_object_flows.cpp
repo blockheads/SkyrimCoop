@@ -301,7 +301,7 @@ TEST_CASE_METHOD(ObjectGames, "A placed item the host's script disables is gone 
         const auto unloaded = away.objects.extract(gem);
         disables(true);
         away.objects[gem] = unloaded.mapped();
-        guest.Objects().Appeared(gem);
+        guest.Objects().CellLoaded(); // A plain item raises no event of its own.
         Frame();
         CHECK(away.At(gem).state.flags.disabled);
     }
