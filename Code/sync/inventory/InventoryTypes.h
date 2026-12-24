@@ -91,6 +91,7 @@ struct LocalObject
     std::optional<Quantity> stack;
     bool leveled{};
     bool removed{};
+    bool blocked{}; // A script's BlockActivation: only its OnActivate answers a press.
 };
 
 struct HostHand

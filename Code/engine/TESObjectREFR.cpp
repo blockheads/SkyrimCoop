@@ -442,10 +442,15 @@ bool TESObjectREFR::IsActivatorFurniture() const noexcept
     return pKeyword && pFurniture && EngineVirtual(pFurniture->keywordForm).Contains(pKeyword);
 }
 
+bool TESObjectREFR::BlocksActivation() const noexcept
+{
+    const auto* flags = static_cast<ExtraFlags*>(extraData.GetByType(ExtraDataType::Flags));
+    return flags && (flags->flags & ExtraFlags::kBlockActivate);
+}
+
 std::string TESObjectREFR::PickActivatorFurnitureEvent(Actor& aActivator, bool aDefaultProcessingOnly) noexcept
 {
-    const auto* pFlags = static_cast<ExtraFlags*>(extraData.GetByType(ExtraDataType::Flags));
-    const bool cBlocked = !aDefaultProcessingOnly && pFlags && (pFlags->flags & ExtraFlags::kBlockActivate);
+    const bool cBlocked = !aDefaultProcessingOnly && BlocksActivation();
     if (!IsActivatorFurniture() || cBlocked || aActivator.actorState.GetSitSleepState())
         return {};
     ENGINE_FUNCTION(s_pickIdleForAction, 24602);

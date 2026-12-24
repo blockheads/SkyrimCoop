@@ -46,6 +46,9 @@ bool HostInventory::EligibleMove(const AliasMove& aMove) const
 void HostInventory::BetweenFrames(Inventory& aLocal)
 {
     RetireMissingDrops(aLocal);
+    if (auto* grips = aLocal.m_port.Grips())
+        for (const auto object : std::exchange(m_grabbed, {}))
+            grips->Grabbed(object);
     for (auto& [id, transfer] : m_pending)
     {
         if (transfer.step != AliasStep::Ready)

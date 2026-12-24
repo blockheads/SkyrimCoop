@@ -154,9 +154,13 @@ struct TESFurnitureEvent
 };
 static_assert(sizeof(TESFurnitureEvent) == 0x18);
 
+// CommonLibSSE-NG TESGrabReleaseEvent: the VM's sink sends OnGrab or OnRelease to the reference.
 struct TESGrabReleaseEvent
 {
+    TESObjectREFR* ref; // 00
+    bool grabbed;       // 08
 };
+static_assert(sizeof(TESGrabReleaseEvent) == 0x10);
 
 // CommonLibSSE-NG TESHitEvent.
 struct TESHitEvent

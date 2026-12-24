@@ -181,6 +181,11 @@ TEST_CASE("Only plain interactions are predicted and the load door never replays
     for (const auto kind : {ObjectKind::Passage, ObjectKind::Chest, ObjectKind::Other})
         CHECK(DecidePress({0xa0, 0xb0, kind}, false) == PressStep::Local);
     CHECK(DecidePress({0xa0, 0xb0, ObjectKind::Plant}, false) == PressStep::Order);
+    Activation item{0xa0, 0xb0, ObjectKind::Item};
+    CHECK(DecidePress(item, false) == PressStep::Local);
+    item.blocked = true;
+    CHECK(DecidePress(item, false) == PressStep::Take);
+    CHECK(DecidePress(item, true) == PressStep::Local);
 }
 
 TEST_CASE("Cell and reference changes have different meanings for the same flags", "[objects][world]")

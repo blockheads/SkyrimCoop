@@ -184,6 +184,8 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
     hand->heard = aNow;
     m_objects[aGrab.object] = *item;
     m_out.Publish(MessageFrom<NotifyLooseItem>(*item));
+    if (TellGrab(aSender == m_host))
+        m_grabbed.push_back(aGrab.object);
 }
 
 void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)

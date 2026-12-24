@@ -162,6 +162,7 @@ LocalObject FakeInventory::Observe(SubjectId aObject)
     if (stacks.contains(aObject))
         seen.stack = stacks.at(aObject);
     seen.leveled = leveled.contains(aObject);
+    seen.blocked = blocked.contains(aObject);
     return seen;
 }
 

@@ -60,6 +60,7 @@ enum class PressStep : uint8_t
     Local,
     Predict,
     Order,
+    Take, // A pickup asked of the host, whose script answers it.
     Refuse
 };
 

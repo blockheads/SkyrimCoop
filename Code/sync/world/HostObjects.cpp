@@ -56,6 +56,13 @@ void HostObjects::Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, 
         m_orders.push_back({aPlayer, aUse});
 }
 
+void HostObjects::PressItem(GameLoop aLoop, PlayerId aPlayer, const ActorFacts& aActor, uint32_t aForm, uint32_t aBase)
+{
+    const auto* old = Find(m_records, aForm);
+    Request(aLoop, aPlayer, aActor,
+            {aActor.body, {aForm}, ObjectVerb::Activate, old ? old->latest.used : ActionId{}, aBase});
+}
+
 bool HostObjects::Current(const ObjectOrder& aOrder) const
 {
     const auto* player = Find(m_players, aOrder.use.player.actor);

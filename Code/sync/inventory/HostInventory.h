@@ -83,6 +83,7 @@ class HostInventory
     void RestoreDrops(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
+    [[nodiscard]] bool ScriptAnswers(PlayerId aSender, const Take& aTap, const Inventory& aLocal) const;
     [[nodiscard]] std::optional<TakeResult> OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal,
                                                    bool aBought = false);
     // What a shop could hand over now, without its owner. Nothing that is held, bound or already being taken.
@@ -174,6 +175,7 @@ class HostInventory
     HostOutput m_out;
     PlayerId m_host;
     std::vector<ItemId> m_keys;
+    std::vector<SubjectId> m_grabbed;
     std::deque<Tuition> m_payments;
     struct GoldChanges
     {

@@ -353,6 +353,66 @@ TEST_CASE_METHOD(ObjectGames, "A taken item's old flag is never told again",
     }
 }
 
+TEST_CASE_METHOD(ObjectGames, "A guest's press and grab of an item reach the host's script",
+                 "[objects][loose][req:party/who-the-player-is:R1][req:general/once:R1]")
+{
+    constexpr uint32_t form = 0xe607b;
+    constexpr SubjectId gem{form};
+    for (auto* port : {&home, &away})
+        port->Put(form, ObjectKind::Item).base = static_cast<uint32_t>(mug);
+    for (auto* bag : {&a, &b})
+    {
+        bag->objects[gem] = true;
+        bag->stacks[gem] = {plainMug, 1};
+    }
+    SECTION("A blocked item's script answers the guest's press")
+    {
+        home.At(form).blocked = true;
+        a.blocked.insert(gem);
+        for (int press = 0; press < 2; ++press)
+        {
+            REQUIRE(guest.Items().PickUp(gem));
+            Frame();
+        }
+        CHECK(home.activations == std::vector<ActorLife>{second, second});
+        CHECK(a.objects.at(gem));
+        CHECK(b.bag[plainMug] == 0);
+    }
+    SECTION("The host's own script already ran before its pickup")
+    {
+        home.At(form).blocked = true;
+        a.blocked.insert(gem);
+        REQUIRE(host.Items().PickUp(gem));
+        Frame();
+        CHECK(home.activations.empty());
+        CHECK(a.bag[plainMug] == 1);
+    }
+    SECTION("An open item is taken")
+    {
+        REQUIRE(guest.Items().PickUp(gem));
+        Frame();
+        CHECK(home.activations.empty());
+        CHECK(b.bag[plainMug] == 1);
+    }
+    SECTION("The guest's grab is told once")
+    {
+        REQUIRE(b.TryGrab(gem));
+        guest.BetweenFrames();
+        Frame();
+        CHECK(a.grabs == std::vector{gem});
+        CHECK(b.grabs.empty());
+    }
+    SECTION("Skyrim told of the host's own grab")
+    {
+        REQUIRE(a.TryGrab(gem));
+        host.BetweenFrames();
+        Frame();
+        REQUIRE(host.Items().Status()->objects.at(gem).grip);
+        CHECK(a.grabs.empty());
+        CHECK(b.grabs.empty());
+    }
+}
+
 TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other games see the lid",
                  "[objects][world][holders][req:features/world:E14][req:general/same-on-every-game:R2]")
 {

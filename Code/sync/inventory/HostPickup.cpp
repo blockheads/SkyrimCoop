@@ -36,6 +36,12 @@ std::optional<Quantity> HostInventory::ForSale(GameLoop, SubjectId aObject, Inve
     return Quantity{stack, item->count};
 }
 
+bool HostInventory::ScriptAnswers(PlayerId aSender, const Take& aTap, const Inventory& aLocal) const
+{
+    return !RefuseTap(FindPlayer(aSender), Find(m_objects, aTap.object), aTap) && !PendingPickup(aTap.object) &&
+           LeftToScript(aSender == m_host, aTap.object, aLocal.m_port.Observe(aTap.object));
+}
+
 std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal,
                                                 bool aBought)
 {

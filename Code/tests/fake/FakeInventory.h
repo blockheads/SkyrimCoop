@@ -51,7 +51,12 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::map<SubjectId, bool> objects;
     std::set<SubjectId> removed;
     std::map<SubjectId, Quantity> stacks;
-    std::set<SubjectId> leveled;
+    std::set<SubjectId> leveled, blocked;
+    std::vector<SubjectId> grabs; // OnGrab raised for another player's hand
+    void Grabbed(SubjectId aObject) override
+    {
+        grabs.push_back(aObject);
+    }
     int rolled{}; // MatchRoll writes
     std::optional<SubjectId> held;
     Bag bag;

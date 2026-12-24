@@ -7,6 +7,12 @@ namespace Coop
 {
 bool Game::Host::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal, bool aBought)
 {
+    if (!aBought && inventory.ScriptAnswers(aSender, aTap, aLocal))
+    {
+        objects.PressItem(loop, aSender, Facts(aTap.actor.actor), static_cast<uint32_t>(aTap.object),
+                          static_cast<uint32_t>(aTap.seen.item.base));
+        return false;
+    }
     const auto result = inventory.OnTake(loop, aSender, aTap, aLocal, aBought);
     if (!result)
         return false;
