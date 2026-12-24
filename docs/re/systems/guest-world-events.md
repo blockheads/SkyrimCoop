@@ -96,7 +96,7 @@ us.
 
 A granted grab raises `TESGrabReleaseEvent {reference, grabbed}` on the host once. The VM's sink sends `OnGrab` without
 arguments (it picks the name by the flag at +8), so a script that asks for the player there is not told who grabbed. A
-guest's `OnRelease` is not raised.
+guest's `OnRelease` is not raised: no script of the game, its Creation Club content or our two mods handles it.
 
 Not covered: a script that blocks an item and then gives it with `Activate(akActivator, true)`. The guest's copy would
 pick it up on the host. No script of `Skyrim - Misc.bsa` does it to an item: the 11 that make this call are for doors,
