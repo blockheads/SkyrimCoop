@@ -314,6 +314,45 @@ TEST_CASE_METHOD(ObjectGames, "A placed item the host's script disables is gone 
     }
 }
 
+TEST_CASE_METHOD(ObjectGames, "A taken item's old flag is never told again",
+                 "[objects][loose][req:features/items:R2][req:general/once:R1]")
+{
+    constexpr uint32_t gem = 0xe6077;
+    for (auto* port : {&home, &away, &late})
+        port->Put(gem, ObjectKind::Item);
+    const auto turns = [&](ObjectStatus aFlags) {
+        home.At(gem).state.flags = aFlags;
+        host.Objects().Inputs()->Changed(gem, ObjectFlags);
+        Frame();
+    };
+    turns({.disabled = true});
+    turns({});
+    REQUIRE_FALSE(away.At(gem).state.flags.disabled);
+    // 40533 deletes what it takes and leaves the disabled flag alone.
+    turns({.deleted = true});
+    // Our own removal also disables. A cell reset (19286) clears only the deleted flag.
+    away.At(gem).state.flags = late.At(gem).state.flags = {.disabled = true};
+    SECTION("To a player who joins")
+    {
+        Join();
+        CHECK(late.At(gem).state.flags.disabled);
+    }
+    SECTION("As a guest's cell attaches again")
+    {
+        away.At(gem).recorded = ObjectFlags;
+        guest.Objects().Appeared(gem);
+        Frame();
+        CHECK(away.At(gem).state.flags.disabled);
+    }
+    SECTION("Until the host's own reset brings it back")
+    {
+        turns({});
+        CHECK_FALSE(away.At(gem).state.flags.disabled);
+        Join();
+        CHECK_FALSE(late.At(gem).state.flags.disabled);
+    }
+}
+
 TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other games see the lid",
                  "[objects][world][holders][req:features/world:E14][req:general/same-on-every-game:R2]")
 {

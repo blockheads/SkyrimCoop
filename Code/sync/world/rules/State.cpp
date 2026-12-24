@@ -213,6 +213,14 @@ std::optional<float> EndKey(uint32_t aCycle, float aFrequency, float aEnd)
     return aEnd / aFrequency;
 }
 
+bool AsksAgain(const ObjectFacts& aHere, const ObjectReport& aWanted, bool aSnap)
+{
+    if (aHere.kind == ObjectKind::Item)
+        return true;
+    const auto access = AccessFields(aHere.kind);
+    return aWanted.id.birth == ActionId{} && aSnap && access && !(aWanted.fields & ~(access | ObjectFlags));
+}
+
 bool KeepClip(uint64_t aSince, uint64_t aNow, bool aModel)
 {
     return aModel && aNow >= aSince && aNow - aSince < 15000;
