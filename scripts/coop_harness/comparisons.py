@@ -513,9 +513,11 @@ def loose_items(host, guest):
 
 def lost_items(items, host, guest):
     """Those of loose_items without 3D in both games now, which no comparison of the two shows. Not one a player took
-    (the host's NotifyTaken, "taken_by"), nor one whose cell is no longer loaded."""
+    (the host's NotifyTaken, "taken_by"), nor one a script disabled without deleting it (a trap's soul gem gives itself
+    to the player), nor one whose cell is no longer loaded."""
     return [label for i, label in items.items() if i in host and i in guest
-            and not (host[i]["has_3d"] or guest[i]["has_3d"] or "taken_by" in host[i])]
+            and not (host[i]["has_3d"] or guest[i]["has_3d"] or "taken_by" in host[i]
+                     or all(row[i]["flags"] & (FORM_DISABLED | FORM_DELETED) == FORM_DISABLED for row in (host, guest)))]
 
 
 def describe_world_differences(differences, limit=None):

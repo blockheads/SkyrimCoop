@@ -249,6 +249,8 @@ class LooseClutter(unittest.TestCase):
         self.assertEqual(lost(host={"taken_by": 0}), 0)  # the host's own player is 0
         self.assertEqual(lost(host={"has_3d": True}), 0)
         self.assertEqual(lost(guest={"has_3d": True}), 0)
+        self.assertEqual(lost({"flags": 0x809}, {"flags": 0x809}), 0)  # a script's disable, on both
+        self.assertEqual(lost({"flags": 0x809}), 1)
         self.assertEqual(lost_items(items, {}, {}), [])  # its cell is not loaded
 
     def test_a_created_items_place_is_still_compared(self):

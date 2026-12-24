@@ -55,6 +55,8 @@ uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
         return aFields & (ObjectOwner | CellAccess);
     if (aObject.kind == ObjectKind::Hazard)
         return aFields & (aObject.state.pose.cell ? ObjectFlags | ObjectMove : ObjectFlags);
+    if (aObject.kind == ObjectKind::Item)
+        return aObject.state.flags.deleted ? 0 : aFields & ObjectFlags;
     uint32_t allowed = ObjectFlags | ObjectOwner | ObjectScale | ObjectMove | ObjectGraph;
     if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Chest || aObject.kind == ObjectKind::Passage)
         allowed |= ObjectLocked;

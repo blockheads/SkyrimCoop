@@ -53,7 +53,6 @@ every other section needs the duo.
 - [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
 - [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
 - [A guest's grab or press leaves a soul gem's trap armed](#a-guests-grab-or-press-leaves-a-soul-gems-trap-armed): small
-- [An item the host's script disables stays on the guest](#an-item-the-hosts-script-disables-stays-on-the-guest): small
 
 **Party scripts**
 
@@ -734,33 +733,6 @@ order the grip and the take without the reference's grab and activate events; an
 a guest's activation ([who the player is](requirements/party/who-the-player-is.md)). First try the sword again with a
 swing that hits. Then a `GameTests` flow: a guest's grab and press of a placed item reach the host's script once each,
 with the guest as the one who acted.
-
-Size: small. Needs: GameTests, then the duo.
-
-### An item the host's script disables stays on the guest
-
-The host's player takes a soul gem out of its trap. It is gone on the host and still hangs or lies there for the guest.
-
-Measured in the same run (`20261223-162639`), both gems the host's player took: `E6077` (one press) and `E6074` (grabbed,
-which dropped it, then a press). At the end they were disabled without a 3D on the host (flags `0x400809`), and enabled
-with one on the guest (`0x400009`), 2 of 2. The comparison names both.
-
-The console's `disable` on the host does the same (`20261223-163526`): QASmoke's ladle `32B00` was disabled on the host
-(`0x809`) and still lay on the guest's table (`0x9`) at the end.
-
-Read, not traced: the gem's `OnActivate` calls `disable()` on itself and gives the player the item with `addItem`, so
-Skyrim's own pickup does not run and nothing is deleted. Placed items are not world rows (`WorldRefs::Physical` leaves
-item bases out), so their disabled flag is not sent. `HostInventory::Deleted` follows only a deleted placement
-(`Native::DeletedPlacement`).
-
-Agent task: where to start: `Changed` in `Code/plugin/Play/ObjectInput.cpp`, where the host already sees
-`CHANGE_FORM_FLAGS` on a placed item. A disable, unlike a deletion, can be undone (the gem's `onReset` enables it), so it
-must not consume the record for good: decide first how an enable brings the item back on every game. Then a `GameTests`
-flow beside "A placed item the host's game deletes leaves every game" (`pickup_flows.cpp`), with the enable. The fix must
-also cover the lost-item check (`lost_items` in `scripts/coop_harness/comparisons.py`): the gem gives itself to the
-player by script, so no `NotifyTaken` names it, and once it is gone from both games the check calls it lost.
-
-Related: [the console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game).
 
 Size: small. Needs: GameTests, then the duo.
 

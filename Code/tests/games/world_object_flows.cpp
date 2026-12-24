@@ -274,6 +274,46 @@ TEST_CASE_METHOD(ObjectGames, "An unchanged native refusal corrects a guest's pr
     CHECK(away.At(door).state.open);
 }
 
+// A soul gem's script (trapSoulGemController) disables the gem it gives to the player and enables it at a reset.
+TEST_CASE_METHOD(ObjectGames, "A placed item the host's script disables is gone from every game until it is enabled",
+                 "[objects][loose][req:features/items:R2][req:general/same-on-every-game:R1]")
+{
+    constexpr uint32_t gem = 0xe6077;
+    for (auto* port : {&home, &away, &late})
+        port->Put(gem, ObjectKind::Item);
+    const auto disables = [&](bool aDisabled) {
+        home.At(gem).state.flags.disabled = aDisabled;
+        host.Objects().Inputs()->Changed(gem, ObjectFlags);
+        Frame();
+    };
+    SECTION("And comes back")
+    {
+        disables(true);
+        CHECK(away.At(gem).state.flags.disabled);
+        Join();
+        CHECK(late.At(gem).state.flags.disabled);
+        disables(false);
+        CHECK_FALSE(away.At(gem).state.flags.disabled);
+        CHECK_FALSE(late.At(gem).state.flags.disabled);
+    }
+    SECTION("While the guest's cell is not loaded")
+    {
+        const auto unloaded = away.objects.extract(gem);
+        disables(true);
+        away.objects[gem] = unloaded.mapped();
+        guest.Objects().Appeared(gem);
+        Frame();
+        CHECK(away.At(gem).state.flags.disabled);
+    }
+    SECTION("A deleted one leaves by its own record")
+    {
+        home.At(gem).state.flags.deleted = true;
+        disables(true);
+        CHECK_FALSE(away.At(gem).state.flags.disabled);
+        CHECK_FALSE(away.At(gem).state.flags.deleted);
+    }
+}
+
 TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other games see the lid",
                  "[objects][world][holders][req:features/world:E14][req:general/same-on-every-game:R2]")
 {

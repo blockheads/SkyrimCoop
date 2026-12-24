@@ -66,6 +66,11 @@ bool PlacedHazard(const TESObjectREFR* apRef)
            apRef->baseForm->formType == FormType::Hazard && !apRef->baseForm->IsTemporary();
 }
 
+bool PlacedItem(const TESObjectREFR* apRef)
+{
+    return apRef && apRef->formType == FormType::Reference && !apRef->IsTemporary() && ItemBase(apRef->baseForm);
+}
+
 ObjectKind Kind(const TESObjectREFR& aRef)
 {
     switch (aRef.baseForm->formType)
@@ -111,7 +116,7 @@ TESObjectREFR* HeldObject::Get() const&
     auto* ref = m_ref.Get();
     if (!ref || (m_form && ref->formID != m_form))
         return nullptr;
-    return WorldRefs::Physical(ref) || PlacedHazard(ref) ? ref : nullptr;
+    return WorldRefs::Physical(ref) || PlacedHazard(ref) || PlacedItem(ref) ? ref : nullptr;
 }
 
 ObjectAddress WorldRefs::Spawned(uint32_t aHandle)
@@ -268,7 +273,8 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
         return {};
     auto* ref = static_cast<TESObjectREFR*>(form);
     const bool hazard = PlacedHazard(ref);
-    if (!hazard && !Physical(ref))
+    const bool item = PlacedItem(ref);
+    if (!hazard && !item && !Physical(ref))
         return {};
     facts.address = {aForm, ref->GetHandle().handle.iBits};
     facts.base = ref->baseForm->formID;
@@ -283,6 +289,12 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
         return facts;
     }
     facts.recorded = m_recorded(false, Saved(*ref));
+    if (item)
+    {
+        facts.kind = ObjectKind::Item;
+        facts.recorded &= ObjectFlags; // Its other rows are the item record's and the bodies'.
+        return facts;
+    }
     const auto press = Press(*ref);
     facts.kind = press.kind;
     facts.blocked = press.blocked;

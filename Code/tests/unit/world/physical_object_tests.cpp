@@ -124,6 +124,11 @@ TEST_CASE("A hazard needs an actual creation outside the explosion that places i
     ObjectFacts fire{{0xff001a23, 6}, 99, ObjectKind::Hazard};
     fire.state.pose.cell = 12;
     CHECK(Applicable(fire, UINT32_MAX) == (ObjectFlags | ObjectMove));
+    ObjectFacts gem{{0xe6077, 7}, 0x6a0c2, ObjectKind::Item};
+    gem.state.pose.cell = 12;
+    CHECK(Applicable(gem, UINT32_MAX) == ObjectFlags);
+    gem.state.flags.deleted = true;
+    CHECK(Applicable(gem, UINT32_MAX) == 0);
     ObjectReport wanted{{fire.address.form, ActionId{8}}, fire.base, {}, ObjectFlags | ObjectOpen | ObjectOwner};
     wanted.state.flags.disabled = true;
     wanted.state.owner = 99;

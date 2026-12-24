@@ -85,6 +85,13 @@ no edits. 20223 can read it from the far door and the owner's unlock can also op
 They cause neither a press nor a host history entry. Recheck an owned shop after reloading its
 cell and a two-sided lock with only the outside visible.
 
+## A placed item a script disables
+
+SetDisabled (14646) flips 0x800 and then raises AddChange(1), so the host's change hook sees the new flag. A
+soul gem's `OnActivate` ends so: `disable()` on itself, then `addItem`, with no pickup and nothing deleted. The world
+record of a placed item is therefore its enabled flag alone, and an enable sends it again. A removal of ours sets
+disabled and deleted (0x82B). The item's own record tells that, so a deleted item's flag is not sent.
+
 ## Console and NPC moves
 
 The [console trace](console.md) identifies the console by compiler name 1 at 441582.
