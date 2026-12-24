@@ -318,20 +318,21 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     auto events = m_next->events->Take();
     scene.settings = std::move(events.settings);
     ReadStranded(scene);
-    std::set<BodyId> watch(aWatch.begin(), aWatch.end());
-    const auto add = [&](uint32_t aForm) {
+    std::set<BodyId> watch(aWatch.begin(), aWatch.end()), moved;
+    const auto add = [&](uint32_t aForm, std::set<BodyId>& aTo) {
         if (aForm < 0xFF000000)
-            watch.insert({SubjectId{aForm}});
+            aTo.insert({SubjectId{aForm}});
         else if (auto* form = TESForm::GetById(aForm); form && form->formType == FormType::Reference)
             if (const auto alias = PlacedId(static_cast<TESObjectREFR*>(form)))
-                watch.insert({*alias});
+                aTo.insert({*alias});
     };
     if (held)
-        add(held);
+        add(held, watch);
     for (const auto& [form, placed] : events.changed)
-        add(form);
+        add(form, moved);
+    watch.insert(moved.begin(), moved.end());
     for (const auto& [body, form] : events.pushes)
-        add(form);
+        add(form, watch);
 
     const auto actor = [&](Actor* apActor, ActorLife aLife, bool aCopy) {
         if (!apActor)
@@ -409,6 +410,16 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
         });
         scene.reads.emplace(id, std::move(read));
         m_scene.emplace(id, std::move(model));
+    }
+    for (const auto id : moved)
+        if (!scene.reads.contains(id))
+            scene.unread.push_back(id);
+    {
+        std::set<BodyId> unheard;
+        std::lock_guard guard(m_unheard.lock);
+        for (const auto form : std::exchange(m_unheard.forms, {}))
+            add(form, unheard);
+        scene.unread.insert(scene.unread.end(), unheard.begin(), unheard.end());
     }
 
     // Collision entries are hints only. Match an address against this frame's live

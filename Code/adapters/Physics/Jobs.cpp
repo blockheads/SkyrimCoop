@@ -66,6 +66,11 @@ void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis) cons
             event.axis = aAxis;
         }
     }
+    else if (t_followingNode)
+    {
+        std::lock_guard guard(m_unheard.lock);
+        m_unheard.forms.insert(apForm->formID);
+    }
 }
 
 void Simulation::FollowNode(bhkNiCollisionObject* apObject, uint32_t aChanged, Engine::SignatureOf<19826>* apReal) const

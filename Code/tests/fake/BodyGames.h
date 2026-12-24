@@ -148,6 +148,13 @@ struct FakeBodies final : BodyPort
             part.position.x = aX;
         FollowCell(seen);
     }
+    // An item settles while its cell loads: 19826 marks it before the game plays, and it is asleep by then.
+    void SettleInLoad(BodyId aId, float aX)
+    {
+        Move(aId, aX);
+        At(aId).changed = At(aId).awake = false;
+        scene.unread.push_back(aId);
+    }
     [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override
     {
         const BodyId id{aObject};
@@ -163,6 +170,7 @@ struct FakeBodies final : BodyPort
             return result;
         result.observed = true;
         result.settings.swap(scene.settings);
+        result.unread.swap(scene.unread);
         std::erase_if(stranded, [&](BodyId aId) { return !keyframed.contains(aId); });
         for (const auto id : stranded)
         {
@@ -194,6 +202,9 @@ struct FakeBodies final : BodyPort
             // Skyrim (19826): a body moving itself has its reference follow its node, which marks the reference moved.
             if (read.changed && read.awake && !read.placed && read.sample.phase == BodyPhase::Loose && followNode)
                 read.placed = read.followed = true;
+            // A leveled item's new base takes its 3D away in the frame that brings the mark of its own fall.
+            if (read.changed && unloaded.contains(id))
+                result.unread.push_back(id);
             const bool asleep = read.sample.phase == BodyPhase::Dead && !read.held && !read.awake &&
                                 std::ranges::binary_search(aSleeping, id);
             if (!asleep && !unloaded.contains(id) && !keyframed.contains(id) &&

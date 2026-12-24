@@ -67,6 +67,7 @@ struct BodyScene
     std::map<BodyId, BodyRead> reads;
     std::vector<ModelSetting> settings;
     std::map<SubjectId, StrandedItem> stranded;
+    std::vector<BodyId> unread; // moved with nobody to read it: during a load, or before its new 3D is up
     std::optional<BodyId> grabbedActor; // The springs can outlive the observed ragdoll.
 };
 

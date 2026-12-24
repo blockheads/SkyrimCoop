@@ -479,6 +479,8 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         else if (body.play && body.play->track.latest.phase == BodyPhase::Dead)
             sleeping.push_back(id);
     }
+    if (poll)
+        ids.insert(ids.end(), m_unread.begin(), m_unread.end());
     for (const auto& [id, grip] : m_items)
         if (grip.writer != PlayerId{})
             ids.push_back({id});
@@ -491,6 +493,13 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         return m_pPort->Present({});
     if (poll)
         m_poll = aNow + 1000;
+    if (!apHost)
+    {
+        for (auto& [id, read] : scene.reads)
+            if (m_unread.erase(id))
+                read.changed = true;
+        m_unread.insert(scene.unread.begin(), scene.unread.end());
+    }
     // The host tells each step like a script's SetMotionType.
     for (const auto& [id, item] : scene.stranded)
     {
@@ -503,6 +512,8 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     }
     if (apHost && (poll || !scene.settings.empty()))
         apHost->Settings(scene.settings, aNow);
+    if (apHost && poll)
+        apHost->AnswerLate(aNow);
     const auto stopped = [&](BodyId aId) {
         if (aId.life == LifeId{})
             return false;
@@ -570,6 +581,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
 
 void Bodies::Clear(bool aReplaced)
 {
+    m_unread.clear();
     if (m_pPort)
         m_pPort->Clear(aReplaced);
 }

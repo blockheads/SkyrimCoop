@@ -52,6 +52,12 @@ class Simulation final : public BodyPort
         bool followed{}; // every move mark came from the reference following its node
         float followApart{};
     };
+    // Items whose own fall moved them while the jobs stood still: a load settles what it places.
+    struct Unheard
+    {
+        std::mutex lock;
+        std::set<uint32_t> forms;
+    };
     // By form. Kept outside the jobs, which stop during a load: that is when an item is stranded.
     struct Stranded
     {
@@ -139,6 +145,7 @@ class Simulation final : public BodyPort
     FilterMap m_filters;
     std::set<const bhkWorldObject*> m_moving;
     mutable Stranded m_stranded;
+    mutable Unheard m_unheard;
     BodyGroups::MovingGroups m_groups;
 };
 } // namespace Coop::Native

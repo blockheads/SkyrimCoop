@@ -76,6 +76,7 @@ class Bodies
     std::set<BodyId> m_landed;
     std::map<SubjectId, ModelSetting> m_settings;
     bool m_newSetting{};
+    std::set<BodyId> m_unread; // moved where this game could not read them: each asks the host once it can
     uint64_t m_previous{};
     uint64_t m_poll{};
 };

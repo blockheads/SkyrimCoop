@@ -69,6 +69,7 @@ class HostBodies
     void WriteSnapshot(PlayerId aPlayer, ActionId aSave = {});
     [[nodiscard]] std::vector<BodySample> PendingRests() const;
     void Settings(std::span<const ModelSetting> aSettings, uint64_t aNow);
+    void AnswerLate(uint64_t aNow);
     [[nodiscard]] std::vector<BodySample> Snapshot() const;
 
   private:
@@ -111,6 +112,7 @@ class HostBodies
     };
     std::map<PlayerId, Viewer> m_joined;
     std::map<BodyId, ActionId> m_placed;
+    std::set<BodyId> m_owed; // asked about before this game could read them
     std::map<SubjectId, ModelSetting> m_settings;
 };
 } // namespace Coop

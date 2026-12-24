@@ -162,8 +162,14 @@ void HostBodies::Answer(PlayerId aSender, BodyId aId, uint64_t aNow)
             return m_out.SendTo(aSender, MessageFrom<NotifyBodyTrack>(*track));
         if (Tell(aId, aNow))
             return;
+        m_owed.insert(aId);
     }
     m_out.SendTo(aSender, MessageFrom<NotifyBodyRefused>(aId));
+}
+
+void HostBodies::AnswerLate(uint64_t aNow)
+{
+    std::erase_if(m_owed, [&](BodyId aId) { return !Available(aId) || m_tracks.contains(aId) || Tell(aId, aNow); });
 }
 
 bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uint64_t aNow)
