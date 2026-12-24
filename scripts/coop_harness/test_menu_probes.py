@@ -26,6 +26,7 @@ class MenuProbes(unittest.TestCase):
         ctx.verb_trace = MagicMock()
         ctx.verb_trace.return_value.__enter__.return_value = Mock(entries=[], dir=Path("."))
         ctx.resolve.return_value = 71
+        ctx.actor_snapshot.return_value = {}  # a chest is no actor
         ctx.menus.return_value = set()
         ctx.container_items.side_effect = lambda *_: {15: next(left)}
         ctx.player_command.return_value = dict(name="Gold")

@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .actors import host_npc, session_copy_reading
-from .combat import dead_on_both, finished_dying, party_held_in_combat, pelvis, player_copy, wait_down
+from .combat import dead_on_both, party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
 from .menus import CONTAINER, close
@@ -77,7 +77,6 @@ def slain_merchant(ctx):
               lambda count: expected(count, 3, "sweet rolls"), 5, setup=True)
         corpse.kill()
         corpse.expect_dead_on_both()
-        finished_dying(ctx, corpse.copy, "client")
         try:
             yield Loot(ctx, corpse)
         finally:
