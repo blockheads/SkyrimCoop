@@ -183,17 +183,18 @@ class ClosedContainers(unittest.TestCase):
 
 
 class LooseClutter(unittest.TestCase):
-    """Where a placed physics object lies may differ a little, not by more than POSITION_TOLERANCE."""
+    """A placed item lies where the other game's does, as any body: asleep on both, up to REST_APART."""
     LADLE = {"id": 0x32AFE, "base": 0x319E5, "type": 32, "cell": 0x32AE7, "flags": 0, "position": [2623.0, 1985.0, 7043.0],
              "rotation": [0.0, 0.0, 1.0],
              "collision": [{"node": "WoodenLadle01", "in_world": True, "motion": 2, "position": [2623.0, 1985.0, 7043.0],
                             "rotation": [0.0, 0.0, 0.0, 1.0]}]}
 
-    def test_a_ladle_turned_and_moved_on_one_game_is_not_a_difference(self):
-        body = {**self.LADLE["collision"][0], "position": [2628.0, 1985.0, 7043.0], "rotation": [0.0, 0.0, 0.15, 0.99]}
-        moved = {**self.LADLE, "position": [2628.0, 1985.0, 7043.0], "rotation": [0.0, 0.0, 1.3], "changes": 0x2,
-                 "collision": [body]}
-        self.assertEqual(reference_differences(self.LADLE, moved), {})
+    def test_a_ladle_moved_on_one_game_is_a_difference_beyond_what_a_rest_may_lie_apart(self):
+        def moved(by):
+            place = [2623.0 + by, 1985.0, 7043.0]
+            return {**self.LADLE, "position": place, "collision": [{**self.LADLE["collision"][0], "position": place}]}
+        self.assertEqual(reference_differences(self.LADLE, moved(1.5)), {})
+        self.assertEqual(reference_differences(self.LADLE, moved(5.0)).keys(), {"position", "collision"})
 
     def test_a_gem_that_fell_from_its_holder_on_one_game_only_is_named(self):
         def gem(z):  # free on both games
@@ -203,7 +204,7 @@ class LooseClutter(unittest.TestCase):
                         {"node": "SoulGemPettyDummy01", "in_world": True, "motion": 2, "position": place, "rotation": [0.0, 0.0, 0.0, 1.0]}]}
         self.assertEqual(FORM_TYPE_NAMES[gem(0)["type"]], "SLGM")
         self.assertLessEqual({"position", "position_3d", "collision"}, set(reference_differences(gem(128.0), gem(0.0))))
-        self.assertEqual(reference_differences(gem(128.0), gem(124.0)), {})
+        self.assertEqual(reference_differences(gem(128.0), gem(126.5)), {})
 
     def test_only_where_the_warehouses_falling_key_is_goes_uncompared(self):
         def key(z, ref=0xFC860, **extra):

@@ -36,9 +36,9 @@ from .common import (
     CHANGES_ITEM_EXTRA,
     FORM_TYPE_NAMES,
     LOOSE_ITEM_TYPES,
-    LOOSE_PLACE_FIELDS,
     LOW_PELVIS,
     NODE_TOLERANCE,
+    PLACE_FIELDS,
     POSITION_TOLERANCE,
     RAISED_PELVIS,
     ROTATE_TOLERANCE,
@@ -155,8 +155,7 @@ def simulated(ref):
 
 
 def loose_object(ref):
-    """A placed item lying in the world, its first body dynamic: its place is compared by far_apart alone. Not plants,
-    doors or activators."""
+    """A placed item lying in the world, its first body dynamic. Not plants, doors or activators."""
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
@@ -257,12 +256,11 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
     moved the body, so it is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes'
     pose. at_rest: asleep on both games, a body may lie REST_APART and turn REST_TURN apart."""
     differences = {}
-    loose = taken(host, guest) or (loose_object(host) and loose_object(guest) and (
-        host["id"] in FALLS_FOR_EVER or not far_apart(host, guest)))
+    placeless = taken(host, guest) or host.get("id") in FALLS_FOR_EVER
     kind, base = FORM_TYPE_NAMES.get(host.get("type")), host.get("base")
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)
-        if loose and field in LOOSE_PLACE_FIELDS:
+        if placeless and field in PLACE_FIELDS:
             continue
         if field == "pose":
             # Each game's own: a plant's sway, a tree's in the wind and a cairn banner's loop
@@ -280,7 +278,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
             if kind == "EXPL" or (settled and traps.same_hanging_mace(host, guest, BODY_TOLERANCE, REST_TURN)):
                 continue
             if text := collision_difference(
-                    a, b, turns=kind != "FLOR" and not settled, places=not loose,
+                    a, b, turns=kind != "FLOR" and not settled, places=not placeless,
                     skip_places=AMBIENT_LOOP_BODIES.get(base, frozenset()),
                     tolerance=UNMOVED_TOLERANCE if settled else BODY_TOLERANCE,
                     turn=REST_TURN if at_rest else BODY_TURN_TOLERANCE):
@@ -302,7 +300,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
                 differences[field] = " vs ".join("not empty" if full else "empty" for full in shown)
             continue
         if field == "changes":
-            a, b = synced_changes(host, guest, closed, loose)
+            a, b = synced_changes(host, guest, closed, placeless)
         if field in WORLD_TOLERANCES and a is not None and b is not None:
             tolerance = WORLD_TOLERANCES[field]
             if field in ("position", "position_3d"):
@@ -323,14 +321,14 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
     return differences
 
 
-def synced_changes(host, guest, closed, loose):
+def synced_changes(host, guest, closed, placeless):
     """Both references' change records without the bits that say nothing a player sees."""
     ignored = CHANGES_OWN
     # INVENTORY records deltas from each game's rolled base; the actual contents are compared as items.
     if closed or ("items" in host and "items" in guest and host["items"] == guest["items"]):
         ignored |= CHANGES_CONTENTS
     # A move record (MoveTo's, 56626) where both games hold the reference in one place: the places are compared.
-    if loose or same_place(host, guest):
+    if placeless or same_place(host, guest):
         ignored |= CHANGES_MOVED | CHANGES_HAVOK_MOVED
     if (host.get("lock") or UNLOCKED) == (guest.get("lock") or UNLOCKED):
         ignored |= CHANGES_LOCK

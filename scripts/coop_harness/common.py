@@ -552,9 +552,8 @@ CHANGES_LOCK = 0x1000
 DOOR_MOVING = (2, 4)
 # Contents' records: counts (0x20) and the leveled roll (0x8000000, 16128: the host rolls, a guest is given its items).
 CHANGES_CONTENTS = 0x20 | 0x8000000
-# A placed item free to move: within POSITION_TOLERANCE its place is not compared (loose_object).
 LOOSE_ITEM_TYPES = {"SCRL", "ARMO", "BOOK", "INGR", "LIGH", "MISC", "APPA", "WEAP", "AMMO", "KEYM", "ALCH", "SLGM"}
-LOOSE_PLACE_FIELDS = ("position", "rotation", "position_3d", "pose")  # and its bodies' places, not their count
+PLACE_FIELDS = ("position", "rotation", "position_3d", "pose")  # and its bodies' places, not their count
 IDLE_SAMPLES, IDLE_INTERVAL = 3, 0.3
 WORLD_WINDOW = 3.0
 WORLD_SETTLE = 15.0  # how long the end comparison waits for a falling body to sleep in both games
