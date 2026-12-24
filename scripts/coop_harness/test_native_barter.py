@@ -270,7 +270,7 @@ class BarterActions(unittest.TestCase):
         self.open()
         before = self.shop.snapshot()
         self.shop.guest.buy_one(SWEETROLL)
-        with (patch("coop_harness.evidence.monotonic", side_effect=[10, 13, 13, 13]),
+        with (patch("coop_harness.evidence.played", side_effect=[10, 13, 13, 13]),
               self.assertRaisesRegex(Inconclusive, "after the deadline")):
             self.shop.expect_purchase(before, buyer=self.shop.guest, item=SWEETROLL, price=6)
 
