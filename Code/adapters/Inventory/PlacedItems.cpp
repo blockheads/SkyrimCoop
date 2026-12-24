@@ -273,7 +273,8 @@ LocalObject InspectPlaced(SubjectId aObject)
     if (auto* object = ResolvePlacedItem(aObject))
     {
         seen.inWorld = Present(*object);
-        seen.removed = object->IsDisabled() || object->IsDeleted();
+        seen.deleted = object->IsDeleted();
+        seen.removed = seen.deleted || object->IsDisabled();
         if (*seen.inWorld)
         {
             auto* list = object->GetExtraDataList();

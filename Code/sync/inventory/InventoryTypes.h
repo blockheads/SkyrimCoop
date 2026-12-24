@@ -91,6 +91,7 @@ struct LocalObject
     std::optional<Quantity> stack;
     bool leveled{};
     bool removed{};
+    bool deleted{}; // Gone for good. A placed item only disabled has a world record and can come back.
     bool blocked{}; // A script's BlockActivation: only its OnActivate answers a press.
 };
 
