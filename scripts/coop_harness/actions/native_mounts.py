@@ -145,9 +145,12 @@ class Ride:
         self.face(driver, self.bearing)
 
     def face(self, driver, bearing):
+        """Turn at once, and wait until the other game shows it: a film of the ride must not catch the riders swinging
+        round with their horse."""
         for ref in (f"{self.agreed[driver]['horse']['form']:08X}", "player"):
             self.ctx.console_on(driver, f"{ref}.setangle z {bearing}")
         look_along(self.ctx, driver, bearing)
+        self.expect(f"both games show the horse along {bearing}", steady(lambda rows: rides.horses_along(rows, bearing), STOP_SECONDS))
 
     def drive_across_border(self, driver):
         """Forward into another cell, with the other player watching."""
