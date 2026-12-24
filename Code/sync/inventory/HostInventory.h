@@ -151,7 +151,7 @@ class HostInventory
     void RetireMissingDrops(Inventory& aLocal);
     void Retire(LooseItem& aItem);
     // Its game deleted a placed item without a pickup: it leaves every game.
-    void Deleted(const Deletion& aDeletion);
+    void Deleted(const LooseItem& aItem);
     void RememberImage(SubjectId aObject, uint32_t aForm);
     void Consume(LooseItem& aItem);
     void ForgetImage(LooseItem& aItem);

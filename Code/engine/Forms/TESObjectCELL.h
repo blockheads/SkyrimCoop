@@ -16,8 +16,6 @@ struct TESObjectCELL : TESForm
     [[nodiscard]] std::vector<TESObjectREFR*> GetReferences() noexcept;
 
     bool IsValid() const { return cellFlags[4] == 7; }
-    // Its unload (13721) sets this before it frees the references.
-    bool IsUnloading() const { return cellFlags[4] == 1; }
     bool IsInterior() const { return (cellFlags[0] & 1) != 0; }
     // Its grid cell outdoors (cellData's XCLC, CommonLibSSE-NG EXTERIOR_DATA); false indoors.
     bool GetGrid(int32_t& aX, int32_t& aY) const noexcept;

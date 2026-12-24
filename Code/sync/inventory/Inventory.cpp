@@ -157,8 +157,10 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
     {
         m_mirrors.clear(); // The host already moved the real list before publishing the receipt.
         apHost->BetweenFrames(*this);
-        for (const auto& deletion : m_deleted)
-            apHost->Deleted(deletion);
+        for (const auto& item : m_deleted)
+            // An item Skyrim only frees (GarbageCollector::Add 36459) has lost its form id: it is not found.
+            if (m_port.Observe(item.object).removed)
+                apHost->Deleted(item);
         // A tracked loose item already has its record. Its native pick travels with that record.
         for (const auto object : m_picks)
             if (const auto seen = m_port.InspectLoose(object); seen && !apHost->Object(object))

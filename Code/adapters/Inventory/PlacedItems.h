@@ -14,7 +14,7 @@ namespace Coop::Native
 [[nodiscard]] TESObjectREFR* ResolvePlacedItem(SubjectId aId);
 [[nodiscard]] std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject);
 // The item of a placed reference SetDelete (14636) just flagged. A created one is followed as a drop.
-[[nodiscard]] std::optional<Deletion> DeletedPlacement(const TESForm& aForm);
+[[nodiscard]] std::optional<LooseItem> DeletedPlacement(const TESForm& aForm);
 
 class PlacedItems final : public InventoryPort, public GripPort, public AliasPort, public DropPort
 {
