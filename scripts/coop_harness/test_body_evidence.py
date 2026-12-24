@@ -638,10 +638,32 @@ class SharedWorld(unittest.TestCase):
             with self.subTest(guest=guest):
                 ctx = offline(1)
                 ctx.shared_world_rows.side_effect = lambda **_: world_rows({0x107775: egg(0, [0, 1])}, {0x107775: guest})
+                ctx.my_position.return_value = [0, 0, 0]
                 with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
                     result = actions.PhysicsActions.check_world(ctx, notes=(notes := []))
                 self.assertEqual(not result, passes)
                 self.assertEqual(any("1 only turned apart, still moving in both games: 107775" in note for note in notes), passes)
+
+    def test_a_loose_item_rolling_on_the_host_with_no_player_near_may_lie_elsewhere(self):
+        # The hillside's kettle: its motion is sent to no player 11,000 units away, its rest to everyone.
+        def kettle(x, awake=True):
+            return dict(id=0x97821, base=0x12FE6, cell=1, type=32, flags=0, position=[x, 0, 0], position_3d=[x, 0, 0], changes=1,
+                        collision=[dict(node="Kettle", in_world=True, motion=2, awake=awake, position=[x, 0, 0], rotation=[0, 0, 0, 1])])
+        rolling, stands = kettle(0), kettle(1500)
+        for host, guest, players, passes in (
+                (rolling, stands, (-11000, -11200), True), (rolling, stands, (-2000, -11200), False),
+                (rolling, stands, (5000, 5400), True),  # near it only as the guest has it
+                (kettle(0, awake=False), stands, (-11000, -11200), False),
+                (kettle(0, awake=False), kettle(1500, awake=False), (-11000, -11200), False)):
+            with self.subTest(host=host, guest=guest, players=players):
+                ctx = offline(1)
+                ctx.shared_world_rows.side_effect = lambda **_: world_rows({0x97821: host}, {0x97821: guest})
+                ctx.my_position.side_effect = lambda game: [players[1 if game else 0], 0, 0]
+                with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+                    result = actions.PhysicsActions.check_world(ctx, notes=(notes := []))
+                self.assertEqual(not result, passes)
+                self.assertEqual(any("1 not compared, still moving on the host with no player near: 97821" in note for note in notes),
+                                 passes)
 
     def test_only_the_moving_references_body_rows_wait(self):
         ctx = offline(1)

@@ -39,6 +39,7 @@ from ..comparisons import (
     drawn_apart,
     first_body,
     near,
+    out_of_range,
     persistent_static,
     host_change,
     reference_differences,
@@ -450,10 +451,10 @@ class PhysicsActions:
         in both games, then is compared the same way. One still awake after WORLD_SETTLE seconds fails as still moving,
         but for one awake in both games and in the same place, only turned: it is noted.
         host_moving (a scene Skyrim itself keeps in motion): one still awake on the host then is noted instead,
-        unless its copy lies far away.
+        unless its copy lies far away. So is a loose item still awake on the host with no player near (out_of_range).
         notes: takes what was left out and what the last reading compared loosely."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
-        not_compared, turned, loosened, far, in_place = [], [], [], set(), set()
+        not_compared, unsent, turned, loosened, far, in_place, places = [], [], [], [], set(), set(), {}
 
         def read(**options):
             rows = ctx.shared_world_rows(**options)
@@ -462,6 +463,8 @@ class PhysicsActions:
             far.update(row.label for row in rows if row.far_apart)
             in_place.clear()
             in_place.update(row.label for row in rows if row.turned_only)
+            places.clear()
+            places.update((row.label, row.places) for row in rows if row.places)
             return differing(rows), {row.label: row.awake for row in rows}
 
         try:
@@ -486,8 +489,12 @@ class PhysicsActions:
                         persistent[ref][field] = text
                     if host_moving:
                         not_compared = sorted(ref for ref in held if seen[ref][-1][0] and ref not in far)
-                    turned = sorted(ref for ref in held if all(seen[ref][-1]) and ref in in_place and ref not in not_compared)
-                    moving = {ref: fields for ref, fields in held.items() if ref not in (*not_compared, *turned)}
+                    if rolling := [ref for ref in held if seen[ref][-1][0] and ref in places and ref not in not_compared]:
+                        players = [ctx.my_position(game) for game in ("", "client")]
+                        unsent = sorted(ref for ref in rolling if all(players) and out_of_range(places[ref], players))
+                    noted = (*not_compared, *unsent)
+                    turned = sorted(ref for ref in held if all(seen[ref][-1]) and ref in in_place and ref not in noted)
+                    moving = {ref: fields for ref, fields in held.items() if ref not in (*noted, *turned)}
                     for ref, fields in bodies.still_moving(moving, seen, WORLD_SETTLE, 1 + len(readings)).items():
                         persistent[ref].update(fields)
                     persistent = dict(persistent)
@@ -497,11 +504,11 @@ class PhysicsActions:
         finally:
             sample(ctx, "lasting shared world differences",
                    dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
-                        not_compared=not_compared, turned=turned, loosened=loosened,
+                        not_compared=not_compared, unsent=unsent, turned=turned, loosened=loosened,
                         held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
                    describe_world_differences(persistent or {}))
             if notes is not None:
-                notes.extend(bodies.comparison_notes(not_compared, turned, loosened))
+                notes.extend(bodies.comparison_notes(not_compared, turned, loosened, unsent))
 
     def look_again(ctx, world, seconds=12):
         """check_world's differences left once a player stands by each object that is only drawn apart (drawn_apart): a

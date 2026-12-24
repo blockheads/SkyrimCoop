@@ -219,11 +219,13 @@ def loosened(rows):
     return [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
 
 
-def comparison_notes(not_compared, turned, loose):
+def comparison_notes(not_compared, turned, loose, unsent=()):
     """What the end comparison left out or compared loosely, for the run's result."""
     notes = []
     if not_compared:
         notes.append(f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared))
+    if unsent:
+        notes.append(f"{len(unsent)} not compared, still moving on the host with no player near: " + ", ".join(unsent))
     if turned:
         notes.append(f"{len(turned)} only turned apart, still moving in both games: " + ", ".join(turned))
     if loose:

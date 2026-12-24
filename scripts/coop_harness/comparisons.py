@@ -84,6 +84,8 @@ def pose_moved(a, b, name):
 
 # Not seen: a loose body this far from the other game's, and, asleep on both, turned this far: leaning, not fallen over.
 REST_APART, REST_TURN = 2.0, math.radians(30)
+# A body's motion goes only to a player this near it (NearBody). Its rest goes to everyone.
+MOTION_RANGE = 4096.0
 MACE_TURN = math.radians(10)  # between two rests of one hanging mace (traps.md)
 
 
@@ -426,10 +428,20 @@ class Row(NamedTuple):
     loosened: tuple = ()
     far_apart: bool = False  # its two places, by more than a body still moving explains
     turned_only: bool = False  # each of its bodies lies in the same place in both games
+    places: tuple = ()  # a loose item's: where it is in the host's game and in the guest's
 
 
 def far_apart(host, guest):
     return not near(*(ref.get("position_3d") or ref["position"] for ref in (host, guest)), POSITION_TOLERANCE)
+
+
+def loose_places(host, guest):
+    return (host["position"], guest["position"]) if loose_object(host) and loose_object(guest) else ()
+
+
+def out_of_range(places, players):
+    """No player is within MOTION_RANGE of it, as one of the games has it."""
+    return any(all(math.dist(place, player) > MOTION_RANGE for player in players) for place in places)
 
 
 def turned_only(host, guest, fields):
@@ -474,7 +486,7 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
                     and wall.get("changes") == CHANGES_ENCOUNTER_ZONE and not original.get("changes")):
                 continue
         rows.append(Row(reference_label(ref), fields, (moving(ref), moving(other)), loosened, far_apart(ref, other),
-                        turned_only(ref, other, fields)))
+                        turned_only(ref, other, fields), loose_places(ref, other)))
     rows += [Row(reference_label(ref), {"present": "client only"}) for ref_id, ref in guest.items()
              if ref_id < CREATED_ID and ref_id not in host]
     # A created reference deleted is gone (the engine frees it): only a living one is compared. A cast's projectiles
