@@ -195,6 +195,11 @@ class LooseClutter(unittest.TestCase):
             return {**self.LADLE, "position": place, "collision": [{**self.LADLE["collision"][0], "position": place}]}
         self.assertEqual(reference_differences(self.LADLE, moved(1.5)), {})
         self.assertEqual(reference_differences(self.LADLE, moved(5.0)).keys(), {"position", "collision"})
+        # Pushed: one game's move record says no more than the place does.
+        for record in (0x2, 0x4):
+            self.assertEqual(reference_differences({**self.LADLE, "changes": record}, moved(1.5)), {})
+            self.assertIn("changes", reference_differences({**self.LADLE, "changes": record}, moved(5.0)))
+            self.assertEqual(reference_differences({**self.LADLE, "changes": record | 0x40}, moved(1.5)).keys(), {"changes"})
 
     def test_a_gem_that_fell_from_its_holder_on_one_game_only_is_named(self):
         def gem(z):  # free on both games
