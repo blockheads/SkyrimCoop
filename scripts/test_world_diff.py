@@ -412,8 +412,8 @@ class RestingBodies(unittest.TestCase):
                 "collision": [{"node": "WoodenLadle01", "in_world": True, "motion": 2, "awake": awake,
                                "position": [x, 2073.0, 6980.0], "rotation": [0.0, 0.0, math.sin(half), math.cos(half)]}]}
 
-    def test_a_body_asleep_on_both_games_may_turn_up_to_ten_degrees_and_is_counted(self):
-        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=7.0)
+    def test_a_body_asleep_on_both_games_may_turn_up_to_thirty_degrees_and_is_counted(self):
+        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=21.2)
         self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep"])])
 
     def test_a_body_may_lie_up_to_two_units_apart_asleep_or_awake(self):
@@ -425,9 +425,9 @@ class RestingBodies(unittest.TestCase):
                                  {"position", "pose", "collision"})
 
     def test_a_body_asleep_on_both_games_turned_further_fails_with_its_angle_and_states(self):
-        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=12.0)
+        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=32.0)
         fields = only_pair(host, guest)
-        self.assertIn("(12.0°)", fields["pose"])
+        self.assertIn("(32.0°)", fields["pose"])
         self.assertIn("(asleep vs asleep)", fields["pose"])
         self.assertIn("(asleep vs asleep)", fields["collision"])
 

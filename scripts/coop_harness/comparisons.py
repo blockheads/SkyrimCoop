@@ -82,8 +82,9 @@ def pose_moved(a, b, name):
     return not near(a[name]["position"], b[name]["position"], NODE_TOLERANCE) or not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE)
 
 
-# Not seen: a loose body this far from the other game's, and, asleep on both, turned this far (a ladle 6-7° apart).
-REST_APART, REST_TURN = 2.0, math.radians(10)
+# Not seen: a loose body this far from the other game's, and, asleep on both, turned this far: leaning, not fallen over.
+REST_APART, REST_TURN = 2.0, math.radians(30)
+MACE_TURN = math.radians(10)  # between two rests of one hanging mace (traps.md)
 
 
 def matrix_turn(a, b):
@@ -268,7 +269,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
             continue
         if field == "collision":
             # An explosion's debris bodies fly on each game's own physics, as its pose does.
-            if kind == "EXPL" or (settled and traps.same_hanging_mace(host, guest, BODY_TOLERANCE, REST_TURN)):
+            if kind == "EXPL" or (settled and traps.same_hanging_mace(host, guest, BODY_TOLERANCE, MACE_TURN)):
                 continue
             if text := collision_difference(
                     a, b, turns=kind != "FLOR" and not settled, places=not placeless,
