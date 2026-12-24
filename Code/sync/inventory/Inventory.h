@@ -21,6 +21,8 @@ class Inventory
   public:
     Inventory(Session& aSession, PlaybackClock& aClock, InventoryPort& aPort, ActorLife aActor);
     bool PickUp(SubjectId aObject);
+    // Skyrim raises OnGrab before it tests the body, so a grab it drops at once is never seen in the hand.
+    void Grabbed(SubjectId aObject);
     void StackChanged(ItemId aBase);
     void Dropped(NativeDrop aRef);
     // Tempering, poisoning and renaming can edit lists without a container event.

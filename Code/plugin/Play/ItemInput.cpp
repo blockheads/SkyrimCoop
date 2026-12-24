@@ -100,6 +100,13 @@ bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
     return ConsumeFailedHold(aBefore, aAfter, aPending, Native::Target().has_value());
 }
 
+void Grabbed(const TESObjectREFR* apObject)
+{
+    if (const auto queue = ActionInput(); queue && queue->CanControl())
+        if (const auto id = Native::PlacedId(apObject); id && *id != SubjectId{})
+            queue->grabs.Post(*id);
+}
+
 bool Active()
 {
     return ActionInput() != nullptr;
@@ -230,6 +237,6 @@ void ConnectItems(const Native::ActorCopies& aActors, std::shared_ptr<GameInput>
         .transfer = &Transfer,
     });
     Hooks::SetDropCallback(&Dropping);
-    Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
+    Hooks::SetPickupCallbacks(&Intercept, &AfterActivate, &Grabbed);
 }
 } // namespace Coop::Runtime

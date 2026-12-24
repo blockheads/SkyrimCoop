@@ -397,14 +397,24 @@ TEST_CASE_METHOD(ObjectGames, "A guest's press and grab of an item reach the hos
     SECTION("The guest's grab is told once")
     {
         REQUIRE(b.TryGrab(gem));
+        guest.Items().Grabbed(gem);
         guest.BetweenFrames();
         Frame();
         CHECK(a.grabs == std::vector{gem});
         CHECK(b.grabs.empty());
     }
+    SECTION("A grab Skyrim drops at once is told too")
+    {
+        guest.Items().Grabbed(gem); // Its body is keyframed: nothing stays in the hand.
+        guest.BetweenFrames();
+        Frame();
+        CHECK(a.grabs == std::vector{gem});
+        CHECK_FALSE(b.held);
+    }
     SECTION("Skyrim told of the host's own grab")
     {
         REQUIRE(a.TryGrab(gem));
+        host.Items().Grabbed(gem);
         host.BetweenFrames();
         Frame();
         REQUIRE(host.Items().Status()->objects.at(gem).grip);

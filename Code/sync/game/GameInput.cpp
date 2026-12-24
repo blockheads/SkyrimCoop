@@ -176,6 +176,9 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         for (const auto object : pickups.Drain())
             if (!fallen)
                 aGame.Items().PickUp(object);
+        for (const auto object : grabs.Drain())
+            if (!fallen)
+                aGame.Items().Grabbed(object);
     }
 }
 } // namespace Coop

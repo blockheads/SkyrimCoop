@@ -9,7 +9,7 @@ namespace Coop
 [[nodiscard]] std::optional<Reason> RefuseTap(const Taker* apPlayer, const LooseItem* apKnown, const Take& aTap);
 // Skyrim already ran the scripts for the host's own player. A guest's press and grab reach them here.
 [[nodiscard]] bool LeftToScript(bool aHostPlayer, SubjectId aObject, const LocalObject& aSeen);
-[[nodiscard]] bool TellGrab(bool aHostPlayer);
+[[nodiscard]] bool TellGrab(bool aHostPlayer, const Taker* apPlayer, const LooseItem* apKnown, const ScriptGrab& aGrab);
 [[nodiscard]] std::variant<Taken, Unavailable> DecideTake(PlayerId aSender, const Taker* apPlayer,
                                                           const LooseItem* apItem, const Take& aTap, int32_t aHeld);
 

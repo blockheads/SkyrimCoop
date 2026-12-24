@@ -118,6 +118,12 @@ FollowUp Inventory::Collect(SubjectId aObject, const CollectStack& aPickup, Loca
     return called ? FollowUp::Done : FollowUp::Next;
 }
 
+void Inventory::Grabbed(SubjectId aObject)
+{
+    if (m_session.AcceptingInput())
+        m_session.Send(MessageFrom<RequestScriptGrab>({aObject, m_actor}));
+}
+
 void Inventory::PlacedPicked(SubjectId aObject)
 {
     if (aObject != SubjectId{})

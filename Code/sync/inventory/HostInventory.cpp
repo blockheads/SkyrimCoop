@@ -184,8 +184,6 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
     hand->heard = aNow;
     m_objects[aGrab.object] = *item;
     m_out.Publish(MessageFrom<NotifyLooseItem>(*item));
-    if (TellGrab(aSender == m_host))
-        m_grabbed.push_back(aGrab.object);
 }
 
 void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
@@ -207,6 +205,12 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
         return OnReport(aSender, *report);
     if (const auto* grab = MessageAs<RequestGrab>(aMessage))
         return OnGrab(aSender, *grab, aLocal, aDragging, aNow);
+    if (const auto* grab = MessageAs<RequestScriptGrab>(aMessage))
+    {
+        if (TellGrab(aSender == m_host, FindPlayer(aSender), Find(m_objects, grab->object), *grab))
+            m_grabbed.push_back(grab->object);
+        return;
+    }
     if (const auto* release = MessageAs<RequestRelease>(aMessage))
         return OnRelease(aSender, *release);
     if (const auto* pose = MessageAs<RequestPose>(aMessage))

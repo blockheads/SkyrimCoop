@@ -94,7 +94,10 @@ then gives nothing and activates it (19796) with the guest's copy. `akActivator 
 `addItem` gives to the guest, as for a lever. The host's own press ran the script before its pickup (40533) reached
 us.
 
-A granted grab raises `TESGrabReleaseEvent {reference, grabbed}` on the host once. The VM's sink sends `OnGrab` without
+A hold reaches `CreateMouseSprings` (40555), which sends `TESGrabReleaseEvent {reference, grabbed}` at `0x14075283b`,
+before it tests the body. A keyframed or fixed one, as a gem over its trap, is let go in the same call (`0x140752eac`), so
+no frame sees it in the hand. The guest therefore passes the event on (`RequestScriptGrab`), not its grip, and the host
+raises it once. The VM's sink sends `OnGrab` without
 arguments (it picks the name by the flag at +8), so a script that asks for the player there is not told who grabbed. A
 guest's `OnRelease` is not raised: no script of the game, its Creation Club content or our two mods handles it.
 
