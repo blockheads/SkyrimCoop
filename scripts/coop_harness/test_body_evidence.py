@@ -627,6 +627,22 @@ class SharedWorld(unittest.TestCase):
             result = actions.PhysicsActions.check_world(ctx, host_moving=True)
         self.assertRegex(result["corpse"]["position_3d"], "still moving after 15 s .awake in both games.: 0 vs 72")
 
+    def test_a_body_both_games_keep_rolling_in_one_place_may_differ_by_its_turn_alone(self):
+        def egg(x, turn, awake=True, node=0):
+            return dict(id=0x107775, base=0x23D77, cell=1, type=30, flags=0, position=[x, 0, 4], position_3d=[x, 0, 4], changes=1,
+                        pose={"BirdEgg03:0": dict(position=[x + node, 0, 4], rotate=[1, 0, 0, 0, 1, 0, 0, 0, 1])},
+                        collision=[dict(node="BirdEgg03", in_world=True, motion=3, awake=awake, position=[x, 0, 4],
+                                        rotation=[0, 0, *turn])])
+        turned = [math.sin(0.5), math.cos(0.5)]
+        for guest, passes in ((egg(1.4, turned, node=3), True), (egg(3, turned), False), (egg(0, turned, awake=False), False)):
+            with self.subTest(guest=guest):
+                ctx = offline(1)
+                ctx.shared_world_rows.side_effect = lambda **_: world_rows({0x107775: egg(0, [0, 1])}, {0x107775: guest})
+                with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+                    result = actions.PhysicsActions.check_world(ctx, notes=(notes := []))
+                self.assertEqual(not result, passes)
+                self.assertEqual(any("1 only turned apart, still moving in both games: 107775" in note for note in notes), passes)
+
     def test_only_the_moving_references_body_rows_wait(self):
         ctx = offline(1)
         first = {"corpse": dict(collision="turned", flags="1 vs 2"), "door": dict(lock="closed")}

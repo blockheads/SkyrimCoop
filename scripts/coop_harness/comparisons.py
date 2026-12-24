@@ -425,10 +425,20 @@ class Row(NamedTuple):
     awake: tuple = (False, False)
     loosened: tuple = ()
     far_apart: bool = False  # its two places, by more than a body still moving explains
+    turned_only: bool = False  # each of its bodies lies in the same place in both games
 
 
 def far_apart(host, guest):
     return not near(*(ref.get("position_3d") or ref["position"] for ref in (host, guest)), POSITION_TOLERANCE)
+
+
+def turned_only(host, guest, fields):
+    """It and each of its bodies lie within REST_APART of the other game's, as for one asleep. The nodes of a turned body
+    lie elsewhere too, so a pose says no more."""
+    places = [[ref.get("position_3d") or ref["position"], ref["position"]] for ref in (host, guest)]
+    return (bool(host.get("collision")) and "open_state" not in fields
+            and all(near(a, b, REST_APART) for a, b in zip(*places))
+            and not collision_difference(host["collision"], guest.get("collision"), turns=False, tolerance=REST_APART))
 
 
 def world_differences(*worlds, **options):
@@ -465,7 +475,8 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
             if fields.keys() == {"cell"} or (fields.keys() == {"cell", "changes"}
                     and wall.get("changes") == CHANGES_ENCOUNTER_ZONE and not original.get("changes")):
                 continue
-        rows.append(Row(reference_label(ref), fields, (moving(ref), moving(other)), loosened, far_apart(ref, other)))
+        rows.append(Row(reference_label(ref), fields, (moving(ref), moving(other)), loosened, far_apart(ref, other),
+                        turned_only(ref, other, fields)))
     rows += [Row(reference_label(ref), {"present": "client only"}) for ref_id, ref in guest.items()
              if ref_id < CREATED_ID and ref_id not in host]
     # A created reference deleted is gone (the engine frees it): only a living one is compared. A cast's projectiles
@@ -485,7 +496,8 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
         if own_created_activator(twin) and own_created_activator(ref):
             twin = dict(twin, base=ref["base"])  # each game's own created base (same_created)
         fields, loosened = compare_reference(held_node_view(ref, twin), held_node_view(twin, ref))
-        rows.append(Row(label, fields, (moving(ref), moving(twin)), loosened, far_apart(ref, twin)))
+        rows.append(Row(label, fields, (moving(ref), moving(twin)), loosened, far_apart(ref, twin),
+                        turned_only(ref, twin, fields)))
     return rows + [Row(reference_label(ref, "client"), {"present": "client only"}) for ref in unpaired]
 
 

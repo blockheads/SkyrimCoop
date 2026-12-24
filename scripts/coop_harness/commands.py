@@ -298,7 +298,7 @@ class Commands:
     def command_world_diff(ctx, args):
         rows = ctx.shared_world_rows()
         differences = differing(rows)
-        notes = bodies.comparison_notes((), bodies.loosened(rows))
+        notes = bodies.comparison_notes((), (), bodies.loosened(rows))
         if not differences:
             print("\n".join(["in sync: every reference in the loaded cells matches the host's", *notes]))
             return
