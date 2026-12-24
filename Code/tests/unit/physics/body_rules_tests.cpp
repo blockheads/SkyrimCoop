@@ -600,4 +600,12 @@ TEST_CASE("A still body's copy stays on its last point until a frame before its 
     auto rest = still;
     rest.tick = 1300;
     CHECK_FALSE(HoldStill(still, rest));
+    // Even a still body on its way is told of every 250 ms: a longer silence is a viewer far from it.
+    auto later = moving;
+    later.tick = moving.tick + 250;
+    CHECK_FALSE(BackInRange(moving, later));
+    later.tick = moving.tick + 1001;
+    CHECK(BackInRange(moving, later));
+    later.phase = BodyPhase::Dead;
+    CHECK_FALSE(BackInRange(moving, later));
 }
