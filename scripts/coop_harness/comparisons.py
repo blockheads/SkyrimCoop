@@ -190,13 +190,6 @@ def unmoved(ref):
     return dynamic and ref.get("moved") is False
 
 
-def same_place(host, guest):
-    """Both games read the reference at one position and turn (WORLD_TOLERANCES)."""
-    return all(host.get(field) is not None and guest.get(field) is not None and
-               near(host[field], guest[field], WORLD_TOLERANCES[field], angle=field == "rotation")
-               for field in ("position", "rotation"))
-
-
 def reference_differences(host, guest, chests_open=False):
     """Where the guest's reference differs from the host's: {field: 'host value vs guest value'} (compare_reference)."""
     return compare_reference(host, guest, chests_open=chests_open)[0]
@@ -305,7 +298,8 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
                 differences[field] = " vs ".join("not empty" if full else "empty" for full in shown)
             continue
         if field == "changes":
-            a, b = synced_changes(host, guest, closed, placeless)
+            in_place = placeless or not {"position", "rotation"} & differences.keys()
+            a, b = synced_changes(host, guest, closed, in_place)
         if field in WORLD_TOLERANCES and a is not None and b is not None:
             tolerance = WORLD_TOLERANCES[field]
             if field in ("position", "position_3d"):
@@ -326,14 +320,14 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
     return differences
 
 
-def synced_changes(host, guest, closed, placeless):
+def synced_changes(host, guest, closed, in_place):
     """Both references' change records without the bits that say nothing a player sees."""
     ignored = CHANGES_OWN
     # INVENTORY records deltas from each game's rolled base; the actual contents are compared as items.
     if closed or ("items" in host and "items" in guest and host["items"] == guest["items"]):
         ignored |= CHANGES_CONTENTS
-    # A move record (MoveTo's, 56626) where both games hold the reference in one place: the places are compared.
-    if placeless or same_place(host, guest):
+    # A move record (MoveTo's, 56626) counts only where the place itself was compared apart.
+    if in_place:
         ignored |= CHANGES_MOVED | CHANGES_HAVOK_MOVED
     if (host.get("lock") or UNLOCKED) == (guest.get("lock") or UNLOCKED):
         ignored |= CHANGES_LOCK

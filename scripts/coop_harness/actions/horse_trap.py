@@ -50,9 +50,7 @@ class BearTrap:
         self.since = event_cursors(ctx)
 
     def guest_rides_over(self):
-        """Hold Forward once until the rider is past the trap."""
-        forward(self.ctx, "client", self.bearing, "the guest rides over the bear trap",
-                lambda at, start: rides.distance_ridden(at, start, AHEAD + PAST), 10)
+        forward(self.ctx, "client", self.bearing, AHEAD + PAST, 10)
 
     def expect_horse_hit_once(self):
         self.hurt = until(self.ctx, "[host] the trap hurts the horse once", self.hits, traps.horse_hurt, 5)

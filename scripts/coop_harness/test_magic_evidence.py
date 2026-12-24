@@ -544,7 +544,7 @@ class Bodies(unittest.TestCase):
     def test_clothes_go_to_the_guest_alone_and_the_menu_is_closed_after(self):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
-        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True), mod=dict(runtime=dict(life_state=2)))
         ctx.actors_on.return_value = {"12": dict(dead=True)}
         ctx.menus.return_value = {"ContainerMenu"}
         ctx.game.return_value.read_status.return_value = dict(menus=[])
@@ -553,12 +553,14 @@ class Bodies(unittest.TestCase):
         after = dict(corpse=0, copy=0, guest=1, record=1, host=0)
         listed = dict(menus=["ContainerMenu"], entries=["Clothes"])
         with patch.object(dead.Loot, "clothes", side_effect=[before, after]), \
-                patch.object(dead, "open_menus", return_value=listed["menus"]):
+                patch.object(dead, "open_menus", return_value=listed["menus"]), \
+                patch("coop_harness.actions.combat.body_asleep"):
             ctx.menu_entries.return_value = listed["entries"]
             guest_loot_menu_follows_corpse.run(ctx)
         ctx.loot.assert_called_once_with("client", 12, "Clothes")
         ctx.tap_key.assert_called_once_with("client", TAB_KEY)
         with patch.object(dead.Loot, "clothes", side_effect=[before, dict(after, host=1, copy=1)]), \
+                patch("coop_harness.actions.combat.body_asleep"), \
                 self.assertRaisesRegex(Failure, "copy 1, expected 0.*host 1, expected 0"):
             guest_loot_menu_follows_corpse.run(ctx)
 
@@ -613,19 +615,20 @@ class Bodies(unittest.TestCase):
         # 12 is the dead body's copy, which the guest retires (pair-2 09:24: FF000DBD stayed dead, FF000DBE rose).
         world["12"] = dict(body, state=dict(dead=True), mod=dict(runtime=dict(life_state=2)))
         ctx.game.return_value.read_status.return_value = dict(world=world)
-        # The stage's own clutter stays. Each game's pile has its own id.
-        clutter, piles = {5: dict(type=24)}, {"": 61, "client": 62}
+        # The stage's own clutter stays. The first pile goes with the draugr and another comes.
+        clutter, piles = {5: dict(base=9, has_3d=True)}, {"": 61, "client": 62}
 
         def refs(game):
-            killed = ctx.console_on.call_args_list.count(call("host", "B.kill")) % 2 == 0
-            return {**clutter, piles[game]: dict(type=24)} if killed and ctx.reanimate.called else clutter
+            removed = ctx.remove_host_npc.called
+            first = {51: dict(base=dead.ASH_PILE, has_3d=not removed)}
+            return {**clutter, **first, **({piles[game]: dict(base=dead.ASH_PILE, has_3d=True)} if removed else {})}
         ctx.world_state.side_effect = refs
         with patch.object(dead, "player_copy", return_value=91):
             reanimated_npc_stands_on_copies.run(ctx)
         for game, pile in piles.items():
             self.assertIn(call(game, f"{pile:08X}.disable"), ctx.console_on.call_args_list)
             self.assertIn(call(game, f"{pile:08X}.markfordelete"), ctx.console_on.call_args_list)
-        self.assertFalse([c for c in ctx.console_on.call_args_list if c.args[1].startswith("00000005")])
+        self.assertEqual(sum("markfordelete" in c.args[1] for c in ctx.console_on.call_args_list), 2)
         ctx.reanimate.assert_called_once_with(11)
         self.assertEqual(ctx.copy_of.call_args_list, [call("client", 2)])  # after the rejoin; the raise reads by session
         self.assertEqual(ctx.console_on.call_args_list.count(call("host", "B.kill")), 2)

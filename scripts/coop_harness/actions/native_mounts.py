@@ -76,7 +76,7 @@ class Ride:
     def __init__(self, ctx, subject, *, bank=False, solo=None):
         self.ctx, self.subject, self.bank, self.solo = ctx, subject, bank, solo
         self.initial = self.last = self.agreed = self.recording = None
-        self.start = self.stopped = self.bearing = None
+        self.start = self.stopped = self.bearing = self.across = None
         self.leaving = ()
         self.failures, self.missing = [], []
 
@@ -133,7 +133,8 @@ class Ride:
         here = self.agreed[driver]["horse"]
         for reach, direction in rides.border_routes(here["position"]):
             try:
-                self.bearing = self.ctx.clear_way(driver, [direction], max(reach, 2 * LEAST_RIDE))
+                self.across = max(reach, 2 * LEAST_RIDE)
+                self.bearing = self.ctx.clear_way(driver, [direction], self.across)
                 break
             except GameCrash:
                 raise
@@ -144,17 +145,16 @@ class Ride:
         self.face(driver, self.bearing)
 
     def face(self, driver, bearing):
+        """Turn at once, and wait until the other game shows it: a film of the ride must not catch the riders swinging
+        round with their horse."""
         for ref in (f"{self.agreed[driver]['horse']['form']:08X}", "player"):
             self.ctx.console_on(driver, f"{ref}.setangle z {bearing}")
         look_along(self.ctx, driver, bearing)
+        self.expect(f"both games show the horse along {bearing}", steady(lambda rows: rides.horses_along(rows, bearing), STOP_SECONDS))
 
     def drive_across_border(self, driver):
-        """Hold Forward until the driver is in another cell, with the other player watching."""
-        def arrived(at, start):
-            return rides.crossed(at, start) + rides.distance_ridden(at, start, LEAST_RIDE)
-
-        self.together(lambda: forward(self.ctx, driver, self.bearing, f"the {driver} rides across a cell border",
-                                      arrived, 30),
+        """Forward into another cell, with the other player watching."""
+        self.together(lambda: forward(self.ctx, driver, self.bearing, self.across, 30),
                       lambda: self.expect_strides(driver, 15))
 
     def together(self, act, watch):

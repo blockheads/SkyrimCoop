@@ -1219,9 +1219,9 @@ def body_asleep(ctx, game, form, seconds, after_fall=False):
           lambda rows: death.asleep(rows) or ([] if fell else ["it has not fallen yet"]), seconds)
 
 
-def finished_dying(ctx, npc):
-    """Life state 2 and its ragdoll asleep. Until then the engine refuses to raise it."""
-    until(ctx, f"[host] {npc:X} has finished dying",
-          lambda: ((ctx.actor_snapshot("", npc).get("mod") or {}).get("runtime") or {}).get("life_state"),
+def finished_dying(ctx, npc, game=""):
+    """Life state 2 and its ragdoll asleep. Until then the engine refuses to raise it and opens no loot (37559)."""
+    until(ctx, f"[{game or 'host'}] {npc:X} has finished dying",
+          lambda: ((ctx.actor_snapshot(game, npc).get("mod") or {}).get("runtime") or {}).get("life_state"),
           lambda state: combat.expected(state, 2, "life state"), 20)
-    body_asleep(ctx, "", npc, 20)
+    body_asleep(ctx, game, npc, 20)

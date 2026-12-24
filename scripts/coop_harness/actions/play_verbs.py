@@ -7,6 +7,7 @@ import math
 import time
 
 from . import dialogue
+from .combat import finished_dying
 from .inventory import chest_list, container_lists, list_texts, quantity_asked
 from .magic import wait_frames
 from .menus import CONTAINER, close
@@ -76,6 +77,13 @@ def always_running(ctx, instance):
 REACH = 130.0  # units a player can activate from, with room to spare
 MELEE_REACH = 110.0
 USE_SECONDS = 5.0  # what an activation changes shows by then
+
+
+def open_loot(ctx, instance, ref, target):
+    """Activate a container or a body. The engine drops the press on a body still dying (37559)."""
+    if ctx.actor_snapshot(instance, ref):
+        finished_dying(ctx, ref, instance)
+    ctx.activate_ref(instance, ref, target)
 
 
 def aims(ctx, instance, ref):
@@ -821,7 +829,7 @@ class PlayerVerbs:
         ctx.reach(instance, target)
         ref = ctx.resolve(target, instance)
         held = ctx.container_items(instance, ref)
-        ctx.activate_ref(instance, ref, target)
+        open_loot(ctx, instance, ref, target)
         ctx.take_from_open_container(instance)
         return {"how": "input", "took": sum(held.values()) - sum(ctx.container_items(instance, ref).values())}
 
@@ -903,7 +911,7 @@ class PlayerVerbs:
             raise ctx.failure(f"{who} {target} holds no {item}: {held}")
         ctx.can_play(instance)
         ctx.reach(instance, target)
-        ctx.activate_ref(instance, ref, target)
+        open_loot(ctx, instance, ref, target)
         container_lists(ctx, instance, item)
         ctx.select_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item)
         ctx.tap_key(instance, ACTIVATE_KEY)

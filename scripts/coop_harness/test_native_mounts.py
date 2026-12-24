@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import DEFAULT, Mock, call, patch
 
 from .actions import native_mounts as mounts
-from .checks import mounts as checks
+from .checks import mounts as checks, rides
 from .checks.riders import above_saddle, rider_motion, range_excess
 from .objects import AnimTrace
 from .session import Session
@@ -280,6 +280,13 @@ class NativeSeats(unittest.TestCase):
                 rows["guest"]["riders"]["1"][key] = 1
                 self.assertTrue(checks.seat_problems(rows))
 
+    def test_a_ride_waits_for_the_turned_horse_on_both_games(self):
+        rows = views("2", True)
+        rows["guest"]["horse"]["yaw"] = math.radians(-268)
+        self.assertEqual(rides.horses_along(rows, 91), ["[host] horse faces 0, expected 91"])
+        rows["host"]["horse"]["yaw"] = math.radians(90)
+        self.assertFalse(rides.horses_along(rows, 91))
+
     def test_a_shared_snap_back_on_dismount_is_still_a_failure(self):
         stopped, free = views("2", True), views()
         free["guest"]["horse"].update(graph=8, played=120)
@@ -419,6 +426,7 @@ class Stable:
         self.ctx, self.solo = ctx, solo
         self.driver, self.aboard = None, []
         self.at = [3776.0, -12595.0, 0.0]
+        self.heading = 0.0
         self.away = dict.fromkeys(checks.PLAYERS, 300)
         self.tick = count(1)
         self.presses, self.films = [], []
@@ -427,10 +435,15 @@ class Stable:
         ctx.place_before.side_effect = lambda who, form, gap, **kw: self.away.update({who: gap})
         ctx.clear_way.side_effect = lambda who, bearings, distance: bearings[0]
         ctx.game.side_effect = lambda who: who
+        ctx.console_on.side_effect = self.console
         ctx.graph_stream.side_effect = lambda who, request: dict(actors=[
             dict(session_id=7, form=self.horse(who), role="owner" if who == (self.driver or "host") else "copy")])
         ctx.check_desync.return_value = []
         ctx.together.side_effect = lambda lanes, sync: [lane() for lane in lanes]
+
+    def console(self, who, line):
+        if line.startswith(f"{self.horse(who):08X}.setangle z "):
+            self.heading = float(line.split()[-1])
 
     def horse(self, who):
         return 0xFF001122 if self.solo and who == "host" else int(checks.PLAYERS[who]) * 100
@@ -439,7 +452,7 @@ class Stable:
         if self.unreadable == who:
             raise Inconclusive("mount status unavailable")
         row = views(checks.PLAYERS.get(self.driver), passenger=len(self.aboard) == 2)[who]
-        row["horse"].update(form=self.horse(who), position=[*self.at], root=[*self.at], graph=7, played=next(self.tick))
+        row["horse"].update(form=self.horse(who), position=[*self.at], root=[*self.at], yaw=math.radians(self.heading), graph=7, played=next(self.tick))
         for player, number in checks.PLAYERS.items():
             off = 0 if player in self.aboard else self.away[player]
             at = [self.at[0] + off, self.at[1], self.at[2] + (SADDLE if player in self.aboard else 0)]
@@ -469,11 +482,10 @@ class Stable:
             self.driver = self.driver if self.aboard else None
         return 20000
 
-    def forward(self, ctx, who, bearing, label, problems, seconds):
-        start = [*self.at]
+    def forward(self, ctx, who, bearing, distance, seconds):
         self.presses.append((who, "forward"))
-        self.at[1] = -12000.0
-        assert not problems(self.at, start)
+        way = math.radians(bearing)
+        self.at[:2] = self.at[0] + distance * math.sin(way), self.at[1] + distance * math.cos(way)
 
     def world(self, ctx, who):
         def actor(**row):

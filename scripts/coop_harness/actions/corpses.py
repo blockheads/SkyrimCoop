@@ -10,12 +10,13 @@ from .physics import GAMES, discard
 from ..checks import corpses, fights
 from ..checks.combat import expected
 from ..checks.inventory import counts
-from ..common import FORM_TYPE_NAMES, INSTANCE, SWEETROLL, WOLF
+from ..common import INSTANCE, SWEETROLL, WOLF
 from ..errors import cleanup
 from ..evidence import until
 
 BELETHOR, DRAUGR = "00013BA1", "000E9895"
 CLOTHES, CLOTHES_NAME = 0x261C0, "Clothes"
+ASH_PILE = 0x1B
 
 
 class Corpse:
@@ -135,31 +136,35 @@ class Zombie(Corpse):
         until(self.ctx, "both games show the zombie in one place", self.bodies, lambda rows: corpses.together(rows, 60), 5)
 
     def turns_to_ash(self):
-        """Killed again, it leaves a pile in each game. The piles go: rays stop on one, and the next scenario's player
-        stands in it."""
-        before = {game: set(self.ctx.world_state(game)) for game in GAMES}
-
-        def piles():
-            return {game: [ref for ref, row in self.ctx.world_state(game).items()
-                           if ref not in before[game] and FORM_TYPE_NAMES.get(row.get("type")) == "ACTI"] for game in GAMES}
-
         self.kill()
         self.expect_dead_on_both()
-        left = until(self.ctx, "the zombie leaves an ash pile in each game", piles, corpses.in_each_game, 10, setup=True)
-        for game, refs in left.items():
-            for ref in refs:
-                discard(self.ctx, game, ref)
+        ash_piles(self.ctx, "the zombie leaves")
+
+
+def ash_piles(ctx, what):
+    """The ash piles standing in each game, once each has one."""
+    def standing():
+        return {game: [ref for ref, row in ctx.world_state(game).items() if row.get("base") == ASH_PILE and row.get("has_3d")]
+                for game in GAMES}
+
+    return until(ctx, f"{what} an ash pile in each game", standing, corpses.in_each_game, 10, setup=True)
 
 
 @contextmanager
 def slain_draugr(ctx):
-    """A dead draugr on the stage. The guest stands south of the host and both can see it."""
+    """A dead draugr on the stage, for the host to raise and turn to ash. The guest stands south of the host and both can
+    see it."""
     with host_npc(ctx, DRAUGR) as forms:
         corpse = Zombie(ctx, *forms)
         ctx.place_before("client", player_copy(ctx, "client"), 200, bearing=180)
         corpse.kill()
         corpse.expect_dead_on_both()
         yield corpse
+    # Its pile goes with it, but the raise ends too and the spell's script leaves another. Rays stop on one, and the next
+    # scenario's player stands in it.
+    for game, refs in ash_piles(ctx, "the removed draugr's raise leaves").items():
+        for ref in refs:
+            discard(ctx, game, ref)
 
 
 class DraggedCorpse:
