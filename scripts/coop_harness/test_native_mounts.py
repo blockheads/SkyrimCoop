@@ -469,11 +469,10 @@ class Stable:
             self.driver = self.driver if self.aboard else None
         return 20000
 
-    def forward(self, ctx, who, bearing, label, problems, seconds):
-        start = [*self.at]
+    def forward(self, ctx, who, bearing, distance, seconds):
         self.presses.append((who, "forward"))
-        self.at[1] = -12000.0
-        assert not problems(self.at, start)
+        way = math.radians(bearing)
+        self.at[:2] = self.at[0] + distance * math.sin(way), self.at[1] + distance * math.cos(way)
 
     def world(self, ctx, who):
         def actor(**row):

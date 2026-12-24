@@ -5,7 +5,6 @@ import time
 from .actors import host_actors, spawn_session
 from .expectations import GAMES, worlds
 from .magic import reading, status
-from .physics import pressing
 from ..checks import actors, rides
 from ..checks.inventory import equals, has_ref, number, point
 from ..checks.session import field
@@ -97,12 +96,12 @@ def look_along(ctx, game, bearing):
                    "turn": {"yaw": bearing, "rate": 180}, "until": ["aimed"], "seconds": 4})
 
 
-def forward(ctx, game, bearing, label, problems, seconds):
+def forward(ctx, game, bearing, distance, seconds):
+    """Forward, held for `distance` units. The rider steers all the way: the horse follows the camera."""
     look_along(ctx, game, bearing)
-    start = position(ctx, game, riding=True)
-    with pressing(ctx, game, "forward"):
-        until(ctx, label, lambda: dict(start=start, at=position(ctx, game, riding=True)),
-              lambda row: problems(row["at"], row["start"]), seconds)
+    ctx.act(game, {"name": f"rides {distance:.0f} units along {bearing}", "ready": ["takes_input"], "buttons": ["forward"],
+                   "turn": {"yaw": bearing, "rate": 90}, "seconds": seconds,
+                   "until": [{"far_xy": [0x14, position(ctx, game, riding=True), distance]}]})
 
 
 def way_blocked(ctx, game, feet, bearing, least):
