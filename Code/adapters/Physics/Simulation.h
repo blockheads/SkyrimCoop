@@ -34,6 +34,7 @@ class Simulation final : public BodyPort
     bool PlaceKeyframed(SubjectId aObject, const KeyframedPose& aPose) override;
     void Clear(bool aReplaced) override;
     void Detach();
+    void LoadStarts();
     void Change(const TESForm* apForm, uint32_t aFlags, char aAxis = {}) const;
     // Skyrim copies a moved body's node to its reference (19826). Notes how far the reference ends from the node.
     void FollowNode(bhkNiCollisionObject* apObject, uint32_t aChanged, Engine::SignatureOf<19826>* apReal) const;
@@ -52,8 +53,8 @@ class Simulation final : public BodyPort
         bool followed{}; // every move mark came from the reference following its node
         float followApart{};
     };
-    // Items whose own fall moved them while the jobs stood still: a load settles what it places.
-    struct Unheard
+    // Items whose own fall no read has seen: in a load, where the jobs stand still, or with their 3D gone since.
+    struct Unread
     {
         std::mutex lock;
         std::set<uint32_t> forms;
@@ -145,7 +146,7 @@ class Simulation final : public BodyPort
     FilterMap m_filters;
     std::set<const bhkWorldObject*> m_moving;
     mutable Stranded m_stranded;
-    mutable Unheard m_unheard;
+    mutable Unread m_unread;
     BodyGroups::MovingGroups m_groups;
 };
 } // namespace Coop::Native

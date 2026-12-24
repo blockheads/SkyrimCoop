@@ -85,6 +85,23 @@ bool Behind(const NiAVObject* apNode, const RigidPose& aPose)
     const auto& r = aPose.rotation;
     return glm::dot(gap, gap) > 0.25f || std::abs(glm::dot(Rotation(node), glm::quat(r.w, r.x, r.y, r.z))) < 0.99999f;
 }
+
+// Its 3D is on its way, or its bodies are in no Havok world yet.
+bool ReadableLater(uint32_t aForm)
+{
+    auto* form = TESForm::GetById(aForm);
+    auto* object = form && form->formType == FormType::Reference ? static_cast<TESObjectREFR*>(form) : nullptr;
+    if (!object || object->IsDeleted() || object->IsDisabled())
+        return false;
+    auto* node = object->GetNiNode();
+    if (!node)
+        return true;
+    const auto parts = CollisionObjectsOf(*node);
+    return !parts.empty() && std::ranges::all_of(parts, [](const auto* apPart) {
+        const auto* body = apPart && apPart->body ? apPart->body->referencedObject : nullptr;
+        return body && !WorldOf(*body) && body->IsDynamic();
+    });
+}
 } // namespace
 
 bool Simulation::Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject, BodyId aId, BodyPhase aPhase)
@@ -318,21 +335,32 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     auto events = m_next->events->Take();
     scene.settings = std::move(events.settings);
     ReadStranded(scene);
-    std::set<BodyId> watch(aWatch.begin(), aWatch.end()), moved;
-    const auto add = [&](uint32_t aForm, std::set<BodyId>& aTo) {
+    // Change takes the lock under Skyrim's own, so ask the engine nothing while holding it.
+    std::set<uint32_t> unread;
+    {
+        std::lock_guard guard(m_unread.lock);
+        unread.swap(m_unread.forms);
+    }
+    std::set<BodyId> watch(aWatch.begin(), aWatch.end());
+    const auto add = [&](uint32_t aForm) {
         if (aForm < 0xFF000000)
-            aTo.insert({SubjectId{aForm}});
+            watch.insert({SubjectId{aForm}});
         else if (auto* form = TESForm::GetById(aForm); form && form->formType == FormType::Reference)
             if (const auto alias = PlacedId(static_cast<TESObjectREFR*>(form)))
-                aTo.insert({*alias});
+                watch.insert({*alias});
     };
     if (held)
-        add(held, watch);
-    for (const auto& [form, placed] : events.changed)
-        add(form, moved);
-    watch.insert(moved.begin(), moved.end());
+        add(held);
+    for (const auto& [form, event] : events.changed)
+    {
+        add(form);
+        if (event.followed)
+            unread.insert(form);
+    }
+    for (const auto form : unread)
+        add(form);
     for (const auto& [body, form] : events.pushes)
-        add(form, watch);
+        add(form);
 
     const auto actor = [&](Actor* apActor, ActorLife aLife, bool aCopy) {
         if (!apActor)
@@ -404,6 +432,8 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
             read.followApart = event->second.followApart;
             read.axis = event->second.axis;
         }
+        if (unread.erase(model.form) && !read.changed)
+            read.changed = read.placed = read.followed = true;
         read.touched = std::ranges::any_of(model.parts, [&](const auto* apPart) {
             const auto found = events.pushes.find(apPart->referencedObject);
             return found != events.pushes.end() && found->second == model.form;
@@ -411,15 +441,11 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
         scene.reads.emplace(id, std::move(read));
         m_scene.emplace(id, std::move(model));
     }
-    for (const auto id : moved)
-        if (!scene.reads.contains(id))
-            scene.unread.push_back(id);
+    std::erase_if(unread, [](uint32_t aForm) { return !ReadableLater(aForm); });
+    if (!unread.empty())
     {
-        std::set<BodyId> unheard;
-        std::lock_guard guard(m_unheard.lock);
-        for (const auto form : std::exchange(m_unheard.forms, {}))
-            add(form, unheard);
-        scene.unread.insert(scene.unread.end(), unheard.begin(), unheard.end());
+        std::lock_guard guard(m_unread.lock);
+        m_unread.forms.merge(unread);
     }
 
     // Collision entries are hints only. Match an address against this frame's live

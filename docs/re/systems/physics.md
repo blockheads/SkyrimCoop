@@ -116,13 +116,13 @@ Morvunskar's EC4B9       starts at z 353.1 on both games. The host's ends at 341
 The books are leveled: each game's own pick falls, a different book (`form-state.md`, 20232). A load moves the ladle
 again from where the last one left it. Two ways the guest never asked the host where such an item lies:
 
-- During a load nothing listens to the marks (`Simulation::Active`). They are kept (`Unheard`) and handed over at the
-  first read.
+- During a load nothing listens to the marks (`Simulation::Active`).
 - The host's pick rebuilds a book's 3D in the frame after its fall, so the mark came with nothing to read. The new 3D
   sleeps where the reference is and marks nothing.
 
-Both come back as `BodyScene::unread`. The guest asks once each can be read, and the host answers once it can read its
-own (`HostBodies::AnswerLate`). An item that fell only on the host is not covered: nothing on the guest asks.
+`Simulation` keeps both (`Unread`) and reads each as changed once it can. An id goes when its item is gone or its 3D has
+no loose body, and all go as a load starts. The guest asks once, and the host answers once it can read its own
+(`HostBodies::AnswerLate`). An item that fell only on the host is not covered: nothing on the guest asks.
 
 ## A keyframed body and its node
 

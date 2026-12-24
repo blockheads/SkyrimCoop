@@ -33,6 +33,12 @@ void Simulation::Detach()
     m_jobs.Detach();
 }
 
+void Simulation::LoadStarts()
+{
+    std::lock_guard guard(m_unread.lock);
+    m_unread.forms.clear();
+}
+
 void Simulation::Events::Push(const hkpRigidBody* apBody)
 {
     if (const auto* object = ReferenceOf(*apBody))
@@ -68,8 +74,8 @@ void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis) cons
     }
     else if (t_followingNode)
     {
-        std::lock_guard guard(m_unheard.lock);
-        m_unheard.forms.insert(apForm->formID);
+        std::lock_guard guard(m_unread.lock);
+        m_unread.forms.insert(apForm->formID);
     }
 }
 

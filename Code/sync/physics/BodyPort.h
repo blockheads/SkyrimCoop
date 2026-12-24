@@ -12,7 +12,8 @@ class BodyPort
   public:
     virtual ~BodyPort() = default;
     [[nodiscard]] virtual std::optional<BodyRead> Inspect(SubjectId aObject) const = 0;
-    // aSleeping lists settled corpses in ID order between full polls.
+    // aSleeping lists settled corpses in ID order between full polls. An item that fell where it could not be read
+    // (in a load, or with no 3D) is read as changed once it can be.
     [[nodiscard]] virtual BodyScene Read(const CopyView& aView, std::span<const ActorSource> aSources,
                                          std::span<const BodyId> aWatch, std::span<const BodyId> aSleeping) = 0;
     virtual void Present(std::span<const BodyCommand> aCommands) = 0;
