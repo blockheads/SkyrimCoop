@@ -24,8 +24,6 @@ clients this order (`INSTRUCTIONS`, `coop_mcp.py`):
   - A real world never starts in agreement (Riverwood, 2026-11-03: `head_track`, a guard's level, the player's hands),
     so differences at the start are shown and kept (`SCENE_KNOWN`), and only new ones fail, as the runner already
     treats a baseline's world and lock differences. They are read each run, not a list of known bugs.
-    A loose item is the exception: one whose place or presence differs at the start of any of its scenes fails a
-    played scenario by name at its end (`Runner.comparison_checks`). The scene tool still opens such a place.
   - A flow tagged `scene` (fixture `scene`, `registry.py`) has no world baseline: run by name. It goes home when it
     ends and the runner settles the baseline before the next (2026-11-23), booting again by itself only if the games
     cannot get there; several run in one command. Tagged `own-checks` too, its own expects judge it: what else

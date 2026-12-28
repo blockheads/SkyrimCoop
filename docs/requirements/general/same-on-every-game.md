@@ -63,7 +63,8 @@ On the duo, the runner's end comparison after every scenario (`scripts/coop_harn
 0.35 rad, its values within 1, its pose within 20 units where drawn, what it wears, its effects' looks, its name
 and race, dead, drawn, seated); two menus on one conversation show the same options (1 s of grace); and every
 reference in the loaded cells agrees (differences that last 3 s: its base, cell, flags, place within 1 unit, turn
-within 0.01 rad, scale, 3D, lock, open state, owner, items, its bodies within 2 units, its graph's variables).
+within 0.01 rad, scale, 3D, lock, open state, owner, items, its bodies within 2 units, its graph's variables; a loose
+item's place within half a metre, however it lies; a drawn part's turn within 5 degrees).
 Only a world difference new since the batch's start fails, and a scenario tagged `own-checks` only notes them. The
 scenario `world-changes-reach-guest` makes each change the host's console can make to an object (disable, enable,
 move, turn, scale, lock, open, add items, give an owner, create), one at a time, then compares the whole loaded
@@ -75,7 +76,7 @@ Everything else is each feature's own checks, named in its file beside its list.
 Nothing checks: two guests against each other in Skyrim (the duo is a host and one guest); the story, the global
 variables and what is the party's in the end comparison (only their own scenarios read them); what the end
 comparison leaves out as each game's own (a projectile or a hazard in flight, a blast's debris, a critter and its
-markers, where a loose item no player carried lies, a plant's sway); an actor's place closer than 50 units (64 in
+markers, a plant's sway); an actor's place closer than 50 units (64 in
 the fast tests), though [close enough](close-enough.md) is judged by eye; sound, in either comparison; that a
 difference does not last (R4), beyond what an actor wears (`GameTests "[outfit-rebuild]"`): the comparisons only pass
 over a difference shorter than their window; a roll made again (a
