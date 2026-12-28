@@ -27,10 +27,9 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   That holds until the body lies still or a player drags it; from then it is a body like any other, moved by
   whoever moves it.
 
-Checked by: `GameTests "[kill-move]"`; on the duo, the same on every game and once `kill-moves-by-weapon`,
-`kill-move-drops-at-blow`; R1 `kill-moves-cross`; R2 `frozen-wolf-kill-move`, and for one lost to another player
+Checked by: `GameTests "[kill-move]"`; on the duo, R1 `kill-moves-cross`; R2
 `GameTests "[combat][kill-move][pair-hold]"` (two guests' kill moves on one NPC: the second ends with no blow); a
-player as the victim `kill-move-kills-guest`. The rewrite covers drag before rest, a bounce and one correction
+player as the victim `friendly-fire-guest-lands-once`. The rewrite covers drag before rest, a bounce and one correction
 per placement in [blow_flows.cpp](../../../Code/tests/games/blow_flows.cpp). The guest swing in
 [`native-pairs`](../../design/testing.md#guest-kill-move-on-steam-17104) and a native mid-fall drag
 still need live verification.

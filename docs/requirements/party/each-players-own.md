@@ -58,27 +58,22 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
 - **R10. Whether it is hidden.** Each player is detected, or not, on its own; [stealth](../features/stealth.md) R1
   says by what.
 
-Checked by: R1 `GameTests "[copy-looks]"`, `"[names]"`, `"[perks]"`, `"[copy-level]"`, `HostAuthorityTests
-"[Player]"`, `"[Characters][perks]"` (each shows the others a player's own, and only its own), on the duo
-`guest-changes-looks-in-session`, `guest-makes-character-then-joins`, `party-panel`; R2 `GameTests
-"[records][knowledge]"`, `"[records][load][join]"`, `UnitTests "[records][own-state]"`, `"[records][knowledge]"`, on
-the duo `guest_keeps_own_state_on_reload` (favourites, effects and the view), and for the host alone
-`host-knowledge-after-restart`; R3 `GameTests "[party-items]"` (ordinary
-loot), `"[records][potions]"`, on the duo `chest-take-all`, `journey-first-session`; R4 `GameTests "[purse]"`,
+Checked by: R1 `GameTests "[copy-looks]"`, `"[names]"`, `"[perks]"`, `"[copy-level]"`, on the duo
+`guest-changes-looks-in-session`, `party-panel`; R2 `GameTests "[records][knowledge]"`, `"[records][load][join]"`,
+`UnitTests "[records][own-state]"`, `"[records][knowledge]"`, on the duo `guest_keeps_own_state_on_reload` (favourites,
+effects and the view), and for the host alone `host-enchantment-knowledge-control`; R3 `GameTests "[party-items]"`
+(ordinary loot), `"[records][potions]"`, on the duo `journey-first-session`; R4 `GameTests "[purse]"`,
 `HostAuthorityTests "[Purse]"`, `GameTests "[dragonborn]"` (a soul spent), `"[join][dragonborn]"`, on the duo
-`income-shared-spend-own`, `dialogue-picker-trains`, `follower-hireling`; R5 `GameTests "[rewards]"` (a picked
-line's Speech), `"[dialogue][barter]"`, `UnitTests "[rewards]"`, `GameTests "[combat]"` (the kill), `UnitTests
-"[tags][dragonborn]"`, on the duo `xp-stays-personal`, `dialogue-picker-gets-speech-experience`,
-`dialogue-picker-trains`, `client-melee-kill-credit`, `client-spell-kill-credit`, `client-kill-move`; R6 `GameTests
-"[vampirism]"`, `"[dragonborn]"` (a beast form), `"[perks][values]"` (a standing stone), `"[rewards]"` (a body's
-buff), `"[magic][stamina]"` (a disease's effects), on the duo `vampirism-kept-across-rejoin`,
-`client-beast-form-stays-client`, `host-beast-form-stays-host`, `shrine-blesses-client`, `ability-stays-on-copy`; R7
-`GameTests "[magic][summon]"`, `HostAuthorityTests "[Summons]"`, on the duo `host-loads-active-summon` (whose the
-summon is, not the limit); R8 `GameTests "[dialogue][barter]"`, `"[messages]"`, `UnitTests
-"[party][route][barter]"`, on the duo `dialogue-picker-trains`, `chest-take-all`,
-`dialogue-guest-barter-return-accepts-choice`; R9 `UnitTests "[own]"`, `"[party][system-quests]"`, `GameTests
-"[vampirism][system-quests]"`, on the duo `client-beast-form-stays-client`, `host-beast-form-stays-host`,
-`vampirism-kept-across-rejoin`; R10 `GameTests "[stealth]"`, `UnitTests "[DetectionRules]"`, on the duo
+`dialogue-picker-gets-speech-experience`; R5 `GameTests "[rewards]"` (a picked line's Speech), `"[dialogue][barter]"`,
+`UnitTests "[rewards]"`, `GameTests "[combat]"` (the kill), on the duo `dialogue-picker-gets-speech-experience`,
+`client-melee-kill-credit`; R6 `GameTests "[vampirism]"`, `"[dragonborn]"` (a beast form), `"[perks][values]"` (a
+standing stone), `"[rewards]"` (a body's buff), `"[magic][stamina]"` (a disease's effects), on the duo
+`personal-scripts`, `client-beast-form-stays-client`, `shrine-blesses-client`; R7 `GameTests "[magic][summon]"`,
+`HostAuthorityTests "[Summons]"`, on the duo `guest-summons-familiar` (whose the summon is, not the limit); R8
+`GameTests "[dialogue][barter]"`, `"[messages]"`, `UnitTests "[barter]"`, on the duo
+`dialogue-picker-gets-speech-experience`, `dialogue-guest-barter-return-accepts-choice`; R9 `GameTests
+"[vampirism][system-quests]"`, on the duo `client-beast-form-stays-client`, `personal-scripts`; R10 `GameTests
+"[stealth]"`, `UnitTests "[DetectionRules]"`, on the duo
 `guest-hidden-theft-host-seen`. Nothing checks a level-up's choice or a perk taken in the skills menu (R1); a
 player's statistics, what a guest knows on the duo, or a book or a tome read (R2); that a bought, forged or
 enchanted item reaches nobody else (R3); a soul spent on the duo, a price at the trader's own Speech, or a sale

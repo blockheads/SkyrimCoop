@@ -38,14 +38,12 @@ Checked by: the same on every game `GameTests "[copies]"`, `"[names]"`, `"[equip
 `"[copy-looks]"`, `"[hand-spell]"`, `"[copy-level]"`, `"[perks]"`, `"[values]"`, `"[fortified-pools]"`,
 `"[factions]"`, `"[actor-state]"`, `"[copy-combat]"`, `"[instant-visuals]"`, `HostAuthorityTests "[Characters]"`,
 `"[Values]"`, `UnitTests "[OwnerEffects]"`, on the duo `names-in-every-case`, `guest-changes-looks-in-session`,
-`npc-equipment-lifecycle`, `player-equipment-guest`, `client-beast-form-stays-client`, `party-panel`,
-`enchanted-npc-pools-match-owner`, `copy-holds-owners-factions`, `host-loads-active-summon`, `ability-stays-on-copy`,
-`burning-shows-on-copy`, `copy-in-owners-combat`, `death-host-npc`, `reanimated-npc-stands-on-copies`; arriving
+`player-equipment-guest`, `client-beast-form-stays-client`, `party-panel`, `enchanted-npc-pools-match-owner`,
+`guest-summons-familiar`, `flames-client-hits-host-npc`, `death-host-npc`, `reanimated-npc-stands-on-copies`; arriving
 later `GameTests "[equipment]"` (the two joining flows), `"[copies]"`, `"[names]"`, `"[reanimate][join]"`, on the
-duo `guest-joins-elsewhere`, `guest-makes-character-then-joins`, `hands-survive-reload-host-player`,
-`reanimated-npc-kept-on-rejoin`; only the host's actors `GameTests "[guest-own-npc]"`, on the duo
-`guest_shows_only_hosts_npcs`, `guest-spawns-no-critters`, `host-ahead-npcs-reach-guest`; the host's roll `GameTests
-"[npc-choice]"`, `"[placed-identity]"`, on the duo `leveled-placed-npc-is-hosts`, `wildlife-takes-hosts-pick`; looks
+duo `guest-joins-elsewhere`, `reanimated-npc-stands-on-copies`; only the host's actors `GameTests "[guest-own-npc]"`,
+on the duo `copies_follow_owners_graphs_in_town`, `host-ahead-npcs-reach-guest`; the host's roll `GameTests
+"[npc-choice]"`, `"[placed-identity]"`, on the duo `npc-copies`; looks
 after a rebuild `GameTests "[outfit-rebuild]"`. Nothing checks a roll the host's game makes again (a cell's
 respawn); invisibility, paralysis, calm, fear or a ward on another game; an essential or protected NPC going down
 and recovering, or an ash pile. Today an NPC's values other than its three pools reach another game only when they

@@ -55,16 +55,13 @@ Out of scope for now: a brawl a line starts.
 Checked by: the same on every game `GameTests "[dialogue][dialogue-race][voice]"`, `UnitTests
 "[dialogue][voice]"`, `GameTests "[ai][scene-clear]"`, on the duo `copy-ends-voice-line`; arriving later `GameTests
 "[dialogue][join]"`; R1 `GameTests "[dialogue]"`, `HostAuthorityTests "[Dialogue]"`, on the duo
-`dialogue-nobody-moves`, `dialogue-join-by-talking`, `guest-crosshair-skips-leaning-npc`; R2 on the duo
-`dialogue-refused-start`; R3 `UnitTests "[conditions]"`, `GameTests "[dialogue][quests]"`, on the duo
-`dialogue-line-judged-for-guest`, `dialogue-said-once-line`; R4 `GameTests "[dialogue]"` (every menu shows the
+`guest-crosshair-finds-leaning-npc`; R3 `UnitTests "[conditions]"`, `GameTests "[dialogue][quests]"`, on the duo
+`dialogue-said-once-line`; R4 `GameTests "[dialogue]"` (every menu shows the
 party's list and a player says only its own options; one highlight moved on every menu), on the duo
 `dialogue-options-are-the-partys`, `dialogue-question-answered-by-who-can`; R5 `GameTests "[dialogue-race]"`,
-`"[dialogue-walk]"`, on the duo `dialogue-pick-reaches-host`, `dialogue-competing-picks-recover`,
-`dialogue-double-click-says-once`, `dialogue-guest-exits-alone`, `placed-speaker-deleted-mid-conversation`; R6 on
-the duo `dialogue-host-in-background`; R7 `GameTests "[dialogue][ai][headtrack]"`, on the duo
-`npc-looks-at-guest-talker`; R8 `GameTests "[force-greet]"`,
-`"[crime][dialogue]"`, on the duo `dialogue-npc-starts`, `guest-guard-arrest-jail`, `host-guard-arrest-jail`,
+`"[dialogue-walk]"`, on the duo `dialogue-witness`, `dialogue-competing-picks-recover`; R7 `GameTests
+"[dialogue][ai][headtrack]"`, on the duo `npc-looks-at-guest-talker`; R8 `GameTests "[force-greet]"`,
+`"[crime][dialogue]"`, on the duo `dialogue-npc-starts`, `guest-guard-arrest-jail`,
 `guest-guard-arrest-resist`, and nothing for a courier. Nothing checks a forced dialogue with a player far from the
 NPC, or which player it goes to (R8: today the host's player, dead or alive); lip movement, a shout in a fight, two
 NPCs talking or a scene's lines.

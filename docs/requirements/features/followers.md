@@ -61,20 +61,17 @@ Not a follower, and said in other files:
 Checked by: who the follower is `GameTests "[followers][actors]"` (the host's own follower kept at hosting, a
 guest's saved one not made a second), `"[followers][items]"`; any player's asking `GameTests
 "[dialogue][followers]"`, `"[followers][actors]"` (the dog's press reaches the host's game once),
-`HostAuthorityTests "[followers]"`, on the duo `follower-guest-recruits`, `follower-dog`, `follower-hireling` (where
-today the hirer pays the whole fee); whom it follows while its player is dead or away (R2) `UnitTests
-"[followers]"`, `HostAuthorityTests "[followers]"`, `GameTests "[followers][death][join]"`, on the duo
+`HostAuthorityTests "[followers]"`, on the duo `native-followers`; whom it follows while its player is dead or away (R2)
+`UnitTests "[followers]"`, `HostAuthorityTests "[followers]"`, `GameTests "[followers][death][join]"`, on the duo
 `follower-anchor-dies`, all of which have one of the two orders R2 allows: the host's player while it stands, the
 nearest living player only when the host's is down; the trade's menu and the pack `GameTests "[followers][items]"`
 (the picker's menu alone, the item taken once); landing on a spot `UnitTests "[arrival-stack]"`, `GameTests
-"[travel]"` (the follower's flow), on the duo `follower-lands-on-guest`. R1 `GameTests "[followers][items]"` (a
-player it does not follow trades with it), `HostAuthorityTests "[followers]"`, on the duo `follower-switches-anchor`
-(the host tells a guest's follower to wait). R2 `UnitTests "[followers]"`, `HostAuthorityTests "[followers]"` (a
-trade changes nothing, waiting, the animal's own player), `GameTests "[followers][items]"`, on the duo
-`follower-switches-anchor`. The return and an order meanwhile (R2), and the save (R3) `UnitTests "[followers]"`,
+"[travel]"` (the follower's flow), on the duo `party-stacks-on-arrival`. R1 `GameTests "[followers][items]"` (a
+player it does not follow trades with it), `HostAuthorityTests "[followers]"`. R2 `UnitTests "[followers]"`,
+`HostAuthorityTests "[followers]"` (a trade changes nothing, waiting, the animal's own player), `GameTests
+"[followers][items]"`. The return and an order meanwhile (R2), and the save (R3) `UnitTests "[followers]"`,
 `HostAuthorityTests "[followers]"`, `GameTests "[followers][death][join]"`, on the duo `follower-anchor-dies`,
-`follower-anchor-saved`, `follower-placed-anchor-saved`, `save-load-gate`. R4 on the duo only:
-`follower-travels-with-anchor`, `follower-lands-on-guest`.
+`save-load-gate`. R4 on the duo only: `follower-travels-with-anchor`, `party-stacks-on-arrival`.
 
 Nothing checks: a player asking when the party already has a follower, more than one follower at once (a mod that
 allows more; today only the two places of Skyrim's own quest, E3, and its own follow package, E1, are served), a

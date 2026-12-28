@@ -68,23 +68,20 @@ release `GameTests "[travel][crime]"`. R1 `GameTests "[travel]"` (the host leads
 leaving before the traveller has arrived; its flow of a move inside the cell holds today's opposite, the party taken
 along), `"[travel][dialogue]"`, `"[travel][death]"`,
 `HostAuthorityTests "[Characters]"` (the Party tether cases), on the duo `party-uses-door`, `party-fast-travels`,
-`guest-quest-teleport`, `load-door-not-replayed`, `party-travel-with-menu`, `party-quick-travel` (one player's two
-travels in a row), `journey-dungeon-trip`. R2 `GameTests "[leash]"`, `HostAuthorityTests "[Leash]"` (its cases of
-the host's player down hold today's opposite: no guest is counted down or brought to it), on the duo
-`host-ahead-npcs-reach-guest` (the countdown starts and stops; it never runs out there); a joiner brought to the
-party `GameTests "[copies]"` (the two flows of a guest joining elsewhere), `"[copies][session]"`,
-`HostAuthorityTests "[Characters]"`, on the duo `guest-joins-elsewhere`. R3 `GameTests "[travel]"` (the guest stands
-where the host arrived), `"[join][join-placement]"`, `UnitTests "[checked-placement]"`, on the duo
-`party-stacks-on-arrival`, `party-uses-door` (the same view), `guest-arrival-leaves-host-in-place`,
-`journey-first-session`.
+`party-quick-travel` (one player's two travels in a row), `journey-dungeon-trip`. R2 `GameTests "[leash]"`, `UnitTests
+"[travel][leash]"`, on the duo `host-ahead-npcs-reach-guest` (the countdown starts and stops; it never runs out there);
+a joiner brought to the party `GameTests "[copies]"` (the two flows of a guest joining elsewhere),
+`"[copies][session]"`, `HostAuthorityTests "[Characters]"`, on the duo `guest-joins-elsewhere`. R3 `GameTests
+"[travel]"` (the guest stands where the host arrived), `"[join][join-placement]"`, on the duo `party-stacks-on-arrival`,
+`party-uses-door` (the same view), `guest-joins-elsewhere`, `journey-first-session`.
 
 Nothing checks: a carriage, or the map's own fast travel (the console's `FastTravel` stands in for it); a travel
 Skyrim refuses its traveller, with several players, or would refuse another player (today only the traveller's own
 game is asked); a player taken out of a kill move, a crafting station, a lock, a trade or a bed; two players
 travelling to two places at the same moment (R1); a countdown that runs out, on the duo (R2); a join onto the host's
-player's own spot (R3: today a joiner is put beside the host's player where there is room,
-`UnitTests "[checked-placement]"`, a join with no clear spot is held back and fails after 20 s, and a returning
-player stands where it left, `GameTests "[join][join-placement]"`: all three today's opposite); a third player,
+player's own spot (R3: today a joiner is put beside the host's player where there is room, a join with no clear spot is
+held back and fails after 20 s, and a returning player stands where it left, `GameTests "[join][join-placement]"`: all
+three today's opposite); a third player,
 on the duo. Open in `docs/bugs.md`: a guest that never arrives after a fast travel (1 of 5 runs of
 `party-fast-travels`; at least once its game had crashed), and the host's character shown sunk 26 units after two load
 doors (unclear, not rerun).

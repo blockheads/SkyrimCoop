@@ -40,51 +40,46 @@ and the away flows), `"[world][join]"`, `"[join][save-sync]"`, `"[shared][join]"
 `"[join][dragonborn]"`,
 `"[join][dragonborn][story-spells]"`, `"[items][potions]"`, `"[perks][values]"`,
 `"[values][fortified-pools][fortified-record]"`, `"[physics][corpse-rest][ragdoll-part]"`, `"[traps][motion]"`,
-`HostAuthorityTests "[Join]"`, `"[WorldState]"`, `"[Characters]"`, `"[Time]"`, `"[Weather]"`, `"[Player]"`,
-`"[Recipes]"`, `"[records]"`, `"[crime]"` (the joiner's flow), on the duo `late-join-gets-quests`,
-`late-join-gets-ring-pose`, `guest-joins-elsewhere`, `guest-brings-character-into-hosts-world`,
-`guest-swaps-armor-after-join`, `names-in-every-case`; for the party arriving in an area `GameTests "[world]"` (a cell
-a guest never loaded), `"[travel]"`, `"[wait][world]"`, `HostAuthorityTests "[Characters]"` (the Arriving cases),
-`"[WorldState]"`, on the duo `seated-owner-copy-sits`, `copy_holds_furniture_prop`,
-`copy-keeps-spell-after-party-travel`, `host-ahead-npcs-reach-guest`; for 3D built again `GameTests
-"[copies][copy-looks]"`, `"[equipment][outfit-rebuild]"`, `"[equipment][hand-spell][travel]"`, `"[values]"`,
-`"[death][values]"`, `"[ai][copies][furniture]"`, on the duo `ability-stays-on-copy`; for a player standing up again
-`GameTests "[death]"`, `"[death][items]"`, `"[death][physics]"`, on the duo `revived-guest-gets-up`; for the host's
-load `GameTests "[load][join]"`, `"[traps][motion][load]"`, `"[names]"`, `"[records][load][join]"`,
-`"[records][load][join][magic]"`, `"[join][pick][load]"`, `"[death][join]"`, on the duo
-`host-menu-loads-party`, `host-loads-active-summon`, `guest_keeps_own_state_on_reload`, `death-wipe-host-loads`; for
-a guest that comes back after its connection dropped `GameTests "[session]"` (each game has the other's player
-again), `"[crime]"` (the reconnecting flow: the bounty); both have the guest come back by itself, today's opposite of
-[session](../features/session.md) R4, where a lost connection is a leave and coming back a join. R2 a conversation
-`GameTests "[dialogue][join]"`, `HostAuthorityTests "[Join]"`, `"[Dialogue]"`; a held spell `GameTests
-"[magic][join]"`; a ride `"[mounts][late-ride]"`, `"[mounts][passengers][late-ride]"`, `HostAuthorityTests
-"[Characters][mounts]"`, `"[Characters][passengers]"`; an
-animation `GameTests "[animation][replay-points]"`, `"[animation][replay-start]"` (mid-blend, mid-idle with its
-props), `"[equipment][players][weapon-draw]"`, on the duo `seated-owner-copy-sits`, `copy_holds_furniture_prop`,
-`npc-counter-copy-falls-back-in`; a summon, a raised body, a burning NPC `GameTests "[magic][summon]"`,
-`"[death][reanimate][join]"`, on the duo `reanimated-npc-kept-on-rejoin`; the controls `GameTests "[cutscene][join]"`,
-`HostAuthorityTests "[Join]"`; a slowed clock `HostAuthorityTests "[TimeScale]"`; a wiped party `GameTests
-"[death][join]"`; a follower `"[followers][death][join]"`. R3 `GameTests "[magic][join]"` (the one-shot flow),
-`"[copies][session]"` (a dead NPC is dead), `"[records][rewards][join]"`, `"[party-items]"` (the join flow),
-`"[dialogue][dialogue-race]"` (a line heard once by a player who comes to the conversation), `HostAuthorityTests
+`HostAuthorityTests "[Join]"`, `"[WorldState]"`, `"[Characters]"`, `"[records]"`, `"[crime]"` (the joiner's flow),
+`UnitTests "[time]"`, `"[weather]"`, `"[recipes]"`, on the duo `ring-turns-for-client`, `guest-joins-elsewhere`,
+`guest-brings-character-into-hosts-world`, `guest-swaps-armor-after-join`, `names-in-every-case`; for the party
+arriving in an area `GameTests "[world]"` (a cell a guest never loaded), `"[travel]"`, `"[wait][world]"`,
+`HostAuthorityTests "[Characters]"` (the Arriving cases), `"[WorldState]"`, on the duo `npc-copies`,
+`host-ahead-npcs-reach-guest`; for 3D built again `GameTests "[copies][copy-looks]"`, `"[equipment][outfit-rebuild]"`,
+`"[equipment][hand-spell][travel]"`, `"[values]"`, `"[death][values]"`, `"[ai][copies][furniture]"`; for a player
+standing up again `GameTests "[death]"`, `"[death][items]"`, `"[death][physics]"`; for the host's load `GameTests
+"[load][join]"`, `"[traps][motion][load]"`, `"[names]"`, `"[records][load][join]"`, `"[records][load][join][magic]"`,
+`"[join][pick][load]"`, `"[death][join]"`, on the duo `party-save`, `guest-summons-familiar`,
+`guest_keeps_own_state_on_reload`; for a guest that comes back after its connection dropped `GameTests "[session]"`
+(each game has the other's player again), `"[crime]"` (the reconnecting flow: the bounty); both have the guest come
+back by itself, today's opposite of [session](../features/session.md) R4, where a lost connection is a leave and coming
+back a join. R2 a conversation `GameTests "[dialogue][join]"`, `HostAuthorityTests "[Join]"`, `"[Dialogue]"`; a held
+spell `GameTests "[magic][join]"`; a ride `"[mounts][late-ride]"`, `"[mounts][passengers][late-ride]"`,
+`HostAuthorityTests "[Characters][mounts]"`, `"[Characters][passengers]"`; an animation `GameTests
+"[animation][replay-points]"`, `"[animation][replay-start]"` (mid-blend, mid-idle with its props),
+`"[equipment][players][weapon-draw]"`, on the duo `npc-copies`, `npc-counter-copy-falls-back-in`; a summon, a raised
+body, a burning NPC `GameTests "[magic][summon]"`, `"[death][reanimate][join]"`, on the duo
+`reanimated-npc-stands-on-copies`; the controls `GameTests "[cutscene][join]"`, `HostAuthorityTests "[Join]"`; a wiped
+party `GameTests "[death][join]"`; a follower `"[followers][death][join]"`. R3 `GameTests "[magic][join]"` (the
+one-shot flow), `"[copies][session]"` (a dead NPC is dead), `"[records][rewards][join]"`, `"[party-items]"` (the join
+flow), `"[dialogue][dialogue-race]"` (a line heard once by a player who comes to the conversation), `HostAuthorityTests
 "[Join]"` (a camera shake is not played for a joiner), `"[WorldState]"` (the quests, as a load), on the duo
-`late-join-gets-quests` (no stage's script runs), `guest-joins-elsewhere`. R4 `GameTests "[join][join-placement]"`,
-`"[load][join][arrival-stack]"`, `"[party-markers][session]"`, `"[party-items]"` (a key already carried), `UnitTests
-"[arrival-stack]"`, `HostAuthorityTests "[Characters]"` (a joiner's arrival takes nobody along), on the duo
-`guest-arrival-leaves-host-in-place`, `dialogue-guest-leaves-mid-line` (no line started over one still playing). R5
-`GameTests "[copies][spawn-loading]"`, `"[names][copies]"`, `"[equipment][weapon-draw]"`, `"[objects]"` (the web
-flows), `"[physics][placed]"`, `"[values]"`, `"[death][values]"`, `"[death][travel][death-after-travel]"`,
-`HostAuthorityTests "[save][join]"` (a game still joining when the host loads), on the duo
-`host-ahead-npcs-reach-guest`. R6 `GameTests "[copies][guest-own-npc]"`, on the duo `copies_keep_place_on_arrival`,
-`actors-walk-after-arrival`, `guest_shows_only_hosts_npcs`. Each feature's own arriving-later checks are named in
+`guest-joins-elsewhere`. R4 `GameTests "[join][join-placement]"`, `"[load][join][arrival-stack]"`,
+`"[party-markers][session]"`, `"[party-items]"` (a key already carried), `UnitTests "[arrival-stack]"`,
+`HostAuthorityTests "[Characters]"` (a joiner's arrival takes nobody along), on the duo `guest-joins-elsewhere`,
+`dialogue-guest-leaves-mid-line` (no line started over one still playing). R5 `GameTests "[copies][spawn-loading]"`,
+`"[names][copies]"`, `"[equipment][weapon-draw]"`, `"[objects]"` (the web flows), `"[physics][placed]"`, `"[values]"`,
+`"[death][values]"`, `"[death][travel][death-after-travel]"`, `HostAuthorityTests "[join][save-sync]"` (a game still
+joining when the host loads), on the duo `host-ahead-npcs-reach-guest`. R6 `GameTests "[copies][guest-own-npc]"`, on
+the duo `npc-copies`, `copies_follow_owners_graphs_in_town`. Each feature's own arriving-later checks are named in
 its file's "Checked by".
 
 Nothing checks, by kind of arrival: what a guest that joins again after a lost connection finds changed (and no duo
 scenario drops a connection); after the host's load, the quests, containers and
 doors on a guest, or anything that was under way at the save or at the load; an actor that comes back into view
 after being out of sight or far off; on the duo, a second guest joining (it has two games). By what is under way: a
-fight for a joiner (who fights whom, the compass, being in combat); a kill move (only the host's side,
-`HostAuthorityTests "[busy]"`); a scene at its point; a shared wait or sleep; a fade, the camera or the music a
+fight for a joiner (who fights whom, the compass, being in combat); a kill move; a scene at its point; a shared wait or
+sleep; a fade, the camera or the music a
 cutscene holds; how much time an effect has left; a line being spoken as a player joins the session; a door, a lever
 or a trap mid-swing; a body mid-fall, an object in the air or in a player's hands, a shot in flight; a knockdown, a
 get-up or a bleedout; a player dead or watching when another joins, short of a wipe; which NPCs have detected whom.

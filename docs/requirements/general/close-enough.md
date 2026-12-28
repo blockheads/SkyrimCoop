@@ -8,8 +8,8 @@ late a player sees what another game is right about.
 
 There are no figures here on purpose. Close enough is judged by eye: two games side by side look the same to a
 player. That is the developer's call in manual testing; the automated checks' tolerances (in
-`scripts/coop_harness/common.py` and `Code/tests/games/Comparisons.cpp`) are tools for catching regressions, not
-the requirement, and can be loosened or tightened freely.
+`scripts/coop_harness/common.py`) are tools for catching regressions, not the requirement, and can be loosened or
+tightened freely.
 
 - **R1. At rest, it looks the same.** Where an actor stands and how it faces, how a body lies, where a loose object
   or a pile rests: on a watching game it looks where it is on the game that is right about it
@@ -40,30 +40,26 @@ the requirement, and can be loosened or tightened freely.
 Checked by: R1 as a whole by the two comparisons every test leans on, named in
 [the same on every game](same-on-every-game.md); closer, for a
 standing actor's height `GameTests "[physics][copy-step]"`, `UnitTests "[physics][copy-step]"`; for bodies
-`GameTests "[physics][corpse-rest]"`, on the duo `ragdoll-lies-as-host`, `frozen-npc-corpse-rests-as-host`,
-`kill-moves-by-weapon`; for objects `GameTests "[physics][still]"`, `"[physics][kept-rest]"`, `"[physics][mover]"`,
-on the duo the `*-like-vanilla` trials, `host-sets-down-item`, `guest-throw-lands-where-thrown`,
+`GameTests "[physics][corpse-rest]"`, on the duo `ragdoll-lies-as-host`; for objects `GameTests "[physics][still]"`,
+`"[physics][kept-rest]"`, `"[physics][mover]"`, on the duo `guest-push-mixed-like-vanilla`, `native-physics`,
 `world-changes-reach-guest`. R2 `GameTests "[copies][copy-clock]"`, `"[copies][copy-clock][wire]"`,
 `"[copies][copy-clock][copy-step]"` (the jump), `"[copies][copy-clock][animation][graph-pace]"` (frames of 16.5 to
 24 ms on both games, and 60 frames a second against 50), `"[physics][copy-clock]"`, `UnitTests "[copy-clock]"`,
-`"[pose-blend]"`, `"[physics][watcher]"`, `"[physics][rising][shake]"`, on the duo `copy-strafes-with-host`,
-`copy-poses-every-frame-guest`, `copy-jumps-smoothly-guest`, `copy-leaves-furniture-steady`,
-`party-shares-a-horse`, `knockdown-front-and-back` and the `*-like-vanilla` trials (no jump or shake beyond
-vanilla's). R3 `GameTests "[copies][copy-clock]"` (the slow, jittery line), `"[copies][copy-clock][net]"`,
-`"[animation][replay-start]"` (a turn over a slow line), `"[mounts][riders][hand-back]"`,
-`"[dialogue][dialogue-race]"`, `UnitTests "[copy-clock]"` (the jittery line), and the whole of `GameTests` over the
-two poor lines when run by hand (`scripts/net_check.sh`, not part of the gate): that run is what checks that
-nothing ends differently. R4 `GameTests "[copies][copy-clock]"` (as far behind as the line needs), `UnitTests
-"[copy-clock]"` (a late arrival, a game that stalled, the bound), `"[pose-blend]"` (a clock going back),
+`"[pose-blend]"`, on the duo `copy-poses-every-frame-guest`, `npc-copies`, `native-mounts`, `ragdoll-lies-as-host` and
+`guest-push-mixed-like-vanilla` (no jump or shake beyond vanilla's). R3 `GameTests "[copies][copy-clock]"` (the slow,
+jittery line), `"[copies][copy-clock][net]"`, `"[animation][replay-start]"` (a turn over a slow line),
+`"[mounts][riders][hand-back]"`, `"[dialogue][dialogue-race]"`, `UnitTests "[copy-clock]"` (the jittery line), and the
+whole of `GameTests` over the two poor lines when run by hand (`scripts/net_check.sh`, not part of the gate): that run
+is what checks that nothing ends differently. R4 `GameTests "[copies][copy-clock]"` (as far behind as the line needs),
+`UnitTests "[copy-clock]"` (a late arrival, a game that stalled, the bound), `"[pose-blend]"` (a clock going back),
 `GameTests "[physics][ragdoll]"` (a body followed again after a stall). R5 `GameTests "[animation][replay-start]"`
 and `UnitTests "[graph-stream]"` (an actor far from its own game's camera, stepped in chunks, ends where the other
-game's does), `GameTests "[copies][animation][culled-pose]"`, on the duo `actors-walk-after-arrival`,
+game's does), `GameTests "[copies][animation][culled-pose]"`, on the duo `npc-copies`,
 `copies_follow_owners_graphs_in_town`. R6 `GameTests "[animation][replay-start][pair-stream]"`,
 `"[animation][replay-start][kill-move][pair-stream]"`, `"[combat][kill-move][pair-hold]"`,
 `"[combat][friendly-fire][kill-move]"`, `"[mounts][passengers]"`, `"[physics][mover]"` (an object shown in the
-hands that carry it), `"[copies][copy-clock][animation]"`, on the duo `host-kill-move`, `client-kill-move`,
-`kill-moves-by-weapon`, `kill-move-drops-at-blow`, `party-shares-a-horse`, `guest-drags-host-corpse`,
-`copy-strafes-with-host`.
+hands that carry it), `"[copies][copy-clock][animation]"`, on the duo `native-mounts`, `guest-drags-dead-host`,
+`copy-poses-every-frame-guest`.
 
 Nothing checks: an actor at rest closer than 50 units, its facing closer than 20 degrees, or a standing creature's
 wobble (the `jitter` readout is read by hand); smoothness at 30 frames a second against 144, or at any frame rate
@@ -75,11 +71,10 @@ long session; an NPC far from every player, and that nothing pops when a player 
 the fast tests' "far" is far from its own game's camera); a rider against its horse while they
 travel, a carried object against the hand in units, a blow against its victim's reaction on a third game (R6).
 Open in `docs/bugs.md`: a creature's wobble (steps of 1.6 to 3.3 units); an NPC frozen as
-it spawns bobbing 30 to 80 units; NPCs shaking as they leave furniture (`copy-leaves-furniture-steady` fails 3 of
-3); a strafing player's frame over twice its owner's step after a loss, at some seeds; a body knocked down or
-getting up holding its pose for a frame (read, not measured); objects in a pile resting 2 to 15 units apart and
-snapping 6 to 13 now and then; a rider or a horse jumping 50 to 67 units in a frame at getting on or off, about 1
-run in 5 of `party-shares-a-horse`.
+it spawns bobbing 30 to 80 units; NPCs shaking as they leave furniture; a strafing player's frame over twice its
+owner's step after a loss, at some seeds; a body knocked down or getting up holding its pose for a frame (read, not
+measured); objects in a pile resting 2 to 15 units apart and snapping 6 to 13 now and then; a rider or a horse jumping
+50 to 67 units in a frame at getting on or off.
 
 ## Engine facts
 

@@ -41,10 +41,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   per second per sleeping corpse and an immediate read on wake or grab. Drag a dead player through return
   and take an item afterward. Check traps before and after a host load, including a guest arriving later.
 
-Earlier live scenarios remain porting references. These include `ragdoll-lies-as-host`, `frozen-npc-corpse-rests-as-host`,
-`host-sets-down-item`, `guest-bump-moves-host`, `guest-swing-moves-host`, `knockdown-front-and-back`,
-`revived-guest-gets-up`, `guest-throw-lands-where-thrown`, `guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`
-and `host-cannot-take-guest-hold`.
+Earlier live scenarios remain porting references. These include `ragdoll-lies-as-host`, `native-physics`,
+`guest-drags-dead-host`, `fus-ro-dah-guest-hits-host` and `keyboard-carry`.
 
 ## Engine facts
 

@@ -53,8 +53,7 @@ one is picked where one of several has to be.
 
 Checked by: a claim, then the nearest `GameTests "[party-aggro]"`, `UnitTests "[party-aggro]"`, on the duo
 `party-aggro-host-first` (a fight), `GameTests "[dialogue][ai][headtrack]"` (a speaker); R3 and R4
-`HostAuthorityTests "[Dialogue]"` (whom a speaker faces when a player leaves), on the duo `follower-switches-anchor`,
-`follower-anchor-dies`;
+`HostAuthorityTests "[Dialogue]"` (whom a speaker faces when a player leaves), on the duo `follower-anchor-dies`;
 R5 on the duo `story-box-host-answers`, `GameTests "[join][join-placement]"`. Nothing checks the ladder as one rule:
 the nearest player for a forced conversation (today it goes to the host's player, `dialogue-npc-starts`), for an idle
 glance, for a respawn or a first watch with the living players apart, or for a script nobody's deed set off (today

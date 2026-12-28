@@ -29,13 +29,13 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   together ([travel](travel.md) R1, R2), so an escape is the whole party's.
 
 Checked by: the same on every game `GameTests "[world][ownership]"`, `"[world][crime]"`, `HostAuthorityTests
-"[crime]"`, on the duo `guest-trespass-state`, `guest-theft-bounty-message`; R1 `GameTests "[crime][witness]"`,
+"[crime]"`, on the duo `guest-theft-warned`; R1 `GameTests "[crime][witness]"`,
 `"[theft-warning]"`, `"[crime][pickpocket]"`, `UnitTests "[CrimeRules]"`, on the duo
-`guest-hidden-theft-host-seen`, `guest-theft-aggro`, `guest-pickpockets-lucan`; an arrest: see dialogue's forced
+`guest-hidden-theft-host-seen`, `guest-theft-warned`, `guest-pickpockets-lucan`; an arrest: see dialogue's forced
 dialogue; the fine `GameTests "[party-aggro][crime]"`, on the duo `guest-guard-arrest-fine`,
 `guest-container-theft-and-fine`, where today the player who picks the line pays all of it; R2
-`GameTests "[travel][crime]"`, on the duo `guest-guard-arrest-jail`, `guest-ivarstead-jail-mouse`. Nothing checks an
-assault charged, a crime whose doer left before its witnesses reacted (R1), or what a sentence costs each player or
+`GameTests "[travel][crime]"`, on the duo `guest-guard-arrest-jail`, `dialogue-hover-while-guest-picks`. Nothing checks
+an assault charged, a crime whose doer left before its witnesses reacted (R1), or what a sentence costs each player or
 an escape (R2: today only the travel is shared, and the checks see only the party arriving and leaving).
 
 ## Engine facts

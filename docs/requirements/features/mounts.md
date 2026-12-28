@@ -55,29 +55,27 @@ fights with weapons only, as in Skyrim); mounts other than a horse (a tamed drag
 
 Checked by: who rides what `GameTests "[mounts]"` (the host rides, and both guests show it),
 `HostAuthorityTests "[Characters]"` (the Mounts cases: an NPC on its horse reaches the others), on the duo
-`host-rides-horse`, `guest-rides-host-horse` (the rider and the horse compared while riding); the driver steering
-`GameTests "[mounts]"`, `"[copies][guest-own-npc][mounts]"`, `HostAuthorityTests "[Characters]"`, on the duo
-`guest-rides-host-horse`, `guest-rides-across-border`, and for a trap the horse steps in
-`GameTests "[traps][mounts]"`, `HostAuthorityTests "[traps]"`, `UnitTests "[TrapRules]"`, on the duo
-`guest-horse-in-trap`; one driver `GameTests "[mounts][one-rider]"`, `"[mounts][holds]"`,
+`native-mounts` (the rider and the horse compared while riding); the driver steering `GameTests "[mounts]"`,
+`"[copies][guest-own-npc][mounts]"`, `HostAuthorityTests "[Characters]"`, on the duo `native-mounts`, and for a trap
+the horse steps in `GameTests "[traps][mounts]"`, `HostAuthorityTests "[traps]"`, `UnitTests "[TrapRules]"`, on the
+duo `guest-horse-in-trap`; one driver `GameTests "[mounts][one-rider]"`, `"[mounts][holds]"`,
 `HostAuthorityTests "[Characters][mounts]"`, on the duo `two-players-race-for-horse`; arriving later
 `GameTests "[mounts][late-ride]"`, `"[mounts][passengers][late-ride]"`, `HostAuthorityTests "[Characters][mounts]"`,
 `"[Characters][passengers]"`; together and smooth `GameTests "[animation][replay-start][pair-stream]"`,
-`UnitTests "[replay][passengers]"`, `"[copy-step]"`, on the duo `party-shares-a-horse` (no jump but one to the saddle,
+`UnitTests "[mounts][passengers]"`, `"[copy-step]"`, on the duo `native-mounts` (no jump but one to the saddle,
 no rest pose, every rider within 80 units of the horse after a drive); the get-off played whole
-`GameTests "[mounts][riders][hand-back]"`, `UnitTests "[replay][graph-stream]"`; players on one horse
+`GameTests "[mounts][riders][hand-back]"`, `UnitTests "[animation][graph-stream]"`; players on one horse
 `UnitTests "[HitRules]"`, `GameTests "[mounts][passengers][friendly-fire]"`, on the duo
 `riders-hit-through-each-other`; a bought horse `GameTests "[world][ownership]"`, `"[names][mounts]"`, on the duo
 `party-buys-horse-host` (the guest rides it with no bounty). R1 `GameTests "[mounts]"` (the get-off and the lost
 connection), `"[mounts][ride-end]"` (the get-off's end, a fine, a load), `"[mounts][riders]"`,
 `"[mounts][ride-end][riders]"` (the next rider at once), `"[mounts][holds]"`, `HostAuthorityTests "[Characters]"`
-(getting off, a rider leaving), `"[Characters][mounts]"` (a rider's character removed), on the duo
-`guest-rides-host-horse`, `host-rides-horse`, `guest-rides-across-border`, `mounted-guest-leaves`; R2
+(getting off, a rider leaving), `"[Characters][mounts]"` (a rider's character removed), on the duo `native-mounts`; R2
 `GameTests "[mounts][passengers]"` (the refused flows too), `HostAuthorityTests "[Characters][passengers]"`, on the
-duo `party-shares-a-horse` (the prompt, seated on both games, the host driving both); R3
-`GameTests "[mounts][passengers]"` (a passenger gets off, the driver gets off, both at once, the host riding with a
-guest who drives), `HostAuthorityTests "[Characters][passengers]"` (the driver getting off and the driver leaving), on
-the duo `party-shares-a-horse`, where a passenger is put off with its driver; R4 `GameTests "[mounts]"` (the host
+duo `native-mounts` (the prompt, seated on both games, the host driving both); R3 `GameTests "[mounts][passengers]"` (a
+passenger gets off, the driver gets off, both at once, the host riding with a guest who drives), `HostAuthorityTests
+"[Characters][passengers]"` (the driver getting off and the driver leaving), on the duo `native-mounts`, where a
+passenger is put off with its driver; R4 `GameTests "[mounts]"` (the host
 travels while the guest rides, who arrives standing beside its horse), on the duo `party-travel-mounted-guest`; R5
 nothing: not built, and `GameTests "[mounts][holds]"` has another player's get-on of the host's summoned horse
 refused.
@@ -91,7 +89,7 @@ today only a horse being ridden travels); a passenger with a weapon or a spell (
 shoot nor cast); a ride joined into on the duo; a horse taken that no player owns, or a horse a guest buys; a
 summoned horse in Skyrim.
 Open in `docs/bugs.md`: a rider or a horse
-jumping 50 to 67 units in a frame at a get-on, about 1 run in 5 of `party-shares-a-horse`; a rider taken off its
+jumping 50 to 67 units in a frame at a get-on; a rider taken off its
 horse on a watching game between Skyrim's tries of a get-on; a trap's hit on a horse whose rider just got off
 landing on no game (read, not measured); a guest's crash at the next load after a failed get-on;
 `party-buys-horse-host` failing by where the stable's horse stands.

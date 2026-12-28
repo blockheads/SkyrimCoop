@@ -59,7 +59,7 @@ clients this order (`INSTRUCTIONS`, `coop_mcp.py`):
   items`: `F: 50 (host) vs 0 (guest); 63B45: 1 (host) vs 0 (guest)`. Exported as `created-chest-reaches-guest-empty`; it
   failed the same way alone, in 6 s. Step 2 was open then: the fake's created references were loose items only, and a
   failing flow can't sit in `check.sh`, so the flow landed with the fix (since deleted: GameTests
-  `container_transfer_flows.cpp` holds it).
+  `holder_transfer_flows.cpp` holds it).
 - **A guest's follower can stop following: not reproduced.** Recruited with `talk`, party away and back by `coc`, a wolf on
   the guest (god mode): on the host she kept `follow_target` and `package_target`. The entry needed a Load-menu round.
   She stood 1,388 units from the host for a minute, target set: beside her anchor, the guest (2026-11-04, `bugs.md`,
@@ -70,7 +70,7 @@ clients this order (`INSTRUCTIONS`, `coop_mcp.py`):
   guest's recruit (`pick` uses real keys now), `expect items` passing on 0 of 0, `use` reporting before the menu, a
   stale handle on a reused form id.
 
-Shaking (2026-11-05): `jitter(game, seconds)` ranks what turned back on itself frame by frame (`harness/TestHarness/JitterWatch`:
+Shaking (2026-11-05): `jitter(game, seconds)` ranks what turned back on itself frame by frame (`Play/BodyJitter.cpp`:
 each actor's place, drawn root, pelvis, heading) and reads what a whole screen hangs on (hour, clock speed, weather,
 player, camera). The animation trace's `pos` entries also carry `sit`, `goal` and `controller`.
 
@@ -93,7 +93,7 @@ together(lanes=[{call, args}, ...], sync="frame")
   both games' clocks read first (harness "clock": its steady clock, offset from the round trip)
   moment = now + 0.4 s; each lane in its own thread
   a lane's first key/mouse/input command goes as {..., "at": moment on that game's clock}
-     harness/TestHarness/Scheduled: runs it in the first frame at or past it; "scheduled" {id} hands back frame, late_ms
+     `Play/Scheduled.h`: runs it in the first frame at or past it; "scheduled" {id} hands back frame, late_ms
   inputs more than one slow frame (40 ms) apart fail the call: they did not land together
   exported as ctx.together([lambda: ..., ...], sync=...)
 line_delay(ms, jitter_ms): netem on the namespace's loopback for this pair's host port, both ways (testing.md, Two pairs);
@@ -181,12 +181,12 @@ built then:
 - **Brief traces:** sample kinds the brief view didn't know (`clips`, every clip every frame) show once per change,
   short; big results (`verb`, `harness`) go to a file with an outline (`BIG_RESULT`).
 - **PR #13's tools export:** `equip` and `kill_move_exchange` have scenario lines, `kill_move_check` only looks
-  (`repro._line`, `LOOKS`). When PR #13 lands, its three tools move from `coop_mcp.py` into `mcp_tools.py`.
+  (`repro._line`, `LOOKS`).
 
 **Checkpoints:** `checkpoint(name)` saves on the host; `retry(name)` loads it, the guest loads with the host (the
-party load), and waits for both games' `game_loaded` (`EngineEvents`, `TESLoadGameEvent`), each showing the other and
-taking input; handles follow the new copies. Measured: 3.9 s a retry against about a minute for a new duo; the host's
-place, a staged NPC and a guest's gold came back, and `expect agree all` held after two retries.
+party load), and waits for both games' `game_loaded` (`Play/ScriptFixture.cpp`, `TESLoadGameEvent`), each showing the
+other and taking input; handles follow the new copies. Measured: 3.9 s a retry against about a minute for a new duo;
+the host's place, a staged NPC and a guest's gold came back, and `expect agree all` held after two retries.
 
 **Next for the MCP** (another agent can pick these up):
 
@@ -198,7 +198,6 @@ place, a staged NPC and a guest's gold came back, and `expect agree all` held af
    two of three jumps fell in the air.
 4. `scene_reset` as a `rounds` reset exports nothing; it should replay as the baseline reset.
 5. The guest's path to copies of host-spawned NPCs is refused (`go_to` runs straight): why is open.
-6. Checked actions (`checked-actions.md`, "Finishing it"): `move`/`push_toward` become tools.
 
 ## Lining up a swing (2026-11-13)
 
@@ -216,10 +215,10 @@ swing_at      (verb)   wait until still and agreeing, line up, one swing; a miss
                        its eye and look moved, and each game's body (motion, awake, speed) at the swing
 ```
 
-`guest-swing-moves-host` runs on them. What the readouts found: the line-up and the real swing agree (0.0 degrees); the
+What the readouts found: the line-up and the real swing agree (0.0 degrees); the
 misses left were swings at a body the host kept awake, keyframed on the guest, which gets a zero impulse
 (`docs/re/systems/physics.md`, "A swing's hit"). `who_wakes` showed the guest's own copy waking it every frame
-(fixed: `actor-movement.md`, "Copies step"); the scenario still waits until the guest's body is its own (dynamic).
+(fixed: `actor-movement.md`, "Copies step"); `swing_at` still waits until the guest's body is its own (dynamic).
 
 ## Context
 
@@ -247,7 +246,7 @@ Phases 1-3 are built and accepted on the duo; what is still open is listed at th
   `record_start`, `record_export`, `status`, `unstage`, the play flow's (above), and since 2026-11-04 `mcp_reload`,
   `verb`, `verbs`, `rounds`, `trace_*` and `log` (Robustness). The tools live in `coop_harness/mcp_tools.py`.
 - **Verbs as Session methods** (`actions/repro.py`), so exported scenarios call the same code.
-- **Freeze:** `world_freeze` / `step` / `world_clock` harness commands, `engine/Main.h`, `harness/TestHarness/FrameStepper.h`.
+- **Freeze:** `world_freeze` / `step` / `world_clock` harness commands, `engine/Main.h`, `Play/BodyFixture.cpp`.
   Engine fact: `docs/re/systems/main-loop-and-papyrus-vm.md`, "Freezing the world".
 - **Acceptance (duo):**
   1. Frozen, both games' world-frame counts stop; `step(10)` moves both by exactly 10; game time stays; the guest
@@ -265,14 +264,9 @@ Phases 1-3 are built and accepted on the duo; what is still open is listed at th
 
 ### Phase 2, as built
 
-- **Counters** (`sync/core/Counters.h`): `COUNT(name, value)` and `COUNT_TIME(name)`, atomic, fine in hooks. They
-  show in `status` (`counters`), the harness `counters` command (with `reset`), `coop_test.py profile` (reset at the
-  window's start, a table per game) and the MCP `counters` tool. UnitTests `[counters]`. First uses:
-  `graph state save us` and `graph state bytes` (`Animation.cpp`), `movement messages` and
-  `movement stamp ahead ms` (`HostMovement::OnMovement`).
-- **Network** (`status.network`, MCP `network`, a line in `profile`): the session time, the host's round trip per
-  connection (`Server::GetConnections`), a guest's round trip and its last 8 clock syncs (`SynchronizedClock::Syncs`:
-  the server tick, the ping used, the correction asked).
+- **Counters** (`Play/DiagnosticProbe.cpp`): the harness `counters` command (with `reset`), `coop_test.py profile`
+  and the MCP `counters` tool report `session pump us`, native outcome counts, sent message sizes and `wire` bytes.
+- **Line** (`status`'s `line`, `Play/SessionProbe.cpp`): online state, sent and received bytes, and per-connection rows.
 - **Vanilla:** `vanilla_start` boots the stand-in, and `press_to_motion(vanilla=true)` measures with its
   `player_trace`. Our games measure through the animation trace (`PressTiming`). `ref_steps(refs, vanilla=true)`
   traces NPCs' places each frame through its `ref_trace` (or the animation trace on ours): steady steps or position
@@ -334,7 +328,7 @@ Phases 1-3 are built and accepted on the duo; what is still open is listed at th
 - **A quest by the verbs** (2026-11-03, through the MCP server's process, `LateAfterDragonslayerBackinSkyrim`): the
   host travels to Riverwood, the guest arrives with the party, both walk to Faendal along the navmesh (2,580 and
   2,715 units), the host talks to him and picks three lines, and "A Lovely Letter" (FreeformRiverwood01) is at
-  stage 10 in both games. Exported as `scenarios/recorded/faendal_letter.py` (tags `late-save`, `quest`); its
+  stage 10 in both games. Exported as `scenarios/world/faendal_letter.py` (tags `late-save`, `quest`); its
   `run(ctx)` on a plain harness `Session`, on a fresh boot of the save, passed (4 min). `coop_test.py scenario` can't
   run it there yet: its baseline check before the first flow stops on the summit's dragons (Paarthurnax, Odahviing,
   two more), which neither game registered with the session (both list them as their own, session id -1). Why
@@ -393,8 +387,8 @@ step(frames=N)       new harness command: Main::freezeTime on, then freezeNextFr
 - First a spike, in IDA and on the duo: does `freezeTime` stop Havok and AI but keep our update and the network
   running? Do both games need to step together (yes, or the copy clock drifts)? The answer goes in
   `docs/re/systems/` before building.
-- New: `harness/TestHarness/CommandsWorld.cpp` gets `world_freeze` and `step`. Engine access goes through a typed `Main`
-  struct in `Games/` with `static_assert`ed offsets.
+- New: `Play/BodyFixture.cpp` gets `world_freeze` and `step`. Engine access goes through a typed `Main`
+  struct in `Code/engine/` with `static_assert`ed offsets.
 
 ### 3. stage: one call sets up a scene
 
@@ -418,7 +412,7 @@ stage({
 observe(["lydia", "bucket", "guest"], fields=["pose", "graph", "ai", "items", "body"])
   -> {name: {host: {...}, guest: {...}, differs: ["pose: 3.1 units", ...]}}
 screenshot(game) -> a PNG path (Claude reads images)
-trace_start(kind=anim|body|dialogue, names) / trace_take() -> the timeline (AnimTrace, BodyTrace)
+trace_start(names) / trace_read(...) -> the timeline (AnimTrace)
 ```
 
 - Reuses: `actors_on`, `world_state`, `body_of`, `status`, `comparisons.py`, the `screenshot` command,
@@ -446,9 +440,8 @@ record_export(bug)
 
 ## Phase 2: readouts the repros need (found in red flags 1–5)
 
-- **Counters:** `sync/core/Counters.h`, a named count, sum and max that hooks and services can bump cheaply. It
-  shows in `status` and `coop_test.py profile` and as an MCP `counters()` call, so there's no temporary measuring
-  code.
+- **Counters:** `Play/DiagnosticProbe.cpp`, named counts, sums and maxima shown in `coop_test.py profile` and the
+  MCP `counters()` tool, so there's no temporary measuring code.
 - **Network:** each game's ping (enet RTT) and clock-sync history (server tick, ping used, resulting offset) in
   `status`. This is flag 2's open question.
 - **Vanilla:** checked actions in the vanilla stand-in (`Code/vanilla_harness`), or at least `press` plus
@@ -466,11 +459,11 @@ record_export(bug)
 - New: `scripts/coop_mcp.py` (the server), `scripts/coop_harness/actions/repro.py` (stage, observe, expect,
   recorder as Session methods, so scenarios can call them too), `scripts/coop_harness/scenarios/recorded/`,
   `.mcp.json`.
-- C++: `Code/harness/TestHarness/CommandsWorld.cpp` (world_freeze, step), a typed `Main` in
+- C++: `Code/harness/TestHarness/Play/BodyFixture.cpp` (world_freeze, step), a typed `Main` in
   `Code/engine/`, with its address in `docs/re/ENGINE_REFERENCE.md`
   (`scripts/re/build_re_data.py`).
 - Docs: `docs/design/repro-mcp.md` (this plan, kept current), `docs/design/testing.md` (a "Repro with the MCP"
-  section), `docs/progress.md`; it replaces step 7 of `checked-actions.md`.
+  section), `docs/progress.md`.
 
 ## Verification
 

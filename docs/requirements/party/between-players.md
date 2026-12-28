@@ -45,25 +45,22 @@ To the world the party is one player; to each other the players are separate peo
 Checked by: R1 `GameTests "[combat][friendly-fire]"` (a sword between host and guest and between two guests, an
 explosion, a reflection), `"[magic][friendly-fire]"`, `"[friendly-fire][melee-stagger]"`,
 `"[death][friendly-fire][magic]"` (a shout that kills), `"[combat][friendly-fire][kill-move]"`, `UnitTests
-"[HitRules]"`, `"[EffectRules]"` (a heal with its caster's perks, the rule only), `HostAuthorityTests
-"[Values][Magic]"`, on the duo `friendly-fire-guest-lands-once`, `friendly-fire-host-lands-once` (a sword, an arrow
-and a Firebolt each way), `melee-bash-staggers-hosts-victim`,
-`fus-ro-dah-host-hits-guest`, `fus-ro-dah-guest-hits-host`, `kill-move-kills-guest`, `kill-move-runs-full-length`;
-R2 for the riders `UnitTests "[HitRules]"`, `GameTests "[mounts][passengers][friendly-fire]"`, on the duo
-`riders-hit-through-each-other`, for the kill moves `GameTests "[combat][friendly-fire][kill-move]"`, on the duo
-`kill-moves-cross`, for the ash `GameTests "[death][friendly-fire][magic]"`, on the duo
-`shout-disintegrates-lying-host`; R3 `GameTests "[combat][friendly-fire]"` (only that the struck player's own game
-runs no NPC's reaction for it), `"[death][friendly-fire]"` and `HostAuthorityTests "[Session]"` (the death and the
-killer's name; an NPC's kill names no one), on the duo `friendly-fire-kill`; R4 `UnitTests "[dialogue]"` (the talk
-and prompt rules), `GameTests "[dialogue][copies][crosshair]"`, `"[death][items]"`, `HostAuthorityTests
-"[Dialogue]"` (talking to a player's character is refused), `"[Purse]"`, `"[PartyItems]"` (no game changes another
-player's gold or items), on the duo `no-prompt-over-players`, `host-cannot-loot-guest`, and for a gift by a drop
-`GameTests "[items][loose]"`, on the duo `host-drop-reaches-guest`, `guest-drop-reaches-host`; R5 `UnitTests
-"[arrival-stack]"`, `GameTests "[load][join][arrival-stack]"`, `"[travel]"` (the flow that brings three players onto
-one spot), on the duo `party-stacks-on-arrival`, `follower-lands-on-guest`; R6 `GameTests
-"[physics][death][corpse-drag]"`, `HostAuthorityTests "[Physics][corpse-drag]"`, `UnitTests "[PartyItems][death]"`
-(what a dead player still holds neither weighs nor collides), on the duo `guest-drags-dead-host`,
-`host-drags-dead-guest`; R7 `GameTests "[stealth][copies]"`, on the duo `other-player-looking-leaves-eye-hidden`.
+"[HitRules]"`, `"[EffectRules]"` (a heal with its caster's perks, the rule only), `HostAuthorityTests "[Values]"`,
+`"[Magic]"`, on the duo `friendly-fire-guest-lands-once` (a sword, an arrow and a Firebolt each way),
+`fus-ro-dah-guest-hits-host`; R2 for the riders `UnitTests "[HitRules]"`, `GameTests
+"[mounts][passengers][friendly-fire]"`, on the duo `riders-hit-through-each-other`, for the kill moves `GameTests
+"[combat][friendly-fire][kill-move]"`, on the duo `kill-moves-cross`, for the ash `GameTests
+"[death][friendly-fire][magic]"`, on the duo `shout-disintegrates-lying-host`; R3 `GameTests "[combat][friendly-fire]"`
+(only that the struck player's own game runs no NPC's reaction for it), `"[death][friendly-fire]"` and
+`HostAuthorityTests "[Session]"` (the death and the killer's name; an NPC's kill names no one), on the duo
+`friendly-fire-guest-lands-once`; R4 `UnitTests "[dialogue]"` (the talk and prompt rules), `GameTests
+"[dialogue][copies][crosshair]"`, `"[death][items]"`, `HostAuthorityTests "[Dialogue]"` (talking to a player's
+character is refused), `"[Purse]"` (no game changes another player's gold), on the duo `no-prompt-over-players`,
+`host-cannot-loot-guest`, and for a gift by a drop `GameTests "[items][loose]"`, on the duo `guest-drop-reaches-host`;
+R5 `UnitTests "[arrival-stack]"`, `GameTests "[load][join][arrival-stack]"`, `"[travel]"` (the flow that brings three
+players onto one spot), on the duo `party-stacks-on-arrival`; R6 `GameTests "[physics][death][corpse-drag]"`,
+`HostAuthorityTests "[Physics][corpse-drag]"`, on the duo `guest-drags-dead-host`; R7 `GameTests "[stealth][copies]"`,
+on the duo `other-player-looking-leaves-eye-hidden`.
 
 Nothing checks: a heal on another player in a flow or on the duo, a block lowering another player's blow, or a
 lasting effect (a burn, a poison, a paralysis), the difficulty's scaling (today a blow between players is scaled on

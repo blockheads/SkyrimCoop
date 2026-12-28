@@ -21,7 +21,7 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R3. A sneak attack is judged for the player who strikes.** A player an NPC has not detected gets Skyrim's full
   sneak attack multiplier on its blow, also while that NPC is fighting another player. **New.**
 
-Checked by: R1 `GameTests "[stealth]"`, `UnitTests "[DetectionRules]"`, on the duo `guest-bump-heard-on-host`,
+Checked by: R1 `GameTests "[stealth]"`, `UnitTests "[DetectionRules]"`, on the duo
 `guest-hidden-theft-host-seen`, `guest-guard-arrest-resist` (the guard fights the player it sees); R2
 `HostAuthorityTests "[Eye]"`, on the duo `guest-eye-is-hosts`, `other-player-looking-leaves-eye-hidden`. Nothing
 checks a player's light, invisibility or muffle, an NPC searching for one player with another in view, or a sneak

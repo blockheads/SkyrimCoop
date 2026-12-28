@@ -64,27 +64,23 @@ player's own, R9).
   and to answer.
 
 Checked by: R1 `GameTests "[story]"`, `"[objects]"`, `"[party-items][item-events]"`, `UnitTests "[story]"`,
-`"[arrivals]"` (arriving together), `HostAuthorityTests "[Story]"`, `"[Scripts]"` (a player's own script's stage),
-`"[wait][party-rest]"`, on the duo `plate-counts-client`, `ring-turns-for-client`, `guest-pulls-lever-furniture`,
+`"[arrivals]"` (arriving together), `"[time][wait][party-rest]"`, `HostAuthorityTests "[Story]"`, `"[Scripts]"` (a
+player's own script's stage), on the duo `ring-turns-for-client`, `guest-pulls-lever-furniture`,
 `vilkas-counts-client-hits`, `guest-items-reach-quest-count`, `guest-location-change-starts-story`,
-`guest-craft-raises-story`, `guest-script-stage-reaches-host`, `guest-sleep-fires-host-script`; R2 `UnitTests
-"[tags]"`, `"[tags][dragonborn]"` (the killer), `"[party][route]"`, `HostAuthorityTests "[Scripts]"`, `GameTests
-"[traps][effects]"`, `"[messages]"` (a deed's box), `"[dialogue][rewards]"`, `"[questions]"` (a deed's own
-distance), on the duo `sword-box-asks-client`, `statue-fires-at-client`, `relief-takes-client-relics`,
+`guest-craft-raises-story`, `native-quests`, `guest-sleep-fires-host-script`; R2 `HostAuthorityTests "[Scripts]"`,
+`GameTests "[traps][effects]"`, `"[messages]"` (a deed's box), `"[dialogue][rewards]"`, `"[questions]"` (a deed's own
+distance), on the duo `sword-box-asks-client`, `scythes_hurt_both`, `relief-takes-client-relics`,
 `shrine-blesses-client`, `dialogue-options-are-the-hosts`, `dialogue-picker-gets-speech-experience`,
-`dialogue-picker-trains`, `dragon-soul-reaches-party`, `guest-trips-platform-guard`; R3 `GameTests "[questions]"`,
-`"[questions][sight]"`, `UnitTests "[party][route]"`, `"[party][route][sight]"`, `"[sight]"`, on the duo
-`guest-reads-word-wall`; R4 `UnitTests "[conditions]"`, `"[conditions][magic]"`, `GameTests "[dialogue]"` (each
-player's own options), on the duo `dialogue-line-judged-for-guest`, `shout-disintegrates-lying-host`,
-`guest-location-change-starts-story` (the arrival judged for the player who arrived), `marriage-is-the-partys`
-(a friendship read the same); R5 `GameTests "[party-aggro][combat]"`, `"[crime][witness]"`,
-`"[dialogue][ai][headtrack]"`, `"[followers][items]"`, `UnitTests "[party-aggro]"`, on the duo
-`guest-theft-aggro`, `guest-guard-arrest-resist`, `npc-looks-at-guest-talker`, `follower-guest-recruits`; R6
-`GameTests "[cutscene][body]"`, `UnitTests "[party][route][cutscenes]"` (one player's own moment too), on the duo
-`elder-scroll-vision-reaches-party`, `story-animation-event-reaches-guest`, `wedding-walks-both-players` (the
-wedding's walk to the altar); R7 `GameTests "[messages]"`, `UnitTests "[party][messages]"`, `GameTests
-"[crime][dialogue]"`, on the duo `story-box-host-answers`, `relief-takes-client-relics` (a deed's box),
-`guest-guard-arrest-fine`, `guest-guard-arrest-jail`.
+`dragon-soul-reaches-party`, `guest-trips-platform-guard`; R3 `GameTests "[questions]"`, `"[questions][sight]"`,
+`UnitTests "[sight]"`, on the duo `guest-reads-word-wall`; R4 `UnitTests "[conditions]"`, `"[conditions][magic]"`,
+`GameTests "[dialogue]"` (each player's own options), on the duo `shout-disintegrates-lying-host`,
+`guest-location-change-starts-story` (the arrival judged for the player who arrived), `marriage-is-the-partys` (a
+friendship read the same); R5 `GameTests "[party-aggro][combat]"`, `"[crime][witness]"`,
+`"[dialogue][ai][headtrack]"`, `"[followers][items]"`, `UnitTests "[party-aggro]"`, on the duo `guest-theft-warned`,
+`guest-guard-arrest-resist`, `npc-looks-at-guest-talker`, `native-followers`; R6 `GameTests "[cutscene][body]"`, on the
+duo `elder-scroll-vision-reaches-party`, `story-animation-event-reaches-guest`, `wedding-walks-both-players` (the
+wedding's walk to the altar); R7 `GameTests "[messages]"`, `"[crime][dialogue]"`, on the duo `story-box-host-answers`,
+`relief-takes-client-relics` (a deed's box), `guest-guard-arrest-fine`, `guest-guard-arrest-jail`.
 
 Nothing checks: a kill a quest waits for or counts, a book read, or a quest that hears every item its player takes
 and names none, or every player rested by one player's sleep (today the sleep's scripts mean the host's player)

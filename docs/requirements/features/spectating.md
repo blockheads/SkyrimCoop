@@ -24,7 +24,7 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R4. It is told where it stands,** on its own screen: that it has fallen, that the party is still fighting, how
   long until it is back, and, when the party is wiped, that the host picks a save ([respawn](respawn.md) R1, R3).
 
-Checked by: `GameTests "[death]"`, `"[travel][death]"`, on the duo `death-spectate-host`, `death-spectate-guest`,
+Checked by: `GameTests "[death]"`, `"[travel][death]"`, on the duo `death-spectate-guest`,
 `spectator-watches-kill-move`; the story taking a dead player's screen `GameTests "[death][cutscene]"`. Nothing
 checks the watching coming back when the story ends (R1).
 
