@@ -18,7 +18,6 @@ CARD = "_root.Menu_mc.ItemCard_mc."
 CATEGORY = "_root.Menu_mc.InventoryLists_mc.currentState"
 BOOK = 0x1ACD1
 BELETHOR = "00013BA1"
-VENDOR = 0x1A672  # Belethor himself
 
 
 def assert_live(ctx, game, menu):
