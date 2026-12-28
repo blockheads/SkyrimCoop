@@ -44,18 +44,15 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 Said in other files: the chat's command that sets the clock (`/settime`: [tools](tools.md) R6); the party's travel
 ([travel](travel.md) R1).
 
-Checked by: the date, the hour and the weather `HostAuthorityTests "[Time]"`, `"[Weather]"`, `GameTests "[world]"`
-(the flows of `clock_weather_flows.cpp`), `"[world][join]"`, on the duo the end comparison after every scenario (the
-guest has the host's weather, date and hour) and `journey-first-session`; time passing once
-`GameTests "[travel][world]"`, `"[wait][world]"`, `HostAuthorityTests "[Time]"` (the travel time case), on the duo
-`party-fast-travels`, `shared-wait-guest`; a sleep as the party's rest `HostAuthorityTests "[wait][party-rest]"`,
-`UnitTests "[tags][wait][party-rest]"`, on the duo `guest-sleep-fires-host-script`. R1 `GameTests "[wait]"`,
-`"[wait][world]"`, `HostAuthorityTests "[wait]"`, on the duo `shared-wait-guest`, `shared-sleep-host`,
-`journey-town-visit`. R2 `UnitTests "[menus]"`, on the duo `host-map-keeps-world-running`,
-`guest-journal-keeps-world-running`, `host-menus-keep-world-running`,
-`journals-keep-npcs-simulating`. R3 `HostAuthorityTests "[TimeScale]"`,
-`GameTests "[shared]"` (the slowed clock flows, with a load after a wipe), on the duo `host-kill-move` (the pair plays
-at the same pace on both games), `save-load-gate` and `native-death` (normal speed after a load).
+Checked by: the date, the hour and the weather `UnitTests "[time]"`, `"[weather]"`, `GameTests "[world]"`,
+`"[world][join]"`, on the duo the end comparison after every scenario (the guest has the host's weather, date and hour)
+and `journey-first-session`; time passing once `GameTests "[travel][world]"`, `"[wait][world]"`, `UnitTests
+"[time][world][travel]"`, on the duo `party-fast-travels`, `shared-wait-guest`; a sleep as the party's rest `UnitTests
+"[time][wait][party-rest]"`, on the duo `guest-sleep-fires-host-script`. R1 `GameTests "[wait]"`, `"[wait][world]"`,
+`UnitTests "[time][wait]"`, on the duo `shared-wait-guest`, `guest-sleep-fires-host-script`, `journey-town-visit`. R2
+`UnitTests "[menus]"`, on the duo `host-map-keeps-world-running`, `guest-journal-keeps-world-running`. R3 `GameTests
+"[shared]"` (the slowed clock flows, with a load after a wipe), on the duo `save-load-gate` and `native-death` (normal
+speed after a load).
 
 Nothing checks: the weather of two regions at once, on the duo (the list); a wait refused or cancelled by another
 player on the duo (R1; `GameTests "[wait]"`, the flow of a wait released, holds today's opposite in its first case:

@@ -34,7 +34,7 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 Checked by: a blow as its player saw it `UnitTests "[HitRules]"`, `GameTests "[combat]"`, on the duo
 `client-melee-kill-credit`, `flames-client-hits-host-npc`; a hit is one hit `GameTests "[friendly-fire]"`,
 `"[melee-stagger]"`, `HostAuthorityTests "[Values]"`, `"[Combat]"`, on the duo `friendly-fire-guest-lands-once`,
-`friendly-fire-host-lands-once`, `melee-bash-staggers-hosts-victim`, `storm-call-bolts-reach-guest`; R1 `GameTests
+`storm-call-bolts-reach-guest`; R1 `GameTests
 "[party-aggro]"`, `UnitTests "[party-aggro]"`, on the duo `party-aggro-host-first`; R2 `GameTests "[compass]"`, on the
 duo `compass-enemies-on-guest`, `party-aggro-host-first` (the refused wait and fast travel of the player the NPC is
 not after, on each game). Nothing checks the combat music (R2),

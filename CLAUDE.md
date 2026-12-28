@@ -97,7 +97,7 @@ keeps catching it, so the fast suite grows into the one that matters.
 ### Engineering rules
 
 - **Test code never widens production interfaces.** No harness methods on the bridges, services or engine structs.
-  The harness reads engine state through its own `harness/TestHarness/EngineCalls`, and production code calls
+  The harness reads engine state through its own `Code/harness/TestHarness/Play/`, and production code calls
   the harness only through the gated entry points.
 - **Engine access goes through typed structs** in `Code/engine/` with `static_assert`ed offsets, checked
   against CommonLibSSE-NG and IDA. No raw byte offsets in features, services, bridges, adapters or the harness.

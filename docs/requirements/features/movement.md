@@ -23,10 +23,9 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   lets others pass through (seated, at its furniture) is passed through on every game.
 
 Checked by: the same on every game `GameTests "[copy-step]"`, `"[physics][copy-step]"` (a player standing still),
-`"[copy-clock][copy-step]"` (the jump), on the duo `copy-strafes-with-host`, `copy-jumps-smoothly-guest`,
-`copy-leaves-water-with-owner`, `dive-client-player`, `copy-leaves-furniture-steady` (an open bug in `docs/bugs.md`);
-R1 `GameTests "[travel][copy-step]"`, on the duo `copies_keep_place_on_arrival`, `teleport-keeps-copies`; R2
-`GameTests "[copies][copy-step]"`, on the duo `copy-leaves-furniture-steady`, `guest-holds-into-npc`. Nothing checks
+`"[copy-clock][copy-step]"` (the jump), on the duo `copy-poses-every-frame-guest`, `npc-copies` (an open bug in
+`docs/bugs.md`); R1 `GameTests "[travel][copy-step]"`, on the duo `npc-copies`; R2 `GameTests "[copies][copy-step]"`,
+on the duo `npc-copies`, `guest-holds-into-npc`. Nothing checks
 facing, stairs, slopes, sprinting, a fall off a ledge or a creature standing still.
 
 ## Engine facts

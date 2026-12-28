@@ -64,39 +64,30 @@ Checked by: R1 no test measures it. That a player's own game acts by itself befo
 physics has it), `"[objects]"` (a lever furniture moves once on its puller's game, by that game's own engine),
 `"[combat][kill-move][pair-hold]"` and `"[mounts][holds]"` (a kill move and a get-on that are refused had begun),
 `"[items][loose]"` (a drop is on the dropper's game before the host's world has it), `"[dialogue][barter]"`, on the
-duo `guest-bump-moves-host`, `guest-swing-moves-host`, `guest-throw-lands-where-thrown`, `client-melee-kill-credit`
-(the first hit shows on the attacker's own game), `guest-lockpick-menu-builds-lock`, `load-door-not-replayed`,
-`dialogue-guest-barter-return-accepts-choice`, `input-keyboard-draw`. R2 the waiting itself `GameTests
-"[container-transfer]"`, `"[container-transfer][item-menu]"`, `"[items][loose]"`, `"[dialogue][dialogue-race]"`,
-`"[objects]"` (the scripted lever), `"[mounts][passengers]"`, `"[followers][items]"`, `"[wait]"`,
-`HostAuthorityTests "[Dialogue]"`, `"[Items]"`, `"[wait]"`, on the duo `dialogue-pick-reaches-host`,
-`chest-take-all`; a refusal that says why, to
+duo `native-physics`, `client-melee-kill-credit` (the first hit shows on the attacker's own game),
+`guest-lockpick-menu-builds-lock`, `dialogue-guest-barter-return-accepts-choice`, `player-equipment-guest`. R2 the
+waiting itself `GameTests "[container-transfer]"`, `"[container-transfer][item-menu]"`, `"[items][loose]"`,
+`"[dialogue][dialogue-race]"`, `"[objects]"` (the scripted lever), `"[mounts][passengers]"`, `"[followers][items]"`,
+`"[wait]"`, `HostAuthorityTests "[Dialogue]"`, `"[Items]"`, on the duo `dialogue-witness`; a refusal that says why, to
 the asker alone `HostAuthorityTests "[Dialogue]"`, `GameTests "[save]"`, `"[load]"`, on the duo
-`dialogue-refused-start`, `dialogue-question-answered-by-who-can`, `guest-cannot-save`, `guest-cannot-load`. R3 a
-player's own blow `UnitTests "[HitRules]"`, `GameTests "[combat]"`, `"[combat][friendly-fire]"`, on the duo
-`client-melee-kill-credit`, `flames-client-hits-host-npc`, `friendly-fire-guest-lands-once`,
-`friendly-fire-host-lands-once`; a blow at a player `UnitTests "[HitRules]"`, `GameTests "[traps]"` (a trap's
-touch), `"[traps][impact]"` (a falling body), on the duo `spike_wall_hurts_both`, `scythes_hurt_both`,
-`guest-horse-in-trap`; what it moved `GameTests "[physics][mover]"`, `"[physics][mover][corpse-drag]"`, on the duo
-`guest-throw-lands-where-thrown`, `guest-bump-moves-host`, `guest-swing-moves-host`, `guest-drags-host-corpse`,
-`guest-bucket-trick`; its own attempt `GameTests "[crime][pickpocket]"`, `"[world]"` (a guest's picked lock is the
-host's world's), on the duo `guest-pickpockets-lucan`, `guest-lockpick-menu-builds-lock`; a kill move `GameTests
+`dialogue-question-answered-by-who-can`, `guest-cannot-save`. R3 a player's own blow `UnitTests "[HitRules]"`,
+`GameTests "[combat]"`, `"[combat][friendly-fire]"`, on the duo `client-melee-kill-credit`,
+`flames-client-hits-host-npc`, `friendly-fire-guest-lands-once`; a blow at a player `UnitTests "[HitRules]"`,
+`GameTests "[traps]"` (a trap's touch), `"[traps][impact]"` (a falling body), on the duo `spike_wall_hurts_both`,
+`scythes_hurt_both`, `guest-horse-in-trap`; what it moved `GameTests "[physics][mover]"`,
+`"[physics][mover][corpse-drag]"`, on the duo `native-physics`, `guest-drags-dead-host`; its own attempt `GameTests
+"[crime][pickpocket]"`, `"[world]"` (a guest's picked lock is the host's world's), on the duo
+`guest-pickpockets-lucan`, `guest-lockpick-menu-builds-lock`; a kill move `GameTests
 "[combat][friendly-fire][kill-move]"` (it plays on a victim's game that has no room at the mark); where the trust
-stops `GameTests "[physics][mover]"` (the host's game places an object a guest's push still moves: it stays where
-the host's game put it), `"[physics][placed]"`. R4 `GameTests "[container-transfer]"` (the last-item flows),
+stops `GameTests "[physics][mover]"` (the host's game places an object a guest's push still moves: it stays where the
+host's game put it), `"[physics][placed]"`. R4 `GameTests "[container-transfer]"` (the last-item flows),
 `"[items][loose]"`, `"[dialogue][dialogue-race]"`, `"[mounts][one-rider]"`, `"[mounts][holds]"`,
 `"[combat][kill-move][pair-hold]"` (two guests' kill moves on one NPC), `"[combat][friendly-fire][kill-move]"`
 (crossed kill moves, both games pick the same winner), `HostAuthorityTests "[Items]"`, `"[Physics]"`,
-`"[Dialogue]"`, `"[Characters][mounts]"`, `"[busy]"`, on the duo `host-cannot-take-guest-hold`,
-`two-players-race-for-horse`, `kill-moves-cross`, `dialogue-competing-picks-recover`,
-`dialogue-double-click-says-once`. R3, for what a player moved, on the duo only for the physics (the fast tests'
-physics is a stand-in, not Havok), twelve trials that hold a player's push, carry and drop to a game with no
-session: `guest-push-like-vanilla`, `host-push-like-vanilla`, `guest-push-mixed-like-vanilla`,
-`host-push-mixed-like-vanilla`, `guest-tavern-like-vanilla`, `host-tavern-like-vanilla`,
-`guest-carries-into-pile-like-vanilla`, `host-carries-into-pile-like-vanilla`, `guest_drops_on_pile_like_vanilla`,
-`guest_drops_on_bottles_like_vanilla`, `guest_drops_wheel_on_wheels_like_vanilla` and `guest_pile_release_falls`;
-beside them, against the host's player doing the same to its own NPC, `guest-bucket-trick` with `host-bucket-trick`
-and `guest-holds-into-npc` with `host-holds-into-npc`. What the trials compare
+`"[Dialogue]"`, `"[Characters][mounts]"`, on the duo `keyboard-carry`, `two-players-race-for-horse`,
+`kill-moves-cross`, `dialogue-competing-picks-recover`. R3, for what a player moved, on the duo only for the physics
+(the fast tests' physics is a stand-in, not Havok), the trials of `guest-push-mixed-like-vanilla`, which hold each
+player's push, carry and drop to a game with no session; beside them, `guest-holds-into-npc`. What the trials compare
 (`scripts/coop_harness/collision_metrics.py`, `actions/collisions.py`, the baseline in `baselines/collisions.json`):
 for each object or pile, how far it moved, the way it went, for how long, its highest speed over five frames, the
 furthest one frame took it beyond what its speed allows (a jump) and how often it turned back on itself in its worst
@@ -113,19 +104,18 @@ within half a metre of each
 other; and the object let go is never put to sleep while it moves. Nothing put back: `GameTests "[physics][mover]"` (a rest the
 host's game still had is not put back on the mover; a pushed object is never faster on the host's game than the push
 made it, slides and is not thrown), `"[physics][kept-rest]"` (an object the guest's physics keeps waking is kept at
-its rest, never snapped), `"[physics][woken-still]"`, `UnitTests "[havok-step]"`, on the duo
-`guest-throw-lands-where-thrown` (no jump after the let go), `host-sets-down-item`; a player's own character moved
-by nobody else `GameTests "[join][join-placement]"`, on the duo `guest-arrival-leaves-host-in-place`,
-`dialogue-nobody-moves`, `party-shares-a-horse` (no rider jumps as the horse changes hands); a deed that could not
-happen ending as Skyrim ends it `GameTests "[combat][kill-move][pair-hold]"` (a kill move on an NPC that cannot be
-paired: its pair ends and the swing is a plain one), `"[mounts][holds]"` (on, then off, standing on both games),
-`"[container-transfer][party-items][drops]"` (the drop is back with its player), on the duo `frozen-wolf-kill-move`,
+its rest, never snapped), `"[physics][woken-still]"`, `UnitTests "[havok-step]"`, on the duo `native-physics` (no jump
+after the let go); a player's own character moved by nobody else `GameTests "[join][join-placement]"`, on the duo
+`guest-joins-elsewhere`, `native-mounts` (no rider jumps as the horse changes hands); a deed that could not happen
+ending as Skyrim ends it `GameTests "[combat][kill-move][pair-hold]"` (a kill move on an NPC that cannot be paired: its
+pair ends and the swing is a plain one), `"[mounts][holds]"` (on, then off, standing on both games),
+`"[container-transfer][party-items][drops]"` (the drop is back with its player), on the duo
 `two-players-race-for-horse` (never crouched). R5 `UnitTests "[party-aggro]"` (no bonus for the host's player),
 `GameTests "[party-aggro][combat]"` (each player can draw an NPC off the other), `"[container-transfer]"` (the host
 and a guest at the last item), `"[wait]"` (the host's wait is held for a slow guest), `HostAuthorityTests
 "[Dialogue]"` (the host's player too is refused a line that is not its own), on the duo `party-aggro-host-first`,
-`host-cannot-take-guest-hold`, `dialogue-question-answered-by-who-can`, and the four `host-*-like-vanilla` trials,
-which hold the host's own push to the same baseline.
+`keyboard-carry`, `dialogue-question-answered-by-who-can`, and the host side of `guest-push-mixed-like-vanilla`, which
+holds the host's own push to the same baseline.
 
 Nothing checks: for R1, how soon anything answers. No test puts a slow connection under a player's own swing, cast,
 jump or grab and looks at that player's game, and nothing compares a press's delay with a game with no session

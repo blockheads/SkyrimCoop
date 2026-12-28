@@ -63,16 +63,15 @@ Out of scope for now: keeping someone out other than by not inviting them (a kic
 a grace time in which a guest whose connection dropped plays on where it stood.
 
 Checked by: the same on every game on the duo `party-panel`; arriving later `GameTests "[join][save-sync]"`,
-`"[join-placement]"`, on the duo `guest-brings-character-into-hosts-world`, `late-join-gets-quests`,
-`guest-arrival-leaves-host-in-place`; R1 `GameTests "[steam]"`, on the duo `guest-joins-by-invite`,
-`loaded-save-hosts-then-joins-friend`; R2 `GameTests "[records][rewards][join]"`, `"[records][knowledge]"`,
-`"[records][potions]"`, `"[join][pick]"`, `"[join][creation]"`, `"[join][saves]"` (a join after the host loaded a
-save that lacks the joiner's character, then one that has it), on the duo `guest-makes-character-then-joins`,
-`guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3 `GameTests "[load]"`, `"[save]"`, on the duo
-`guest-cannot-save`, `guest-cannot-load`, `guest_keeps_own_state_on_reload`, `host-menu-loads-party`; R4 `GameTests
-"[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`;
-R5 `GameTests "[session]"`, no duo scenario, a silent host (load screen or gone) `UnitTests "[silence]"`; R6
-`GameTests "[join]"`, `"[session][network]"`, on the duo `join-panel-shows-refusal`, `join-refused-plugins-differ`.
+`"[join-placement]"`, on the duo `guest-brings-character-into-hosts-world`, `guest-joins-elsewhere`; R1 `GameTests
+"[steam]"`, on the duo `guest-joins-by-invite`, `loaded-save-hosts-then-joins-friend`; R2 `GameTests
+"[records][rewards][join]"`, `"[records][knowledge]"`, `"[records][potions]"`, `"[join][pick]"`, `"[join][creation]"`,
+`"[join][saves]"` (a join after the host loaded a save that lacks the joiner's character, then one that has it), on the
+duo `guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3 `GameTests "[load]"`, `"[save]"`, on the duo
+`guest-cannot-save`, `guest_keeps_own_state_on_reload`, `party-save`; R4 `GameTests "[session-exit]"`, on the duo
+`guest-quits-to-main-menu`, `dialogue-guest-leaves-mid-line`; R5 `GameTests "[session]"`, no duo scenario, a silent
+host (load screen or gone) `UnitTests "[silence]"`; R6 `GameTests "[join]"`, `"[session][network]"`, on the duo
+`join-refused-plugins-differ`.
 Nothing checks R4 for a game that crashed or was closed, the host loading, with a guest playing, a save from before
 that guest joined (R2: `"[join][saves]"` has the guest leave first), the pick showing the character that enters (R2),
 a guest that cannot get the loaded world (R3), or a guest accepting an invite to another session (R1).

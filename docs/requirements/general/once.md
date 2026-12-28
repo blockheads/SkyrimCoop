@@ -35,20 +35,18 @@ quests it would start, loot it would roll) is not an event at all.
 
 Checked by: R1 for a blow `GameTests "[friendly-fire]"` (a sword, an explosion and a reflection, each landing once),
 `"[friendly-fire][melee-stagger]"`, `"[traps]"`, `"[traps][mounts]"`, `HostAuthorityTests "[Values]"`,
-`"[Combat]"`, on the duo `friendly-fire-guest-lands-once`, `friendly-fire-host-lands-once`,
-`melee-bash-staggers-hosts-victim`, `guest-horse-in-trap`, `warehouse_traps_hurt_both`;
+`"[Combat]"`, on the duo `friendly-fire-guest-lands-once`, `guest-horse-in-trap`, `warehouse_traps_hurt_both`;
 for a death and a script's work `GameTests "[objects]"`, `"[followers][actors]"`, `"[story]"`, `UnitTests
-"[arrivals]"`, on the duo `death-stage-runs-once`, `quest-stage-reaches-guest`, `guest-spawns-no-critters`,
-`sword-box-asks-client`, `guest-location-change-starts-story`; for an item `GameTests "[container-transfer]"`,
-`"[items][loose][drops]"`, `"[crime][pickpocket][container-transfer]"`, `"[items][loose]"` (a drop where the host's
-game has nothing loaded waits and comes back), on the duo `guest-drop-reaches-host`, `guest-pickpockets-lucan`; for a
-crime and a price `GameTests "[crime]"`, `HostAuthorityTests "[crime]"`, on the duo `guest-lockpick-party-alarm`,
-`dialogue-picker-trains`, `follower-hireling`; for a press made twice `HostAuthorityTests "[Dialogue]"`, on the duo
-`dialogue-double-click-says-once`; for time `GameTests "[travel][world]"`. R2 `GameTests "[dialogue][dialogue-race]"`
-(a line heard once), `"[magic][join]"`, `"[magic][instant-visuals]"`, `"[traps]"` (a dart flies once on every game),
-`"[messages]"`, `HostAuthorityTests "[crime]"` (each bounty said once), on the duo `copy-ends-voice-line`,
-`dialogue-lucan-claw-under-stress`, `copy-flashes-one-shot-effects`, `storm-call-bolts-reach-guest`,
-`guest-theft-bounty-message`. R3 `GameTests "[death][values]"` (a death waits for the dying before it, and a death
+"[arrivals]"`, on the duo `death-stage-runs-once`, `sword-box-asks-client`, `guest-location-change-starts-story`; for
+an item `GameTests "[container-transfer]"`, `"[items][loose][drops]"`, `"[crime][pickpocket][container-transfer]"`,
+`"[items][loose]"` (a drop where the host's game has nothing loaded waits and comes back), on the duo
+`guest-drop-reaches-host`, `guest-pickpockets-lucan`; for a crime and a price `GameTests "[crime]"`,
+`HostAuthorityTests "[crime]"`, on the duo `guest-lockpick-party-alarm`, `dialogue-picker-gets-speech-experience`; for
+a press made twice `HostAuthorityTests "[Dialogue]"`; for time `GameTests "[travel][world]"`. R2 `GameTests
+"[dialogue][dialogue-race]"` (a line heard once), `"[magic][join]"`, `"[magic][instant-visuals]"`, `"[traps]"` (a dart
+flies once on every game), `"[messages]"`, `HostAuthorityTests "[crime]"` (each bounty said once), on the duo
+`copy-ends-voice-line`, `dialogue-guest-leaves-mid-line`, `storm-call-bolts-reach-guest`, `guest-theft-warned`. R3
+`GameTests "[death][values]"` (a death waits for the dying before it, and a death
 from before a resurrection does not kill), `"[animation][replay-start]"`, `"[actor-state][weapon-draw]"`,
 `"[crime]"` (a theft judged after its witnesses looked), `"[traps]"` (a trap's animations in order),
 `HostAuthorityTests "[WorldState]"`. R4 for a late event `GameTests "[dialogue][dialogue-race]"`, `HostAuthorityTests
@@ -63,7 +61,7 @@ enchanted; an assault charged; a quest's completion notice on a guest's screen; 
 such: no check drops, delays or reorders one event on purpose and looks for it afterwards, but for dialogue's
 delayed flows and the drop that waits. Nothing checks two killing blows at once (R3), or an event in flight when a
 player leaves, a connection drops or the host loads (R4) beyond a script's question and a conversation. Open in
-`docs/bugs.md`: a line said twice on the host's game (1 of 5 runs of `dialogue-lucan-claw-under-stress`), an arrow
+`docs/bugs.md`: a line said twice on the host's game, an arrow
 that hit a player added to that player's items on the shooter's game alone (1 of 3 runs of
 `friendly-fire-guest-lands-once`), a trap's hit on a horse whose rider just got off landing on no game (read, not
 measured), and what a player did last before leaving not kept.

@@ -50,14 +50,13 @@ feature leans on it and only lists what it covers there, under "The same on ever
 - **Mods' looks and an animation mod's own random picks:** out of scope, and so is what a plugin or a mod's
   script on a guest's game reads of the world or hears of its events: "the same" is what a player perceives.
 
-Checked by: as a whole, two comparisons that every test leans on. In the fast tests, the actor comparison that the
-flows of 39 `GameTests` files wait on after their steps (`Party::Agree`): each actor is on every other game
+Checked by: as a whole, two comparisons that every test leans on. In the fast tests, the actor comparison that
+`GameTests` flows wait on after their steps: each actor is on every other game
 exactly once, with its name, last animation, health, magicka and stamina (within 1), body pose where both games
 draw it (within 20 units), cell, place (within 64 units), life, enabled state, what it wears, its drawn state, what
 it carries and where it looks, and no guest shows an actor the host's game never had; `GameTests "[desync-checks]"`
 and `"[culled-pose]"` check that the comparison itself catches a wrong animation, name, value, pose or drawn state
-and passes an undrawn skeleton. The fast tests' object comparison (`Party::Differences`: every reference in the
-cells both games hold) is asked by three files only (`world_flows.cpp`, `loose_item_flows.cpp`, `wait_flows.cpp`).
+and passes an undrawn skeleton.
 On the duo, the runner's end comparison after every scenario (`scripts/coop_harness/runner.py`,
 `comparisons.py`): the guest has the host's weather, date and hour (within 0.05 h); every actor agrees
 (differences that last 0.8 s: its place within 50 units or on its last half second of path, its facing within
@@ -69,7 +68,7 @@ Only a world difference new since the batch's start fails, and a scenario tagged
 scenario `world-changes-reach-guest` makes each change the host's console can make to an object (disable, enable,
 move, turn, scale, lock, open, add items, give an owner, create), one at a time, then compares the whole loaded
 world; `coop_test.py desync` and `world-diff` run the two comparisons by hand. R3 `GameTests "[guest-own-npc]"`,
-on the duo `guest_shows_only_hosts_npcs`, `guest-spawns-no-critters`, `guest-location-change-starts-story`. R5 is
+on the duo `copies_follow_owners_graphs_in_town`, `guest-location-change-starts-story`. R5 is
 checked roll by roll in the feature files; the weather and the hour are [time](../features/time.md)'s list.
 Everything else is each feature's own checks, named in its file beside its list.
 
@@ -78,8 +77,8 @@ variables and what is the party's in the end comparison (only their own scenario
 comparison leaves out as each game's own (a projectile or a hazard in flight, a blast's debris, a critter and its
 markers, where a loose item no player carried lies, a plant's sway); an actor's place closer than 50 units (64 in
 the fast tests), though [close enough](close-enough.md) is judged by eye; sound, in either comparison; that a
-difference does not last (R4), beyond what an actor wears (`UnitTests "[equipment-repair]"`, `GameTests
-"[outfit-rebuild]"`): the comparisons only pass over a difference shorter than their window; a roll made again (a
+difference does not last (R4), beyond what an actor wears (`GameTests "[outfit-rebuild]"`): the comparisons only pass
+over a difference shorter than their window; a roll made again (a
 cell's respawn), a critical hit, or any roll no feature file names (R5).
 
 ## Engine facts

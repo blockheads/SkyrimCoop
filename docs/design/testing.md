@@ -399,9 +399,9 @@ other hooks are going live. The historical warnings remain in the logs.
 
 #### Native NPC copies
 
-Use `npc-copies` and `npc-fast-leave` from fresh games in `RiverwoodSleepingGiantInn`.
-Use `npc-copies-exterior` in `WhiterunOrigin`. Start both games with `duo --load-only --keep-running --cell <cell>`
-and invoke one scenario per launch. The [scenario](../../scripts/coop_harness/scenarios/movement/npc_copies.py)
+Use `npc-copies` from fresh games in `RiverwoodSleepingGiantInn` and `WhiterunOrigin`. Start both games with
+`duo --load-only --keep-running --cell <cell>` and invoke one scenario per launch. The
+[scenario](../../scripts/coop_harness/scenarios/movement/npc_copies.py)
 reads each game's process lists, models and graph clocks. The departure checks additionally look up the
 spawned forms by ID. A disabled actor can leave the process list without leaving the form table.
 
@@ -657,12 +657,10 @@ selection. First establish Valdr in alias 3 at stage 10 before connecting a gues
 | `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |
 | Guest resources | Save while the guest regenerates between character updates and again after spending. Compare the two reloads, including temporary effects and their remaining times. |
 | `native-pairs` | Interrupt an active pair. Leave while the victim has a queued task and check that the surviving actor clears `queued` and can act again. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
-| `native-gift` | Follow Valdr's potion line through stage 20. Also check Back without selecting and a host save while the picker transfers. |
-| `native-gift-interrupt` | Start the same potion line as the host. Force Lydia's greeting while the gift window is open. Verify both speakers, completion of the host script, both potion counts and stage 10. Separately check a press racing the interruption. |
-| `native-supplies` | Ask Alvor for supplies. Check that the guest's menu has the host stock, then compare both players, Alvor and the host roster. Stage 47 can precede the choice. |
+| `native-gift` | Follow Valdr's potion line through stage 20 (plus Back without selecting and a host save mid-transfer), and ask Alvor for supplies (checking host stock and stage 47). |
 | `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
 | `party-save` | Check Journal creation and overwrite, quickload, door autosave and guest refusals. Both games must attach the same exterior cell with 3D ready and return to that worldspace and cell on reload. Overwrite once more as a solo host, then reload and rejoin with the retained character. |
-| `create-guest` | Check actual RaceMenu confirmation and starting equipment, skills and startup effects before and after transfer. |
+| `guest-picks-character-at-join` | Check actual RaceMenu confirmation and starting equipment, skills and startup effects before and after transfer. |
 | Copies after transfer | With only the exclusion bit set, activate a copy, leave the cell and return, then let exterior cells unload. Check visibility, live handles, private bases and cleanup after interrupted loads. |
 
 The fake models delayed collection, stale handles, an interrupted load and restoration of a
@@ -1022,9 +1020,9 @@ before launching the duo.
 
 ```bash
 python3 scripts/coop_test.py duo --keep-running
-python3 scripts/coop_test.py scenario player-equipment-guest npc-equipment-lifecycle
+python3 scripts/coop_test.py scenario player-equipment-guest
 python3 scripts/coop_test.py scenario --tag inventory --repeat 2 --shuffle --seed 42
-python3 scripts/coop_test.py scenario npc-equipment-lifecycle --until-fail 10
+python3 scripts/coop_test.py scenario player-equipment-guest --until-fail 10
 python3 scripts/coop_test.py stop
 ```
 
@@ -1412,10 +1410,9 @@ act / press / mouse / console       checked actions, real input, console lines
 observe / wait_rest / screenshot    both games side by side (apart: how far the two games have it)
 expect                              the correct behaviour; a failing expect is the bug
 record_start / record_export        the session as scenarios/recorded/<name>.py
-walk_to / steer_to                  navmesh walks (AI-driven, PathToReference, in legs) / straight by real input
-talk_to / pick / menu               conversations by Activate (pick waits for the response); menus
+go_to / talk / use / take / fight   goal verbs (walk, talk, activate, loot, fight)
+menu / leave_dialogue               open or close menus; leave a conversation
 travel / arrives_with_party         a far trip (coc) and the party tether's arrival
-needs_save                          a recording on a late save starts by checking the duo was booted from it
 counters / network / press_to_motion   readouts (harness counters, network observations, press timing)
 vanilla_start / quest_walk / job_wait  the vanilla stand-in; a quest walk on a duo booted from a late save
 harness                             any raw harness command
@@ -1466,7 +1463,7 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 | CPU and memory | the game's process (psutil / `/proc`) |
 | messages by name and way, KB/s | [message trail](../../Code/plugin/Diagnostics/MessageTrail.h) and cumulative local session bytes |
 | each hook's calls per second | the breadcrumb counters (`Breadcrumbs::Totals`) |
-| call stacks, engine and ours | `--stacks`: the plugin's sampler (`harness/TestHarness/Sampler.cpp`) |
+| call stacks, engine and ours | `--stacks`: the plugin's sampler (`Code/harness/TestHarness/Play/Profiling.cpp`) |
 
 **Tracy** (v0.11.1, BSD-3) is built in with the xmake option `profiler`:
 - On in `scripts/xmake-msvc.sh f`; off in player packages unless `--profiler=y`.

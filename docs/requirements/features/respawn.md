@@ -35,7 +35,7 @@ for a settled return, `"[death][summon]"` for command lifetime, `"[death][load]"
 `"[death][join]"` for a guest waiting with chat before loading. The `native-death` scenario exercises the host's
 Journal and a dead guest following a door. Live validation is pending, including the
 [servant cases](../../re/systems/rewrite-death.md#live-checks-still-needed). Earlier duo references include
-`guest-respawns-beside-host-at-wall`, `revived-guest-gets-up` and `death-wipe-host-loads`.
+`guest-respawns-beside-host-at-wall`.
 
 ## Engine facts
 

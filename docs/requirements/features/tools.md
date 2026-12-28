@@ -68,24 +68,20 @@ Out of scope:
   decided against.
 
 Checked by: who is in the party, with name and level `HostAuthorityTests "[Session]"` (the player list cases),
-`"[Player]"`, `"[Chat]"` (a renamed player), `GameTests "[names][shared]"`; a joiner `HostAuthorityTests
-"[Session]"` (a newcomer learns everyone, and joins at the host's difficulty), `"[Player]"`, `GameTests
-"[death][session]"` (its chat names nobody joining); a refusal to one player `HostAuthorityTests "[Dialogue]"`,
-`GameTests "[dialogue]"`, `"[save]"`, `"[load]"`, `UnitTests "[dialogue]"`, on the duo `dialogue-refused-start`,
-`dialogue-question-answered-by-who-can`, `guest-cannot-save`, `guest-cannot-load`. R1 `HostAuthorityTests
-"[Chat]"`, on the duo `chat-reaches-everyone`. R2 a join, a leave and a death `GameTests "[death][session]"`,
-`"[steam]"`, `HostAuthorityTests "[Session]"`, on the duo `loaded-save-hosts-then-joins-friend` (the join alone);
-the killer `GameTests "[death][friendly-fire]"`, `HostAuthorityTests "[Session]"`, on the duo `friendly-fire-kill`,
-`kill-move-kills-guest`; who said what `GameTests "[dialogue]"`, `HostAuthorityTests "[Dialogue]"`, on the duo
-`dialogue-options-are-the-hosts`; spending `GameTests "[purse]"`, `HostAuthorityTests "[Purse]"`, on the duo
-`income-shared-spend-own`; what the party got `HostAuthorityTests "[PartyItems]"`, on the duo
-`party-reward-reaches-everyone`, `party-item-moves-host` and `-guest`. R3 on the duo `party-panel`,
-`guest-joins-by-invite`. R4 `GameTests "[session][settings]"`, `HostAuthorityTests
-"[Session]"`. R5 `GameTests "[party-markers][shared]"`, `"[party-markers][session]"`, `UnitTests
-"[party-markers]"` (the compass's bearing), on the duo `party-compass-markers`, `party-world-map-markers`. R6
-`UnitTests "[dev-commands]"`, `"[console-commands]"`, `GameTests "[dev-commands]"`, `"[world][console]"`,
-`HostAuthorityTests "[DevTools]"`, `"[Console]"`, on the duo `guest_console_spawns_and_world_sync`,
-`killmove-odds-every-swing`, `world-changes-reach-guest`.
+`"[Chat]"` (a renamed player), `GameTests "[names][shared]"`; a joiner `HostAuthorityTests "[Session]"` (a newcomer
+learns everyone, and joins at the host's difficulty), `GameTests "[death][session]"` (its chat names nobody joining);
+a refusal to one player `HostAuthorityTests "[Dialogue]"`, `GameTests "[dialogue]"`, `"[save]"`, `"[load]"`, `UnitTests
+"[dialogue]"`, on the duo `dialogue-question-answered-by-who-can`, `guest-cannot-save`. R1 `HostAuthorityTests
+"[Chat]"`, on the duo `native-tools`. R2 a join, a leave and a death `GameTests "[death][session]"`, `"[steam]"`,
+`HostAuthorityTests "[Session]"`, on the duo `loaded-save-hosts-then-joins-friend` (the join alone); the killer
+`GameTests "[death][friendly-fire]"`, `HostAuthorityTests "[Session]"`, on the duo `friendly-fire-guest-lands-once`;
+who said what `GameTests "[dialogue]"`, `HostAuthorityTests "[Dialogue]"`, on the duo `dialogue-options-are-the-hosts`;
+spending `GameTests "[purse]"`, `HostAuthorityTests "[Purse]"`; what the party got on the duo
+`quest-gold-turn-in-guest`. R3 on the duo `party-panel`, `guest-joins-by-invite`. R4 `GameTests "[session][settings]"`,
+`HostAuthorityTests "[Session]"`. R5 `GameTests "[party-markers][shared]"`, `"[party-markers][session]"`, `UnitTests
+"[party-markers]"` (the compass's bearing), on the duo `party-world-map-markers`. R6 `UnitTests "[dev-commands]"`,
+`GameTests "[dev-commands]"`, `"[world][console]"`, `HostAuthorityTests "[dev-commands]"`, `"[Console]"`, on the duo
+`native-tools`, `world-changes-reach-guest`.
 
 Nothing checks: a dead player's marker, or the compass's icon in a fast test (R5); the party's list in the fast
 tests (only that each game is told who is there, with name and level), health in it beyond being shown, or a third

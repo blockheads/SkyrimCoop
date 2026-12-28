@@ -58,34 +58,26 @@ To the world, the party is one player. These are shared; whatever is not listed 
   alone. What a script shows or takes as its own game starts or loads (a mod's set-up notice or box) stays on that
   game too.
 
-Checked by: R1 is [world](../features/world.md)'s list, `GameTests "[world][quests]"`, `UnitTests
-"[own][system-quests]"` (the quests one per player), on the duo `quest-stage-reaches-guest`, `faendal-letter`; R2
+Checked by: R1 is [world](../features/world.md)'s list, `GameTests "[world][quests]"`, on the duo `faendal-letter`; R2
 `GameTests "[rewards]"`, `"[dragonborn]"` (the title), `HostAuthorityTests "[rewards]"`, on the duo
-`quest-skills-turn-in-guest`, `quest-perk-turn-in-guest`, `quest-skill-input-reaches-party`,
-`marriage-is-the-partys`; R3 `GameTests "[dragonborn]"`, `"[questions][sight]"`, on the duo
+`quest-gold-turn-in-guest`, `marriage-is-the-partys`; R3 `GameTests "[dragonborn]"`, `"[questions][sight]"`, on the duo
 `guest-reads-word-wall`, `dragon-soul-reaches-party`; R4 `GameTests "[party-items]"`,
-`"[container-transfer][party-items]"`, `HostAuthorityTests "[PartyItems]"`, `UnitTests "[StoryGifts]"`, on the duo
-for a quest's item
-`party-quest-item-host` and `-guest`, `arvels-journal-guest-loots`,
-`alias-item-guest-drops`, `alias-key-taken-guest`, `party-item-sold-host` and `-guest`,
-`party-item-bought-back-guest`, for a key or a gift `party-item-moves-host` and
-`-guest`, `party-reward-reaches-everyone`, `quest-dresses-every-player`, for a drop `dropped-item-guest-takes`,
-`dropped-item-handed-back`; R5 `GameTests "[purse]"`, `"[party-items][purse]"`, `"[container-transfer]"` (the
-gold flow), `HostAuthorityTests "[Purse]"`, on the duo `income-shared-spend-own`, `quest-gold-turn-in-guest`; R6
-`GameTests "[crime]"` (the bounty, its line and the flags flows), `"[party-aggro][crime]"`, `HostAuthorityTests
-"[crime]"`, `UnitTests "[CrimeRules]"`, on the duo `guest-theft-at-bar-bounty`, `guest-theft-bounty-message`,
-`guest-crime-flags`, `guest-theft-aggro`; R7 `UnitTests "[party-aggro]"`, `GameTests "[party-aggro][combat]"`,
-`"[copy-combat]"`, `"[compass]"`, on the duo `guest-angers-ally-party-enemy`, `guest-trips-platform-guard`,
-`host-dies-guest-still-fought`, `compass-enemies-on-guest`, `party-aggro-host-first` (a bystander's refused wait and
-fast travel); R8 `GameTests "[world][ownership]"`, on the duo
-`party-buys-house-host` and `-guest`, `party-rents-room-host` and `-guest`, `party-buys-horse-host`; R9 `GameTests
-"[shared]"` (the marker flows), `"[followers][items]"`, `HostAuthorityTests "[followers]"`, `"[Chat]"` (the
-marker), on the duo `map-marker-reaches-everyone`, `follower-switches-anchor`, `follower-dog`; R10 `GameTests
-"[cutscene]"`, `"[cutscene][screen]"`, `"[dragonborn][cutscene]"`, `HostAuthorityTests "[Scripts]"`, on the duo
-`cutscene-controls-reach-party`, `player-moment-stays-theirs`, `player-stage-cutscene-reaches-party`. For a player
-who arrives later ([arriving later](../general/arriving-later.md)): `GameTests "[party-items]"` (the join flow),
-`"[join][dragonborn]"`, `"[story-spells]"`, `"[records][rewards][join]"`, `"[cutscene][join]"`, `"[shared][join]"`,
-`HostAuthorityTests "[crime]"` (the joiner's flow), `"[Join]"` (the marker), on the duo `late-join-gets-quests`.
+`"[container-transfer][party-items]"`, on the duo for a quest's item `golden-claw-party-tag`,
+`alias-item-guest-drops`, for a gift `quest-gold-turn-in-guest`, `quest-dresses-every-player`, for a drop
+`dropped-item-handed-back`; R5 `GameTests "[purse]"`, `"[party-items][purse]"`, `"[container-transfer]"` (the gold
+flow), `HostAuthorityTests "[Purse]"`, on the duo `quest-gold-turn-in-guest`; R6 `GameTests "[crime]"` (the bounty,
+its line and the flags flows), `"[party-aggro][crime]"`, `HostAuthorityTests "[crime]"`, `UnitTests "[CrimeRules]"`,
+on the duo `guest-theft-warned`, `guest-crime-flags`; R7 `UnitTests "[party-aggro]"`,
+`GameTests "[party-aggro][combat]"`, `"[copy-combat]"`, `"[compass]"`, on the duo `guest-angers-ally-party-enemy`,
+`guest-trips-platform-guard`, `host-dies-guest-still-fought`, `compass-enemies-on-guest`, `party-aggro-host-first`
+(a bystander's refused wait and fast travel); R8 `GameTests "[world][ownership]"`, on the duo `party-buys-house-guest`,
+`party-buys-horse-host`; R9 `GameTests "[shared]"` (the marker flows), `"[followers][items]"`, `HostAuthorityTests
+"[followers]"`, `"[Chat]"` (the
+marker), on the duo `map-marker-reaches-everyone`; R10 `GameTests "[cutscene]"`, `"[cutscene][screen]"`,
+`"[dragonborn][cutscene]"`, `HostAuthorityTests "[Scripts]"`, on the duo `cutscene-controls-reach-party`,
+`player-stage-cutscene-reaches-party`. For a player who arrives later ([arriving later](../general/arriving-later.md)):
+`GameTests "[party-items]"` (the join flow), `"[join][dragonborn]"`, `"[story-spells]"`, `"[records][rewards][join]"`,
+`"[cutscene][join]"`, `"[shared][join]"`, `HostAuthorityTests "[crime]"` (the joiner's flow), `"[Join]"` (the marker).
 
 Nothing checks: a quest failed, or completed on a guest's game (R1); a thane's title or a guild's standing, a reward
 rolled at the host's player's level, a cure reaching every player, or what a player who was away gets on its return

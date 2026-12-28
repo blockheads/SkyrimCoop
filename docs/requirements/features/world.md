@@ -31,10 +31,9 @@ None of its own: everything the world owes is the [general rules](../general/) a
 to its things, as listed above.
 
 Checked by: the same on every game `GameTests "[world]"`, `"[world][quests]"`, `"[objects]"`, `"[messages]"`,
-`HostAuthorityTests "[WorldState]"`, on the duo `quest-stage-reaches-guest`, `quest-roles-match-host`,
-`guest-pulls-lever-furniture`, `world-changes-reach-guest`; arriving later on the duo `late-join-gets-quests`,
-`late-join-gets-ring-pose`; once `GameTests "[objects]"`, on the duo `death-stage-runs-once`,
-`guest-spawns-no-critters`; whichever player is at it `GameTests "[traps]"`, `"[questions][sight]"`, on the duo
+`HostAuthorityTests "[WorldState]"`, on the duo `guest-pulls-lever-furniture`, `world-changes-reach-guest`; arriving
+later on the duo `ring-turns-for-client`; once `GameTests "[objects]"`, on the duo `death-stage-runs-once`; whichever
+player is at it `GameTests "[traps]"`, `"[questions][sight]"`, on the duo
 `spike_wall_hurts_both`, `scythes_hurt_both`, `guest-reads-word-wall`. Nothing checks a quest completing or failing on
 a guest, a pull chain, an ore vein, or a plant Skyrim resets.
 

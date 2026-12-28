@@ -31,12 +31,10 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 Out of scope: random picks an animation mod makes by itself (Open Animation Replacer).
 
 Checked by: the same on every game `GameTests "[animation]"`, `"[actor-state]"`, `"[weapon-draw]"`,
-`"[furniture]"`, on the duo `npc-clips-match`, `copies_follow_owners_graphs_in_town`, `sneak-client-player`,
-`dive-client-player`, `story-animation-event-reaches-guest`, `copy_holds_furniture_prop`,
-`copy-worker-drives-furniture`; arriving later on the duo `seated-owner-copy-sits`,
-`hands-survive-reload-host-player`, `death-host-npc`; R3 `GameTests "[copy-clock]"`, on the duo
-`npc-counter-copy-falls-back-in`, `quick-sheathe-client-player`, `guest-leaves-crafting-mid-craft`; R4 on the duo
-`actors-walk-after-arrival`, `copy-strafes-with-host`. Nothing checks R1 for an actor the host's player cannot see,
+`"[furniture]"`, on the duo `copies_follow_owners_graphs_in_town`, `sneak-client-player`,
+`story-animation-event-reaches-guest`, `npc-copies`, `copy-worker-drives-furniture`; arriving later on the duo
+`npc-copies`, `death-host-npc`; R3 `GameTests "[copy-clock]"`, on the duo `npc-counter-copy-falls-back-in`; R4 on the
+duo `npc-copies`, `copy-poses-every-frame-guest`. Nothing checks R1 for an actor the host's player cannot see,
 or R2. Today an NPC the host's game keeps below high process (out of its own player's reach) animates for nobody,
 a guest beside it included; one in high process animates for a guest while the host's player looks away (E8).
 

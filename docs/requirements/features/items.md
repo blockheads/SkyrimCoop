@@ -30,11 +30,10 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   anyone's hands: the same name and the same effects, as strong and as long.
 
 Checked by: the same on every game `GameTests "[container-transfer]"`, `"[items-part]"`, `"[loose]"`,
-`"[drops]"`, `HostAuthorityTests "[Items]"`, on the duo `chest-take-all`, `guest-loots-hosts-roll`,
-`placed-leveled-items-are-hosts`, `host-drop-reaches-guest`, `guest-drop-reaches-host`, `world-changes-reach-guest`;
+`"[drops]"`, `HostAuthorityTests "[Items]"`, on the duo `guest-loots-hosts-roll`,
+`guest-drop-reaches-host`, `world-changes-reach-guest`;
 one of two gets it `GameTests "[container-transfer]"` (the last-item flows); R1 `GameTests "[item-menu]"`, on the duo
-`chest-take-all`, `guest-loot-menu-follows-corpse`,
-`guest-barter-follows-merchant-stock`; R2 `GameTests "[potions]"`, `UnitTests "[ItemChanges]"`, on the duo
+`guest-loot-menu-follows-corpse`, `native-barter`; R2 `GameTests "[potions]"`, `UnitTests "[ItemChanges]"`, on the duo
 `guest-container-take-keeps-extra-data`, `guest-container-theft-and-fine`. Nothing checks a merchant's gold, two
 players reaching for one item on the duo, or tempering and enchanting at a station on the duo (R2). Today a guest's
 purchase or sale of an ordinary item does not reach the host's merchant, and nothing watches the enchanter's rename
