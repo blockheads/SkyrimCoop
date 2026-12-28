@@ -10,6 +10,7 @@ from .. import probes
 from ..checks import Missing, combat, death, magic
 from ..evidence import check, observing, require_reading, sample, until
 from ..game import player_loaded
+from ..pace import PACE, played
 from .actors import copy_reading
 from .magic import counters, frame, reading, status
 from .physics import GAMES, dead_flag, discard, pressing
@@ -155,14 +156,16 @@ class CombatActions:
         level."""
         actor = ctx.resolve(npc, "host")
         rows = []
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
+        start = played()
+        end = start + seconds
+        while played() < end:
             world = status(ctx, "").get("world") or {}
             place = (world.get(str(actor), {}).get("placement") or {}).get("position")
-            rows.append(combat_sample(ctx, actor, place, end - seconds))
+            rows.append(combat_sample(ctx, actor, place, start))
             if sight is not None:
                 seen = reading(ctx, "", "sight", actor=actor, target=ctx.resolve(sight, "host"))
                 rows[-1]["sight"] = (round(seen["angle"]), seen.get("los"), seen.get("level"))
+            PACE.watch(ctx.games)
             time.sleep(every)
         return rows
 
@@ -173,8 +176,9 @@ class CombatActions:
         reference:node and cast layer."""
         actor, aim = ctx.resolve(npc, "host"), ctx.resolve(target, "host")
         rows = []
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
+        start = played()
+        end = start + seconds
+        while played() < end:
             read = ctx.player_command("", {"cmd": "sight", "actor": actor, "target": aim})
             rays = []
             for ray in read.get("rays", []):
@@ -184,11 +188,12 @@ class CombatActions:
                     rays.append("T")
                 else:
                     rays.append(f"{ray['hit_ref']}:{ray['hit_node']}/L{ray['cast_layer']}")
-            rows.append({"t": round(seconds - (end - time.monotonic()), 1), "combat_target": read.get("combat_target"),
+            rows.append({"t": round(played() - start, 1), "combat_target": read.get("combat_target"),
                          "distance": round(read.get("distance", 0)), "angle": round(read.get("angle", 0)),
                          "los": read.get("los"), "level": read.get("level"), "in_view": read.get("in_view"),
                          "sound": round(read.get("sound", 0), 1), "sight": round(read.get("sight", 0), 1),
                          "noise": (read.get("target_noise"), round(read.get("target_noise_timer", 0), 1)), "rays": rays})
+            PACE.watch(ctx.games)
             time.sleep(every)
         return rows
 
@@ -234,14 +239,15 @@ class CombatActions:
     def console_watch(ctx, reads, seconds=10.0, every=1.0, instance=""):
         """Console reads over time ({name: line}, e.g. {"state": "13486.getcombatstate"}): the numbers each line prints, also in
         the vanilla stand-in (no harness readouts there), to compare a fight with the bare game."""
-        rows, start = [], time.monotonic()
-        while time.monotonic() - start < seconds:
-            row = {"t": round(time.monotonic() - start, 1)}
+        rows, start = [], played()
+        while played() - start < seconds:
+            row = {"t": round(played() - start, 1)}
             for name, line in reads.items():
                 printed = (ctx.console_on(instance, line) or [""])[-1]
                 numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", printed.split(">>")[-1].split(":")[-1])]
                 row[name] = numbers[0] if len(numbers) == 1 else numbers or None
             rows.append(row)
+            PACE.watch(ctx.games)
             time.sleep(every)
         return rows
 
@@ -494,7 +500,7 @@ def combat_sample(ctx, actor, place, start):
     close = next((node for node in read.get("behavior", []) if "CloseMovement" in node), "")
     candidates = [(f"{c['actor']:X}", c["detection"], c["flags"], round(c["light"]) if "light" in c else None,
                    round(c["raw_light"]) if "raw_light" in c else None, c.get("line_of_sight")) for c in read["candidates"]]
-    return dict(t=round(time.monotonic() - start, 1), target=f"{target:X}",
+    return dict(t=round(played() - start, 1), target=f"{target:X}",
                 gap=round(math.dist(place[:2], at[:2])) if place and at else None,
                 predicted_off=round(math.dist(at[:2], predicted[:2])) if at and predicted else None,
                 range=round(reach + margin) if reach is not None and margin is not None else None,
@@ -663,7 +669,7 @@ def stillness(position_of):
     def read():
         nonlocal anchor, since
         at = combat.point(position_of())
-        now = time.monotonic()
+        now = played()
         if anchor is None or math.dist(at, anchor) > 2:
             anchor, since = at, now
         return dict(position=at, anchor=anchor, still=now - since)
@@ -698,12 +704,12 @@ def observe_hit(ctx, attacker, victim, copy, weapon, before):
     settled = until(ctx, "the attacker's copy shows the victim's health",
                     lambda: copy_reading(ctx, attacker, copy, "health", owner=ctx.player_health(victim)),
                     combat.health_matches, 5)["owner"]
-    start = time.monotonic()
+    start = played()
 
     def read():
         snapshot = ctx.player_snapshot(victim)
         return dict(before=before, settled=settled, after=(snapshot.get("values") or {}).get("health"),
-                    target=(snapshot.get("ai") or {}).get("combat_target"), elapsed=time.monotonic() - start)
+                    target=(snapshot.get("ai") or {}).get("combat_target"), elapsed=played() - start)
 
     return until(ctx, f"{label} a second after the {weapon}", read, lambda row: combat.elapsed(row["elapsed"], 1), 2)
 
@@ -927,14 +933,15 @@ def cross_swings(ctx, trace, copies, first):
 
 
 def watch_exchange(ctx):
-    start = time.monotonic()
+    start = played()
     down = None
     # Keep the full-rate watch: two simultaneous deaths cannot settle into a win.
-    while time.monotonic() - start < KILL_MOVE_BLOW_WINDOW:
+    while played() - start < KILL_MOVE_BLOW_WINDOW:
         down = down_states(ctx)
         if all(value is True for value in down.values()):
-            sample(ctx, "both players died", down, death.one_winner(down), elapsed=time.monotonic() - start)
-            raise ctx.failure(f"both players died {time.monotonic() - start:.1f}s after the swings")
+            sample(ctx, "both players died", down, death.one_winner(down), elapsed=played() - start)
+            raise ctx.failure(f"both players died {played() - start:.1f}s after the swings")
+        PACE.watch(ctx.games)
     return check(ctx, "one player dies during the kill moves", down, death.one_winner)
 
 

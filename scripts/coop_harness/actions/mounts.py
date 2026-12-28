@@ -11,6 +11,7 @@ from ..checks.session import field
 from ..common import ACTIVATE_KEY, CREATED_ID, HORSE_RACE, PLAYER_FACTION, PLAYER_HORSE_FACTION
 from ..errors import Inconclusive
 from ..evidence import check, observing, sample, until
+from ..pace import PACE, played
 
 
 FLANK_GAP = 130
@@ -293,10 +294,10 @@ class MountsActions:
 
     def mount_timeline(ctx, instance, seconds=4.0, horse=None, press=False):
         """One line per change in the player and horse's native interaction and graph flags."""
-        lines, last, start = [], None, time.monotonic()
+        lines, last, start = [], None, played()
         if press:
             ctx.tap_key(instance, ACTIVATE_KEY)
-        while time.monotonic() - start < seconds:
+        while played() - start < seconds:
             with observing("rider timeline"):
                 view = world(ctx, instance)
                 rider = body(view, 0x14)
@@ -311,8 +312,9 @@ class MountsActions:
                     now += (f" horse {field(mount, 'role', str)} ridden={field(mount, 'ridden', bool)} "
                             f"synced={field(flags, 'bIsSynced', bool)}")
             if now != last:
-                lines.append(f"{time.monotonic() - start:4.1f}s {now}")
+                lines.append(f"{played() - start:4.1f}s {now}")
                 last = now
+            PACE.watch(ctx.games)
             time.sleep(0.1)
         return lines
 

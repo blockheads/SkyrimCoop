@@ -1,10 +1,10 @@
 """`play`'s follower: the game you don't control walks after your player's copy and faces it, so its screen (the watch
 view) shows your player as the other game sees it (docs/design/testing.md, "To play by hand"). `decide` is the pure part."""
 import math
-import time
 from dataclasses import dataclass, field
 
 from .errors import TestFailure
+from .pace import PACE, played
 from .utilities import log
 
 FOLLOW_RADIUS = 200.0  # units: KeepOffsetFromActor walks inside this, stands at it
@@ -117,7 +117,9 @@ class Follower:
         """One step; a game that does not answer (a load screen) waits for the next."""
         if not self.on:
             return None
-        ctx, now = self.ctx, time.monotonic()
+        ctx = self.ctx
+        PACE.watch(ctx.games)
+        now = played()
         try:
             player = ctx.local_player(self.instance) or {}
             here, heading = player.get("position"), (player.get("rotation") or [0, 0, 0])[2]

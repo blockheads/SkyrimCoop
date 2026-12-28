@@ -76,7 +76,7 @@ class Hits(unittest.TestCase):
         duel = duels.Duel.__new__(duels.Duel)
         duel.ctx, duel.attacker, duel.victim, duel.copy = ctx, "", "client", 34
         duel.weapon, duel.before, duel.asked = "sword", 100, 0
-        with (patch.object(play, "asked_damage", return_value=600), patch.object(play.time, "monotonic", side_effect=[0, 0.5, 1]),
+        with (patch.object(play, "asked_damage", return_value=600), patch.object(play, "played", side_effect=[0, 0.5, 1]),
               self.assertRaisesRegex(Failure, "second health drop")):
             duel.expect_one_hit()
         result = ctx.observe.call_args.kwargs
@@ -1050,7 +1050,7 @@ class InnWall(unittest.TestCase):
             ctx.my_position.side_effect = lambda who: [0, 0, next(heights)]
             ctx.floor_under.return_value = [0, 0, 0]
             ctx.local_player.return_value = dict(character_state=play.ON_GROUND)
-            with self.subTest(gaps=gaps), patch.object(inn_wall, "monotonic", side_effect=[0, 1, 2, 3.1]):
+            with self.subTest(gaps=gaps), patch.object(inn_wall, "played", side_effect=[0, 1, 2, 3.1]):
                 if error is None:
                     inn_wall.expect_guest_stays_on_floor(ctx)
                     continue

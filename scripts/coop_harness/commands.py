@@ -38,6 +38,7 @@ from . import duo_lock, game as game_module
 from .errors import Inconclusive, TestFailure
 from .follow import Follower
 from .observations import lock_audit_problem
+from .pace import PACE, played
 from .reporting import deployed_hashes
 from .comparisons import (
     active_states,
@@ -377,11 +378,12 @@ class Commands:
                 steps.append({"step": label, "host_stage": host["stage"], "guest": "away"})
                 return
             # The client gets the time a sync would need; a report, so a miss is recorded, not raised.
-            deadline, differences = time.monotonic() + args.settle, None
+            deadline, differences = played() + args.settle, None
             while True:
                 differences = ctx.snapshot_differences(host, ctx.quest_snapshot("client", quest), names)
-                if not differences or time.monotonic() >= deadline:
+                if not differences or played() >= deadline:
                     break
+                PACE.watch(ctx.games)
                 time.sleep(0.1)
                 host = ctx.quest_snapshot("", quest)
             steps.append({"step": label, "host_stage": host["stage"], "differences": differences})
@@ -463,8 +465,8 @@ class Commands:
                 ctx.command_scenario(argparse.Namespace(names=args.scenarios, tag=None, hold=0, repeat=1, shuffle=False,
                                                     seed=None, fail_fast=False))
         else:
-            started = time.monotonic()
-            ctx.wait_for(f"{args.seconds:.0f}s of play", lambda: time.monotonic() - started >= args.seconds, args.seconds + 5, _game=_game)
+            started = played()
+            ctx.wait_for(f"{args.seconds:.0f}s of play", lambda: played() - started >= args.seconds, args.seconds + 5, _game=_game)
         logs = {name or "host": ctx.change_log(name) for name in games}
         if args.json:
             print(json.dumps(logs, indent=1))

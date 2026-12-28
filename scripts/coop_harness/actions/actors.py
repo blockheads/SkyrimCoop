@@ -1,7 +1,6 @@
 """Actions for the co-op harness."""
 import math
 import os
-import time
 from contextlib import contextmanager
 
 from ..checks import Missing, actors
@@ -12,6 +11,7 @@ from ..comparisons import distance
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from ..game import between_visits
+from ..pace import played
 from .magic import reading, wait_frames
 from .physics import discard
 
@@ -432,9 +432,9 @@ class ActorsActions:
 
     def expect_instant_callbacks_held(ctx, instance, seconds=45, loads=2):
         """Watch both process slots and private copy readers until the job resumes."""
-        start, seen = time.monotonic(), []
+        start, seen = played(), []
         label = f"[{instance or 'host'}] instant callbacks"
-        while (elapsed := time.monotonic() - start) < seconds or len(seen) < loads:
+        while (elapsed := played() - start) < seconds or len(seen) < loads:
             instant = actors.live_loads(ctx.queued_clip_loads(instance), 4)
             readers = sorted({load["reader"] for load in instant if "reader" in load})
             check(ctx, label, dict(elapsed=elapsed, loads=instant, previous=seen, readers=readers),

@@ -10,6 +10,7 @@ from ..common import INSTANCE
 from ..comparisons import describe_world_differences
 from ..errors import Inconclusive
 from ..evidence import check, sample, until
+from ..pace import PACE, played
 
 GAMES = tuple(INSTANCE.items())
 
@@ -234,14 +235,15 @@ def rest(ctx, name, game, other, within, seconds):
     point = getattr(ctx, "REPRO_RESTS", {}).get((name, other))
     if point is None:
         raise Inconclusive(f"{name}: no rest seen in the {other}'s game (wait_rest first)")
-    end = time.monotonic() + seconds
+    end = played() + seconds
     while True:
         body = ctx.body_of("client" if game == "guest" else "", ctx.resolve(name, game))
         place = body and body.get("position")
         check(ctx, f"{name}: the {game}'s stays where the {other}'s rested", place,
               lambda row: recorded.position(row, point, within))
-        if time.monotonic() >= end:
+        if played() >= end:
             return {"off": round(math.dist(place, point), 2)}
+        PACE.watch(ctx.games)
         time.sleep(0.1)
 
 
@@ -251,9 +253,9 @@ def weather_fade(ctx, game, value, seconds):
     given = {before["override"], before["weather"]} - {0}  # a guest's: what the host gave it
     # Fades shorter than a read at a high time scale: cuts are judged at a normal one only.
     judge_cuts = ctx.calendar("").get("scale", 20) <= 100
-    end = time.monotonic() + (seconds or 20)
+    end = played() + (seconds or 20)
     want = (value or [1])[0]
-    while time.monotonic() < end and (not want or changes < want):  # value [0]: watched all through
+    while played() < end and (not want or changes < want):  # value [0]: watched all through
         now = ctx.sky(instance)
         given.add(now["override"])
         # A guest's held weather lapsed: gone on consecutive reads (mid-fade the engine may drop it for a frame,
@@ -270,6 +272,7 @@ def weather_fade(ctx, game, value, seconds):
             if instance and now["weather"] not in given:
                 cuts.append(f"{before['weather']:X} -> {now['weather']:X}, its own roll: given {sorted(given)}")
         before = now
+        PACE.watch(ctx.games)
         time.sleep(0.05)
     sample(ctx, f"[{game or 'host'}] weather changes", dict(changes=changes, held=sorted(given), sky=before), cuts)
     if cuts:

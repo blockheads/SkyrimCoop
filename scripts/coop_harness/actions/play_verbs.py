@@ -197,7 +197,7 @@ def navmesh_walk(ctx, instance, target, ref, within, deadline, limit, walk, foll
     try:
         while (left := apart()) > within and not walk["refused"]:
             walk["closest"] = min(walk["closest"], left)
-            if time.monotonic() > deadline:
+            if played() > deadline:
                 raise verb_failure(ctx, walk_why(walk, left), f"[{instance or 'host'}] did not reach {target} in {limit:.0f} s "
                                    f"along the navmesh: closest {walk['closest']:.0f} units (at most {within}), "
                                    f"{walk['runs']} runs and {walk['legs']} walked legs", closest=round(walk["closest"]),
@@ -284,7 +284,7 @@ class PlayerVerbs:
             probe = ctx.path_probe(instance, ref) or {}  # the search again, from the navmesh
         way = max(math.dist(start[:2], ctx.place_of(instance, ref)[:2]), probe.get("path_length") or 0)  # round a river
         limit = seconds or travel_seconds(way, TRAVEL_SPEED if follows else WALK_SPEED)
-        deadline = time.monotonic() + limit
+        deadline = played() + limit
         walk = {"legs": 0, "runs": 0, "stalls": 0, "closest": math.inf, "refused": False, "crossings": 0}
         while apart() > within:
             # the navmesh's pieces don't join (an obstacle cuts it): across by input first, then on by path
@@ -303,7 +303,7 @@ class PlayerVerbs:
             walk["crossings"] += 1
             probe = None  # asked again from across
             walk["refused"] = False
-            deadline = time.monotonic() + limit  # the crossing took its own time
+            deadline = played() + limit  # the crossing took its own time
         walked = lambda: round(math.dist(start[:2], ctx.my_position(instance)[:2]), 1)
         if walk["refused"] and apart() > within:  # no navmesh path to it (a guest's NPC copy, docs/design/repro-mcp.md)
             probe = ctx.path_probe(instance, ref)
@@ -420,15 +420,16 @@ class PlayerVerbs:
                                       "player_action": True, "self": 0x14})
         try:
             start = ctx.my_position(instance)
-            track, began = [(time.monotonic(), start)], time.monotonic()
-            while time.monotonic() < deadline:
+            track, began = [(played(), start)], played()
+            while played() < deadline:
                 here = ctx.my_position(instance)
                 if math.dist(here[:2], ctx.place_of(instance, ref)[:2]) <= within:
                     return "arrived"
-                now = time.monotonic()
+                now = played()
                 track.append((now, here))
                 if set_off(start, here, now - began) and stalled(track, now):
                     return "stalled"
+                PACE.watch(ctx.games)
                 time.sleep(0.1)
             return "late"
         finally:
@@ -440,13 +441,14 @@ class PlayerVerbs:
         run: until "arrived", the engine ends it ("refused" at once: no path; "ended"), or PATH_LEG_SECONDS pass ("done")."""
         call = ctx.player_command(instance, {"cmd": "papyrus_call", "class": "Actor", "function": "PathToReference",
                                              "args": [{"form": ref}, 1.0], "player_action": True, "self": 0x14})["id"]
-        began = time.monotonic()
-        while time.monotonic() < min(deadline, began + PATH_LEG_SECONDS):
+        began = played()
+        while played() < min(deadline, began + PATH_LEG_SECONDS):
             if math.dist(ctx.my_position(instance)[:2], ctx.place_of(instance, ref)[:2]) <= within:
                 return "arrived"
             answer = ctx.player_command(instance, {"cmd": "papyrus_result", "id": call})
             if answer.get("done"):
-                return "ended" if answer.get("value") or time.monotonic() - began > 1.0 else "refused"
+                return "ended" if answer.get("value") or played() - began > 1.0 else "refused"
+            PACE.watch(ctx.games)
             time.sleep(0.1)
         return "done"  # the next run (or leg) replaces this path
 
@@ -473,9 +475,10 @@ class PlayerVerbs:
                         log(f"[{instance or 'host'}] run to {label} ended: {outcome}")
                     return outcome.get("status") == "done"
                 if state.get("phase") != "running":  # its ready conditions can hold it for seconds
+                    PACE.watch(ctx.games)
                     time.sleep(0.1)
                     continue
-                now, at = time.monotonic(), ctx.my_position(instance)
+                now, at = played(), ctx.my_position(instance)
                 track = track or [(now, at)]
                 if sprint and not sprinting and math.dist(at[:2], here[:2]) > SPRINT_AFTER:  # sprint starts only once moving
                     sprinting = ctx.sprint_key(instance, True)
@@ -490,6 +493,7 @@ class PlayerVerbs:
                     log(f"[{instance or 'host'}] run to {label} stalled at {[round(v) for v in at]}")
                     ctx.player_command(instance, {"cmd": "act_cancel"})
                     return False
+                PACE.watch(ctx.games)
                 time.sleep(0.1)
         finally:
             if sprinting:
@@ -585,8 +589,8 @@ class PlayerVerbs:
             if ctx.camera(instance).get("crosshair") != ref:
                 since = None
                 return False
-            since = since or time.monotonic()
-            return time.monotonic() - since >= CROSSHAIR_STAYS
+            since = since or played()
+            return played() - since >= CROSSHAIR_STAYS
 
         try:
             return ctx.wait_for(f"[{instance or 'host'}] the crosshair stays on {target}", stays, 2)

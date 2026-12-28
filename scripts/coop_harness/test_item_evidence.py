@@ -258,9 +258,10 @@ class Floor:
 class DropEvidence(unittest.TestCase):
     def setUp(self):
         seconds = iter(range(1000))
-        clock = patch.object(dropped_sword, "time", Mock(monotonic=lambda: next(seconds)))
-        clock.start()
-        self.addCleanup(clock.stop)
+        for patcher in (patch.object(dropped_sword, "played", side_effect=lambda: next(seconds)),
+                        patch.object(dropped_sword.time, "sleep")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_one_sword_goes_each_way_and_each_player_acts_once(self):
         floor = Floor()

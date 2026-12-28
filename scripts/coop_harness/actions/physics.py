@@ -279,7 +279,7 @@ def quiet_pair(ctx, target):
         except (Missing, Inconclusive):
             since = None
             raise
-        now = time.monotonic()
+        now = played()
         since = None if any(body["awake"] for body in pair.values()) else (since if since is not None else now)
         return dict(bodies=pair, seconds=0 if since is None else now - since)
 
@@ -312,14 +312,14 @@ def discard(ctx, game, ref):
 def dropping(ctx, ref, in_air):
     """Reads a dropped object on the host, waking it each second it sleeps `in_air`: a wake before its last setpos
     landed does nothing."""
-    woken = time.monotonic()
+    woken = played()
 
     def read():
         nonlocal woken
         body = ctx.body_of("", ref)
-        if body and body.get("awake") is False and in_air(body) and time.monotonic() > woken + 1:
+        if body and body.get("awake") is False and in_air(body) and played() > woken + 1:
             ctx.player_command("", {"cmd": "wake", "ref": ref})
-            woken = time.monotonic()
+            woken = played()
         return body
     return read
 
@@ -335,7 +335,7 @@ def follow_fall(ctx, owner, actor, other, copy):
 
     def read():
         nonlocal last, compared
-        now = time.monotonic()
+        now = played()
         down, shown = knock(ctx, owner, actor), knock(ctx, other, copy)
         if type(down) is not int or type(shown) is not int:
             raise Missing("lost knock state")
@@ -654,7 +654,7 @@ class PhysicsActions:
             except Inconclusive:
                 anchor = None
                 raise
-            now = time.monotonic()
+            now = played()
             if (not anchor or not near(anchor["position"], obj["position"], 0.5)
                     or not near(anchor["rotation"], obj["rotation"], 0.005, angle=True)):
                 anchor, since = dict(position=obj["position"], rotation=obj["rotation"]), now
@@ -726,8 +726,9 @@ class PhysicsActions:
             started = ctx.player_command(instance, {"cmd": "activate_watch", "refs": ids})
             disabled = started.get("disabled_hooks", "")
             collect(started)
-            end = time.monotonic() + seconds
-            while time.monotonic() < end:
+            end = played() + seconds
+            while played() < end:
+                PACE.watch(ctx.games)
                 time.sleep(1.0)
                 collect(ctx.player_command(instance, {"cmd": "activate_watch"}))
             failed = False
@@ -865,7 +866,7 @@ class PhysicsActions:
         history = []
         def lies():
             row = read(owner, actor)
-            return dict(row, still=bodies.lay_still(history, time.monotonic(), row["parts"])) if row.get("parts") else row
+            return dict(row, still=bodies.lay_still(history, played(), row["parts"])) if row.get("parts") else row
 
         rest = until(ctx, f"[{owner or 'host'}] the ragdoll of {actor:X} comes to rest",
                      lies, lambda row: bodies.ragdoll_rest(row, DYNAMIC_MOTIONS), 30)

@@ -52,6 +52,7 @@ from ..checks.session import differences, field
 from ..errors import Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from ..game import between_visits, playing_as
+from ..pace import played
 from ..comparisons import distance
 from ..objects import Watch
 
@@ -564,13 +565,13 @@ class JoinActions:
 
 
     def leave_steam(ctx, instance):
-        deadline = time.monotonic() + 120
+        deadline = played() + 120
         sent = set()
         while True:
             row = until(ctx, f"[{instance or 'host'}] leaves Steam and returns to solo play or the main menu",
                         lambda: _steam_exit(ctx, instance, sent),
                         lambda r: [] if "next" in r else [f"still in {r['room']} at {r['stage']}, sent {r['sent']}"],
-                        max(0, deadline - time.monotonic()))
+                        max(0, deadline - played()))
             action = row["next"]
             if action == "done":
                 return

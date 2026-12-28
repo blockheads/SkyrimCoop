@@ -1,6 +1,5 @@
 """Blows, kills and kill moves between the two players."""
 from contextlib import contextmanager
-from time import monotonic
 
 from .native_tools import character_name
 from . import combat as play
@@ -10,6 +9,7 @@ from ..common import FIRE_DAMAGE, FIREBOLT, INSTANCE, IRON_ARROW, MELEE_GAP, SPE
 from ..errors import cleanup
 from ..evidence import check, until
 from ..objects import AnimTrace, RagdollTrace
+from ..pace import played
 
 BACKSTAB = "pa_KillMove1HMBackStab"
 BACKSTAB_GAP = 140  # the walking victim is in reach by the time the swing starts
@@ -208,8 +208,8 @@ class Backstab:
 
         # A body that never rests is judged against its owner below, not here.
         play.observe_window(ctx, "both bodies of the victim come to rest", awake, death.asleep, 5)
-        rested = monotonic()
-        until(ctx, "two seconds at rest", lambda: monotonic() - rested, lambda t: combat.elapsed(t, 2), 3)
+        rested = played()
+        until(ctx, "two seconds at rest", lambda: played() - rested, lambda t: combat.elapsed(t, 2), 3)
         self.fall.take()
         check(ctx, "the copy falls as the victim",
               dict(frames={who: len(self.fall.frames(who, actor)) for who, actor in bodies},

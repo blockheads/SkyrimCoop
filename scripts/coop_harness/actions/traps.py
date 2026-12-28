@@ -10,6 +10,7 @@ from ..common import INSTANCE
 from ..comparisons import pose_difference
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
+from ..pace import PACE, played
 from .physics import event_cursors
 from .travel import visiting
 from .world import script_state
@@ -72,7 +73,7 @@ def hang_still(ctx, game, blades):
         poses = {ref: row.get("pose") for ref, row in ctx.world_state(game, blades).items()}
         if not all(poses.get(ref) for ref in blades):
             raise Missing(f"no pose of every blade: {sorted(poses)}")
-        now = time.monotonic()
+        now = played()
         if held is None or any(pose_difference(held[ref], poses[ref]) for ref in blades):
             held, since = poses, now
         return now - since
@@ -115,14 +116,15 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
     if pull:
         pull_lever(ctx, other, pull)
 
-    end = time.monotonic() + seconds
+    end = played() + seconds
     if use or pull:
         actions.append(ctx.player_health(game))
     watch = []
-    while time.monotonic() < end:
+    while played() < end:
         now = ctx.player_health(game)
         if not watch or now != watch[-1]:
             watch.append(now)
+        PACE.watch(ctx.games)
         time.sleep(0.03)
     row = dict(before=before, actions=actions, watch=watch, struck={},
                ended=(ctx.actor_place(game, 0x14) or {}).get("position"))

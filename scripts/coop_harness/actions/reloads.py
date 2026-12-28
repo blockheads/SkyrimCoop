@@ -1,5 +1,4 @@
 """The host loads its game in every way a player can, with a guest in and the follower it recruited."""
-import time
 from contextlib import contextmanager
 
 from . import followers
@@ -13,6 +12,7 @@ from ..common import INN, INN_DOOR_INSIDE, WOLF
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 from ..observations import check_lock_orders
+from ..pace import played
 from ..utilities import log
 
 
@@ -114,8 +114,8 @@ class Party:
         wolf = ctx.spawn_beside_host(WOLF)
         try:
             ctx.console_on("", f"{wolf:X}.startcombat {ctx.client_on_host():X}")
-            end = time.monotonic() + seconds
-            while time.monotonic() < end:
+            end = played() + seconds
+            while played() < end:
                 for game in ("", "client"):
                     ctx.console_on(game, "player.restoreav health 10000")
                 before = self._frames()

@@ -7,6 +7,7 @@ from .held_bucket import grab, shared_bucket
 from ..checks import bodies
 from ..errors import cleanup
 from ..evidence import check, until
+from ..pace import PACE, played
 
 
 @contextmanager
@@ -34,10 +35,11 @@ class LooseItem:
 
     def expect_stays_there(self):
         """For ten seconds. A late correction cannot hide a fall on the other game."""
-        ctx, watch, start = self.ctx, [], time.monotonic()
-        while time.monotonic() - start < 10:
+        ctx, watch, start = self.ctx, [], played()
+        while played() - start < 10:
             body = ctx.body_of(self.other, self.forms[self.other]) or {}
-            watch.append(dict(seconds=time.monotonic() - start, position=body.get("position"), awake=body.get("awake")))
+            watch.append(dict(seconds=played() - start, position=body.get("position"), awake=body.get("awake")))
+            PACE.watch(ctx.games)
             time.sleep(0.1)
         placer = (ctx.body_of(self.mover, self.forms[self.mover]) or {}).get("position")
         check(ctx, f"[{self.other or 'host'}] it stays put for ten seconds",

@@ -3,7 +3,6 @@ import argparse
 import contextlib
 import itertools
 import json
-import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -368,7 +367,7 @@ class ActivateAims(unittest.TestCase):
         ctx.place_of.return_value, ctx.my_position.return_value = [100, 0, 0], [0, 0, 0]
         ctx.ragdoll_of.return_value = [dict(position=[110 + n, 5, 10]) for n in range(parts)]
         ctx.crosshair_stays = lambda *args: play_verbs.PlayerVerbs.crosshair_stays(ctx, *args)
-        with patch.object(play_verbs, "time", Mock(monotonic=lambda: now)):
+        with patch.object(play_verbs, "played", lambda: now):
             try:
                 play_verbs.PlayerVerbs.activate_ref(ctx, "", 7, "horse")
             except Failed as error:
@@ -458,7 +457,7 @@ class Scenes(unittest.TestCase):
 
     def test_known_differences_are_left_out_of_the_lasting_ones(self):
         from coop_harness.observations import Observations
-        ctx = Mock()
+        ctx = Mock(games=())
         ctx.find_desyncs.return_value = [("guard level", "old"), ("lydia hands", "new")]
         self.assertEqual(Observations.lasting_desyncs(ctx, samples=2, interval=0, known={"guard level"}), {"lydia hands": "new"})
         self.assertEqual(Observations.lasting_desyncs(ctx, samples=1, interval=0, known={"guard level", "lydia hands"}), {})
@@ -977,7 +976,7 @@ class Repro(unittest.TestCase):
         ctx.place_of.return_value = [650.0, 0.0, 0.0]
         ctx.player_command.side_effect = lambda instance, request: (
             {"ok": True, "id": 5} if request["cmd"] == "papyrus_call" else {"ok": True, "done": True, "value": False})
-        self.assertEqual(PlayerVerbs.path_leg(ctx, "", 0x837, 150.0, time.monotonic() + 10), "refused")
+        self.assertEqual(PlayerVerbs.path_leg(ctx, "", 0x837, 150.0, play_verbs.played() + 10), "refused")
 
     def test_a_walk_fails_in_seconds_not_minutes(self):
         from coop_harness.actions.play_verbs import travel_seconds, RUN_SPEED
@@ -999,14 +998,14 @@ class Repro(unittest.TestCase):
         now = [0.0]
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
-        stack.enter_context(patch.object(module.time, "monotonic", lambda: now[0]))
+        stack.enter_context(patch.object(module, "played", lambda: now[0]))
         stack.enter_context(patch.object(module.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds)))
         return now
 
     def test_a_run_by_input_waits_out_its_ready_conditions(self):
         from coop_harness.actions import play_verbs as verbs
         now = self.clock(verbs)
-        ctx = Mock()
+        ctx = Mock(games=())
         ctx.my_position.return_value = [0.0, 0.0, 0.0]
         ctx.place_of.return_value = [1000.0, 0.0, 0.0]
         ctx.act_start.return_value = 1

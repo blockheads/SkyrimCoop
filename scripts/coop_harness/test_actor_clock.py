@@ -78,5 +78,5 @@ class ActorClock(unittest.TestCase):
         ctx.wait_for.side_effect = observe
         timers = blessings.Blessings(ctx)
         timers.timers = Mock(side_effect=[before, step, drift])
-        with patch.object(blessings, "monotonic", side_effect=[0, 1, 1.25]):
+        with patch.object(blessings, "played", side_effect=[0, 1, 1.25]):
             timers.expect_still_between_hours()

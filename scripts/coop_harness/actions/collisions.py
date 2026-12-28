@@ -15,6 +15,7 @@ from ..duo_lock import home_of
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check, observing, sample, until
+from ..pace import played
 from .physics import dropping, record_bodies
 from ..utilities import log
 
@@ -208,7 +209,7 @@ def wait_for_pile(ctx, games, objects, drain):
             anchor = None
             raise
         bins = [[round(x * 2) for x in p] for group in positions.values() for p in group]
-        now = time.monotonic()
+        now = played()
         if bins != anchor:
             anchor, since = bins, now
         return dict(positions=positions, seconds=now - since)

@@ -1,11 +1,10 @@
 """The actors each game shows before, during and after a local session."""
-from time import monotonic
-
 from ..checks import PLAYERS, compare_each, population as rules
 from ..checks.population import ORGNAR, describe, one
 from ..checks.session import differences, field
 from ..evidence import check as judge, observing, until
 from ..game import player_loaded, playing_as
+from ..pace import played
 from ..utilities import log
 
 
@@ -14,7 +13,7 @@ def census(ctx, label, problems, *, after=0, timeout=10, setup=False, first=None
 
     def read():
         # Leave both games free of measurement RPCs between samples.
-        if monotonic() < after:
+        if played() < after:
             return None
         with observing(label):
             for who in PLAYERS:

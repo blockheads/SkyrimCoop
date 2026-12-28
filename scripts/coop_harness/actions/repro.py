@@ -289,7 +289,7 @@ class ReproActions:
 
         # A take enables capture for three seconds and drains any previous check's history.
         take()
-        started = time.monotonic()
+        started = played()
 
         def step():
             nonlocal unmatched
@@ -312,7 +312,7 @@ class ReproActions:
                 else:
                     compared[key].add(update)
             pending[:] = waiting
-            return time.monotonic() - started >= seconds
+            return played() - started >= seconds
 
         ctx.wait_for(f"[both] {seconds:g} s of streamed copies' graphs against their owners'", step, seconds + 30)
 
@@ -689,9 +689,9 @@ class ReproActions:
                 now = {who: where(who) for who in refs}
                 if (agree and math.dist(now["host"], now["guest"]) > 1) or seen["at"] is None \
                         or any(math.dist(now[who], seen["at"][who]) > 0.5 for who in refs):
-                    seen["since"], seen["at"] = time.monotonic(), now
+                    seen["since"], seen["at"] = played(), now
                     return False
-                return time.monotonic() - seen["since"] >= second
+                return played() - seen["since"] >= second
             return check
         try:
             ctx.wait_for(f"{name} lies still in both games before the swing", still_for(1.0, True), seconds * 3)
@@ -1139,8 +1139,8 @@ class ReproActions:
         ctx.refresh_handles()
         trace = AnimTrace(ctx, f"skeleton-{name}", {instance: {ctx.resolve(name, label): "actor"} for label, instance in games})
         with trace:
-            started = time.monotonic()
-            ctx.wait_for(f"{name}: read for {seconds or 1.0:g} s", lambda: time.monotonic() - started >= (seconds or 1.0), (seconds or 1.0) + 2)
+            started = played()
+            ctx.wait_for(f"{name}: read for {seconds or 1.0:g} s", lambda: played() - started >= (seconds or 1.0), (seconds or 1.0) + 2)
             trace.take()
         worst = {}
         for label, instance in games:
@@ -1196,16 +1196,17 @@ class ReproActions:
             return {field: row["values"]}
 
         # A stay is a continuous assertion including the sample at the deadline.
-        start = time.monotonic()
+        start = played()
         def during(row):
             issues = differences(row)
-            return [f"became {row['values']} {time.monotonic() - start:.1f} s in: {issue}" for issue in issues]
+            return [f"became {row['values']} {played() - start:.1f} s in: {issue}" for issue in issues]
 
         while True:
             row = settled(ctx, f"{name}: {field} stays {expected}", read, during, 0)
-            elapsed = time.monotonic() - start
+            elapsed = played() - start
             if elapsed >= seconds:
                 return {field: row["values"]}
+            PACE.watch(ctx.games)
             time.sleep(min(0.2, seconds - elapsed))
 
     def expect_player(ctx, field, game, value, seconds=0.0, within=0.0):
@@ -1230,19 +1231,20 @@ class ReproActions:
 
     def expect_no_guest_npcs(ctx, seconds=0.0):
         """Read the guest's actual loaded world every half second, including both ends."""
-        start = time.monotonic()
+        start = played()
         while True:
             try:
                 world = actor_world("guest", ctx.game("client").read_status(live=True))
             except Missing as error:
                 raise Inconclusive(str(error)) from error
-            elapsed = time.monotonic() - start
+            elapsed = played() - start
             actors = {form: row["identity"].get("name") or "?" for form, row in world.items()
                       if row["role"] == "own" and not row["player"]}
             verify(ctx, f"guest NPC ownership at {elapsed:.1f} s", dict(loaded=len(world), own=actors),
                    lambda row: [f"guest runs its own {npc} {int(ref):08X}" for ref, npc in row["own"].items()])
             if elapsed >= seconds:
                 return {"guest_npcs": 0, "loaded": len(world)}
+            PACE.watch(ctx.games)
             time.sleep(min(0.5, seconds - elapsed))
 
     def expect_commanded(ctx, name, by, seconds=10.0):
@@ -1534,8 +1536,8 @@ class RefSteps:
             from ..objects import AnimTrace
             with AnimTrace(ctx, f"ref-steps-{instance or 'host'}", {instance: {ref: f"{ref:X}" for ref in refs}}) as recorded:
                 go()
-                started = time.monotonic()
-                ctx.wait_for(f"{seconds}s traced", lambda: time.monotonic() - started >= seconds, seconds + 5)
+                started = played()
+                ctx.wait_for(f"{seconds}s traced", lambda: played() - started >= seconds, seconds + 5)
             points = collections.defaultdict(list)
             for e in recorded.entries:
                 if e["kind"] == "pos" and e.get("game", instance) == instance:

@@ -1,7 +1,6 @@
 """One placed horse and both players. Every wait reads the two games together."""
 import math
 from contextlib import ExitStack, contextmanager
-from time import monotonic
 
 from .input import aim_angles, key
 from .mounts import FLANK_GAP, body, forward, look_along, world
@@ -18,6 +17,7 @@ from ..common import CREATED_ID, OUTDOOR_CELL
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, observing, until
 from ..objects import AnimTrace
+from ..pace import played
 from . import pickup, population
 from .mount_trace import RideCapture, save_riders, watch_ride
 
@@ -439,8 +439,8 @@ def steady(problems, seconds, moved=lambda first, rows: False):
             first = None
             return found
         if first is None or moved(first, rows):
-            first, since = rows, monotonic()
-        return [] if monotonic() - since >= seconds else [f"not steady for {seconds}s yet"]
+            first, since = rows, played()
+        return [] if played() - since >= seconds else [f"not steady for {seconds}s yet"]
 
     return lasting
 

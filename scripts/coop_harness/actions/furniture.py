@@ -1,11 +1,11 @@
 """The cooking spit a player works at, and Riverwood's sawmill which Hod drives."""
 from contextlib import contextmanager
-from time import monotonic
 
 from ..checks import Missing, difference, furniture
 from ..checks.inventory import equals
 from ..common import COOKING_SPIT, IN_FURNITURE, OUTDOOR_CELL
 from ..evidence import check, until
+from ..pace import played
 from . import expectations
 from .locomotion import installed_copy, other_player
 from .travel import visiting
@@ -84,7 +84,7 @@ class Sawmill:
         ctx, samples = self.ctx, []
 
         def watch():
-            samples.append(dict(at=monotonic(), host=self._log("host"), guest=self._log("guest")))
+            samples.append(dict(at=played(), host=self._log("host"), guest=self._log("guest")))
             return samples
 
         until(ctx, f"the mill runs for {seconds} s", watch,

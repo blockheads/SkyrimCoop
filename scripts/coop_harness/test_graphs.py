@@ -171,7 +171,7 @@ class WhoWakes(unittest.TestCase):
             {"events": [island, {"ref": 42, "what": "woke"}], "dropped": 3},
             {"events": [activate, {"ref": 42, "what": "slept"}], "dropped": 1},
         ]
-        with patch("coop_harness.actions.physics.time.monotonic", side_effect=[0, 0, 1]), \
+        with patch("coop_harness.actions.physics.played", side_effect=[0, 0, 1]), \
              patch("coop_harness.actions.physics.time.sleep"):
             result = PhysicsActions.who_wakes(ctx, "", [42], seconds=1)
         self.assertEqual([call.args for call in ctx.player_command.call_args_list], [
