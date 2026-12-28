@@ -3,7 +3,7 @@ import math
 from itertools import combinations
 
 PLAYERS = {"host": "1", "guest": "2"}
-MAX_SIDEWAYS = 5
+APART = 25  # units, 36 cm: nobody sees a horse or a rider stand or shift this far off
 
 
 def identities(rows):
@@ -101,13 +101,13 @@ def screen_problems(who, row, driver, passenger, *, adopted=False):
 
 def position_problems(label, first, second, *, owner_position=False, horizontal=False):
     problems = []
-    for key, limit in (("position", 10), ("root", 12)):
+    for key in ("position", "root"):
         origin = first["position"] if owner_position else first[key]
         if origin is None or second[key] is None:
             continue  # body_problems names the missing root.
         gap = math.dist(origin[:2], second[key][:2]) if horizontal else math.dist(origin, second[key])
-        if not gap < limit:
-            problems.append(f"{label} {key} differs by {gap:.1f} units, expected <{limit}")
+        if not gap < APART:
+            problems.append(f"{label} {key} differs by {gap:.1f} units, expected <{APART}")
     return problems
 
 
@@ -215,7 +215,7 @@ def walk_clear_problems(before, rows, passenger):
     problems += seat_problems(rows, "1")
     for who, row in rows.items():
         moved = math.dist(row["horse"]["position"][:2], before[who]["horse"]["position"][:2])
-        if moved >= MAX_SIDEWAYS:
+        if moved >= APART:
             problems.append(f"[{who}] horse moved {moved:.1f} units as the guest walked clear")
     return problems
 

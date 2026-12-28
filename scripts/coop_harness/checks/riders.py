@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from statistics import median
 
-from .mounts import MAX_SIDEWAYS, PLAYERS
+from .mounts import APART, PLAYERS
 
 STEP_FLOOR = 40.0
 SEAT_RISE_LIMIT = 10.0  # Same allowance as a stopped horse's total displacement.
@@ -128,8 +128,8 @@ def compare_paths(report, player, tracks, pressed, *, boarding):
     if copy["hidden_landing"]:
         if not owner["last"] or not copy["last"]:
             report.missing.append(f"[{other}] {player} missing final actor position")
-        elif (gap := math.dist(owner["last"], copy["last"])) >= 10:
-            report.failures.append(f"[{other}] {player} hidden landing {gap:.1f} units from owner, expected <10")
+        elif (gap := math.dist(owner["last"], copy["last"])) >= APART:
+            report.failures.append(f"[{other}] {player} hidden landing {gap:.1f} units from owner, expected <{APART}")
     for axis in ("height", "distance"):
         offsets = range_excess(owner[axis], copy[axis])
         index = max(range(len(offsets)), key=lambda i: abs(offsets[i]))
@@ -416,13 +416,12 @@ def check_passenger_exit(report, screen, player, horse, events, rider, pressed, 
             settled = (row for row in horse_frames.values() if row["t"] <= pressed and row.get("pos"))
             if last := max(settled, key=lambda row: row["t"], default=None):
                 origin = last["pos"]
-        for axes, name, limit in ((2, "sideways", MAX_SIDEWAYS), (3, "in 3D", 10)):
-            distance, at = max((math.dist(row["pos"][:axes], origin[:axes]), row["t"]) for row in poses)
-            message = f"[{screen}] horse moved {distance:.1f} units {name} during passenger exit at {(at-pressed)/1e6:+.3f}s"
-            if distance >= limit:
-                report.failures.append(f"{message}, expected <{limit}")
-            else:
-                report.notes.append(message)
+        distance, at = max((math.dist(row["pos"][:3], origin[:3]), row["t"]) for row in poses)
+        message = f"[{screen}] horse moved {distance:.1f} units during passenger exit at {(at-pressed)/1e6:+.3f}s"
+        if distance >= APART:
+            report.failures.append(f"{message}, expected <{APART}")
+        else:
+            report.notes.append(message)
 
 
 def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):

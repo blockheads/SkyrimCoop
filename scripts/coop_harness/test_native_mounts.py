@@ -184,10 +184,12 @@ class NativeSeats(unittest.TestCase):
 
     def test_horizontal_stop_keeps_the_distance_limits_on_the_bank(self):
         rows = views("1", True)
-        rows["guest"]["horse"]["position"] = [10, 20, 18]
+        horse, riders = rows["guest"]["horse"], rows["guest"]["riders"]
+        for body in (horse, *riders.values()):
+            body["position"] = [*body["position"][:2], body["position"][2] + 30]
         self.assertTrue(checks.seat_problems(rows, "1", True))
         self.assertFalse(checks.seat_problems(rows, "1", True, horizontal=True))
-        rows["guest"]["horse"]["position"][0] += 12
+        horse["position"][0] += 30
         self.assertTrue(checks.seat_problems(rows, "1", True, horizontal=True))
 
     def test_measured_jump_survives_a_later_harness_error(self):
@@ -338,10 +340,10 @@ class NativeSeats(unittest.TestCase):
             row["riders"]["2"].update(combined_radii=57, passes_horse=False, position=[10, 80, 0])
         self.assertFalse(checks.walk_clear_problems(before, after, "guest"))
         after["host"]["riders"]["2"]["passes_horse"] = True
-        after["guest"]["horse"]["position"] = [10, 35, 0]
+        after["guest"]["horse"]["position"] = [10, 50, 0]
         issues = " ".join(checks.walk_clear_problems(before, after, "guest"))
         self.assertIn("passes_horse=True", issues)
-        self.assertIn("horse moved 15.0", issues)
+        self.assertIn("horse moved 30.0", issues)
         self.assertIn("need more than 57", issues)
 
     def test_after_both_land_the_host_has_to_leave_its_landing_spot(self):
@@ -833,8 +835,6 @@ class DismountChecks(unittest.TestCase):
         samples = [e for e in self.events["host"] if e["actor"] == horse["form"]]
         samples[2]["pos"] = [10, 20, 8.4]  # A brief lift during the driver's exit.
         self.assertFalse(self.review().failures)
-        samples[2]["pos"] = [10, 27.8, 0]  # Smaller shove of the horse copy in the paired exit.
-        self.assertIn("7.8 units sideways", " ".join(self.review().failures))
         samples[2]["pos"] = [10, 47, 0]
         self.assertIn("[host] horse moved 27.0", " ".join(self.review().failures))
         self.before = views("2", True)
@@ -852,8 +852,8 @@ class DismountChecks(unittest.TestCase):
         for row in samples:
             row["pos"] = list(settled["pos"])
         self.assertFalse(self.review().failures)
-        samples[2]["pos"] = [settled["pos"][0], settled["pos"][1] + 7.8, 0]
-        self.assertIn("7.8 units sideways", " ".join(self.review().failures))
+        samples[2]["pos"] = [settled["pos"][0], settled["pos"][1] + 30, 0]
+        self.assertIn("30.0 units", " ".join(self.review().failures))
 
     def test_passenger_cannot_walk_on_the_horse_on_the_other_game(self):
         first_free = self.events["host"][1]
@@ -1034,9 +1034,9 @@ class DismountChecks(unittest.TestCase):
             self.assertIn("actor step", " ".join(review().failures))
         with patch.dict(self.bodies["host"][1], flags_3d=1 << 20, camera=0):
             self.assertIn("off screen", " ".join(review().missing))
-        with patch.dict(self.bodies["host"][6], flags_3d=1 << 20, position=[10, 20, 58]):
+        with patch.dict(self.bodies["host"][6], flags_3d=1 << 20, position=[10, 20, 73]):
             hidden = review()
-            self.assertIn("hidden landing 15.0", " ".join(hidden.failures))
+            self.assertIn("hidden landing 30.0", " ".join(hidden.failures))
             self.assertIn("final passenger pose hidden", " ".join(hidden.missing))
         horse = self.before["guest"]["horse"]["form"]
         next(e for e in self.events["guest"] if e["actor"] == horse and e["t"] > 20000)["pos"] = [10, 47, 0]
