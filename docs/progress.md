@@ -8,7 +8,8 @@
 **Faults of the mod it found**
 
 - **Items.** Guest removals, Take All, shelf purchases, open-menu updates and closed or load-rolled chests drifted from
-  the host (`147f01766`, `56d35b51d`, `1ac05bc2d`, `446c617b9`, `b8e194615`, `aa50c2825`, `185a12e4e`, `b23022c9c`).
+  the host (`147f01766`, `56d35b51d`, `1ac05bc2d`, `446c617b9`, `b8e194615`, `aa50c2825`, `185a12e4e`, `b23022c9c`,
+  `bc5f47cfb`).
 - Placed leveled items and save-created loose items disagreed or refused pickup (`744defed9`, `aa9cad636`, `cb7656453`,
   `763bdee24`).
 - Placed items moved, dropped, disabled or deleted by scripts vanished, stayed on one screen or missed a guest's press
@@ -46,7 +47,7 @@
   in owned cells missed theft, and load doors or followers drifted (`324c10285`, `c83486317`, `eeff2cafd`, `28f356295`,
   `947a11f3e`, `c5af079cb`, `0e5c57aa9`).
 - **Physics.** Killed ragdolls jumped 60-85 units into falls or stopped at borders, and knocked-down copies rose early
-  (`caa1c8ed2`, `ae89208a5`, `5f1a0a9aa`, `63c10d9eb`, `1c104b1c9`, `e8c8c186b`).
+  (`caa1c8ed2`, `ae89208a5`, `5f1a0a9aa`, `63c10d9eb`, `1c104b1c9`, `e8c8c186b`, `61a258b6d`).
 - Clutter, jointed corpses, weapon racks and trap rocks stayed awake, drifted off rests or jumped on grabs and pushes
   (`9635e80ae`, `b18876aeb`, `0ba870c7e`, `2a3c1e20e`, `46c210e32`, `375025a08`, `9a3931fa4`, `f7fdb4feb`, `5a874169b`,
   `7f04e22ea`, `faede5e8b`, `40e588e7b`, `dccf14071`, `2d56fa6b2`, `0ae0b07a2`).
