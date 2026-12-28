@@ -176,12 +176,13 @@ the host's contents, and opening it adds nothing (GameTests "A chest the host's 
 
 **The roll's change flag (2026-11-22, IDA 1.7.104; load path checked 2026-12-28).** `InitLeveledItems` (16129) adds each roll through
 `InventoryChanges__AddLeveledEntries` (16128) → `AddListFrom` (16053) → `AddEntryData` (16054), which calls
-`AddChange(0x20)` (14607, unforced: dropped when TLS +0x670 bit 0 or `BGSSaveLoadGame` +0x340 bit 0 is set during
-startup or a save load). `16128` then records change `0x8000000` (`CHANGE_REFR_LEVELED_INVENTORY`, `AddChangeForced`
-14608) on the owner only when `Main::singleton` +0x14 is non-zero (403449) and a load is not running
-(`BGSSaveLoadGame` +0x340 bit 1 (`0x2`) without bit 5 (`0x20`), 403330). So a placed container rolled at boot or
-under a load receives neither `0x20` nor `0x8000000`; `TESObjectREFR::SaveGame` (19528, testing `0x8000020`) writes
-no inventory for it into a join save image. `0x8000000` is the only immediate `0x8000000` passed to the change funnel
+`AddChange(0x20)` (14607, unforced: dropped when TLS +0x670 bit 0 or `BGSSaveLoadGame` +0x340 bit 0,
+CommonLibSSE-NG `kGlobalAllowChanges`, is set during startup or a save load). `16128` then records change `0x8000000`
+(`CHANGE_REFR_LEVELED_INVENTORY`, `AddChangeForced` 14608) on the owner only when `Main::onIdle` (+0x14, 403449) is
+non-zero and a load is not running (`BGSSaveLoadGame` +0x340 bit 1 `kLoading` without bit 5 `kPositioningPlayer`,
+403330). `BGSSaveLoadGame::DropsRollChange` reads those fields so only rolls Skyrim leaves out of saves are kept for
+joiners. So a placed container rolled at boot or under a load receives neither `0x20` nor `0x8000000`;
+`TESObjectREFR::SaveGame` (19528, testing `0x8000020`) writes no inventory for it into a join save image. `0x8000000` is the only immediate `0x8000000` passed to the change funnel
 in the executable (searched); its opposite, `InventoryChanges__DropLeveledEntries`, passes it to the owner's vfunc
 `0x50` (inferred: its remove). The host rolls a world container at load (`InitItemImpl` 19507 -> 16038); a guest
 skips 16129 for world containers and is given the host's items as count changes (bit `0x20`). So the same contents

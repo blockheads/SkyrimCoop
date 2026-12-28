@@ -29,7 +29,7 @@ Native::Containers* s_lootHolders{};
 std::shared_ptr<GameInput> (*s_itemInput)(){};
 
 // A cell can initialize during a solo or host load, before actions reopen or any session exists.
-// Record placed container rolls made then on the holder port so joiners still receive them.
+// Record placed container rolls whose change flag Skyrim drops so joiners still receive them.
 Hooks::LootCall Loot(const TESObjectREFR* apOwner, LootStep aStep)
 {
     if (!apOwner)
@@ -44,12 +44,10 @@ Hooks::LootCall Loot(const TESObjectREFR* apOwner, LootStep aStep)
     if (aStep == LootStep::Leveled || *source == LootOwner::Player)
         return {};
     const bool publish = PublishRoll(world, *source, aStep);
+    if (publish && s_lootHolders)
+        s_lootHolders->RecordLoadRoll(apOwner->formID);
     if (!input || !input->CanAct())
-    {
-        if (publish && s_lootHolders)
-            s_lootHolders->RecordLoadRoll(apOwner->formID);
         return {};
-    }
     return {.form = apOwner->formID, .publish = publish, .scope = std::move(input)};
 }
 

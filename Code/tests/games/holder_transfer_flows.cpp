@@ -659,20 +659,74 @@ TEST_CASE("A placed chest rolled on the host under a load reaches a joiner whose
     REQUIRE(host.game.Join(ana, {first}));
     settle();
 
-    // First joiner gets nothing from the save image; its closed copy must still receive the host's roll.
+    // First joiner gets nothing from the save image; the chest is announced once for the join.
+    const auto readsBeforeOne = host.menus.reads;
     REQUIRE(one.Contents().empty());
     REQUIRE(host.game.Join(ben, {second}));
     settle();
+    CHECK(host.menus.reads == readsBeforeOne + 1);
     CHECK(one.Contents() == host.Contents());
     CHECK(one.menus.writes > 0);
+    const auto firstWrites = one.menus.writes;
+    settle();
+    CHECK(host.menus.reads == readsBeforeOne + 1);
 
-    // A later joiner whose image also lacks the roll gets the chest's current contents; the first stays right too.
-    host.Contents().erase(sword);
+    // A joiner that already holds the same contents receives the roll once and changes nothing.
+    two.Contents() = host.Contents();
+    REQUIRE(host.game.Join(cy, {thirdBody}));
+    settle();
+    CHECK(host.menus.reads == readsBeforeOne + 2);
+    CHECK(two.Contents() == host.Contents());
+    CHECK(two.menus.writes == 0);
+    CHECK(one.Contents() == host.Contents());
+    CHECK(one.menus.writes == firstWrites);
+}
+
+TEST_CASE("A placed chest rolled in solo play is not announced at a join",
+          "[container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
+{
+    // Outside a load Skyrim flags 0x8000000 and the save image carries the chest, so LoadRolls stays empty.
+    Player host{ana, first}, one{ben, second}, two{cy, thirdBody};
+    uint64_t now{};
+    const auto settle = [&] {
+        for (int i = 0; i < 12; ++i)
+        {
+            now += 100;
+            for (auto& packet : one.game.Outgoing())
+                host.game.Bind(ben).Receive(std::move(packet.bytes));
+            for (auto& packet : two.game.Outgoing())
+                host.game.Bind(cy).Receive(std::move(packet.bytes));
+            host.game.UpdateAt(now);
+            for (auto& packet : host.game.Outgoing())
+                (packet.destination == ben ? one : two).game.Bind(ana).Receive(std::move(packet.bytes));
+            one.game.UpdateAt(now);
+            two.game.UpdateAt(now);
+            host.game.BetweenFrames();
+            one.game.BetweenFrames();
+            two.game.BetweenFrames();
+        }
+    };
+
+    host.Contents() = {{sword, 1}, {goldStack, 12}};
+    REQUIRE(host.menus.loadRolls.empty());
+    REQUIRE(host.game.Join(ana, {first}));
+    settle();
+
+    const auto readsBefore = host.menus.reads;
+    one.Contents() = host.Contents();
+    REQUIRE(host.game.Join(ben, {second}));
+    settle();
+    CHECK(host.menus.reads == readsBefore);
+    CHECK(one.menus.reads == 0);
+    CHECK(one.menus.writes == 0);
+    CHECK(one.Contents() == host.Contents());
+
+    // Even an empty copy receives no announcement when the roll was not made under a load.
     REQUIRE(two.Contents().empty());
     REQUIRE(host.game.Join(cy, {thirdBody}));
     settle();
-    CHECK(two.Contents() == host.Contents());
-    CHECK(one.Contents() == host.Contents());
+    CHECK(host.menus.reads == readsBefore);
+    CHECK(two.Contents().empty());
 }
 
 TEST_CASE("A roll that arrives while its chest is open is answered by the contents the menu took",

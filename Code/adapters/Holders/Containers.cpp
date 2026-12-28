@@ -4,6 +4,7 @@
 #include <Interface/ItemMenuWatch.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <SaveLoad.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
@@ -307,7 +308,7 @@ void Containers::LoadStarts()
 
 void Containers::RecordLoadRoll(uint32_t aForm)
 {
-    if (!aForm || aForm >= 0xff000000)
+    if (!aForm || aForm >= 0xff000000 || !BGSSaveLoadGame::DropsRollChange())
         return;
     std::scoped_lock lock(m_loadRollsMutex);
     m_loadRolls.insert(aForm);
