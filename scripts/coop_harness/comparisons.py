@@ -232,7 +232,7 @@ def compare_reference(host, guest, host_again=(), guest_again=(), chests_open=Fa
     fields = field_differences(host, guest, again, closed, settled, at_rest)
     passed = exact.keys() - fields.keys()
     return fields, (["closed chest, other items"] if "items" in passed else []) + (
-        ["unmoved" if settled else "both asleep"] if passed - {"items", "changes"} else [])
+        [f"{'unmoved' if settled else 'both asleep'}, {body_gap(host, guest)}"] if passed - {"items", "changes"} else [])
 
 
 def both_deleted(host, guest):
@@ -542,9 +542,20 @@ def first_body(ref):
     return bodies[0] if bodies else None
 
 
+def turn_between(a, b):
+    """The angle between two quaternions (x, y, z, w), in radians (q and -q are one rotation)."""
+    return 2 * math.acos(min(1.0, abs(sum(x * y for x, y in zip(a, b)))))
+
+
 def same_turn(a, b, tolerance=0.01):
-    """Two quaternions (x, y, z, w) turn alike (q and -q are one rotation)."""
-    return abs(sum(x * y for x, y in zip(a, b))) >= math.cos(tolerance / 2)
+    return turn_between(a, b) <= tolerance
+
+
+def body_gap(host, guest):
+    """How far apart a body's parts lie and turn, at worst."""
+    parts = list(zip(host["collision"], guest["collision"]))
+    return (f"{max(math.dist(a['position'], b['position']) for a, b in parts):.1f} units and "
+            f"{math.degrees(max(turn_between(a['rotation'], b['rotation']) for a, b in parts)):.0f}° apart")
 
 
 def flatten(tree, prefix=""):

@@ -378,7 +378,7 @@ class RestingBodies(unittest.TestCase):
 
     def test_an_unmoved_body_within_four_units_any_turn_agrees_and_is_counted(self):
         host, guest = {**self.HANGING, "changes": 0x400}, {**self.hanging(236.2, turn=0.6), "changes": 0x400}
-        self.assertEqual(compared(host, guest), [("C9FE7 (FLOR 38B0C)", {}, ["unmoved"])])
+        self.assertEqual(compared(host, guest), [("C9FE7 (FLOR 38B0C)", {}, ["unmoved, 2.2 units and 74° apart"])])
 
     def test_a_reference_with_only_fixed_bodies_is_never_compared_loosely(self):
         fixed = [{**body, "motion": 5} for body in self.HANGING["collision"]]
@@ -426,7 +426,7 @@ class RestingBodies(unittest.TestCase):
 
     def test_a_body_asleep_on_both_games_may_turn_up_to_thirty_degrees_and_is_counted(self):
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=21.2)
-        self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep"])])
+        self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep, 0.0 units and 21° apart"])])
 
     def test_a_drawn_part_far_from_its_root_turns_with_its_body(self):
         def fish(degrees):  # 9780D: its drawn part is 27 units from the root that its body moves
@@ -435,7 +435,7 @@ class RestingBodies(unittest.TestCase):
             c, s = root["rotate"][0], root["rotate"][3]
             row["pose"]["WoodenLadle01:0"] = {**root, "position": [-314.0 + 27 * c, 2073.0 + 27 * s, 6980.0]}
             return row
-        self.assertEqual([row[1:] for row in compared(fish(0), fish(12))], [({}, ["both asleep"])])
+        self.assertEqual([row[1:] for row in compared(fish(0), fish(12))], [({}, ["both asleep, 0.0 units and 12° apart"])])
         self.assertEqual(only_pair(fish(0), fish(40)).keys(), {"pose", "collision"})
 
     def test_a_body_may_lie_up_to_two_units_apart_asleep_or_awake(self):
@@ -481,7 +481,7 @@ class HangingMace(unittest.TestCase):
     def test_two_solo_rest_angles_agree_after_the_swing_and_are_counted(self):
         # Greatest and least y of ten solo swings. Each player lost 32.08 health.
         host, guest = self.mace(-5.64), self.mace(3.58)
-        self.assertEqual(compared(host, guest), [("2464D (ACTI 1B3C0)", {}, ["unmoved"])])
+        self.assertEqual(compared(host, guest), [("2464D (ACTI 1B3C0)", {}, ["unmoved, 21.2 units and 0° apart"])])
 
     def test_only_a_complete_sleeping_mace_hanging_from_the_same_anchor(self):
         host = self.mace(-1.85)
