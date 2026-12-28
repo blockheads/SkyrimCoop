@@ -108,6 +108,7 @@ class HostHolders
     void Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere, bool aAfterRest = false);
     // The host rolled a placed container: its contents go to every game once (a guest never rolls one).
     void Rolled(GameLoop, uint32_t aForm);
+    void Join(GameLoop aLoop);
     void InterruptMenus(GameLoop);
     void Leave(GameLoop, PlayerId aPlayer);
     void Retire(GameLoop, ActorLife aBody);

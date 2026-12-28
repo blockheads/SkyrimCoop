@@ -1,6 +1,7 @@
 #include <SaveLoad.h>
 
 #include <Forms/TESForm.h>
+#include <Main.h>
 
 
 #include <Functions/SaveLoad.h>
@@ -60,6 +61,16 @@ uint8_t BGSSaveLoadGame::CurrentVersion() noexcept
 {
     ENGINE_FUNCTION(s_currentVersion, 35740);
     return s_currentVersion.Get()(nullptr);
+}
+
+bool BGSSaveLoadGame::DropsRollChange() noexcept
+{
+    const auto* save = Get();
+    const auto* main = Main::Get();
+    if (!save || !main || !main->onIdle)
+        return true;
+    return (save->globalFlags & kGlobalAllowChanges) != 0 ||
+           ((save->globalFlags & kSaveGameLoading) != 0 && (save->globalFlags & kPositioningPlayer) == 0);
 }
 
 bool BGSSaveLoadGame::HasChange(const TESForm& acForm, uint32_t aFlags) const noexcept

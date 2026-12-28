@@ -508,7 +508,10 @@ void PreparingLoad(bool aBeforeRevert)
     live.followers.Detach();
     live.physics.Detach();
     if (aBeforeRevert)
+    {
         live.physics.LoadStarts();
+        live.holders.LoadStarts();
+    }
     const auto input = live.input.load();
     if (!input)
         return;
@@ -540,7 +543,7 @@ void ConnectHooks()
     ConnectTime();
     ConnectTravel();
     ConnectMaps(&Input);
-    ConnectItems(live.actors, &Input);
+    ConnectItems(live.actors, live.holders, &Input);
     ConnectObjects(live.actors, live.physics);
     ConnectQuests(live.actors);
     ConnectPairs();
