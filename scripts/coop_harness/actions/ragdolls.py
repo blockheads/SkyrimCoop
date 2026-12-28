@@ -4,13 +4,12 @@ import math
 
 from .actors import host_npc
 from . import combat as play
-from .physics import follow_fall, knock, record_bodies
+from .physics import follow_fall, knock, record_ragdolls
 from ..checks import Missing, bodies
 from ..checks.inventory import point
 from ..common import FIREBALL, FIREBOLT, INSTANCE, LYDIA, SPELL_GAP, WOLF
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, require_reading, sample, until
-from ..objects import RagdollTrace
 from ..utilities import log
 
 BANDIT = "0001A765"
@@ -134,13 +133,8 @@ class Body:
     def recorded(self):
         """Every frame of the body on both games."""
         owner, actor, other, copy = self.pair
-        self.trace = RagdollTrace(self.ctx, self.what.replace(" ", "-"),
-                                  {owner: {actor: self.what}, other: {copy: f"the copy, {self.what}"}})
-        refs = {game: [form] for game, form in self.forms.items()}
-        with record_bodies(self.ctx, self.trace.name, refs, self.trace.samples,
-                           filename="ragdoll.json") as (self.trace.folder, drain):
-            # The game keeps about 30 s of frames. This reader also reports the ones it dropped.
-            self.trace.take = drain
+        actors = {owner: {actor: self.what}, other: {copy: f"the copy, {self.what}"}}
+        with record_ragdolls(self.ctx, self.what.replace(" ", "-"), actors) as self.trace:
             yield
 
     def struck_down(self):

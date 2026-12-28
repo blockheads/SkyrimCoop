@@ -57,7 +57,6 @@ class AnimTrace:
 
     def __enter__(self):
         ctx = self.session
-        _game = ctx.host
         folder = vars(ctx).get("run_dir") or getattr(ctx, "review_dir", TRACES)
         self.dir = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{self.name}"
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -300,139 +299,11 @@ class Watch:
         return self.test(self.watch())
 
 
-class FlightTrace:
-    """Records the host's and the client's physics of some references each frame (the harness's body_trace), and
-    reports how the client's playback follows the host's flight: each client frame's 3D against the host's 3D
-    a fitted delay earlier (at least BodyService::kDelayMs; both on one machine's wall clock), the worst and typical gap, its biggest
-    frame-to-frame jump beyond the host's, and the snap at its rest. Leaves the samples in
-    build/coop-test/traces/<time>-<name>/bodies.json.
-
-        with FlightTrace("fireball", refs) as trace:
-            ...
-        log(trace.report(target))"""
-
-
-    def __init__(self, ctx, name, refs):
-        self.session = ctx
-        self.name, self.refs = name, sorted(refs)
-        self.samples = {"": [], "client": []}
-
-    def __enter__(self):
-        ctx = self.session
-        _game = ctx.host
-        for game in self.samples:
-            _game = ctx.game(game)
-            if not (_game.rpc({"cmd": "body_trace", "refs": self.refs}) or {}).get("ok"):
-                raise ctx.failure(f"[{game or 'host'}] the body trace did not start")
-        return self
-
-    def take(self):
-        ctx = self.session
-        _game = ctx.host
-        for game, samples in self.samples.items():
-            _game = ctx.game(game)
-            samples.extend((_game.rpc({"cmd": "body_trace"}, timeout=10) or {}).get("entries", []))
-
-    def __exit__(self, *exc):
-        ctx = self.session
-        _game = ctx.host
-        for game, samples in self.samples.items():
-            _game = ctx.game(game)
-            samples.extend((_game.rpc({"cmd": "body_trace", "stop": True}, timeout=10) or {}).get("entries", []))
-        folder = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-{self.name}"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "bodies.json").write_text(json.dumps(self.samples))
-        self.folder = folder
-
-    def path(self, game, ref):
-        """[(seconds, 3D position, first body's motion, awake)] of that game's reference, in order."""
-        return [(e["t"] / 1e6, e["position_3d"], (e["bodies"] or [{}])[0].get("motion"), (e["bodies"] or [{}])[0].get("awake"))
-                for e in self.samples[game] if e["id"] == ref and not e.get("rendered")]
-
-    @staticmethod
-    def snaps(path):
-        """[(seconds in, units)] of the path's frames that jump: a step over 4 units and 3 times the steps either side
-        (a fall bends, a placement jumps)."""
-        if len(path) < 3:
-            return []
-        steps = [(t1, math.dist(p0, p1)) for (_, p0, *_), (t1, p1, *_) in zip(path, path[1:])]
-        return [(round(t - path[0][0], 2), round(d, 1)) for (_, a), (t, d), (_, b) in zip(steps, steps[1:], steps[2:])
-                if d > 4 and d > 3 * max(a, b, 0.5)]
-
-    @staticmethod
-    def at(path, when):
-        """The path's position at a time, between its samples."""
-        for (t0, p0, *_), (t1, p1, *_) in zip(path, path[1:]):
-            if t0 <= when <= t1:
-                f = (when - t0) / (t1 - t0) if t1 > t0 else 0.0
-                return [a + (b - a) * f for a, b in zip(p0, p1)]
-        return None
-
-    def measure(self, ref):
-        """How the client's 3D followed the host's flight of that reference (see the class), or None without one."""
-        host, guest = self.path("", ref), self.path("client", ref)
-        moving = [t for (t, p, *_), (_, q, *_) in zip(host, host[1:]) if math.dist(p, q) > 0.05]
-        if not moving or not guest:
-            return None
-        start, end = moving[0], moving[-1]
-
-        def follow(delay):
-            gaps, jumps, previous = [], [], None
-            for t, p, *_ in guest:
-                shown = self.at(host, t - delay) if start + delay <= t <= end + delay else None
-                if shown is None:
-                    continue
-                gaps.append((math.dist(p, shown), t - start))
-                if previous:
-                    jumps.append((abs(math.dist(p, previous[0]) - math.dist(shown, previous[1])), t - start))
-                previous = (p, shown)
-            return gaps, jumps
-        # The playback's delay: at least BodyService::kDelayMs, more when the line is late (BodyService::PlaybackTick); fitted.
-        delay = min((d / 100 for d in range(5, 41)), key=lambda d: (lambda g: sum(x for x, _ in g) / len(g) if g else 1e9)(follow(d)[0]))
-        gaps, jumps = follow(delay)
-        if not gaps:
-            return None
-        # A flicker: one frame's 3D away from both its neighbours, which agree (it went somewhere and came back).
-        flickers = [(t1 - start, math.dist(p0, p1)) for (_, p0, *_), (t1, p1, *_), (_, p2, *_) in zip(guest, guest[1:], guest[2:])
-                    if math.dist(p0, p1) > 5 and math.dist(p1, p2) > 5 and math.dist(p0, p2) < 0.5 * math.dist(p0, p1)]
-        before = [p for t, p, *_ in guest if t <= end + delay]
-        return {"seconds": end - start, "distance": math.dist(host[0][1], host[-1][1]), "frames": len(gaps), "delay": delay,
-                "typical": sorted(g for g, _ in gaps)[len(gaps) // 2], "worst": max(gaps), "jump": max(jumps, default=(0.0, 0.0)),
-                "jump_p50": sorted(j for j, _ in jumps)[len(jumps) // 2] if jumps else 0.0,
-                "jump_p95": sorted(j for j, _ in jumps)[int(len(jumps) * 0.95)] if jumps else 0.0,
-                "snap": math.dist(before[-1], host[-1][1]) if before else float("nan"), "flickers": flickers}
-
-    def report(self, ref):
-        m = self.measure(ref)
-        if not m:
-            return f"{ref:X}: no flight traced"
-        flickers = f" {[f'{a:.2f} s: {d:.0f}' for a, d in m['flickers'][:5]]}" if m["flickers"] else ""
-        return (f"{ref:X} flew {m['seconds']:.2f} s ({m['distance']:.0f} units): the client's 3D is {m['typical']:.1f} units off "
-                f"the host's {m['delay'] * 1000:.0f} ms earlier typically, {m['worst'][0]:.1f} at worst ({m['worst'][1]:.2f} s in), "
-                f"its biggest jump {m['jump'][0]:.1f} beyond the host's ({m['jump'][1]:.2f} s in; per frame typically {m['jump_p50']:.2f}, p95 {m['jump_p95']:.2f}), {m['snap']:.1f} from the "
-                f"host's rest just before its own; {len(m['flickers'])} flickers{flickers} ({m['frames']} frames; {self.folder.name})")
-
-    # The client's playback never jumps further than this in a frame beyond the host's flight (ours did 10-12 units,
-    # keyframing over a frame's time: docs/re/systems/physics.md), and never flickers.
-    MAX_JUMP = 6.0
-
-    def check(self, ref):
-        ctx = self.session
-        m = self.measure(ref)
-        if m and (m["flickers"] or m["jump"][0] > self.MAX_JUMP):
-            raise ctx.failure(f"[client] its playback of {self.report(ref)}")
-
-
 class RagdollTrace:
-    """Records actors' ragdolls frame by frame on their games (the harness's body_trace: each ragdoll body, and the
-    skeleton's pelvis and head nodes, what a person sees) and says how each moved without a video: per series (a body,
-    or a node) how often it turned back on itself (back and forth), its flickers (a frame away from both neighbours,
-    which agree), when everything came to rest, and how far the skeleton strayed from its ragdoll. Leaves the samples
-    in build/coop-test/traces/<time>-<name>/ragdoll.json.
-
-        with RagdollTrace("kill-move", {"client": {0x14: "the guest"}, "": {copy: "the host's copy of the guest"}}) as trace:
-            ...
-        log(trace.report()); trace.check()"""
+    """Actors' ragdolls, frame by frame ({game: {form: label}}, recorded by physics.record_ragdolls: each ragdoll body,
+    and the skeleton's pelvis and head nodes, what a person sees). Says how each moved without a video: per series (a
+    body, or a node) how often it turned back on itself, its flickers (a frame away from both neighbours, which agree),
+    when everything came to rest, and how far the skeleton strayed from its ragdoll."""
 
     MOVE = collision_metrics.SHAKE_MOVE
     TURN = collision_metrics.TURN
@@ -444,37 +315,9 @@ class RagdollTrace:
     MAX_LIMB = 50.0      # units one bone alone may jump in a frame: further, a person sees the limb stretch
     FRAME = 0.05         # seconds: a longer frame's step is taken as so much of it
 
-    def __init__(self, ctx, name, actors):
-        self.session = ctx
-        self.name, self.actors = name, actors
+    def __init__(self, actors):
+        self.actors = actors
         self.samples = {game: [] for game in actors}
-
-    def __enter__(self):
-        ctx = self.session
-        _game = ctx.host
-        for game, actors in self.actors.items():
-            _game = ctx.game(game)
-            if not (_game.rpc({"cmd": "body_trace", "refs": sorted(actors)}) or {}).get("ok"):
-                raise ctx.failure(f"[{game or 'host'}] the body trace did not start")
-        return self
-
-    def take(self):
-        """Fetches what was recorded so far (keeps the games' buffers small on long traces)."""
-        ctx = self.session
-        _game = ctx.host
-        for game, samples in self.samples.items():
-            _game = ctx.game(game)
-            samples.extend((_game.rpc({"cmd": "body_trace"}, timeout=10) or {}).get("entries", []))
-
-    def __exit__(self, *exc):
-        ctx = self.session
-        _game = ctx.host
-        for game, samples in self.samples.items():
-            _game = ctx.game(game)
-            samples.extend((_game.rpc({"cmd": "body_trace", "stop": True}, timeout=10) or {}).get("entries", []))
-        self.folder = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-{self.name}"
-        self.folder.mkdir(parents=True, exist_ok=True)
-        (self.folder / "ragdoll.json").write_text(json.dumps(self.samples))
 
     def frames(self, game, actor):
         return [e for e in self.samples[game] if e["id"] == actor and not e.get("rendered")]
@@ -644,24 +487,6 @@ class RagdollTrace:
     def report(self):
         return "\n".join(self.describe(game, actor, label) for game, actors in self.actors.items() for actor, label in actors.items()) + \
             f"\n(samples: {self.folder.name})"
-
-    def check(self, games=None):
-        """Fails on the traced games' jitter (`games`: only those, say a copy's; the owner's own is Skyrim's)."""
-        ctx = self.session
-        problems = []
-        for game, actors in self.actors.items():
-            if games is not None and game not in games:
-                continue
-            for actor, label in actors.items():
-                m = self.measure(game, actor)
-                if not m:
-                    continue
-                shaking = [n for n, v in m["series"].items() if v["worst"] > self.MAX_SHAKE]
-                flickering = [n for n, v in m["series"].items() if v["flickers"]]
-                if shaking or flickering or m["stray"] > self.MAX_STRAY:
-                    problems.append(self.describe(game, actor, label))
-        if problems:
-            raise ctx.failure("bodies did not move as bodies do: " + " | ".join(problems) + f" (samples: {self.folder.name})")
 
     @staticmethod
     def drawn(frame):

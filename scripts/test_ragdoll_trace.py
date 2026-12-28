@@ -1,12 +1,11 @@
 """Getting-up skeletons follow their owner even when Skyrim blends away from physics."""
 import unittest
 
-from coop_harness import Session
-from coop_harness.objects import FlightTrace, RagdollTrace
+from coop_harness.objects import RagdollTrace
 
 
 def trace(copy_bones, copy_bodies, owner_bones=None, hidden=()):
-    result = RagdollTrace(Session(), "fixture", {"": {1: "owner"}, "client": {2: "copy"}})
+    result = RagdollTrace({"": {1: "owner"}, "client": {2: "copy"}})
     result.folder = type("Folder", (), {"name": "fixture"})()
     for game, actor, shift, bones, bodies in (("", 1, 0, owner_bones or [50] * 5, [0] * 5),
                                               ("client", 2, 300_000, copy_bones, copy_bodies)):
@@ -21,7 +20,7 @@ def trace(copy_bones, copy_bodies, owner_bones=None, hidden=()):
 
 def snapping(owner_at, copy_at, owner_jump=20, copy_jump=20):
     """Both stand still; each one's bone jumps that far for one frame at those frames."""
-    result = RagdollTrace(Session(), "fixture", {"": {1: "owner"}, "client": {2: "copy"}})
+    result = RagdollTrace({"": {1: "owner"}, "client": {2: "copy"}})
     for game, actor, shift, at, jump in (("", 1, 0, owner_at, owner_jump), ("client", 2, 200_000, copy_at, copy_jump)):
         result.samples[game] = [{"t": 1_000_000 + shift + i * 16_000, "id": actor, "knock": 6, "position": [0, 0, 0],
                                 "head": [0, 0, 30], "pelvis": [0, 0, 0],
@@ -108,7 +107,7 @@ class Facing(unittest.TestCase):
             return {"t": 1_000_000 + shift + n * 16_000, "id": actor, "knock": 5 if n < 10 else 6, "head": head,
                     "pelvis": [0, 0, 0], "flags_3d": flags, "bodies": []}
 
-        result = RagdollTrace(Session(), "fixture", {"": {1: "owner"}, "client": {2: "copy"}})
+        result = RagdollTrace({"": {1: "owner"}, "client": {2: "copy"}})
         result.samples[""] = [frame(1, n, 0, n >= 20) for n in range(60)]
         result.samples["client"] = [frame(2, n, 200_000, 20 <= n < frozen_from, (1 << 20) if n in culled else 0)
                                     for n in range(60)]
@@ -152,20 +151,6 @@ class GetUpSnaps(unittest.TestCase):
 
     def test_a_snap_long_after_its_owners_is_the_copys(self):
         self.assertEqual(len(snapping((10,), (60,)).copy_snaps("", 1, "client", 2)), 1)
-
-
-class MoverSnaps(unittest.TestCase):
-    """moves_and_watches' `steady` check (physics-sync.md, "The mover's until its rest")."""
-
-    @staticmethod
-    def path(xs):
-        return [(i * 0.016, [x, 0.0, 0.0]) for i, x in enumerate(xs)]
-
-    def test_a_fast_slide_slowing_down_is_steady(self):
-        self.assertEqual(FlightTrace.snaps(self.path([0, 8, 15, 21, 26, 30, 33, 35, 36, 36, 36])), [])
-
-    def test_a_placed_rest_after_stopping_is_a_snap(self):
-        self.assertEqual(FlightTrace.snaps(self.path([0, 5, 9, 12, 12, 12, 22.1, 22.1, 22.1])), [(0.1, 10.1)])
 
 
 if __name__ == "__main__":

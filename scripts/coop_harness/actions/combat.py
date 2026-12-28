@@ -13,7 +13,7 @@ from ..game import player_loaded
 from ..pace import PACE, played
 from .actors import copy_reading
 from .magic import counters, frame, reading, status
-from .physics import GAMES, dead_flag, discard, pressing
+from .physics import GAMES, dead_flag, discard, pressing, record_ragdolls
 from ..checks.actors import staged
 from ..checks.pairs import KILL_MOVE_APART
 from ..common import (
@@ -35,7 +35,7 @@ from ..common import (
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..comparisons import body_problems
 from ..utilities import log
-from ..objects import AnimTrace, RagdollTrace
+from ..objects import AnimTrace
 
 # The kill move table (scripts/re/kill_moves.py --rows) and the weapons its rows name; dual wield is left out:
 # kill_move_on equips one hand.
@@ -393,13 +393,9 @@ class CombatActions:
         try:
             with grabbing(ctx, dragger, copy):
                 stood = position(ctx.player_snapshot(dragger))
-                trace = RagdollTrace(ctx, "drag-dead-player", {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}})
-                try:
-                    with trace:
-                        ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
-                except TestFailure:
-                    log(f"the dragged bodies: {trace.report()}; samples {trace.folder}")
-                    raise
+                dragged_bodies = {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}}
+                with record_ragdolls(ctx, "drag-dead-player", dragged_bodies):
+                    ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
                 local = status(ctx, dragger)
                 walked = math.dist(stood, position((local.get("world") or {}).get("20", {})))
                 held = (local.get("player") or {}).get("grabbed") == copy

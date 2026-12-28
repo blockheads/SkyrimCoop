@@ -4,11 +4,12 @@ from contextlib import contextmanager
 from .native_tools import character_name
 from . import combat as play
 from .magic import reading, status
+from .physics import record_ragdolls
 from ..checks import OTHER, combat, death
 from ..common import FIRE_DAMAGE, FIREBOLT, INSTANCE, IRON_ARROW, MELEE_GAP, SPELL_GAP
 from ..errors import cleanup
 from ..evidence import check, until
-from ..objects import AnimTrace, RagdollTrace
+from ..objects import AnimTrace
 from ..pace import played
 
 BACKSTAB = "pa_KillMove1HMBackStab"
@@ -148,7 +149,7 @@ class Duel:
         actors = {mine: {0x14: "attacker", self.copy: "victim"}, theirs: {0x14: "victim", attacker_copy: "attacker"}}
         bodies = {self.victim: {0x14: "the victim"}, self.attacker: {self.copy: "its copy"}}
         with AnimTrace(self.ctx, "player-backstab", actors) as trace, \
-             RagdollTrace(self.ctx, "player-backstab", bodies) as fall:
+             record_ragdolls(self.ctx, "player-backstab", bodies) as fall:
             yield Backstab(self, trace, fall, moving_swing(self.ctx, trace, self))
 
 

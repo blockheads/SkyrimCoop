@@ -830,7 +830,7 @@ class DraggedPlayer(unittest.TestCase):
         ctx.ragdoll_lies_as_owner.side_effect = compare
         ctx.carry.side_effect = carry
         world = {"20": dict(placement=dict(position=[0, 100, 0]))}
-        with patch.multiple(play, player_copy=Mock(return_value=31), body_parts=parts, RagdollTrace=MagicMock(), log=Mock(),
+        with patch.multiple(play, player_copy=Mock(return_value=31), body_parts=parts, record_ragdolls=MagicMock(), log=Mock(),
                             observe_window=Mock(return_value=(dict(picked=1), None)),
                             status=Mock(return_value=dict(world=world, player=dict(grabbed=31)))):
             try:

@@ -27,6 +27,7 @@ from ..common import (
     WORLD_SETTLE,
     WORLD_WINDOW,
 )
+from .. import collision_metrics
 from ..checks import Missing, bodies, collisions
 from ..checks.inventory import equals, point
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
@@ -47,7 +48,7 @@ from ..comparisons import (
     world_rows,
 )
 from ..utilities import log
-from ..objects import FlightTrace
+from ..objects import RagdollTrace
 from ..pace import PACE, played
 
 
@@ -118,6 +119,15 @@ def record_bodies(ctx, name, refs, samples, *, filename="bodies.json", **metadat
                                entries={g or "host": len(rows) for g, rows in samples.items()}))
     if gaps:
         raise Inconclusive(" | ".join(gaps))
+
+
+@contextlib.contextmanager
+def record_ragdolls(ctx, name, actors):
+    """Every frame of these bodies: {game: {form: label}}. Take them often: a game keeps about 30 s of frames."""
+    trace = RagdollTrace(actors)
+    refs = {game: sorted(forms) for game, forms in actors.items()}
+    with record_bodies(ctx, name, refs, trace.samples, filename="ragdoll.json") as (trace.folder, trace.take):
+        yield trace
 
 
 def change_result(ctx, label, read, differences, seconds=3):
@@ -775,23 +785,23 @@ class PhysicsActions:
         ctx.wait_until_settled(target, instance, timeout=15)
         me = player_position(ctx, instance)
         start = check(ctx, "loose body before moving", ctx.body_of(instance, target), bodies.located, setup=True)
-        trace = FlightTrace(ctx, f"{how}-{target:X}", [target])
-        with record_bodies(ctx, trace.name, {g: trace.refs for g in GAMES}, trace.samples) as (trace.folder, drain):
+        samples = {game: [] for game in GAMES}
+        with record_bodies(ctx, f"{how}-{target:X}", {game: [target] for game in GAMES}, samples) as (folder, drain):
             if how == "throw":
                 throw_while_walking(ctx, instance, target, me, start["position"])
             else:
                 push_forward(ctx, instance, target, start["position"])
             rests = quiet_pair(ctx, target)
             drain()
-        with observing(trace.folder):
+        with observing(folder):
             for game in GAMES:
-                collisions.paths(trace.samples[game], [target], game or "host", minimum=4)
-        path = trace.path(instance, target)
-        snaps = FlightTrace.snaps(path)
+                collisions.paths(samples[game], [target], game or "host", minimum=4)
+        path = collision_metrics.path_of(samples[instance], target)
+        snaps = collision_metrics.snaps(path)
         rest = rests[instance]["position"]
-        sample(ctx, f"[{mover}] {target:X} {how}", dict(frames=len(path), snaps=snaps, rest=rest, trace=str(trace.folder)))
+        sample(ctx, f"[{mover}] {target:X} {how}", dict(frames=len(path), snaps=snaps, rest=rest, trace=str(folder)))
         log(f"[{mover}] {target:X} ({how}): {len(path)} frames, snaps {snaps[:6]}, rests at "
-            f"{[round(x) for x in rest]}; {trace.report(target)}")
+            f"{[round(x) for x in rest]} ({folder.name})")
         ctx.name_handle(name, {"host": target, "guest": target})
         whose = "guest" if instance else "host"
         if not hasattr(ctx, "REPRO_RESTS"):

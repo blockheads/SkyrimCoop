@@ -77,6 +77,14 @@ def worst_second(turns):
     return best
 
 
+def snaps(path):
+    """[(seconds in, units)] of the path's frames that jump: a step over 4 units and 3 times the steps either side
+    (a fall bends, a placement jumps)."""
+    steps = [(t1, math.dist(p0, p1)) for (_, p0, *_), (t1, p1, *_) in zip(path, path[1:])]
+    return [(round(t - path[0][0], 2), round(d, 1)) for (_, a), (t, d), (_, b) in zip(steps, steps[1:], steps[2:])
+            if d > 4 and d > 3 * max(a, b, 0.5)]
+
+
 def peak_over(path, frames):
     """Its highest speed over `frames` frames, units/s, by its 3D."""
     return max((math.dist(path[n][1], path[n + frames][1]) / (path[n + frames][0] - path[n][0])
