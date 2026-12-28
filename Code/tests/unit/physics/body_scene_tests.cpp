@@ -284,6 +284,7 @@ TEST_CASE_METHOD(BodyView, "A guest's settled single body a later push left asle
     // warehouse_traps_hurt_both: a rock settled on its rest, shoved 4 units on the guest alone after its window.
     const BodyWatch settled{BodyStage::Settled};
     read.sample.parts.front().position.z = read.sample.root.z = 4;
+    CHECK(Plan(settled).task == BodyTask::Repair); // read asleep for the first time since the push
     // Settled where the push left it: the anchor is that pose, so only the rest itself tells it is off.
     const auto plan = [&] { return PlanBody(settled, read, read.sample, &track, frame); };
     read.awake = true;
