@@ -213,10 +213,16 @@ so a guest joining after the host opened `200CAAC` differed from the host (`gues
 - `BGSOpenCloseForm::OpenOrClose` (14284), an activation, also snaps when the reference's cell is not attached.
 
 So the snapped pose is `Close`'s first key, which on `RuinsWoodDoor01` misses `Open`'s last key: an asset gap. Vanilla
-shows it too (a door opened, then its cell reloaded, turns 0.65 degrees). Our hook (`ReferenceHooks/OpenPose.cpp`)
-lets the snap run, then activates `to` with an offset of its end key over its frequency, updates the 3D at time 0,
-deactivates it and updates the collision: the clamp leaves it at `to`'s end key, where a played Open or Close rests.
-Every game, so a door's pose depends on its open state alone, not on whether that game watched it open.
+shows it too (a door opened, then its cell reloaded, turns 0.65 degrees). Our hook (`OpenSequence`,
+`WorldRefs::Finish`) lets the snap run, then activates `to` with an offset of its end key over its frequency, updates
+the 3D at time 0, deactivates it and updates the collision: the clamp leaves it at `to`'s end key, where a played Open
+or Close rests. So a guest that joins sees the door where the host that opened it does.
+
+A cell's load undoes it. Measured on 2026-12-28 (`20261228-140819`, the leaf logged around every snap): the load's own
+snap ends at `Open`'s last key in both games, and then the door stands at `Close`'s first key again. The host came back to
+QASmoke 0.65 degrees short, and the guest, whose join snapped the door again with the host's state, was right. Not found:
+the step that poses it, which passes neither 14287 nor 14297 (19539 and 19757 pose a model's first sequence at its first
+key that way). Nobody sees it: the end comparison lets a drawn part turn 0.02 rad.
 
 ## A copy's base and its owner's spell list (2026-12-06, IDA 1.7.104)
 

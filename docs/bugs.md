@@ -1036,7 +1036,7 @@ Size: small. Needs: the duo.
   game misses.
   - Start: whether the plates animate with nobody touching them (two world checks a few seconds apart on one game).
 - 2026-12-06, agent/world-state-flakes: `guest-picks-character-at-join` passes 4 of 4 since every snapped animation
-  ends at its end key with its 3D updated (`OpenPose`, form-state.md "A snapped door"); its check covers the plates.
+  ends at its end key with its 3D updated (form-state.md "A snapped door"); its check covers the plates.
   Not measured: the plates' world turn read directly, and the host's quit and load.
 - 2026-12-02, `agent/transfer-simplify`: `guest-joins-from-main-menu-as-kept-character` (now `guest-picks-character-at-join`) fails on the same seven plates
   after every join step passed. Measured on a fresh duo, dev `7a42189ca` too (`world_state` details, plate `402A8AA`):
