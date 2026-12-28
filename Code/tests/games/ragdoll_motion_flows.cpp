@@ -651,7 +651,9 @@ TEST_CASE_METHOD(KilledInFlight, "A ragdoll that starts late takes up the flight
                  "[physics][ragdoll-start][req:features/physics:R1][req:features/physics:E10]")
 {
     constexpr float turn = 1.5f; // radians between the two games' arms at the death
-    away.native.ragdollDelay = 2; // 64 units at most behind the flight
+    const int late = GENERATE(2, 3); // frames: a slow game starts further behind the flight
+    away.native.ragdollDelay = late;
+    const float gap = 64 + (late - 2) * kStep;
     Kill();
     home.native.At(id).sample.parts.back().rotation = {std::sin(turn / 2), 0, 0, std::cos(turn / 2)};
     while (away.native.At(id).sample.phase != BodyPhase::Dead || away.native.Count(BodyWrite::Steer) == 0)
@@ -671,9 +673,26 @@ TEST_CASE_METHOD(KilledInFlight, "A ragdoll that starts late takes up the flight
     }
     CHECK(away.native.Count(BodyWrite::Place) == 0);
     CHECK(away.native.stray == 0);
-    CHECK(fastest <= kStep + 64 * 0.033f / 0.2f); // the owner's own speed and the gap's
+    CHECK(fastest <= kStep + gap * 0.033f / 0.2f); // the owner's own speed and the gap's
     CHECK(quickest <= turn * 0.033f / 0.2f + 0.01f);
     Land();
     CHECK(angle(away.native.At(id).sample.parts.back()) == Approx(turn).margin(0.01));
     CHECK(away.native.At(id).sample.parts.front().position.x == Approx(x).margin(0.5));
+}
+
+TEST_CASE_METHOD(KilledInFlight, "A ragdoll far behind the flight is placed into it and not thrown past it",
+                 "[physics][ragdoll-start][req:features/physics:R1][req:features/physics:E10]")
+{
+    away.native.ragdollDelay = 6; // 264 units at most behind the flight
+    Kill();
+    for (int i = 0; i < 20; ++i)
+    {
+        Fly();
+        for (const auto& part : away.native.At(id).sample.parts) // none before the ragdoll starts
+            CHECK(part.position.x <= x);
+    }
+    CHECK(away.native.Count(BodyWrite::Place) == 1);
+    Land();
+    CHECK(away.native.At(id).sample.parts.front().position.x == Approx(x).margin(0.5));
+    CHECK(away.native.At(id).sample.root.x == Approx(x).margin(0.5));
 }

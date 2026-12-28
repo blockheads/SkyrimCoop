@@ -282,6 +282,10 @@ struct FakeBodies final : BodyPort
                         stray = std::max(stray, std::hypot(to.x - from.x, to.y - from.y, to.z - from.z));
                     }
                 read.sample.parts = command.parts;
+                // Skyrim gives every body of an awake ragdoll the speed of a root that moves.
+                if (read.sample.phase == BodyPhase::Dead && command.write == BodyWrite::Place)
+                    for (auto& part : read.sample.parts)
+                        part.position.x += command.root.x - read.sample.root.x;
                 read.sample.root = command.root;
                 read.awake = true;
             }

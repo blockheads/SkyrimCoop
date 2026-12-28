@@ -843,6 +843,11 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   `KnockDown::Carry` did).
   `BShkbAnimationGraph` vfunc 5 (63624) only resets the driver (`hkbRagdollDriver::reset` 58294), it does not move
   the bodies.
+- A moved root throws a ragdoll in flight (measured 2026-12-28, trace `20261228-170539-host-kills-player`). After a slow
+  frame a dead player's copy was placed 60 units on, in its owner's flight, and its root moved 66 units there too. In
+  the next step all 18 bodies had the root's move over 19 ms as extra speed (3,300 forward, 2,960 up): it flew 82
+  units and slid back. Where Skyrim adds it was not read. So a place in flight leaves the root (`Bodies`), and the
+  rest moves it.
 - The fall's push (checked 2026-10-26): `Actor::KillImpl` gives a dying actor's ragdoll the force a projectile
   recorded (`HighProcessData` `+0x27C` direction, `+0x288` force, 1.0 when none), through `Character` 38630 (an
   `AddExplosionImpulse` from 1024-2048 units back along it, scaled by `fDeathForceSpellImpactMult`). Only the

@@ -228,7 +228,9 @@ BodyWrite FollowMotion(const BodyRead& aSeen, const BodySample& aGoal, bool aFir
 {
     if (aSeen.held)
         return BodyWrite::None;
-    return aFirst && !SamePose(aSeen.sample, aGoal, 64.f, 4.f) ? BodyWrite::Place : BodyWrite::Steer;
+    // A ragdoll blends its gap out (TakeUp), also the one a few slow frames leave.
+    const float reach = aGoal.id.life == LifeId{} ? 64.f : 160.f;
+    return aFirst && !SamePose(aSeen.sample, aGoal, reach, 4.f) ? BodyWrite::Place : BodyWrite::Steer;
 }
 
 BodyWrite FollowRest(const BodyRead& aSeen, const BodySample& aGoal, bool aPlaced, uint64_t aElapsed)

@@ -448,7 +448,9 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     }
     else if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
     {
-        aCommand.root = goal.root;
+        // A flying ragdoll's root stays behind: Skyrim gives every body the speed of a root that moves.
+        const bool flies = aCommand.write == BodyWrite::Place && goal.phase == BodyPhase::Dead;
+        aCommand.root = flies ? aRead.sample.root : goal.root;
         aCommand.parts = goal.parts;
     }
 }
