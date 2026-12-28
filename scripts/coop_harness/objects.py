@@ -436,7 +436,7 @@ class RagdollTrace:
 
     MOVE = collision_metrics.SHAKE_MOVE
     TURN = collision_metrics.TURN
-    MAX_SHAKE = collision_metrics.MAX_SHAKE
+    MAX_SHAKE = 12       # turn-backs within a second: a paw hitting the ground makes 7 in 0.1 s, a body that shakes 20 or more
     MAX_STRAY = 25.0     # units between a simulated ragdoll body and the bone it moves (the skeleton left behind)
     STRAY_FOR = 0.15     # seconds the copy's skeleton may be left behind: a body moves unseen as its fall begins
     MAX_STEP = 25.0      # units the drawn skeleton may move in one frame whatever its owner's does
