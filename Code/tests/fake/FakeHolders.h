@@ -17,6 +17,8 @@ struct FakeHolders final : HolderPort
     std::map<uint32_t, HolderRead> objects;
     // 16059 keeps a chest's leveled list and its entry even at zero.
     std::map<uint32_t, Bag> rolls;
+    std::vector<uint32_t> loadRolls;
+    std::vector<uint32_t> LoadRolls() override { return loadRolls; }
     bool reading{}, refuse{}, pending{}, refuseBinding{};
     uint32_t untouched{};
     int reads{}, writes{}, generation{}, listed{};

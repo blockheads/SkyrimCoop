@@ -627,6 +627,54 @@ TEST_CASE("The host's roll of a placed chest reaches every closed copy; a late j
     CHECK(p.one.Contents() == p.host.Contents());
 }
 
+TEST_CASE("A placed chest rolled on the host under a load reaches a joiner whose image carries none of it",
+          "[container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
+{
+    // 16128 skips CHANGE_REFR_LEVELED_INVENTORY (0x8000000) and 16054's unforced 0x20 is ignored during a load,
+    // so 19528 writes no inventory for that chest into the save image and the joiner's copy loads empty.
+    Player host{ana, first}, one{ben, second}, two{cy, thirdBody};
+    uint64_t now{};
+    const auto settle = [&] {
+        for (int i = 0; i < 12; ++i)
+        {
+            now += 100;
+            for (auto& packet : one.game.Outgoing())
+                host.game.Bind(ben).Receive(std::move(packet.bytes));
+            for (auto& packet : two.game.Outgoing())
+                host.game.Bind(cy).Receive(std::move(packet.bytes));
+            host.game.UpdateAt(now);
+            for (auto& packet : host.game.Outgoing())
+                (packet.destination == ben ? one : two).game.Bind(ana).Receive(std::move(packet.bytes));
+            one.game.UpdateAt(now);
+            two.game.UpdateAt(now);
+            host.game.BetweenFrames();
+            one.game.BetweenFrames();
+            two.game.BetweenFrames();
+        }
+    };
+
+    // Rolled under a load before the session opened: Skyrim recorded no change flag, only the holder port knows.
+    host.Contents() = {{sword, 1}, {goldStack, 12}};
+    host.menus.loadRolls.push_back(chest.form);
+    REQUIRE(host.game.Join(ana, {first}));
+    settle();
+
+    // First joiner gets nothing from the save image; its closed copy must still receive the host's roll.
+    REQUIRE(one.Contents().empty());
+    REQUIRE(host.game.Join(ben, {second}));
+    settle();
+    CHECK(one.Contents() == host.Contents());
+    CHECK(one.menus.writes > 0);
+
+    // A later joiner whose image also lacks the roll gets the chest's current contents; the first stays right too.
+    host.Contents().erase(sword);
+    REQUIRE(two.Contents().empty());
+    REQUIRE(host.game.Join(cy, {thirdBody}));
+    settle();
+    CHECK(two.Contents() == host.Contents());
+    CHECK(one.Contents() == host.Contents());
+}
+
 TEST_CASE("A roll that arrives while its chest is open is answered by the contents the menu took",
           "[container-transfer][req:features/items:E1][req:general/once:R1]")
 {

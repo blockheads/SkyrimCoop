@@ -298,6 +298,14 @@ void HostHolders::Rolled(GameLoop, uint32_t aForm)
     row.initialRoll = row.placedRoll = true;
 }
 
+void HostHolders::Join(GameLoop aLoop)
+{
+    if (!m_pPort)
+        return;
+    for (const auto form : m_pPort->LoadRolls())
+        Rolled(aLoop, form);
+}
+
 void HostHolders::Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere, bool aAfterRest)
 {
     if (!m_pPort)

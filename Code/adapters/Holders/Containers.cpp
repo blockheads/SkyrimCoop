@@ -298,4 +298,24 @@ std::optional<HolderRead> Containers::Change(const HolderTarget& aTarget, const 
 {
     return Access(aTarget, &aEdit);
 }
+
+void Containers::LoadStarts()
+{
+    std::scoped_lock lock(m_loadRollsMutex);
+    m_loadRolls.clear();
+}
+
+void Containers::RecordLoadRoll(uint32_t aForm)
+{
+    if (!aForm || aForm >= 0xff000000)
+        return;
+    std::scoped_lock lock(m_loadRollsMutex);
+    m_loadRolls.insert(aForm);
+}
+
+std::vector<uint32_t> Containers::LoadRolls()
+{
+    std::scoped_lock lock(m_loadRollsMutex);
+    return {m_loadRolls.begin(), m_loadRolls.end()};
+}
 } // namespace Coop::Native

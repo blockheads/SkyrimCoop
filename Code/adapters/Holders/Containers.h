@@ -1,5 +1,8 @@
 #pragma once
 #include <holders/HolderPort.h>
+#include <mutex>
+#include <set>
+#include <vector>
 
 struct ExtraDataList;
 struct FxDelegateArgs;
@@ -36,10 +39,15 @@ class Containers final : public HolderPort
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override;
     std::optional<HolderRead> PrepareHolder(const HolderTarget& aTarget) override;
     std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) override;
+    void LoadStarts();
+    void RecordLoadRoll(uint32_t aForm);
+    [[nodiscard]] std::vector<uint32_t> LoadRolls() override;
 
   private:
     std::optional<HolderRead> Access(const HolderTarget& aTarget, const HolderEdit* apEdit, bool aPrepare = false);
     ActorCopies& m_actors;
+    std::mutex m_loadRollsMutex;
+    std::set<uint32_t> m_loadRolls;
 };
 
 // Match the approved native call before it can propose the same transfer back to the host.

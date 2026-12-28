@@ -110,6 +110,7 @@ void Game::Host::Present(PlayerId aPlayer, const Visitor* apVisit)
     }
     maps.Snapshot(loop, aPlayer);
     time.Join(loop, aPlayer);
+    holders.Join(loop);
     objects.Join(loop, aPlayer, player.body, save);
     motion.WriteSnapshot(aPlayer);
     physics.WriteSnapshot(aPlayer, save);

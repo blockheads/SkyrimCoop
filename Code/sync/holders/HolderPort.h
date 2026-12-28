@@ -2,6 +2,7 @@
 #include <holders/HolderTypes.h>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Coop
 {
@@ -36,5 +37,7 @@ struct HolderPort
     // Re-resolve, check the exact count, change at most one native stack, then read afresh.
     // A reader wait is possible only BEFORE the native call. No list survives this boundary.
     virtual std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) = 0;
+    // Placed containers this game rolled while its save loaded (Skyrim writes no change for them).
+    [[nodiscard]] virtual std::vector<uint32_t> LoadRolls() = 0;
 };
 } // namespace Coop

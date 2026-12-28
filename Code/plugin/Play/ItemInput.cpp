@@ -25,23 +25,31 @@ namespace
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 constexpr uint32_t kPlayer = 0x14;
 const Native::ActorCopies* s_lootActors{};
+Native::Containers* s_lootHolders{};
 std::shared_ptr<GameInput> (*s_itemInput)(){};
 
-// A cell can initialize during the destructive load, before actions reopen. Only an installed owner
-// posts changes. Keep its inbox and form number across Skyrim's call, never the reference.
+// A cell can initialize during a solo or host load, before actions reopen or any session exists.
+// Record placed container rolls made then on the holder port so joiners still receive them.
 Hooks::LootCall Loot(const TESObjectREFR* apOwner, LootStep aStep)
 {
-    auto input = s_itemInput();
-    if (!input || !apOwner)
+    if (!apOwner)
         return {};
+    auto input = s_itemInput();
     const auto source = Native::LootSource(apOwner, *s_lootActors);
     if (!source)
         return {};
-    if (!AllowLoot(input->loot.load(), *source, aStep))
+    const auto world = input ? input->loot.load() : LootWorld::Home;
+    if (!AllowLoot(world, *source, aStep))
         return {.skip = true};
-    if (aStep == LootStep::Leveled || *source == LootOwner::Player || !input->CanAct())
+    if (aStep == LootStep::Leveled || *source == LootOwner::Player)
         return {};
-    const bool publish = PublishRoll(input->loot.load(), *source, aStep);
+    const bool publish = PublishRoll(world, *source, aStep);
+    if (!input || !input->CanAct())
+    {
+        if (publish && s_lootHolders)
+            s_lootHolders->RecordLoadRoll(apOwner->formID);
+        return {};
+    }
     return {.form = apOwner->formID, .publish = publish, .scope = std::move(input)};
 }
 
@@ -209,9 +217,11 @@ InventoryPort& ItemPort()
     return s_inventory;
 }
 
-void ConnectItems(const Native::ActorCopies& aActors, std::shared_ptr<GameInput> (*apInput)())
+void ConnectItems(const Native::ActorCopies& aActors, Native::Containers& aHolders,
+                  std::shared_ptr<GameInput> (*apInput)())
 {
     s_lootActors = &aActors;
+    s_lootHolders = &aHolders;
     s_itemInput = apInput;
     Native::SetBagClosed([] {
         if (const auto input = ActionInput())
