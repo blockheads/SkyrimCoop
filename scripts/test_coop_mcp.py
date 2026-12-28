@@ -288,7 +288,7 @@ class Stays(unittest.TestCase):
 
 
 class Clock:
-    """time.monotonic and time.sleep for repro: sleeping moves the clock."""
+    """The clock of repro and its waits: sleeping moves it."""
 
     def __init__(self):
         self.now = 0.0
@@ -307,7 +307,7 @@ class StaysBoundaries(unittest.TestCase):
         ctx.failure.side_effect = lambda text: TestFailure(text)
         ctx.resolve.return_value = 20
         ctx.worlds.side_effect = lambda **kw: ({"20": {"state": {"dead": clock.now >= dead_from}}}, {"20": {}})
-        with patch("coop_harness.actions.repro.time", clock):
+        with patch.multiple("coop_harness.actions.repro", time=clock, played=clock.monotonic):
             return ReproActions.expect_actor(ctx, "p", "state.dead", "host", False, seconds, stays=True)
 
     def test_a_change_just_before_the_deadline_fails(self):
