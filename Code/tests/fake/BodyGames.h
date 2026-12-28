@@ -68,7 +68,6 @@ struct FakeBodies final : BodyPort
     std::map<SubjectId, BodySetting> applied;
     std::set<BodyId> unloaded, keyframed, stranded;
     bool groundLoaded{};
-    bool indoors{}; // An interior has no grid to look its ground up in.
     std::map<BodyId, RigidPose> nodes;
     // A contact holds one loose body this far (radians) off a pose it was placed or steered to while awake (MQ206's
     // bloody skull: 1 degree, and steering never removed it).
@@ -148,6 +147,13 @@ struct FakeBodies final : BodyPort
             part.position.x = aX;
         FollowCell(seen);
     }
+    // An item settles as its cell loads: 19826 marks it, and it is asleep before the first frame.
+    void SettleInLoad(BodyId aId, float aX)
+    {
+        Move(aId, aX);
+        At(aId).awake = false;
+        At(aId).placed = At(aId).followed = true;
+    }
     [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override
     {
         const BodyId id{aObject};
@@ -170,7 +176,7 @@ struct FakeBodies final : BodyPort
             auto lies = here, stood = here;
             lies.position[0] = At(id).sample.parts.front().position.x;
             stood.rotation = {};
-            result.stranded.emplace(id.subject, StrandedItem{2, lies, stood, indoors ? std::nullopt : std::optional{groundLoaded}, true});
+            result.stranded.emplace(id.subject, StrandedItem{2, lies, stood, groundLoaded});
         }
         for (auto& [id, read] : scene.reads)
         {
@@ -194,6 +200,9 @@ struct FakeBodies final : BodyPort
             // Skyrim (19826): a body moving itself has its reference follow its node, which marks the reference moved.
             if (read.changed && read.awake && !read.placed && read.sample.phase == BodyPhase::Loose && followNode)
                 read.placed = read.followed = true;
+            // A leveled item's new base takes its 3D away in the frame that brings the mark of its own fall.
+            if (read.changed && unloaded.contains(id))
+                continue;
             const bool asleep = read.sample.phase == BodyPhase::Dead && !read.held && !read.awake &&
                                 std::ranges::binary_search(aSleeping, id);
             if (!asleep && !unloaded.contains(id) && !keyframed.contains(id) &&

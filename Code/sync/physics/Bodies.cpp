@@ -104,6 +104,12 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         if (!play || !AcceptBodySample(&play->track, play->track.writer, *sample,
                                        Indoors(m_cells, play->track.latest.root.cell, sample->root.cell)))
             return;
+        if (BackInRange(play->track.latest, *sample))
+        {
+            // Its copy takes the flight up where the body is now, as a new 3D model does.
+            play->points.clear();
+            play->model = 0;
+        }
         play->reached = ReachedTrack(play->reached, &play->track.latest, *sample);
         play->track.latest = *sample;
         auto point = *sample;
@@ -503,6 +509,8 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     }
     if (apHost && (poll || !scene.settings.empty()))
         apHost->Settings(scene.settings, aNow);
+    if (apHost && poll)
+        apHost->AnswerLate(aNow);
     const auto stopped = [&](BodyId aId) {
         if (aId.life == LifeId{})
             return false;

@@ -703,3 +703,67 @@ TEST_CASE("A guest walks before the copy finishes getting up without replacing i
     CHECK(copy.parts.empty());
     CHECK_FALSE(viewer.game.Physics().Current(body));
 }
+
+TEST_CASE("A guest who walks up to a body that rolled far away sees it where the host has it",
+          "[physics][far][req:features/physics:R1]")
+{
+    BodyGames games(false, true);
+    auto& prop = games.home.native.At();
+    const auto& copy = games.away.native.At();
+    const auto x = [](const BodyRead& aRead) { return aRead.sample.parts.front().position.x; };
+    ActorSample guest{second, {}, games.now, {hall, 12000}};
+    games.away.game.Movement().Change({MotionChange::Start, guest});
+    games.Frame(6);
+    const auto walk = [&](float aTo) {
+        guest = games.away.game.Movement().Current(second.actor)->latest;
+        guest.tick = games.now;
+        guest.place.x = aTo;
+        games.away.game.Movement().Report({guest, {}});
+    };
+    float at{};
+    const auto roll = [&] {
+        at += 10;
+        games.home.native.Move(bucket, at);
+        prop.sample.parts.front().linear.x = 300;
+        games.Frame();
+    };
+    for (int i = 0; i < 120; ++i)
+        roll();
+    REQUIRE_FALSE(games.home.Track().resting);
+    REQUIRE(x(copy) < 100); // Its flight is not sent this far.
+    SECTION("It came to rest while the guest was far")
+    {
+        prop.sample.parts.front().linear = {};
+        prop.awake = false;
+        games.Frame(90);
+        CHECK(x(copy) == Approx(at).margin(0.5));
+        for (float to = 12000; to > 1000; to -= 500)
+        {
+            walk(to);
+            games.Frame();
+        }
+        games.Frame(60);
+        CHECK(x(copy) == Approx(at).margin(0.5));
+        CHECK_FALSE(copy.awake);
+    }
+    SECTION("It is still rolling as the guest comes near, and then rests")
+    {
+        for (float to = 12000; to > 3000; to -= 500)
+        {
+            walk(to);
+            roll();
+        }
+        for (int i = 0; i < 10; ++i)
+            roll();
+        for (int i = 0; i < 30; ++i)
+        {
+            roll();
+            CHECK(x(copy) == Approx(at).margin(100)); // The playback runs a few frames behind.
+        }
+        prop.sample.parts.front().linear = {};
+        prop.awake = false;
+        games.Frame(90);
+        CHECK(x(copy) == Approx(at).margin(0.5));
+        CHECK_FALSE(copy.awake);
+    }
+}

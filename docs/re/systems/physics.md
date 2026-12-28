@@ -102,6 +102,28 @@ joiners follow it. A guest whose ground is loaded first waits for the host's.
 while none is current would be looked up on the outdoor grid and keyframed too. No worldspace names its ground, so
 `NextStep` asks for the item's own cell instead. Read in the disassembly, never seen in a game.
 
+## A loose item settles as its cell loads, on each game by itself (measured on 1.7.104, 2026-12-23)
+
+Items placed a little above their shelf or on an edge fall as the cell loads, before the player has the controls. 19826
+moves each reference once, with CHANGE_REFR_MOVE and CHANGE_REFR_HAVOK_MOVE, and the body is asleep by then.
+
+```text
+QASmoke's ladle 32AFE    coc: x 2558.9 to 2558.6. The save loaded, or the cell again: to 2559.0, later 2559.2.
+Morvunskar's EC4B8       starts at z 352.4 on both games. The host's ends at 345.8, the guest's at 348.5.
+Morvunskar's EC4B9       starts at z 353.1 on both games. The host's ends at 341.0, the guest's at 349.8.
+```
+
+The books are leveled: each game's own pick falls, a different book (`form-state.md`, 20232). A load moves the ladle
+again from where the last one left it. Two ways the guest never asked the host where such an item lies:
+
+- During a load nothing listens to the marks (`Simulation::Active`).
+- The host's pick rebuilds a book's 3D in the frame after its fall, so the mark came with nothing to read. The new 3D
+  sleeps where the reference is and marks nothing.
+
+`Simulation` keeps both (`Unread`) and reads each as changed once it can. An id goes when its item is gone or its 3D has
+no loose body, and all go as a load starts. The guest asks once, and the host answers once it can read its own
+(`HostBodies::AnswerLate`). An item that fell only on the host is not covered: nothing on the guest asks.
+
 ## A keyframed body and its node
 
 A body and its node sync one way, by motion type (`bhkNiCollisionObject::UpdateWorldData` 78378, run by

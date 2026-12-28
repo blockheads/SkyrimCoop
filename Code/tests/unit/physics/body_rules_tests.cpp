@@ -102,11 +102,6 @@ TEST_CASE("A stranded item returns to where it stood and is freed there once its
     CHECK(NextStep({2, fallen, stood, true}, false) == StrandedStep::Return);
     CHECK(NextStep({2, stood, stood, false}, false) == StrandedStep::Stay);
     CHECK(NextStep({2, stood, stood, true}, false) == StrandedStep::Free);
-    // Outdoors its own cell says nothing of the one below. Indoors there is no other.
-    CHECK(NextStep({2, stood, stood, false, true}, false) == StrandedStep::Stay);
-    CHECK(NextStep({2, stood, stood, {}, true}, false) == StrandedStep::Free);
-    CHECK(NextStep({2, stood, stood, {}, false}, false) == StrandedStep::Stay);
-    CHECK(NextStep({2, fallen, stood, {}, true}, false) == StrandedStep::Return);
     // The host's setting says where it is and when it is free.
     CHECK(NextStep({2, fallen, stood, true}, true) == StrandedStep::Stay);
     CHECK(NextStep({2, stood, stood, true}, true) == StrandedStep::Stay);
@@ -605,4 +600,12 @@ TEST_CASE("A still body's copy stays on its last point until a frame before its 
     auto rest = still;
     rest.tick = 1300;
     CHECK_FALSE(HoldStill(still, rest));
+    // Even a still body on its way is told of every 250 ms: a longer silence is a viewer far from it.
+    auto later = moving;
+    later.tick = moving.tick + 250;
+    CHECK_FALSE(BackInRange(moving, later));
+    later.tick = moving.tick + 1001;
+    CHECK(BackInRange(moving, later));
+    later.phase = BodyPhase::Dead;
+    CHECK_FALSE(BackInRange(moving, later));
 }

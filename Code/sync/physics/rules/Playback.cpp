@@ -133,6 +133,11 @@ std::optional<BodySample> HoldStill(const BodySample& aLast, const BodySample& a
     return hold;
 }
 
+bool BackInRange(const BodySample& aLast, const BodySample& aNext)
+{
+    return aNext.phase == BodyPhase::Loose && aNext.tick > aLast.tick && aNext.tick - aLast.tick > 1000;
+}
+
 bool AwaitFirstPoint(const BodySample& aSeen, bool aResting, uint64_t aFirst, uint64_t aTick)
 {
     return !aResting && aFirst > aTick && !InMotion(aSeen);

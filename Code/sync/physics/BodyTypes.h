@@ -42,8 +42,7 @@ struct StrandedItem
     uint32_t motion{};   // its motion type before
     ObjectPose lies;     // where its body hangs
     ObjectPose stood;    // where 19826 left its reference, at its plugin's angle: the fall turned its own
-    std::optional<bool> gridLoaded; // the outdoor cell it fell into, none indoors
-    bool cellLoaded{};              // its own
+    bool groundLoaded{}; // the outdoor cell it fell into, or its own indoors
 };
 enum class StrandedStep : uint8_t
 {

@@ -627,6 +627,44 @@ class SharedWorld(unittest.TestCase):
             result = actions.PhysicsActions.check_world(ctx, host_moving=True)
         self.assertRegex(result["corpse"]["position_3d"], "still moving after 15 s .awake in both games.: 0 vs 72")
 
+    def test_a_body_both_games_keep_rolling_in_one_place_may_differ_by_its_turn_alone(self):
+        def egg(x, turn, awake=True, node=0):
+            return dict(id=0x107775, base=0x23D77, cell=1, type=30, flags=0, position=[x, 0, 4], position_3d=[x, 0, 4], changes=1,
+                        pose={"BirdEgg03:0": dict(position=[x + node, 0, 4], rotate=[1, 0, 0, 0, 1, 0, 0, 0, 1])},
+                        collision=[dict(node="BirdEgg03", in_world=True, motion=3, awake=awake, position=[x, 0, 4],
+                                        rotation=[0, 0, *turn])])
+        turned = [math.sin(0.5), math.cos(0.5)]
+        for guest, passes in ((egg(1.4, turned, node=3), True), (egg(3, turned), False), (egg(0, turned, awake=False), False)):
+            with self.subTest(guest=guest):
+                ctx = offline(1)
+                ctx.shared_world_rows.side_effect = lambda **_: world_rows({0x107775: egg(0, [0, 1])}, {0x107775: guest})
+                ctx.my_position.return_value = [0, 0, 0]
+                with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+                    result = actions.PhysicsActions.check_world(ctx, notes=(notes := []))
+                self.assertEqual(not result, passes)
+                self.assertEqual(any("1 only turned apart, still moving in both games: 107775" in note for note in notes), passes)
+
+    def test_a_loose_item_rolling_on_the_host_with_no_player_near_may_lie_elsewhere(self):
+        # The hillside's kettle: its motion is sent to no player 11,000 units away, its rest to everyone.
+        def kettle(x, awake=True):
+            return dict(id=0x97821, base=0x12FE6, cell=1, type=32, flags=0, position=[x, 0, 0], position_3d=[x, 0, 0], changes=1,
+                        collision=[dict(node="Kettle", in_world=True, motion=2, awake=awake, position=[x, 0, 0], rotation=[0, 0, 0, 1])])
+        rolling, stands = kettle(0), kettle(1500)
+        for host, guest, players, passes in (
+                (rolling, stands, (-11000, -11200), True), (rolling, stands, (-2000, -11200), False),
+                (rolling, stands, (5000, 5400), True),  # near it only as the guest has it
+                (kettle(0, awake=False), stands, (-11000, -11200), False),
+                (kettle(0, awake=False), kettle(1500, awake=False), (-11000, -11200), False)):
+            with self.subTest(host=host, guest=guest, players=players):
+                ctx = offline(1)
+                ctx.shared_world_rows.side_effect = lambda **_: world_rows({0x97821: host}, {0x97821: guest})
+                ctx.my_position.side_effect = lambda game: [players[1 if game else 0], 0, 0]
+                with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+                    result = actions.PhysicsActions.check_world(ctx, notes=(notes := []))
+                self.assertEqual(not result, passes)
+                self.assertEqual(any("1 not compared, still moving on the host with no player near: 97821" in note for note in notes),
+                                 passes)
+
     def test_only_the_moving_references_body_rows_wait(self):
         ctx = offline(1)
         first = {"corpse": dict(collision="turned", flags="1 vs 2"), "door": dict(lock="closed")}
@@ -656,6 +694,15 @@ class SharedWorld(unittest.TestCase):
         self.assertRegex(result["pot"]["collision"],
                          r"^still moving after 15 s \(awake on the host only, asleep on the guest, all the wait\): apart$")
         self.assertEqual(result["bucket"]["pose"], "still moving after 15 s (awake in both games): tipped")
+
+    def test_all_the_wait_is_said_only_of_a_body_apart_since_the_first_reading(self):
+        ctx = offline(1)
+        apart, awake = dict(collision="apart"), {"pot": (False, True), "cup": (False, True)}
+        self.readings(ctx, [({"pot": apart}, awake), ({"pot": apart}, awake), ({"pot": apart, "cup": apart}, awake)])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+            result = actions.PhysicsActions.check_world(ctx)
+        self.assertIn("(awake on the guest only, asleep on the host, all the wait)", result["pot"]["collision"])
+        self.assertEqual(result["cup"]["collision"], "still moving after 15 s (awake on the guest): apart")
 
     def test_a_scene_skyrim_keeps_moving_notes_what_is_still_awake_on_the_host(self):
         fall = {"corpse": dict(collision="turned", flags="1 vs 2"), "pot": dict(collision="apart"),

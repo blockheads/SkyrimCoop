@@ -219,25 +219,29 @@ def loosened(rows):
     return [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
 
 
-def comparison_notes(not_compared, loose):
+def comparison_notes(not_compared, turned, loose, unsent=()):
     """What the end comparison left out or compared loosely, for the run's result."""
     notes = []
     if not_compared:
         notes.append(f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared))
+    if unsent:
+        notes.append(f"{len(unsent)} not compared, still moving on the host with no player near: " + ", ".join(unsent))
+    if turned:
+        notes.append(f"{len(turned)} only turned apart, still moving in both games: " + ", ".join(turned))
     if loose:
         more = f" (+{len(loose) - 20} more)" if len(loose) > 20 else ""
         notes.append(f"{len(loose)} compared loosely: " + "; ".join(loose[:20]) + more)
     return notes
 
 
-def still_moving(held, seen, seconds):
-    """A held difference at the deadline, with the game its reference was awake in: on one game only for the whole
-    wait, or as last read."""
+def still_moving(held, seen, seconds, readings):
+    """A held difference at the deadline, with the game its reference was awake in: on one game only in all of the
+    wait's readings, or as last read."""
     games = {(True, False): "on the host", (False, True): "on the guest", (True, True): "in both games"}
     result = {}
     for ref, fields in held.items():
         states = seen.get(ref) or []
-        if states and all(state == states[0] for state in states) and states[0] in ((True, False), (False, True)):
+        if len(states) == readings and len(set(states)) == 1 and states[0] in ((True, False), (False, True)):
             other = "on the guest" if states[0] == (True, False) else "on the host"
             who = f"awake {games[states[0]]} only, asleep {other}, all the wait"
         else:

@@ -656,7 +656,7 @@ TEST_CASE_METHOD(BodyGames, "An item stranded in an interior is free again where
 {
     const bool atHome = GENERATE(true, false), atAway = GENERATE(true, false);
     for (auto* game : {&home, &away})
-        game->native.indoors = true;
+        game->native.groundLoaded = true; // its own cell
     if (atHome)
         home.native.Strand(saucer, 1);
     if (atAway)
@@ -743,4 +743,51 @@ TEST_CASE_METHOD(BodyGames, "A keyframed item's place ends when the script frees
     Frame(80);
     CHECK(away.native.keyframedPlaces == 1);
     CHECK(away.native.At(saucer).sample.parts.front().position.z == 7);
+}
+
+TEST_CASE_METHOD(BodyGames, "An item that settled by itself where no game could read it lies as the host has it",
+                 "[physics][placed][req:general/same-on-every-game:R1]")
+{
+    const auto count = [&] { return home.native.reads[saucer] + away.native.reads[saucer]; };
+    home.native.At(saucer).sample.root.x = home.native.At(saucer).sample.parts.front().position.x = -2;
+    SECTION("While the guest's cell loaded")
+    {
+        away.native.SettleInLoad(saucer, 3);
+    }
+    SECTION("As its new model took its 3D away")
+    {
+        away.native.Move(saucer, 3);
+        away.native.At(saucer).awake = false;
+        away.native.unloaded.insert(saucer);
+        Frame(40);
+        REQUIRE(away.native.At(saucer).sample.root.x == 3);
+        ++away.native.At(saucer).model;
+        away.native.unloaded.erase(saucer);
+    }
+    SECTION("Before the host's cell was there to answer")
+    {
+        home.native.unloaded.insert(saucer);
+        away.native.SettleInLoad(saucer, 3);
+        Frame(80);
+        REQUIRE(away.native.At(saucer).sample.root.x == 3);
+        home.native.unloaded.erase(saucer);
+    }
+    Frame(80);
+    CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(-2).margin(0.5));
+    CHECK(home.native.At(saucer).sample.root.x == -2);
+    CHECK_FALSE(away.native.At(saucer).awake);
+    // One question an item: nothing watches it once it lies there.
+    Frame(120);
+    const auto seen = count();
+    Frame(120);
+    CHECK(count() - seen <= 10);
+}
+
+TEST_CASE_METHOD(BodyGames, "An item that never moved is asked about by nobody", "[physics][placed]")
+{
+    away.native.At(saucer).sample.root.x = away.native.At(saucer).sample.parts.front().position.x = 0.5f;
+    Frame(120);
+    CHECK(away.native.reads[saucer] == 0);
+    CHECK_FALSE(home.Has(saucer));
+    CHECK_FALSE(away.Has(saucer));
 }
