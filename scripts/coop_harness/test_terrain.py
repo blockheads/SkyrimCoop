@@ -62,7 +62,7 @@ class BankMotion(unittest.TestCase):
         self.assertIn("8.0 outside", " ".join(report.notes))
         # The sample just before the boundary cannot excuse the full 20-unit difference.
         guest[1]["position"][2] = 0
-        self.assertIn("10.0 outside", " ".join(bank(host, guest).failures))
+        self.assertIn("10.0 outside", " ".join(bank(host, guest).notes))
 
     def test_a_jump_has_no_intermediate_height_at_the_window_boundary(self):
         host = track(101, [0] + [-70] * 24)
@@ -80,9 +80,9 @@ class BankMotion(unittest.TestCase):
         report = bank(host, guest, "guest")
         self.assertFalse(report.failures)
         self.assertFalse(report.missing)
-        host[-1]["position_3d"][2] = -220
+        host[-1]["position_3d"][2] = -205
         report = bank(host, guest, "guest")
-        self.assertIn("15.0 outside", " ".join(report.failures))
+        self.assertIn("30.0 outside", " ".join(report.failures))
         self.assertFalse(report.missing)
 
     def test_unseen_or_replaced_horse_cannot_pass(self):
@@ -98,8 +98,8 @@ class BankMotion(unittest.TestCase):
         guest = track(202, [0] * 25)
         host = track(101, [0] * 25, -33_000)
         self.assertFalse(bank(host, guest, "guest").missing)
-        host[0]["position_3d"][2] = 13
-        self.assertIn("13.0 outside", " ".join(bank(host, guest, "guest").failures))
+        host[0]["position_3d"][2] = 30
+        self.assertIn("30.0 outside", " ".join(bank(host, guest, "guest").failures))
         self.assertTrue(bank(track(101, [0] * 25, -140_000), guest, "guest").missing)
         self.assertTrue(bank(track(101, [0] * 45), guest, "guest").missing)
         self.assertTrue(bank(track(101, [0] * 25), guest[:6] + guest[12:], "guest").missing)

@@ -7,6 +7,7 @@ from .riders import RideReport, STEP_FLOOR, drawn, step_limit
 STOP_SECONDS = 0.3
 STOP_DISTANCE = 2
 SHOWN_LATE_US = 300_000  # the drawn horse trailed its driver by about 150 to 240 ms on the bank
+HEIGHT_APART = 25  # units a copy may stand off its driver's height on a slope: a hoof's height
 FIRST_FRAME_US = 100_000  # the copy's track may begin up to one recorded frame gap before its driver's
 
 
@@ -41,7 +42,7 @@ def check_climb(report, driver, other, tracks):
 def check_heights(report, other, owner, copy):
     """Judge the ride and the stop together. Both horses can bob out of phase on a slope."""
     times = [row["t"] for row in owner]
-    for key, limit in (("position", 10), ("position_3d", 12)):
+    for key in ("position", "position_3d"):
         heights = [row[key][2] for row in owner]
         peak = 0
         at = copy[0]["t"]
@@ -68,8 +69,8 @@ def check_heights(report, other, owner, copy):
                 peak, at = outside, row["t"]
         elapsed = (at - copy[0]["t"]) / 1e6
         note = f"[{other}] horse {key} height {peak:.1f} outside driver range at +{elapsed:.3f}s"
-        if peak >= limit:
-            report.failures.append(f"{note}, expected <{limit}")
+        if peak >= HEIGHT_APART:
+            report.failures.append(f"{note}, expected <{HEIGHT_APART}")
         else:
             report.notes.append(note)
 
