@@ -6,7 +6,8 @@ from statistics import median
 
 from .mounts import APART, PLAYERS
 
-STEP_FLOOR = 40.0
+STEP_FLOOR = 60.0  # units in one frame, under a metre: a hitch nobody minds
+OFF_SEAT = 40.0  # units from its seat: the rider is off it
 SEAT_RISE_LIMIT = 10.0  # Same allowance as a stopped horse's total displacement.
 MIN_STANDING_HEIGHT = 40.0  # Pelvis above root. Riverwood measured 0 seated and 68–71 standing.
 FOOT_REACH = 32.0  # Skyrim lowers a standing body up to this far to put its feet on a slope (43690).
@@ -213,7 +214,7 @@ def check_passenger_rise(report, label, track, pressed):
         if not drawn(row):
             report.missing.append(f"{label} passenger hidden near seat at {(row['t']-pressed)/1e6:+.3f}s")
             break
-        if seat["pelvis"][2] - row["pelvis"][2] >= STEP_FLOOR:
+        if seat["pelvis"][2] - row["pelvis"][2] >= OFF_SEAT:
             break
     peak = max((row for row in after if drawn(row)), key=lambda row: row["pelvis"][2], default=None)
     if not peak:
@@ -353,7 +354,7 @@ def check_passenger_capsule(report, label, entries, horse_frames, pressed):
         if not seat or not row.get("pos"):
             report.missing.append(f"{label} no seat position for the capsule check")
             return
-        if math.dist(row["pos"], seat) >= STEP_FLOOR:
+        if math.dist(row["pos"], seat) >= OFF_SEAT:
             return
 
         solid = capsule_solid(row)

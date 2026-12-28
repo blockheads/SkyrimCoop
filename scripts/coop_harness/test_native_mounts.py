@@ -892,7 +892,7 @@ class DismountChecks(unittest.TestCase):
     def test_jump_and_drift_have_the_same_landing_as_a_good_dismount(self):
         self.before = views("2")
         for copy, jump, extra in (([110, 110] + self.path, False, 0),
-                                  ([110, 105, 49, 48, 43], True, 0),
+                                  ([110, 105, 44, 44, 43], True, 0),
                                   ([110, 125, 145, 121, 95, 71, 43], False, 35)):
             with self.subTest(copy=copy):
                 self.bodies, self.events = exit_samples(self.before, {"host": copy, "guest": self.path})
@@ -900,7 +900,7 @@ class DismountChecks(unittest.TestCase):
                 self.assertFalse(result.missing)
                 self.assertEqual(bool(result.failures), jump)
                 if jump:
-                    self.assertIn("[host] guest pelvis step 56.0", result.failures[0])
+                    self.assertIn("[host] guest pelvis step 61.0", result.failures[0])
                 self.assertIn(f"height outside owner range {extra:+.1f}", " ".join(result.notes))
 
     def test_horizontal_range_and_missing_evidence(self):
@@ -1082,19 +1082,19 @@ class DismountChecks(unittest.TestCase):
                 entry["sit"] = 0 if entry["f"] == 0 else 2 if entry["f"] < 5 else 3
             entries[-1]["clips"] = ["HorseEnter"]
 
-        def board(seated=5, lift=45, screen="guest"):
+        def board(seated=5, lift=65, screen="guest"):
             for who, frames in self.bodies.items():
                 for i, frame in enumerate(frames):
-                    frame["pelvis"] = [10, 20, 72 + 47 * (who == screen and i >= seated)]
+                    frame["pelvis"] = [10, 20, 72 + 67 * (who == screen and i >= seated)]
             for entry in self.events["guest"]:
                 if entry.get("actor") == horse["form"]:
                     entry["controller"]["at"] = [10, 20, lift]
             return " ".join(rider_motion(self.before, ["guest"], self.bodies, self.events, 20000, boarding="driver").failures)
 
         self.assertEqual(board(), "")
-        self.assertIn("[guest] guest pelvis step 47.0", board(lift=30))
-        self.assertIn("[guest] guest pelvis step 47.0", board(seated=4))
-        self.assertIn("[host] guest pelvis step 47.0", board(screen="host"))
+        self.assertIn("[guest] guest pelvis step 67.0", board(lift=50))
+        self.assertIn("[guest] guest pelvis step 67.0", board(seated=4))
+        self.assertIn("[host] guest pelvis step 67.0", board(screen="host"))
 
     def test_instant_seat_allowance_is_only_for_a_passenger_getting_on(self):
         for screen in checks.PLAYERS:

@@ -45,7 +45,7 @@ class BankMotion(unittest.TestCase):
         extra = bank(host, track(202, [0, 123.2, 85, 45, 131.4, 45, 131.4] + [131.4] * 20, LATE)).failures
         self.assertEqual([line for line in extra if "extra" in line],
                          ["[guest] extra horse height step -86.4 at +0.100s", "[guest] extra horse height step +86.4 at +0.120s"])
-        self.assertIn("extra", " ".join(bank(host, track(202, [0, 123.2, 85, 45, 88] + [88] * 22, LATE)).failures))
+        self.assertIn("extra", " ".join(bank(host, track(202, [0, 123.2, 85, 45, 195] + [195] * 22, LATE)).failures))
 
     def test_a_copy_cannot_climb_before_its_driver(self):
         host = track(101, [0] * 15 + [135] * 20)

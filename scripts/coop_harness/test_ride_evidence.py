@@ -505,7 +505,7 @@ class RiderTraces(unittest.TestCase):
         load = (168, 148, 8.7)  # the next cells came in, and the copy caught up over three frames
         self.assertFalse(jumps(load, (15, 31, 31.8), (32, 33, 46.8), (18, 31, 13)))
         for label, frames in dict(border=((16, 17, 6.7), (18, 16, 63.7)), too_far=(stall, (24, 21, 140)),
-                                  recovered=(stall, (24, 21, 41.1), (18, 22, 45)),
+                                  recovered=(stall, (24, 21, 41.1), (18, 22, 65)),
                                   thrown_off=((170, 156, 10.9), (28, 36, 2.1), (33, 38, 1.7), (17, 36, 122.7))).items():
             with self.subTest(label):
                 self.assertEqual(len(jumps(*frames)), 1)
