@@ -223,7 +223,7 @@ void PlacedItems::Grabbed(SubjectId aObject)
 {
     auto* object = ResolvePlacedItem(aObject);
     auto* events = EventDispatcherManager::Get();
-    if (!object || !events)
+    if (!object || !Present(*object) || !events)
         return;
     const TESGrabReleaseEvent event{object, true};
     events->grabReleaseEvent.PushEvent(&event);

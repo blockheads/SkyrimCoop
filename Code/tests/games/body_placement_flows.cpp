@@ -650,13 +650,13 @@ TEST_CASE_METHOD(BodyGames, "An item that fell into a cell not loaded stands whe
     }
 }
 
-// An interior's item that moves while no interior is current: Skyrim looks for its ground outdoors (19826).
-TEST_CASE_METHOD(BodyGames, "An item stranded in an interior is free again where it stood, on every game",
+// An interior's item moves while no interior is current: Skyrim looks for its ground outdoors (19826).
+TEST_CASE_METHOD(BodyGames, "An item stranded over loaded ground is free again at once where it stood, on every game",
                  "[physics][placed][req:features/physics:R1][req:general/same-on-every-game:R1]")
 {
     const bool atHome = GENERATE(true, false), atAway = GENERATE(true, false);
     for (auto* game : {&home, &away})
-        game->native.groundLoaded = true; // its own cell
+        game->native.groundLoaded = true;
     if (atHome)
         home.native.Strand(saucer, 1);
     if (atAway)

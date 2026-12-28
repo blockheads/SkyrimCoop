@@ -95,7 +95,8 @@ disabled and deleted (0x82B). The item's own record tells that, so a deleted ite
 A pickup never sets the disabled flag. 40533 (`0x14074cb1b`) and 37521 (`0x14068b539`) call SetDelete(true) before
 anything else, and the tail (37522, 19805) does so again. Our own removal disables first, then deletes, in one call,
 and the host reads the item only between frames. Reading a deleted item also drops its earlier row, or a joiner would
-be told the flag it had before it was taken. A guest keeps no applied row of an item: it asks again at each attachment.
+be told the flag it had before it was taken. A guest keeps no applied row of an item: it asks again at each attachment of
+one with a script or an alias, and any other keeps the flag in its own game.
 
 The cell reset (19286) clears the deleted flag of an item that respawns (`0x1402d302e`) and never the disabled one. So
 an item Skyrim removed itself comes back, and one we removed (0x82B) stays disabled in that game. Read, not seen live.

@@ -18,7 +18,7 @@ inline constexpr auto kRestRows = ObjectMove | ObjectScale | ObjectLocked | Obje
                                     bool aSnap);
 [[nodiscard]] bool NextDamage(float aBefore, float aAfter, float aTarget);
 [[nodiscard]] std::optional<float> EndKey(uint32_t aCycle, float aFrequency, float aEnd);
-// A guest asks for these again at each attachment, so it keeps no row of them once applied.
+// A guest asks for these again at each attachment, or its own game keeps them: it needs no row once applied.
 [[nodiscard]] bool AsksAgain(const ObjectFacts& aHere, const ObjectReport& aWanted, bool aSnap);
 [[nodiscard]] bool KeepClip(uint64_t aSince, uint64_t aNow, bool aModel);
 [[nodiscard]] bool SavedObject(const ObjectReport& aRow, uint32_t aRecorded);
