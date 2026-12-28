@@ -172,7 +172,7 @@ def release(ctx, walker, held):
 
 
 def wait_for_pile(ctx, games, objects, drain):
-    # A body leaning on the player can stay awake. Compare half-unit bins for a full second.
+    # A body leaning on the player can stay awake and tremble. It rests where it stays for a full second.
     anchor = since = None
 
     def read():
@@ -187,10 +187,10 @@ def wait_for_pile(ctx, games, objects, drain):
         except (Missing, Inconclusive):
             anchor = None
             raise
-        bins = [[round(x * 2) for x in p] for group in positions.values() for p in group]
+        places = [place for group in positions.values() for place in group]
         now = played()
-        if bins != anchor:
-            anchor, since = bins, now
+        if anchor is None or any(math.dist(*pair) > collision_metrics.REST_PATH for pair in zip(anchor, places)):
+            anchor, since = places, now
         return dict(positions=positions, seconds=now - since)
 
     return until(ctx, "every object rests in every game", read, collisions.still, 45)["positions"]

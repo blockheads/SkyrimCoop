@@ -201,6 +201,19 @@ class VanillaTrials(unittest.TestCase):
             ctx.grab.assert_called_once_with("client", 7 if kind == "drop_on_pile" else 8)
             ctx.tap.assert_called_once_with("client", "activate")
 
+    def test_a_pile_rests_once_everything_stays_put_for_a_second(self):
+        for step, rests in ((0.1, True), (0.6, False)):  # a tremble across a half unit, then a real move
+            ctx, reads = offline(9), []
+
+            def places():
+                reads.append(None)
+                ctx.world_state.side_effect = lambda _game, ids: {i: [0.2 + step * (len(reads) % 2), 0, 0] for i in ids}
+
+            with self.subTest(step=step), patch.object(actions, "played", side_effect=lambda: 0.4 * len(reads)), \
+                 patch.object(actions, "first_body", side_effect=lambda place: dict(position=place)), \
+                 contextlib.nullcontext() if rests else self.assertRaisesRegex(TestFailure, "every object rests"):
+                actions.wait_for_pile(ctx, ["", "client"], [{"": 1, "client": 2}], places)
+
     def test_walker_cannot_move_nothing_or_lose_the_bucket_before_release(self):
         self.assertEqual(collisions.movement({"host": [0, 1], "guest": [1, 0]}), [])
         self.assertEqual(len(collisions.movement({"host": [0], "guest": [0.99]})), 2)

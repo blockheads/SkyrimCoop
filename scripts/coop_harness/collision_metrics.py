@@ -9,7 +9,7 @@ import statistics
 from .common import LOOSE_APART
 
 MOVE = 0.05       # units a frame: smaller steps are rest
-REST_PATH = 0.5   # wait_for_pile checks resting positions in half-unit bins
+REST_PATH = 0.5   # units around where it came to rest that an object may tremble
 QUIET = 0.3       # seconds of observed rest
 STEP = 2 / 60     # Havok steps 1/60 s, sometimes twice in a frame: a frame's move is at most its speed over this
 TURN = -0.5       # cosine between two frames' moves: below it the second turns back on the first
@@ -50,7 +50,7 @@ def tilt_degrees(rotation):
 
 def motion_seconds(path):
     """First move to rest: a measured pause (QUIET) ends the motion if every later position stays within REST_PATH of
-    where the pause began (wait_for_pile's half-unit bins). Jitter and a sub-unit settle after it are rest."""
+    where the pause began. Jitter and a sub-unit settle after it are rest."""
     first = last = quiet_until = None
     later = []  # every position after the step being read
     for (t0, p0, _), (t1, p1, _) in reversed(list(zip(path, path[1:]))):
