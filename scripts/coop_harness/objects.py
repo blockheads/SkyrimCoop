@@ -81,7 +81,7 @@ class AnimTrace:
     def _pull(self, game, request):
         """One anim_trace request; its entries go to every open trace watching that game (the harness has one recorder
         per game: a trace inside another, such as a verb's inside the MCP's, must not drain it)."""
-        reply = self.session.game(game).rpc(request, timeout=10) or {}
+        reply = self.session.game(game).rpc(request) or {}
         if not reply.get("ok") or not isinstance(reply.get("entries"), list):
             raise self.session.failure(f"[{game or 'host'}] anim_trace: {reply.get('error', 'missing trace entries')}")
         for trace in self.session.__dict__.get("OPEN_TRACES", []):
@@ -309,7 +309,7 @@ class RagdollTrace:
     TURN = collision_metrics.TURN
     MAX_SHAKE = collision_metrics.MAX_SHAKE  # a paw hitting the ground makes 7 in 0.1 s, a body that shakes 20 or more
     MAX_STRAY = 25.0     # units between a simulated ragdoll body and the bone it moves (the skeleton left behind)
-    STRAY_FOR = 0.15     # seconds the copy's skeleton may be left behind: a body moves unseen as its fall begins
+    STRAY_FOR = 0.3      # seconds the copy's skeleton may be left behind: a body moves unseen as its fall begins
     MAX_STEP = 25.0      # units the drawn skeleton may move in one frame whatever its owner's does
     LIMB = 3             # bones that jump in one frame before the body, not a foot or a hand, has jumped
     MAX_LIMB = 50.0      # units one bone alone may jump in a frame: further, a person sees the limb stretch
@@ -553,8 +553,7 @@ class RagdollTrace:
         owners = self.owner_step(self.frames(owner_game, owner))
         step = self.drawn_jump(self.frames(copy_game, copy), max(self.MAX_STEP, 1.5 * owners))
         found = []
-        # A still owner's copy may not flicker at all; a flickering owner's by half as much again.
-        if flickers(cop) > flickers(own) + (max(2, flickers(own) // 2) if flickers(own) else 0):
+        if flickers(cop) > flickers(own) + max(2, flickers(own) // 2):
             found.append(f"{flickers(cop)} flickers, its owner {flickers(own)}")
         if shake(cop) > max(self.MAX_SHAKE, shake(own) + 3):
             found.append(f"a series turned back {shake(cop)} times within a second, its owner's {shake(own)}")

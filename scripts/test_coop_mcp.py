@@ -219,9 +219,9 @@ class NestedTraces(unittest.TestCase):
         for game, actor in ((ctx.host, 20), (ctx.guest, 77)):
             request = dict(cmd="anim_trace", actors=[actor], bools=["bIsSynced"], floats=["Speed"], ints=["iState"])
             self.assertEqual(game.rpc.call_args_list, [
-                call(request, timeout=10),
-                call(dict(cmd="anim_trace"), timeout=10),
-                call(dict(cmd="anim_trace", stop=True), timeout=10),
+                call(request),
+                call(dict(cmd="anim_trace")),
+                call(dict(cmd="anim_trace", stop=True)),
             ])
         event = trace.find("", "hero", "KillActor")
         self.assertEqual(trace.action_before(event)["action"], 0x1234)
@@ -243,9 +243,9 @@ class NestedTraces(unittest.TestCase):
             self.assertIsNone(state["trace"])
             self.assertEqual(ctx.OPEN_TRACES, [outer])
             self.assertIsNotNone(outer.find("", "hero", "Idle"))
-            ctx.host.rpc.assert_called_with({"cmd": "anim_trace", "stop": False}, timeout=10)
-            ctx.guest.rpc.assert_called_with({"cmd": "anim_trace", "stop": True}, timeout=10)
-        ctx.host.rpc.assert_called_with({"cmd": "anim_trace", "stop": True}, timeout=10)
+            ctx.host.rpc.assert_called_with({"cmd": "anim_trace", "stop": False})
+            ctx.guest.rpc.assert_called_with({"cmd": "anim_trace", "stop": True})
+        ctx.host.rpc.assert_called_with({"cmd": "anim_trace", "stop": True})
         self.assertEqual(ctx.OPEN_TRACES, [])
 
 
