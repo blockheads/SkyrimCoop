@@ -1,6 +1,7 @@
 """The two games' observations of a loose object, a shared reference or a ragdoll."""
 import bisect
 import math
+from typing import NamedTuple
 
 from . import PLAYERS, compare_each, findings, Missing
 from .carry import carrying_problems
@@ -219,15 +220,36 @@ def loosened(rows):
     return [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
 
 
-def comparison_notes(not_compared, turned, loose, unsent=()):
+MOTION_RANGE = 4096.0  # the host sends a body's motion only to a player this near it (NearBody), its rest to everyone
+
+
+class Excused(NamedTuple):
+    """The references still awake as the end comparison ends whose difference is noted, not failed."""
+    moving: list = []  # on the host, in a scene Skyrim itself keeps in motion
+    unsent: list = []  # on the host, a loose item whose motion is sent to no player
+    turned: list = []  # in both games, with each of its bodies in the same place
+
+
+def excused(rows, held, host_moving, players):
+    """held: the references that wait for their rest. players: where each player stands, None if not known."""
+    result = Excused([], [], [])
+    for row in sorted((row for row in rows if row.label in held), key=lambda row: row.label):
+        host, guest = row.awake
+        if host and host_moving and not row.far_apart:
+            result.moving.append(row.label)
+        elif host and row.place and all(player and math.dist(row.place, player) > MOTION_RANGE for player in players):
+            result.unsent.append(row.label)
+        elif host and guest and row.turned_only:
+            result.turned.append(row.label)
+    return result
+
+
+def comparison_notes(loose, left=Excused()):
     """What the end comparison left out or compared loosely, for the run's result."""
-    notes = []
-    if not_compared:
-        notes.append(f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared))
-    if unsent:
-        notes.append(f"{len(unsent)} not compared, still moving on the host with no player near: " + ", ".join(unsent))
-    if turned:
-        notes.append(f"{len(turned)} only turned apart, still moving in both games: " + ", ".join(turned))
+    notes = [f"{len(labels)} {why}: " + ", ".join(labels) for labels, why in (
+        (left.moving, "not compared, still moving on the host"),
+        (left.unsent, "not compared, still moving on the host with no player near"),
+        (left.turned, "only turned apart, still moving in both games")) if labels]
     if loose:
         more = f" (+{len(loose) - 20} more)" if len(loose) > 20 else ""
         notes.append(f"{len(loose)} compared loosely: " + "; ".join(loose[:20]) + more)

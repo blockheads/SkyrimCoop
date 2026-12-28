@@ -34,7 +34,7 @@ def offline(times=3, **extra):
             samples.append(json.loads(json.dumps(data, allow_nan=False)))
 
     # A named mock keeps its own calls without adding them to the session's.
-    return Mock(failure=Failed, cleanup_errors=[], samples=samples, observe=Mock(name="observe", side_effect=observe),
+    return Mock(failure=Failed, games=(), cleanup_errors=[], samples=samples, observe=Mock(name="observe", side_effect=observe),
                 wait_for=Mock(name="wait_for", side_effect=polls(times)), **extra)
 
 

@@ -10,9 +10,9 @@ from contextlib import contextmanager
 from .. import collision_metrics
 from ..checks import Missing, bodies, collisions
 from ..checks.inventory import equals
-from ..common import ROOT
+from ..common import BODY_TOLERANCE, ROOT
 from ..duo_lock import home_of
-from ..comparisons import REST_APART, first_body
+from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check, observing, sample, until
 from .physics import dropping, record_bodies
@@ -273,7 +273,7 @@ def vanilla_problems(row):
     owner = runs[0].get("walker") if runs else None
     for n, run in enumerate(runs, 1):
         try:
-            findings = collisions.round_problems(run, count, REST_APART, "grab" in trial, trial.get("carry"))
+            findings = collisions.round_problems(run, count, BODY_TOLERANCE, "grab" in trial, trial.get("carry"))
             wrong += [f"round {n}: {p}" for p in findings]
         except Missing as error:
             gaps.append(f"round {n}: {error}")

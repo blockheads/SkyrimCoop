@@ -208,7 +208,7 @@ class VanillaTrials(unittest.TestCase):
                                     "trace", dict(position=[0, 0, 25]), [[9, 0, 0], [9, 0, 0]])
         self.assertEqual(run["client"]["released"]["fell"], 25)
         self.assertEqual(run["host"]["released"]["moved"], 9)
-        self.assertFalse(collisions.round_problems(run, 2, actions.REST_APART, True))
+        self.assertFalse(collisions.round_problems(run, 2, actions.BODY_TOLERANCE, True))
         for bad in ([], entries[1:], entries[:-1], entries[:4]):
             with self.assertRaises(Missing):
                 collisions.paths(bad, [6, 7], "host")

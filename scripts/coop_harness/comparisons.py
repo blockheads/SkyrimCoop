@@ -82,10 +82,7 @@ def pose_moved(a, b, name):
     return not near(a[name]["position"], b[name]["position"], NODE_TOLERANCE) or not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE)
 
 
-# Not seen: a loose body this far from the other game's, and, asleep on both, turned this far: leaning, not fallen over.
-REST_APART, REST_TURN = 2.0, math.radians(30)
-# A body's motion goes only to a player this near it (NearBody). Its rest goes to everyone.
-MOTION_RANGE = 4096.0
+REST_TURN = math.radians(30)  # a body asleep on both games may turn this far unseen: leaning, not fallen over
 MACE_TURN = math.radians(10)  # between two rests of one hanging mace (traps.md)
 
 
@@ -111,7 +108,8 @@ def rested(host, guest):
 def pose_difference(a, b, a_again=(), b_again=(), turn=None, tolerance=NODE_TOLERANCE):
     """The nodes of two poses ({name: {position, rotate}}) that are not where the other game's are. With each pose
     sampled again, a node that moved between one game's samples animates on its own (an idle loop, which the engine
-    also stops off-camera) and is skipped."""
+    also stops off-camera) and is skipped. turn: for a body asleep in both games, how far a node may turn. The nodes'
+    places then follow the body's, which is compared by itself."""
     # Node names by case: BSFixedString's pool is case-insensitive, so each game keeps the spelling it met first
     # (docs/re/systems/engine-names.md; that pose node names take it is inferred from the duo's runs).
     fold = lambda pose: {name.lower(): node for name, node in (pose or {}).items()}
@@ -123,7 +121,7 @@ def pose_difference(a, b, a_again=(), b_again=(), turn=None, tolerance=NODE_TOLE
             continue
         if name not in a or name not in b:
             moved.append(f"{name} {'host only' if name in a else 'client only'}")
-        elif not near(a[name]["position"], b[name]["position"], tolerance):
+        elif turn is None and not near(a[name]["position"], b[name]["position"], tolerance):
             moved.append(f"{name} at {show_value('position', a[name]['position'])} vs {show_value('position', b[name]['position'])}")
         elif (not near(a[name]["rotate"], b[name]["rotate"], BODY_TURN_TOLERANCE) if turn is None
               else matrix_turn(a[name]["rotate"], b[name]["rotate"]) > turn):
@@ -254,7 +252,7 @@ def rightly_gone(host, guest):
 def field_differences(host, guest, again=((), ()), closed=False, settled=False, at_rest=False):
     """{field: 'host value vs guest value'}. closed: a chest is only compared as empty or not. settled: neither game
     moved the body, so it is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes'
-    pose. at_rest: asleep on both games, a body may turn REST_TURN apart. Asleep or awake it may lie REST_APART."""
+    pose. at_rest: asleep on both games, a body may turn REST_TURN apart."""
     differences = {}
     loose = simulated(host) and simulated(guest)
     placeless = rightly_gone(host, guest) or host.get("id") in FALLS_FOR_EVER
@@ -271,7 +269,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
                     or not any(ref.get(k) for ref in (host, guest) for k in ("changes", "graph")):
                 continue
             if text := pose_difference(a, b, *again, turn=REST_TURN if at_rest else None,
-                                       tolerance=REST_APART if loose else NODE_TOLERANCE):  # on its body
+                                       tolerance=BODY_TOLERANCE if loose else NODE_TOLERANCE):  # on its body
                 differences[field] = text + awake_states(host, guest)
             continue
         if field == "collision":
@@ -306,7 +304,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
         if field in WORLD_TOLERANCES and a is not None and b is not None:
             tolerance = WORLD_TOLERANCES[field]
             if field in ("position", "position_3d"):
-                tolerance = UNMOVED_TOLERANCE if settled else REST_APART if loose else tolerance
+                tolerance = UNMOVED_TOLERANCE if settled else BODY_TOLERANCE if loose else tolerance
             same = near(a, b, tolerance, angle=field == "rotation")
         else:
             same = a == b
@@ -433,20 +431,11 @@ class Row(NamedTuple):
     loosened: tuple = ()
     far_apart: bool = False  # its two places, by more than a body still moving explains
     turned_only: bool = False  # each of its bodies lies in the same place in both games
-    places: tuple = ()  # a loose item's: where it is in the host's game and in the guest's
+    place: tuple = ()  # a loose item's, in the host's game
 
 
 def far_apart(host, guest):
     return not near(*(ref.get("position_3d") or ref["position"] for ref in (host, guest)), POSITION_TOLERANCE)
-
-
-def loose_places(host, guest):
-    return (host["position"], guest["position"]) if loose_object(host) and loose_object(guest) else ()
-
-
-def out_of_range(places, players):
-    """No player is within MOTION_RANGE of it, as one of the games has it."""
-    return any(all(math.dist(place, player) > MOTION_RANGE for player in players) for place in places)
 
 
 def turned_only(host, guest, fields):
@@ -491,7 +480,8 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
                     and wall.get("changes") == CHANGES_ENCOUNTER_ZONE and not original.get("changes")):
                 continue
         rows.append(Row(reference_label(ref), fields, (moving(ref), moving(other)), loosened, far_apart(ref, other),
-                        turned_only(ref, other, fields), loose_places(ref, other)))
+                        turned_only(ref, other, fields),
+                        ref["position"] if loose_object(ref) and loose_object(other) else ()))
     rows += [Row(reference_label(ref), {"present": "client only"}) for ref_id, ref in guest.items()
              if ref_id < CREATED_ID and ref_id not in host]
     # A created reference deleted is gone (the engine frees it): only a living one is compared. A cast's projectiles

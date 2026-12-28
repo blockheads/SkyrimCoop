@@ -39,7 +39,6 @@ from ..comparisons import (
     drawn_apart,
     first_body,
     near,
-    out_of_range,
     persistent_static,
     host_change,
     reference_differences,
@@ -49,6 +48,7 @@ from ..comparisons import (
 )
 from ..utilities import log
 from ..objects import FlightTrace
+from ..pace import PACE, played
 
 
 GAMES = tuple(INSTANCE.values())
@@ -123,7 +123,7 @@ def record_bodies(ctx, name, refs, samples, *, filename="bodies.json", **metadat
 def change_result(ctx, label, read, differences, seconds=3):
     """World changes report all failed fields and continue with the next change after restoration."""
     last, left, gap = None, {}, None
-    deadline = time.monotonic() + seconds
+    deadline = played() + seconds
 
     def settled():
         nonlocal last, left, gap
@@ -133,7 +133,7 @@ def change_result(ctx, label, read, differences, seconds=3):
         except (Inconclusive, Missing) as error:
             gap = str(error)
             return False
-        if time.monotonic() > deadline:
+        if played() > deadline:
             if not (left and found):
                 gap = "late reading"
             return False
@@ -418,6 +418,7 @@ class PhysicsActions:
             for _ in range(idle_samples):
                 time.sleep(IDLE_INTERVAL)
                 h, g = read_both()
+                PACE.watch(ctx.games)
                 host_again.append(h)
                 guest_again.append(g)
             return host, guest, host_again, guest_again
@@ -448,53 +449,39 @@ class PhysicsActions:
     def check_world(ctx, known=frozenset(), host_moving=False, notes=None):
         """Compare shared cells. Ignore known fields and keep only differences lasting the full window. A body or node
         pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
-        in both games, then is compared the same way. One still awake after WORLD_SETTLE seconds fails as still moving,
-        but for one awake in both games and in the same place, only turned: it is noted.
-        host_moving (a scene Skyrim itself keeps in motion): one still awake on the host then is noted instead,
-        unless its copy lies far away. So is a loose item still awake on the host with no player near (out_of_range).
+        in both games, then is compared the same way. One still awake after WORLD_SETTLE seconds of play fails as still
+        moving, unless bodies.excused notes it. host_moving: Skyrim itself keeps this scene in motion.
         notes: takes what was left out and what the last reading compared loosely."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
-        not_compared, unsent, turned, loosened, far, in_place, places = [], [], [], [], set(), set(), {}
+        rows, left = [], bodies.Excused()
 
         def read(**options):
-            rows = ctx.shared_world_rows(**options)
-            loosened[:] = bodies.loosened(rows)
-            far.clear()
-            far.update(row.label for row in rows if row.far_apart)
-            in_place.clear()
-            in_place.update(row.label for row in rows if row.turned_only)
-            places.clear()
-            places.update((row.label, row.places) for row in rows if row.places)
+            rows[:] = ctx.shared_world_rows(**options)
             return differing(rows), {row.label: row.awake for row in rows}
 
         try:
             quick, awake = read(idle_samples=0)
-            start = time.monotonic()
+            start = played()
             streaks, held = bodies.settling(quick, known, awake, {}, start, first=True)
             while streaks or held:
                 for ref in held:
                     seen[ref].append(awake.get(ref, (False, False)))
                 current, awake = read()
                 readings.append(current)
-                now = time.monotonic()
+                now = played()
                 streaks, held = bodies.settling(current, known, awake, streaks, now, was_held=held)
                 lasting = {key: text for key, (since, text) in streaks.items() if now > since + WORLD_WINDOW}
                 if held and now <= start + WORLD_SETTLE:
                     continue
                 if held or len(lasting) == len(streaks):
-                    for ref in held:
-                        seen[ref].append(awake.get(ref, (False, False)))
                     persistent = collections.defaultdict(dict)
                     for (ref, field), (_, text) in streaks.items():
                         persistent[ref][field] = text
-                    if host_moving:
-                        not_compared = sorted(ref for ref in held if seen[ref][-1][0] and ref not in far)
-                    if rolling := [ref for ref in held if seen[ref][-1][0] and ref in places and ref not in not_compared]:
-                        players = [ctx.my_position(game) for game in ("", "client")]
-                        unsent = sorted(ref for ref in rolling if all(players) and out_of_range(places[ref], players))
-                    noted = (*not_compared, *unsent)
-                    turned = sorted(ref for ref in held if all(seen[ref][-1]) and ref in in_place and ref not in noted)
-                    moving = {ref: fields for ref, fields in held.items() if ref not in (*noted, *turned)}
+                    if held:
+                        left = bodies.excused(rows, held, host_moving, [ctx.my_position(game) for game in GAMES])
+                    moving = {ref: fields for ref, fields in held.items() if not any(ref in labels for labels in left)}
+                    for ref in held:
+                        seen[ref].append(awake.get(ref, (False, False)))
                     for ref, fields in bodies.still_moving(moving, seen, WORLD_SETTLE, 1 + len(readings)).items():
                         persistent[ref].update(fields)
                     persistent = dict(persistent)
@@ -502,13 +489,14 @@ class PhysicsActions:
             persistent = {}
             return persistent
         finally:
+            loosened = bodies.loosened(rows)
             sample(ctx, "lasting shared world differences",
                    dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
-                        not_compared=not_compared, unsent=unsent, turned=turned, loosened=loosened,
+                        left=left._asdict(), loosened=loosened,
                         held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
                    describe_world_differences(persistent or {}))
             if notes is not None:
-                notes.extend(bodies.comparison_notes(not_compared, turned, loosened, unsent))
+                notes.extend(bodies.comparison_notes(loosened, left))
 
     def look_again(ctx, world, seconds=12):
         """check_world's differences left once a player stands by each object that is only drawn apart (drawn_apart): a
@@ -529,11 +517,12 @@ class PhysicsActions:
             if far:
                 for game in far:
                     ctx.put_player(game, f"{ref:X}", 150.0)
-                end, agreed = time.monotonic() + seconds, 0
-                while agreed < IDLE_SAMPLES and time.monotonic() < end:
+                end, agreed = played() + seconds, 0
+                while agreed < IDLE_SAMPLES and played() < end:
                     now = reference_differences(*read(ref))
                     apart = {field: now[field] for field in world[label] if field in now}
                     agreed, fields = (0, apart) if apart else (agreed + 1, fields)
+                    PACE.watch(ctx.games)
                     time.sleep(IDLE_INTERVAL)
                 if agreed == IDLE_SAMPLES:
                     fields = {}

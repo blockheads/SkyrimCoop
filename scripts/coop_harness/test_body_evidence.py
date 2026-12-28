@@ -505,7 +505,7 @@ class SharedWorld(unittest.TestCase):
         ctx = offline(1)
         quick = {"1": dict(hidden="yes", base="a"), "2": dict(lock="closed")}
         self.readings(ctx, [(quick, {}), (quick, {}), ({"1": dict(hidden="no", base="b"), "2": dict(items="late")}, {})])
-        with patch.object(actions.time, "monotonic", side_effect=[1, 2, 5]):
+        with patch.object(actions, "played", side_effect=[1, 2, 5]):
             result = actions.PhysicsActions.check_world(ctx, {("1", "hidden")})
         self.assertEqual(result, {"1": dict(base="b")})
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["persistent"], result)
@@ -590,13 +590,13 @@ class SharedWorld(unittest.TestCase):
         fall = {"corpse": dict(collision="turned", pose="bent")}
         self.readings(ctx, [(fall, {"corpse": (True, True)}), (fall, {"corpse": (True, True)}),
                             (fall, {"corpse": (True, True)}), ({}, {})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 5, 9]):
+        with patch.object(actions, "played", side_effect=[0, 2, 5, 9]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
         # Asleep in both and still apart: compared as any other difference, over its own window.
         rest = {"corpse": dict(collision="turned")}
         self.readings(ctx, [(fall, {"corpse": (True, False)}), (rest, {"corpse": (False, False)}),
                             (rest, {"corpse": (False, False)}), (rest, {"corpse": (False, False)})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 4, 6]):
+        with patch.object(actions, "played", side_effect=[0, 2, 4, 6]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), {"corpse": dict(collision="turned")})
 
     def test_a_moving_bodys_place_waits_for_its_rest_as_its_pose_does(self):
@@ -607,7 +607,7 @@ class SharedWorld(unittest.TestCase):
             with self.subTest(state=state, host_moving=moving):
                 ctx = offline(1)
                 self.readings(ctx, [(slide, {"corpse": state})] * 3)
-                with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+                with patch.object(actions, "played", side_effect=[0, 8, 16]):
                     result = actions.PhysicsActions.check_world(ctx, host_moving=moving)
                 if expected is None:
                     self.assertEqual(result, {})
@@ -623,7 +623,7 @@ class SharedWorld(unittest.TestCase):
                 self.assertEqual(row.far_apart, far)
         ctx = offline(1)
         self.readings(ctx, [({"corpse": dict(position_3d="0 vs 72")}, {"corpse": (True, True)})] * 2, far=("corpse",))
-        with patch.object(actions.time, "monotonic", side_effect=[0, 16]):
+        with patch.object(actions, "played", side_effect=[0, 16]):
             result = actions.PhysicsActions.check_world(ctx, host_moving=True)
         self.assertRegex(result["corpse"]["position_3d"], "still moving after 15 s .awake in both games.: 0 vs 72")
 
@@ -639,7 +639,7 @@ class SharedWorld(unittest.TestCase):
                 ctx = offline(1)
                 ctx.shared_world_rows.side_effect = lambda **_: world_rows({0x107775: egg(0, [0, 1])}, {0x107775: guest})
                 ctx.my_position.return_value = [0, 0, 0]
-                with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+                with patch.object(actions, "played", side_effect=[0, 8, 16]):
                     result = actions.PhysicsActions.check_world(ctx, notes=(notes := []))
                 self.assertEqual(not result, passes)
                 self.assertEqual(any("1 only turned apart, still moving in both games: 107775" in note for note in notes), passes)
@@ -653,13 +653,14 @@ class SharedWorld(unittest.TestCase):
         for host, guest, players, passes in (
                 (rolling, stands, (-11000, -11200), True), (rolling, stands, (-2000, -11200), False),
                 (rolling, stands, (5000, 5400), True),  # near it only as the guest has it
+                (rolling, stands, (-3000, -3000), False),  # near it as the host has it: its motion is sent
                 (kettle(0, awake=False), stands, (-11000, -11200), False),
                 (kettle(0, awake=False), kettle(1500, awake=False), (-11000, -11200), False)):
             with self.subTest(host=host, guest=guest, players=players):
                 ctx = offline(1)
                 ctx.shared_world_rows.side_effect = lambda **_: world_rows({0x97821: host}, {0x97821: guest})
                 ctx.my_position.side_effect = lambda game: [players[1 if game else 0], 0, 0]
-                with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+                with patch.object(actions, "played", side_effect=[0, 8, 16]):
                     result = actions.PhysicsActions.check_world(ctx, notes=(notes := []))
                 self.assertEqual(not result, passes)
                 self.assertEqual(any("1 not compared, still moving on the host with no player near: 97821" in note for note in notes),
@@ -671,14 +672,14 @@ class SharedWorld(unittest.TestCase):
         later = {"corpse": dict(collision="turned", flags="1 vs 2"), "door": dict(lock="closed"), "cart": dict(flags="new")}
         self.readings(ctx, [(first, {"corpse": (True, True)}), (later, {"corpse": (True, True)}),
                             (later, {"corpse": (True, True)})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 16]):
+        with patch.object(actions, "played", side_effect=[0, 2, 16]):
             result = actions.PhysicsActions.check_world(ctx)
         self.assertEqual(result["door"], dict(lock="closed"))
         self.assertEqual(result["corpse"]["flags"], "1 vs 2")
         self.assertNotIn("cart", result)  # appeared after the first reading, as before
         # A world where nothing is awake takes the plain window: two readings, as before.
         self.readings(ctx, [({"door": dict(lock="closed")}, {}), ({"door": dict(lock="closed")}, {})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
+        with patch.object(actions, "played", side_effect=[0, 4]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), {"door": dict(lock="closed")})
 
     def test_a_body_still_awake_at_the_deadline_fails_naming_the_awake_game(self):
@@ -688,7 +689,7 @@ class SharedWorld(unittest.TestCase):
         state = dict(state, bucket=(True, True))
         fall = dict(fall, bucket=dict(pose="tipped"))
         self.readings(ctx, [(fall, state), (fall, state), (fall, dict(state, corpse=(False, True)))])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+        with patch.object(actions, "played", side_effect=[0, 8, 16]):
             result = actions.PhysicsActions.check_world(ctx)
         self.assertRegex(result["corpse"]["collision"], r"^still moving after 15 s \(awake on the guest\): turned$")
         self.assertRegex(result["pot"]["collision"],
@@ -699,7 +700,7 @@ class SharedWorld(unittest.TestCase):
         ctx = offline(1)
         apart, awake = dict(collision="apart"), {"pot": (False, True), "cup": (False, True)}
         self.readings(ctx, [({"pot": apart}, awake), ({"pot": apart}, awake), ({"pot": apart, "cup": apart}, awake)])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+        with patch.object(actions, "played", side_effect=[0, 8, 16]):
             result = actions.PhysicsActions.check_world(ctx)
         self.assertIn("(awake on the guest only, asleep on the host, all the wait)", result["pot"]["collision"])
         self.assertEqual(result["cup"]["collision"], "still moving after 15 s (awake on the guest): apart")
@@ -710,7 +711,7 @@ class SharedWorld(unittest.TestCase):
         state = {"corpse": (True, True), "pot": (False, True), "bucket": (True, False)}
         ctx = offline(1)
         self.readings(ctx, [(fall, dict(state, cup=(True, True))), (fall, state), (fall, state)])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+        with patch.object(actions, "played", side_effect=[0, 8, 16]):
             result = actions.PhysicsActions.check_world(ctx, host_moving=True, notes=(notes := []))
         self.assertEqual(notes, ["2 not compared, still moving on the host: bucket, corpse"])
         self.assertEqual(result["corpse"], dict(flags="1 vs 2"))  # what has nothing to do with its motion still counts
@@ -723,7 +724,7 @@ class SharedWorld(unittest.TestCase):
         ctx = offline(1)
         door = {"door": dict(lock="closed")}
         self.readings(ctx, [(door, {}, {"C9FE7": ["unmoved"], "CA00F": ["both asleep"]}), (door, {}, {"C9FE7": ["unmoved"]})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
+        with patch.object(actions, "played", side_effect=[0, 4]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx, notes=(notes := [])), door)
         self.assertEqual(notes, ["1 compared loosely: C9FE7 unmoved"])
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 unmoved"])
@@ -738,16 +739,16 @@ class SharedWorld(unittest.TestCase):
         ctx = offline(1)
         swing = {"door": dict(open_state="2 vs 3", changes="0x800000 vs -")}
         self.readings(ctx, [(swing, {"door": (True, False)}), (swing, {"door": (True, False)}), ({}, {})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 5]):
+        with patch.object(actions, "played", side_effect=[0, 2, 5]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
         # At rest and still apart (the guest's stays closed): a difference, reported.
         rest = {"door": dict(open_state="1 vs 3")}
         self.readings(ctx, [(swing, {"door": (True, False)}), (rest, {}), (rest, {}), (rest, {})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 4, 6]):
+        with patch.object(actions, "played", side_effect=[0, 2, 4, 6]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx), {"door": dict(open_state="1 vs 3")})
         # Still opening at the deadline: fails by name.
         self.readings(ctx, [(swing, {"door": (True, False)})] * 3)
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+        with patch.object(actions, "played", side_effect=[0, 8, 16]):
             result = actions.PhysicsActions.check_world(ctx)
         self.assertRegex(result["door"]["open_state"], r"^still moving after 15 s \(awake on the host only")
 
