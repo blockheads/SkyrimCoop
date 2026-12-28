@@ -32,37 +32,21 @@ bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligib
            aActor->key.registration && aActor->key.model && aActor->key.graph && CanPair(*aActor);
 }
 
-PickRefusal RequestRefusal(const PairView& aView, const SelectedSwing& aPick)
+bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
 {
-    using enum PickRefusal;
     const auto& attack = aPick.attack;
     const auto& keys = aPick.actors;
-    if (!aView.accepting)
-        return NotAccepting;
-    if (aPick.copy)
-        return Copy;
-    if (aPick.player != (attack.attacker == aView.local))
-        return NotOwnPlayer;
-    if (keys.attacker.world != aView.world || keys.victim.world != aView.world)
-        return OtherWorld;
-    if (keys.attacker.body != attack.attacker || keys.victim.body != attack.victim)
-        return OtherActors;
-    if (!keys.attacker.registration || !keys.attacker.model || !keys.attacker.graph)
-        return AttackerNotReady;
-    if (!keys.victim.registration || !keys.victim.model || !keys.victim.graph)
-        return VictimNotReady;
-    if (attack.attacker.actor == attack.victim.actor)
-        return SelfTarget;
-    const bool claimed = std::ranges::any_of(aView.claims, [&](const PairClaim& aClaim) {
+    const auto ready = [&](const ActorKey& aKey, ActorLife aBody) {
+        return aKey.world == aView.world && aKey.body == aBody && aKey.registration && aKey.model && aKey.graph;
+    };
+    if (!aView.accepting || aPick.copy || aPick.player != (attack.attacker == aView.local) ||
+        !ready(keys.attacker, attack.attacker) || !ready(keys.victim, attack.victim) ||
+        attack.attacker.actor == attack.victim.actor)
+        return false;
+    return std::ranges::none_of(aView.claims, [&](const PairClaim& aClaim) {
         return aClaim.attacker == attack.attacker || aClaim.victim == attack.attacker ||
                aClaim.attacker == attack.victim || aClaim.victim == attack.victim;
     });
-    return claimed ? Claimed : None;
-}
-
-bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
-{
-    return RequestRefusal(aView, aPick) == PickRefusal::None;
 }
 
 bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow)

@@ -15,8 +15,6 @@ struct PairCallbacks
     virtual void Detach() = 0;
 
     [[nodiscard]] bool Select(const SelectedSwing& aPick, bool aCanAct);
-    // Why Select sent no request for this pick, for the log.
-    [[nodiscard]] PickRefusal Refusal(const SelectedSwing& aPick) const;
     void Hit(ActorLife aAttacker, uint64_t aSwing);
     [[nodiscard]] bool Protected(ActorLife aVictim) const;
     [[nodiscard]] bool OwnsGraph(const ActorKey& aActor) const;

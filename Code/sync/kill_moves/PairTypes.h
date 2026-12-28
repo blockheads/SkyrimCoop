@@ -6,48 +6,6 @@
 
 namespace Coop
 {
-// Why a game sends no request for a picked kill move (None: it may).
-enum class PickRefusal : uint8_t
-{
-    None,
-    NotAccepting,
-    Copy,
-    NotOwnPlayer,
-    OtherWorld,
-    OtherActors,
-    AttackerNotReady,
-    VictimNotReady,
-    SelfTarget,
-    Claimed
-};
-[[nodiscard]] constexpr const char* Describe(PickRefusal aRefusal) noexcept
-{
-    switch (aRefusal)
-    {
-    case PickRefusal::None:
-        return "requested";
-    case PickRefusal::NotAccepting:
-        return "not accepting input";
-    case PickRefusal::Copy:
-        return "the attacker is a copy";
-    case PickRefusal::NotOwnPlayer:
-        return "not this game's player";
-    case PickRefusal::OtherWorld:
-        return "another world";
-    case PickRefusal::OtherActors:
-        return "the keys name other actors";
-    case PickRefusal::AttackerNotReady:
-        return "the attacker has no registration, model or graph";
-    case PickRefusal::VictimNotReady:
-        return "the victim has no registration, model or graph";
-    case PickRefusal::SelfTarget:
-        return "the attacker targets itself";
-    case PickRefusal::Claimed:
-        return "a pair already claims one of them";
-    }
-    return "unknown";
-}
-
 enum class InstanceId : uint64_t
 {
 };

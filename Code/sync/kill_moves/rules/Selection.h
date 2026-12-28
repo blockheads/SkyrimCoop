@@ -6,7 +6,6 @@
 namespace Coop
 {
 [[nodiscard]] bool DeferPair(const Attack& aAttack);
-[[nodiscard]] PickRefusal RequestRefusal(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanRequest(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanPair(const PairEligibility& aActor);
 [[nodiscard]] bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor);
