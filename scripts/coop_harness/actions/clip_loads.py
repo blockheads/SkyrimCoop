@@ -7,8 +7,8 @@ from ..errors import cleanup
 from ..evidence import until
 from .magic import wait_frames
 
-# After a 45 s hold, Riverwood's copies agreed again 5.4 s after the release.
-CATCH_UP_SECONDS = 15
+# After a 45 s hold, Riverwood's copies agreed again 5.4 s after the release, later in a game that draws fewer frames.
+CATCH_UP_SECONDS = 60
 
 
 @contextmanager
