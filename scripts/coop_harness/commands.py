@@ -170,7 +170,6 @@ class Commands:
 
     def command_duo(ctx, args):
         """Load both games. A full duo also connects and checks each game's view of the other player."""
-        _game = ctx.game()
         load_only = getattr(args, "load_only", False)
         ctx.check_prerequisites()
         run_dir = getattr(args, "run_dir", None) or ctx.new_run_dir("duo")
@@ -346,7 +345,6 @@ class Commands:
     def command_quest_walk(ctx, args):
         """Walks the host through a quest's stages on a running duo (boot it with `duo --save`), the client
         leaving and rejoining on the way, and reports at each step how the client's quest compares."""
-        _game = ctx.game()
         sys.path.insert(0, str(ROOT / "scripts/re"))
         import save_diff
         found = save_diff.plugin_quest(GAME / "Data" / args.plugin, args.quest)
@@ -454,7 +452,6 @@ class Commands:
     def command_change_rate(ctx, args):
         """Counts the engine's change records (Code/harness/TestHarness/ChangeLog.cpp) over a window: idle for
         --seconds, or while the named scenarios run."""
-        _game = ctx.game()
         games = ("", "client") if args.instance in (None, "both") else ("client" if args.instance == "client" else "",)
         for name in games:
             _game = ctx.game(name)
@@ -748,7 +745,6 @@ class Commands:
             raise ctx.failure(" | ".join(errors))
 
     def command_soak(ctx, args):
-        _game = ctx.game()
         if args.tag is not None and not args.tag.strip():
             raise ctx.failure("--tag must name a tag; omit it only for a full suite")
         if args.rounds is not None and args.rounds <= 0:
@@ -987,7 +983,6 @@ class Commands:
                 follower.stop()
 
     def cli(ctx):
-        _game = ctx.game()
         game_module.FRONTS.add("coop_test.py")  # a sanctioned way in: its own commands take the duo when they drive it
         try:
             ctx.validate_source_tags()

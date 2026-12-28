@@ -513,7 +513,6 @@ class ActorsActions:
 
     def status_table(ctx):
         """One row per character, as each game sees it: owner's values next to the copies'."""
-        _game = ctx.game()
         games = {}
         for name in ("", "client"):
             _game = ctx.game(name)

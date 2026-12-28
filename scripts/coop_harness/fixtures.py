@@ -189,7 +189,6 @@ class Fixtures:
         return any(item and item not in home["equipment"] for item in state.get("hands") or [])
 
     def reset_player(ctx, instance, home):
-        _game = ctx.game()
         me = ctx.player_snapshot(instance)
         state = me.get("state") or {}
         _game = ctx.game(instance)

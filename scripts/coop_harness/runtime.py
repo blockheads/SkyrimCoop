@@ -1310,7 +1310,6 @@ class Runtime:
 
     def both_see_each_other(ctx):
         """{"host"/"client": remote players} once each game shows the other's player, else None."""
-        _game = ctx.game()
         seen = {}
         for name in ("", "client"):
             _game = ctx.game(name)
@@ -1332,7 +1331,6 @@ class Runtime:
 
     def reload_games(ctx, seconds=60):
         """Hot reloads the client in both games (the deployed build, rebuilt or not) and reconnects them."""
-        _game = ctx.game()
         if not LOADER.exists():
             raise ctx.failure(f"Build the loader first: scripts/xmake-msvc.sh build SkyrimCoopLoader ({LOADER})")
         ctx.deploy_dll()
