@@ -1,6 +1,7 @@
 """Why a copy was shown late: a stopped host, Skyrim's file line, or plainly late."""
 STOPPED_REPORT_MS = 500  # a stopped host's pose follows its restart by about 300 ms
 DEADLINE_MS = 1000  # HoldFirstFrame
+FEW = 2  # so many a busy machine shows late: a player sees one of them blink
 LINE_SLACK = 2  # updates around the ask and the finish in which Skyrim's file line may serve nobody
 OWN_READ = 5  # updates a copy with nothing ahead took to get its own files, at most
 

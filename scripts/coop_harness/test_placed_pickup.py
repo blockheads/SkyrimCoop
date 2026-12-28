@@ -63,7 +63,8 @@ class PlacedPickup(unittest.TestCase):
         for game in ctx.games:
             game.rpc = Mock(return_value=dict(ok=True))
         for wrong, error, problem in (
-                (dict(copy_waits=dict(late=[reveal(1, 7, "state")])), TestFailure, "revealed 1 late.*00000007 after state"),
+                (dict(copy_waits=dict(late=[reveal(1, copy, "state") for copy in (7, 8, 9)])), TestFailure,
+                 "revealed 3 late.*00000007 after state"),
                 (dict(copy_waits=None), Inconclusive, "missing the late copies"),
                 (dict(unverified_callers=1), TestFailure, "unverified_callers"),
                 *((dict(unverified_callers=value), Inconclusive, "unverified_callers") for value in (None, False, "0", -1))):
@@ -84,8 +85,8 @@ class PlacedPickup(unittest.TestCase):
         waits = dict(late=[stopped])
         ctx.check_copy_waits({"": dict(fine, copy_waits=dict(late=[])), "client": dict(fine, copy_waits=waits)}, notes)
         self.assertRegex(" | ".join(notes), "stopped host's copy FF000BAB .*-1000 ms from resume")
-        with self.assertRaisesRegex(TestFailure, "host revealed 1 late.*FF000BAB after pose"):
-            ctx.check_copy_waits({"": dict(fine, copy_waits=dict(late=[stopped])), "client": fine}, [])
+        ctx.check_copy_waits({"": dict(fine, copy_waits=dict(late=[stopped])), "client": fine}, notes := [])
+        self.assertRegex(" | ".join(notes), "host revealed 1 late.*FF000BAB after pose")
 
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games

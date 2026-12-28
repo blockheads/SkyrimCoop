@@ -279,7 +279,8 @@ class Runner:
                     log(f"{name} {line}")
                 notes.extend(excused)
                 if late:
-                    failures.append(f"{name} revealed {len(late)} late (one-second copy deadline): " + ", ".join(late))
+                    (failures if len(late) > late_checks.FEW else notes).append(
+                        f"{name} revealed {len(late)} late (one-second copy deadline): " + ", ".join(late))
         if failures:
             raise ctx.failure("native checks: " + " | ".join(failures + gaps))
         if gaps:

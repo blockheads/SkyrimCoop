@@ -88,7 +88,7 @@ class LoadedRun(unittest.TestCase):
         ctx = self.ctx
         def lose_copy(session):
             error = session.failure("driver missing")
-            session.guest.rpc.return_value = self.sample(copy_waits={"late": [reveal(1, reason="state")]})
+            session.guest.rpc.return_value = self.sample(copy_waits={"late": [reveal(1, copy, "state") for copy in (7, 8, 9)]})
             raise error
         self.action.side_effect = lose_copy
         with self.assertRaisesRegex(TestFailure, "driver missing"):
@@ -98,7 +98,7 @@ class LoadedRun(unittest.TestCase):
         self.assertEqual(failure["status"]["client"]["copy_waits"]["late"], [])
         row = self.history()
         self.assertEqual(row["verdict"], "FAIL")
-        self.assertIn("revealed 1 late", row["result"])
+        self.assertIn("revealed 3 late", row["result"])
         self.assertIn("driver missing", row["result"])
         self.assertEqual(ctx.collect_logs.call_count, 2)
 

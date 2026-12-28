@@ -137,9 +137,10 @@ class Game:
                 sock.close()
         self.rpc_connections.clear()
 
-    def rpc(self, request, timeout=3.0):
-        """Sends one request to the game; returns the decoded response, or None. Under together's "frame" sync the
-        thread's first input command runs in the game's frame at the shared moment (`scheduled_rpc`)."""
+    def rpc(self, request, timeout=10.0):
+        """Sends one request to the game; returns the decoded response, or None. A game that loads or stutters answers
+        when it is back. Under together's "frame" sync the thread's first input command runs in the game's frame at the
+        shared moment (`scheduled_rpc`)."""
         if request.get("cmd") in SCHEDULABLE and getattr(SCHEDULE, "at", None) is not None:
             return self.scheduled_rpc(request, timeout)
         with _rpc_lock(self.rpc_connections):
@@ -155,7 +156,7 @@ class Game:
             raise TestFailure(f"[{self.name or 'host'}] no clock: {reply}")
         return reply["now_ms"] - (sent + time.monotonic()) * 500.0
 
-    def scheduled_rpc(self, request, timeout=3.0):
+    def scheduled_rpc(self, request, timeout=10.0):
         """Queues `request` for SCHEDULE.at in the game, waits until it ran there and returns its result; the frame it
         ran in goes to SCHEDULE.landed."""
         at, SCHEDULE.at = SCHEDULE.at, None
