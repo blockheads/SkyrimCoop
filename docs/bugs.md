@@ -51,7 +51,6 @@ every other section needs the duo.
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 - [An item a cell reset brings back can be taken by nobody](#an-item-a-cell-reset-brings-back-can-be-taken-by-nobody): small, no duo
 - [Two eggs are gone for the guest after an older save](#two-eggs-are-gone-for-the-guest-after-an-older-save): small
-- [A full chest says Empty until the guest opens it](#a-full-chest-says-empty-until-the-guest-opens-it): small, no duo
 - [A guest sees a table's items jump off it](#a-guest-sees-a-tables-items-jump-off-it): medium
 - [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
 - [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
@@ -719,20 +718,6 @@ gone there too, this is Skyrim's own and the entry goes. Otherwise start from `a
 already reverts references as 35605 does.
 
 Size: small. Needs: the duo for the vanilla check, then GameTests.
-
-### A full chest says Empty until the guest opens it
-
-The host loads a save next to a chest and a friend joins. The chest's prompt says "Empty" for the friend until they open
-it. Opening shows what the host has, so nothing is lost.
-
-Read, not seen live (1.7.104, disassembly). Skyrim fills a leveled chest as its cell loads and marks the change, so that a
-save carries what is in it. Under a load it drops the mark (0x616ce0, 16128), and the image a guest joins with says nothing
-about that chest. A guest's game rolls no loot of its own, so its copy stays empty.
-
-Agent task: finish `agent/kill-moves` (185a12e4e). The holder port remembers what was rolled under the load and
-`HostHolders::Join` tells each joiner. It must not remember what was rolled in solo play, since the image carries that.
-
-Size: small. Needs: GameTests only.
 
 ### A guest sees a table's items jump off it
 
