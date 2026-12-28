@@ -81,8 +81,8 @@ class PlayActions:
             if not predicate():
                 since["at"] = None
                 return False
-            since["at"] = since["at"] or time.monotonic()
-            return time.monotonic() - since["at"] >= seconds
+            since["at"] = since["at"] or played()
+            return played() - since["at"] >= seconds
         return held
 
     # --- Verbs ---

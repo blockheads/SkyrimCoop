@@ -5,6 +5,7 @@ import time
 from . import dialogue
 from ..common import ACTIVATE_KEY, CLIENT_NETNS, CLIENT_USER, DOWN_KEY, PAIR, UP_KEY
 from ..errors import Inconclusive, TestFailure
+from ..pace import PACE, played
 from ..pairs import PAIRS
 from .. import game as game_module
 from ..voice_watch import VoiceWatch, layered
@@ -145,8 +146,8 @@ class TogetherActions:
                 if not ctx.menu_takes_pick(g):
                     since["at"] = None
                     return False
-                since["at"] = since["at"] or time.monotonic()
-                return time.monotonic() - since["at"] >= 0.3
+                since["at"] = since["at"] or played()
+                return played() - since["at"] >= 0.3
             ctx.wait_for(f"[{game or 'host'}] its menu keeps taking a pick", steady, 15)
 
     def dialogue_highlight(ctx, instance, index):
@@ -215,8 +216,9 @@ class TogetherActions:
         seconds for a line to start (a pick goes through the host first); returns the line playing then."""
         form = ctx.resolve(name, "host")
         ctx.voice_unwatch()
-        deadline = time.monotonic() + wait
-        while ctx.voice("", form).get("sound", -1) == -1 and time.monotonic() < deadline:
+        deadline = played() + wait
+        while ctx.voice("", form).get("sound", -1) == -1 and played() < deadline:
+            PACE.watch(ctx.games)
             time.sleep(0.05)
         ctx.VOICE_WATCH = VoiceWatch(lambda: ctx.voice("", form))
         return {"playing": ctx.VOICE_WATCH.rows[0]}
