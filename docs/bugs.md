@@ -25,7 +25,6 @@ every other section needs the duo.
 - [Headtracking on copies](#headtracking-on-copies): medium
 - [Animation mods' random picks](#animation-mods-random-picks): small
 - [Creature copies wobble](#creature-copies-wobble): small
-- [A strafing copy steps twice its owner's after a loss](#a-strafing-copy-steps-twice-its-owners-after-a-loss): small, no duo
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
@@ -48,11 +47,9 @@ every other section needs the duo.
 - [Physics against vanilla](#physics-against-vanilla): medium
 - [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
 - [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
-- [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 - [An item a cell reset brings back can be taken by nobody](#an-item-a-cell-reset-brings-back-can-be-taken-by-nobody): small, no duo
 - [Two eggs are gone for the guest after an older save](#two-eggs-are-gone-for-the-guest-after-an-older-save): small
 - [A guest sees a table's items jump off it](#a-guest-sees-a-tables-items-jump-off-it): medium
-- [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
 - [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
 
 **Party scripts**
@@ -63,7 +60,6 @@ every other section needs the duo.
 
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
 - [A guest crashes loading the baseline after a failed ride](#a-guest-crashes-loading-the-baseline-after-a-failed-ride): small
-- [A guest that came back stays travelling for the host](#a-guest-that-came-back-stays-travelling-for-the-host): small
 - [An arriving guest pushes the horse the host sits on](#an-arriving-guest-pushes-the-horse-the-host-sits-on): small
 - [A guest's horse leaps on the host as its ride ends](#a-guests-horse-leaps-on-the-host-as-its-ride-ends): small
 
@@ -79,8 +75,6 @@ every other section needs the duo.
 **Combat**
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
-- [A kneeling NPC's copy is not bleeding out](#a-kneeling-npcs-copy-is-not-bleeding-out): small
-- [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
 - [The mace touched a guest and did not hurt them](#the-mace-touched-a-guest-and-did-not-hurt-them): small
 - [A guest's own script explosion stays on its game](#a-guests-own-script-explosion-stays-on-its-game): small
 - [A dragon a guest kills in the air is the host's kill](#a-dragon-a-guest-kills-in-the-air-is-the-hosts-kill): small
@@ -91,13 +85,11 @@ every other section needs the duo.
 
 **Found by the full runs of 2026-11-11 and 2026-11-12**
 
-- [A guest's store of an item held in a list](#a-guests-store-of-an-item-held-in-a-list): small
 - [Cover plates after the host leaves](#cover-plates-after-the-host-leaves): small
 - [Failures only deep in a long run](#failures-only-deep-in-a-long-run): medium
 
 **Seen in the final review's duo runs (2026-11-12)**
 
-- [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
 - [A kill move held past its blow](#a-kill-move-held-past-its-blow): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
 
@@ -113,7 +105,6 @@ every other section needs the duo.
 
 **Found by the full run of 2026-11-28**
 
-- [The guest's Load list never opens](#the-guests-load-list-never-opens): small
 - [A new guest's race list misses a press](#a-new-guests-race-list-misses-a-press): small
 - [Seen once in the run of 2026-11-28](#seen-once-in-the-run-of-2026-11-28): small
 
@@ -130,8 +121,6 @@ every other section needs the duo.
 
 **Found by the timed run of 2026-12-03**
 
-- [A leave's last record over Steam or an instant rejoin](#a-leaves-last-record-over-steam-or-an-instant-rejoin): medium
-- [A guest's console line on its own player](#a-guests-console-line-on-its-own-player): medium
 - [The host crashes disabling a staged wolf](#the-host-crashes-disabling-a-staged-wolf): medium
 - [A load's stack misses a late or moved guest](#a-loads-stack-misses-a-late-or-moved-guest): small
 - [Seen once in the timed run of 2026-12-03](#seen-once-in-the-timed-run-of-2026-12-03): small
@@ -139,7 +128,6 @@ every other section needs the duo.
 **Test tools**
 
 - [The end comparison's ambient differences](#the-end-comparisons-ambient-differences): medium
-- [Scenario checks that misjudge](#scenario-checks-that-misjudge): small each
 - [S4 has no Skyrim check](#s4-has-no-skyrim-check): small
 
 ## Copy-desync follow-ups
@@ -280,21 +268,6 @@ Size: small. Needs: IDA, duo (`jitter`), then a fast test.
     furniture"); these creatures' controllers carry `kQuadruped` and `kCanPitch`/`kCanRoll`, which tilt the capsule to the
     ground (`bhkCharacterController::sub_78292`). Not yet read: whether that tilt moves the reported position.
   - Test: `jitter` on a creature, then a fast test once the cause is read.
-
-### A strafing copy steps twice its owner's after a loss
-
-A player's copy, its owner turning every third of a second over a lossy line (30 ms, 10 ms jitter, 15 % loss): some loss
-patterns give one frame over twice its owner's step. A player would see a small hitch at a turn.
-
-Agent task: Read which snapshot is lost in seed 33 and why `CopyCorrection`'s blend steps 10.5 units there, then fix it.
-
-Size: small. Needs: nothing (GameTests).
-
-- **Measured** (2026-12-08, `Over a lossy line a strafing player's copy never jumps back`, seeds 1 to 40, owner's step
-  5 units): base `ea2e227ad` seeds 30 (11.05) and 32 (10.21) over 10; with PR "actor leftovers" (two fewer actor-state
-  messages, which shifts the line's draws) seeds 33 (10.52), 11 (10.43) and 37 (10.21). The test was on seed 11 and now
-  uses 34 (9.90 on both).
-  - Test: that scenario with `.Seed = 33`.
 
 ### A copy of an NPC frozen at spawn bobs
 
@@ -619,16 +592,6 @@ types (`Trace::DestroySprings`, `PlayerCharacter::GrabSprings`).
 
 Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
 
-### The host claims a body that only jitters on its rest
-
-`guest-push-mixed-like-vanilla` at 5da4ac3ab (16:18), host `carry_into_pile`, trace
-`20261221-161239-collision-carry_into_pile`, object 3 (`64B3F`): on the host it stayed on its rest but woke and slept
-about every 0.35 s (0.2 to 1.7 units/s, spin up to about 0.14 rad/s). Its rest had been dropped, so `PlanBody` read
-`moved` with `InMotion` (2 units/s or 0.1 rad/s) and the host claimed a new flight every 1 to 2 s (36 actions). On the
-guest each flight let the copy roll about 3 units, and each rest placed it back: a visible flip for 45 s, and the
-round never rested. Milder in 20261221-045632 and 072048. Open: what wakes it each time, and whether a body woken on
-its own rest must move off it (1 unit, 0.05 rad) before the host claims it (suite-two's task).
-
 ### A guest's hand opens on a copy the host claimed
 
 `guest-push-mixed-like-vanilla` at 5da4ac3ab (16:05), guest `carry_into_pile`, trace
@@ -636,7 +599,7 @@ its own rest must move off it (1 unit, 0.05 rad) before the host claims it (suit
 host's pile had woken at 1.759 s and the host claimed the kettle over a 0.2-unit settle (`Wake`, action 11343 at
 1.828 s), so the guest's kettle copy held the host's pose against the guest's bucket until the guest's claim came
 back at 2.874 s. Inferred: the touching-mass let-go (physics.md, "The hold each frame"); not measured. First seen in
-the whole history. Likely the same cause as the entry above.
+the whole history. Likely the same cause as the jitter-wake claim (fixed in 7f04e22ea).
 
 ### The host's hand opens carrying a wheel off a pile
 
@@ -664,24 +627,6 @@ wheel off the pile on the host until the hand opens, and read which site's retur
 
 Size: small. Needs: the duo (`guest-push-mixed-like-vanilla`'s `pile_carry_release` rounds); waits for the lag
 question above.
-
-### The console's delete of a placed item stays in one game
-
-The host types `player.placeatme 747FB 1`, both games show the bucket; then `<ref>.disable` and
-`<ref>.markfordelete` in the host's console remove the host's and leave the guest's lying (`20261220-112518`:
-"created MISC 747FB at (-449, 2256, 6994) (FF000DBD on client): present client only", every round, also for a bucket
-nobody grabbed). A guest could then try to take an item the host no longer has.
-
-Read, not traced live: a console-placed item is an inventory drop (`HostInventory::Spawn`), whose record leaves only
-through a pickup (`Consume`); the shared console edits accept file forms only (`rules/Console.cpp`, `ValidEdit`), so
-the line runs in the typing game alone. A developer tool ([tools](requirements/features/tools.md) R6), so the
-simplest behaviour that works is enough. The scenarios' clean-ups delete on each game for that reason.
-
-Agent task: a `GameTests` flow beside "The host's console gives a new loose stack one shared identity"
-(`world_object_flows.cpp`) that disables the host's stack and expects the guest's twin gone, then let `Disable` on a
-created drop consume the host's record so that every game removes its twin.
-
-Size: small. Needs: GameTests only.
 
 ### An item a cell reset brings back can be taken by nobody
 
@@ -834,68 +779,6 @@ read why the host's copy fell behind.
 
 Size: small. Needs: the duo (`native-mounts`).
 
-### A guest that came back stays travelling for the host
-
-A guest quits to its main menu and joins again, twice within a minute. After the second join both games show it
-standing on the host's place, yet for the 10 s read the host still counted it as travelling, so its conversations and
-scripts left that player out (`20261220-122157`, `dialogue-guest-leaves-mid-line`: "judged_line for FF000855: the
-selected character is unavailable: travelling"). Seen once. In that join the guest's game hitched: its cell's graph
-states loaded twice 1.09 s apart, against 0.03 to 0.25 s in other runs.
-
-The flag is `HostTravel::InTransit`, here the join's own `joining` with the recall that ends it. Ruled out:
-
-- The guest was not elsewhere: the host's copy of it stood at (-720.48, 2033.21) and its own player at (-720.57,
-  2032.99), in the host's cell.
-- Coming back twice alone: `GameTests` "A guest that comes back twice in a row is with the party as soon as it stands
-  by the host" passes 0, 0.5 and 40 units from the host. Stalled guest frames, an unreadable place, packets held each
-  way, a slow native move, a queued move of the game's own and a walking host each cleared it within 3 frames of the
-  stall's end.
-- Twenty joins back to back on the duo with the host in a conversation (`20261220-132015`, a probe): each left
-  travelling at most 0.05 s after the join returned.
-
-Not confirmed: that the guest's arrival report was lost or dropped (`HostTravel::Arrive` drops a report for another
-trip without a word) and the recall was ordered again only at the leash's 15 s deadline, after the test stopped reading.
-
-The guest's half is logged now (`PlayerTravel`, debug): `Travel follow to space ... cell ...: <answer>` and `Travel
-align ...`, one line when the answer changes. A normal join shows `follow ...: issued` and 0.08 s later `align ...:
-issued`, about 2 s into it. The host's half, the order and the report it accepts, is not logged.
-
-Shown again, 2026-12-20, in `native-mounted-join` (each run joins a session whose host sits on a horse): the guest
-logged `follow ...: issued` and then no `align` line of any answer, so its move never counted as landed. Exactly 15 s
-later, the leash's deadline, came a second `follow` and its `align ...: issued` 0.1 s after (13:30:02 in
-`20261220-132953`, 14:32:07 in `20261220-143157`, 14:43:38 in `20261220-144331`; in `20261220-143607` a lone `follow`
-and the run ended before the deadline). In `20261220-144331` the lone follow came 0.15 s after the load returned and
-BEFORE "First character sheet packet"; in the runs that aligned at once it came after that line. Runs that aligned at
-once: 12:58:24, 13:14:58, 14:14:41, 14:41:09.
-
-What a player sees: the second follow moves the guest 15 s into play.
-
-Corrected 2026-12-20 15:45: the thrown copy is NOT started by that second follow. In `20261220-132953` and
-`20261220-144331` the host's copy on the guest's game was thrown 40 to 100 units every 0.1 s for 12 s in the driver's
-exit (M4; 136 and 129 steps over the film's limit) while its reference stayed on the host's place. The throwing starts
-2.8 s after the driver's key, when the copy's exit ends; the second follow came at +3.7 s and +5.4 s. From that moment
-the copy reads sit state 0, capsule flag 0x8000 clear, and its bones still on layer 33, keyframed (`bodies_layer` in the
-film's `trace.json`); in the runs without the throw the same row reads layer 0. `AIProcess::SetSitSleepState` (39912)
-puts a sitter's bones back only when it is called with state 0 while the sit state is still nonzero (0x140724DA0), and
-playback writes a copy's sit state directly (`GraphPlayback.cpp`, `SetInputs`). Not proven: that the direct write came
-first here, and that the capsule (layer 30, its own group) is then pushed by its own bones (layer 33, the horse's
-group). Both throw runs had the passenger's landing code (`3a406b498`, `27f68fa5d`); 3 other runs with it and 4
-without show no throw. The lone follow shows in 4 of 5 joins with that code and 0 of 3 without; no code path from one
-to the other was found.
-
-In the lone-follow joins the `follow` line comes 5 to 8 ms BEFORE that join's first "Local character read took" line;
-in the joins that align at once it comes after it. `Travel` waits for the gate's completion while `Landing::issued` is
-set, and only `AfterTravel` (`Code/plugin/Play/TravelInput.cpp`) reports it, when the native move moved and
-`GameInput::CanAct()` holds. Not proven which of the two failed. Debug lines for it are in the tree (the travel hook,
-the copy's seat work, the saddle exit).
-
-Agent task: when a run shows it again, read the guest's lines for that join. No line: the order never reached
-`Travel::Follow`. `not ready`, `unavailable` or `elsewhere` repeating: the native move or the placement. `align ...:
-issued` with the host still travelling: the report was lost on the way or dropped by the host. Then the case in
-`arrival_flows.cpp` beside the guard, red first.
-
-Size: small. Needs: a run that shows it (the sweep), then GameTests.
-
 ## Plugin compatibility
 
 ### Quest start and stop events
@@ -980,21 +863,6 @@ report and the guest's log around the swing say what the main thread waited on. 
 
 Size: small. Needs: the duo.
 
-### A trap's hit on a horse handed back
-
-Agent task: keep a trap's hit on a horse whose guest rider just got off: a GameTests flow that ends the dismount between
-the contact and the script's hit, the horse losing health once.
-
-Size: small. Needs: no duo first (GameTests).
-
-- **A hit lost in the hand-back** (review of PR #187, 2026-11-29, read, not measured): after the dismount
-  `HostClaims::GiveBack` makes the host the horse's owner while `HostTakeBacks` keeps the host's engine actor a copy
-  until its last graph update plays. A trap's `ProcessTrapHit` in that window: `TrapRules::OfHit(Copy)` asks the owner,
-  and `HostCombat::OnTrapHit` drops it because the owner is the host. Neither game applies it.
-  - Start: `HostCombat::OnTrapHit`, `HoldService::OnHoldEnd`.
-  - 2026-12-09: the wait is gone (the host's game takes the horse as its hold ends, `hold-parts.md`), so the window
-    is at most the host's own `NotifyHoldEnd` on its in-process route. Check it still exists before fixing.
-
 ### The mace touched a guest and did not hurt them
 
 WarehouseTraps' mace swung at a guest and took no health (`20261223-093740-warehouse_traps_hurt_both`, once; the other
@@ -1039,22 +907,6 @@ From the three full runs on the graph input stream's branch (388 scenarios each;
 entry here showed on dev's plugin too, or passed alone on both builds. They were triaged from the runs' messages: their
 engine paths are still to be read (step 0, CLAUDE.md). The run-by-run sorting of those failures is in git history
 (this file before 2026-11-16).
-
-### A guest's store of an item held in a list
-
-Stands alone: one container scenario.
-
-Agent task: Make the guest's own removal of a stored item take it from the list that holds it.
-
-Size: small. Needs: the duo (the fake holds no plain lists on an actor).
-
-- From the review of PR #83 (read, not run): a guest storing an item its game holds only in a list that reads as
-  plain (worn, or a roll's `ExtraLeveledItem`) gets a plain negative grant (`ContainerTransfers::Stack` clears the
-  worn flags). `TESObjectREFR::AddOrRemoveItem` passes no list for it, and 16059 takes only the loose count, so the
-  guest keeps the item the chest was given. The host's side moves the copy's real list (`HostEngine::TransferContainer`).
-  Dev does the same on the guest.
-  - Start: in `AddOrRemoveItem`'s plain removal, take the rest through the lists that read as plain, each by its
-    `ExtraCount`, as `SetCarriedStacks` does.
 
 ### Cover plates after the host leaves
 
@@ -1134,22 +986,6 @@ run of 2026-11-22 and were dropped (triage 2026-11-28).
 
 Each line is a run of the branch's current code unless it says committed build. All are intermittent; none is read yet
 (step 0, CLAUDE.md). Rates are from runs of 3 to 6, so they say "sometimes" and no more.
-
-### No kill move on a giant, sabre cat or bear
-
-`kill_move_table` (now `kill-moves-every`; host attacker, 2026-11-25): trolls pair, but every giant, sabre cat and bear row swings plainly. The
-swing's target is the victim (the harness's `kill_move_check`: `should_attack_kill` and `killable` true, `attack_target`
-the victim; a reused form id made it look like an earlier victim at first). Same on dev `c5265779` (A/B on the duo).
-Draugr too: 7 of 7 rows on `agent/compass-enemy-dots` (2026-11-25), not compared with dev.
-2026-11-28, dev `087613325`: `kill-moves-every` 257 rows wrong, the guest attacking too: "no kill move: sabre cat, dagger" and on,
-with `should_attack_kill` and `killable` true.
-Which of the kill move idles' conditions refuses (the race roots, `GetTargetHeight`, `GetRelativeAngle`, the attack
-data) is not read (kill-moves.md, "Every kill move").
-
-Agent task: the same swing in the stand-in (`vanilla_start`): if vanilla plays it, read the idle tree's pick (24570)
-for a giant in our game.
-
-Size: small. Needs: the duo, IDA.
 
 ### A kill move held past its blow
 
@@ -1341,21 +1177,6 @@ same crash stopped again. "2 of 2" counts the full run and a rerun. Evidence: `b
 the prefixes' `SKSE/crash-*.log` in the `bugs-triage` worktree. Engine paths are not read (step 0, CLAUDE.md) unless
 an entry says read.
 
-
-### The guest's Load list never opens
-
-`guest-cannot-load` 2 of 2: the guest's console load and quickload are refused in chat as meant; then the host's
-Journal > System > Load list opens and the guest's does not ("the load list opens" timed out after 10 s). **Unclear:**
-since 9eab5ed60 (2026-11-27) a game's Load lists only the loaded playthrough's saves, so a guest with none may show no
-list at all, and the scenario's expectation would be the stale part.
-
-- 2026-12-01 (the audit), 3 of 3: the same timeout, and the Journal stayed open on the guest, so the next flow's
-  input went to it (`guest_drops_on_bottles_like_vanilla`). The baseline now closes a left menu with Esc.
-
-Agent task: read what the guest's Load list does with no save of its playthrough, then fix the scenario or the menu.
-
-Size: small. Needs: the duo.
-
 ### A new guest's race list misses a press
 
 `first-time-join-breton` (now `guest-makes-character-then-joins`) failed once (2026-11-28) at "[client] the race list takes the press": the race list's
@@ -1417,32 +1238,6 @@ Size: small. Needs: the duo.
   2026-12-04 (`re/systems/copy-face-tints.md`, "Off the main thread, and the cog swap"). This one is not shown to be
   the same: `~World` nulls the pointer before its memory goes, and nothing showed a swap in progress.
 
-### A guest publishes a ragdoll bone another player holds
-
-Size: small. Needs: a GameTests flow.
-
-`GuestBodies::Ragdoll` sends every awake bone of its player's ragdoll, whether or not `Touch` took it. A bone another
-player holds goes out stamped as that player's (`Author` other, its numbers, `Held`); the host's `Accept` refuses it.
-Wasted traffic every frame of a drag, no wrong state seen. Found reading the code (ownership phase 6), not in play.
-
-### `MovementService` compares a form id with a session id
-
-Size: small. Needs: a GameTests flow.
-
-`MovementService.cpp` (near line 140) compares an actor's form id with `MountService::RiddenMount()`, which is a
-session id and always was. Found reading the code (ownership phase 4); what it lets through in play is not known.
-
-### `party-buys-horse-host` depends on where the stable's horse stands
-
-Size: small. Needs: the duo.
-
-Run after run in one session it fails three ways, on `feature/ownership` with and without phase 4 (2026-12-07, five
-sessions): "no way out 300 units clear from the horse" (every run after the first starts with the horse back in its
-stall, package 3EAB9), "rides 300 units out" stopped at 59 to 213 with `synced=False` (a horse still walking when
-bought, package 98454, walks into the stall area), and then "still shows NPC copies ['00068D74']" (the failed run left
-the guest mounted). The claim lines are the same in passing and failing runs. Fix: stage the horse in the open paddock
-and wait for it to stand before the get-on.
-
 ### Seen in the ownership runs of 2026-12-07
 
 Size: unknown. Needs: the duo, on dev first (not yet run there as a whole).
@@ -1457,8 +1252,6 @@ each, never the same set; alone, each passes but `guest-push-mixed-like-vanilla`
 - Once each: `guest-swing-moves-host` (the host's copy of the guest wears a sword its owner does not),
   `guest_drops_on_bottles_like_vanilla` (turns 10, vanilla up to 5), `guest-throw-lands-where-thrown` (staging: no
   clear bearing).
-- `World::Get() off the game's thread` logged 2 to 4 times a session. 2026-12-09: one caller, by its return address
-  the `Actor::Kill` hook (37896) in `Code/hooks/ActorHooks/Item.cpp` asking `World::Get().GetTransport().IsOnline()`.
 
 ### Seen in the audit of 2026-12-01
 
@@ -1544,32 +1337,6 @@ heap history (`duo_start heap_history`) on a wolf disabled while it starts comba
 
 Size: medium. Needs: IDA, then the duo.
 
-### A guest's console line on its own player
-
-A guest's `player.unequipall` does nothing: the engine's table marks `UnequipAll` no reference function, so the guest
-sends it to the host with its `player.` prefix stripped, and the host runs it on no reference (`console.md`, "A guest's
-`player.unequipall`", measured 2026-12-04). Other non-reference functions whose handler acts on the line's reference
-likely do the same. The prefix alone cannot decide where it runs (`player.setstage` changes a quest). The
-engine's `PC` commands (`ModPCMiscStat`, `AdvancePCSkill`) run on the guest's own game since 2026-12-04 (`console.md`).
-
-Agent task: find which non-reference functions' handlers act on their reference (the handler's code, as player natives
-are decided), run those locally for the local player; a `ConsoleCommandRules` unit case and a GameTests console flow.
-
-Size: medium. Needs: IDA, then no duo until the check.
-
-### A leave's last record over Steam or an instant rejoin
-
-A guest's leave sends its record, and since PR #211 `Net::Client::Close` disconnects only once it is delivered
-(`player-save-state.md`, "Hands"). Two paths still lose it (Codex review of #211):
-- A Steam guest: `SteamService::Leave` pumps the loopback once and closes the tunnel at once (Steam's unreliable mode:
-  no resend), and the host's `CloseTunnel` kicks the player before its network update reads what came.
-- An immediate direct rejoin: `Connect` ends the pending disconnect (`DropLeaving`), dropping a record not yet acked.
-
-Agent task: keep the tunnel and the host's player until the leave's packets are acked (bounded), and a rejoin waits
-for the drain; a GameTests flow through a Steam invite that equips and leaves at once.
-
-Size: medium. Needs: no duo (GameTests' Steam fake).
-
 ### A load's stack misses a late or moved guest
 
 From the review of PR #220 (read in the code, not measured): a load's arrival stack (`TravelService::OnGameLoaded`)
@@ -1634,35 +1401,12 @@ leave the game-local ones out of the comparison and file the rest.
 
 Size: medium. Needs: the duo.
 
-- About 55 fish references (ACTI `10C3BA`) posed differently in Riverwood (`copy-leaves-furniture-steady`,
-  `faendal-letter`), 59 references in Whiterun (`copy-holds-spell-after-trip`), 2026-11-05 to 2026-11-07.
-- Trees' branch bones (TREE `5D2D7`, `5D2D9`: `BranchBoneCluster02`, `BranchBoneLow02`) turned differently,
-  `golden-claw-guest` (now `golden-claw-party-tag`) and `golden-claw-party-tag` (2026-11-27, 1-6 references a run): likely the wind pose.
-- Riverwood mill's log (71DFC, FURN `71C47`, collision `MillLogLeft`) 13 units apart (`instant_clip_load_replaced`,
-  2026-11-28): the mill's loop, likely each game's own phase.
 - Furniture `1B752` (FURN `74A4E`) graph variable `IsReady` 1 on the host, 0 on the guest (`courier-force-greet-continues`,
   2026-11-27).
-- Weapon racks (ACTI `8AF59` `WeaponRackMidACTIVATOR`) with `0x8000000` on one game (`copy-keep-spell-after-party-travel`,
-  2026-11-22: an activator has no container).
 - Resting objects a few units apart: the Riverwood forge's sword (35514, `IronLongSword01`, 5 units:
   `rejoined-guest-sees-rider`, `two-players-race-for-horse`, 2026-11-26/27), a ladle and the sharpening wheel (the
   Ivarstead crime scenarios), a coin and a wine bottle (`guest-theft-at-bar-bounty`), a door among 45-52 references
   (`copies_follow_owners_graphs_in_town`, 2026-11-09).
-
-### Scenario checks that misjudge
-
-Scenarios whose own step or check is wrong, so a run fails (or would pass) for the harness's reasons. Each was a bug
-entry before the triage of 2026-11-28.
-
-Agent task: fix each scenario's step or check as its bullet says, and run it to see what it then shows.
-
-Size: small each. Needs: the duo.
-
-- **The end comparison compares a copy's last action**, which only the comparison and the owner's resurrect stamp
-  read (`HookResurrect`); the graph is the stream's. After a travel the host's new copy of a guest's player held the
-  action before its owner's last (`JumpFall` against `swimStop`, `JumpLand` against `JumpLandEnd`; once `state1`'s
-  swimming bit), 2 of 9 runs of `party-travel-mounted-guest` (2026-11-11) and once in `party-buys-house-host`
-  (2026-11-22). Leave the field out, or trace which message the host drops (`party-travel-mounted-guest`).
 
 ### S4 has no Skyrim check
 
