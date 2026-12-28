@@ -3,7 +3,7 @@
 ## Getting the duo suite green, started 2026-12-16
 
 **What it was.** Started 2026-12-16 on `agent/green-suite` from `97c452d5b`, where 26 of 158 duo scenarios passed
-(29 on a second pair). Final result: RESULT.
+(29 on a second pair). The pull request gives the final runs.
 
 **Faults of the mod it found**
 
