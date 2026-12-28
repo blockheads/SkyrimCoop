@@ -23,6 +23,7 @@ from ..evidence import check as verify, sample, until
 from . import expectations
 from .expectations import screens, settled
 from ..duo_lock import IDLE_MINUTES
+from ..pace import PACE, played
 from ..pairs import PAIR_ENV, label as pair_label
 from ..errors import Inconclusive, TestFailure
 from ..utilities import log
@@ -825,8 +826,9 @@ class ReproActions:
         """Where the two games stand once copies had time to catch up: the clock and weather must agree; what else
         differs lasts, {key: message}, and is the scene's own start: real bugs, shown, not this repro's."""
         ctx.wait_for("the guest follows the host's weather and calendar", lambda: not ctx.world_sync_problems(), SETTLE_SECONDS)
-        ended = time.monotonic() + SETTLE_SECONDS
-        while (differ := ctx.lasting_desyncs()) and time.monotonic() < ended:
+        ended = played() + SETTLE_SECONDS
+        while (differ := ctx.lasting_desyncs()) and played() < ended:
+            PACE.watch(ctx.games)
             time.sleep(0.2)
         return differ
 

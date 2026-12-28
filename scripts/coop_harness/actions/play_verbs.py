@@ -15,6 +15,7 @@ from ..checks import Missing
 from ..checks.movement import RUN_SPEED
 from ..errors import GameCrash, TestFailure
 from ..objects import AnimTrace
+from ..pace import PACE, played
 from .. import terrain as terrain_views
 from ..common import TEST_HOME, TRAINING_MENU
 from ..utilities import log
@@ -792,12 +793,13 @@ class PlayerVerbs:
         before = ctx.use_state(instance, ref)
         ctx.activate_ref(instance, ref, target)
         container = "items" in (before["object"] or {})  # its lid moves first: done is its menu
-        ended, changed = time.monotonic() + USE_SECONDS, []
-        while time.monotonic() < ended:
+        ended, changed = played() + USE_SECONDS, []
+        while played() < ended:
             after = ctx.use_state(instance, ref)
             changed = sorted(key for key in after if after[key] != before[key])
             if set(changed) & {"menus", "sit", "cell"}:
                 return {"how": "input", "changed": changed, "menus": sorted(after["menus"])}
+            PACE.watch(ctx.games)
             time.sleep(0.1)
         if changed and not container:  # a door swung, a lever moved: only the object shows it
             return {"how": "input", "changed": changed, "menus": []}

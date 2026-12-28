@@ -1,5 +1,4 @@
 """Chat, its developer commands and the guest's console in a fresh QASmoke visit."""
-from time import monotonic
 from uuid import uuid4
 
 from . import expectations, pickup, population
@@ -12,6 +11,7 @@ from ..checks.population import players
 from ..common import ESCAPE_KEY, FORM_DISABLED, HOME_CELL, SMALL_CHEST, UP_KEY, WOLF
 from ..errors import Inconclusive
 from ..evidence import check, sample, until
+from ..pace import played
 from ..utilities import log
 
 DRAFT = "wow"
@@ -83,13 +83,13 @@ def guest_chat_marker(ctx):
     name = character_name(ctx, "guest")
     text = "marker " + uuid4().hex[:16]
     ctx.say("guest", text)
-    deadline = monotonic() + 5
+    deadline = played() + 5
     until(ctx, "[host] sees the guest's chat marker", lambda: ctx.chat("host")["lines"],
           lambda lines: interface.delivery(lines, name, text), 5)
     # Chat can be visible before another handler applies the same frame's requests.
     seen = frame(ctx, "host")
     until(ctx, f"[host] advances past chat frame {seen}", lambda: frame(ctx, "host"),
-          lambda now: [] if now > seen else [f"still at frame {now}"], max(0, deadline - monotonic()))
+          lambda now: [] if now > seen else [f"still at frame {now}"], max(0, deadline - played()))
 
 
 def command(ctx, who, text):

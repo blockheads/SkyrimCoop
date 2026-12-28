@@ -51,11 +51,11 @@ class PlayedTime(unittest.TestCase):
         self.assertAlmostEqual(self.pace.played() - start, 1)
 
     def test_a_game_is_read_twice_a_second_at_most(self):
-        guest = Mock(**{"rpc.return_value": dict(ok=True, frame=7)})
-        for step in (0, 0.2, 0.2, 0.2):
-            self.now += step
-            self.pace.watch([guest])
-        self.assertEqual(guest.rpc.call_count, 2)
-        guest.rpc.return_value = None  # it loads
-        self.now += 1
-        self.pace.watch([guest])
+        guest = Mock()
+        for reply, steps, calls in ((dict(ok=True, frame=7), (0, 0.2, 0.2, 0.2), 2), (None, (1, 0.6, 0.6, 0.6, 0.6), 2)):  # it loads
+            guest.rpc.reset_mock()
+            guest.rpc.return_value = reply
+            for step in steps:
+                self.now += step
+                self.pace.watch([guest])
+            self.assertEqual(guest.rpc.call_count, calls)

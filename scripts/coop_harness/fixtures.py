@@ -5,6 +5,7 @@ import time
 from .actions.physics import discard
 from .errors import Inconclusive, TestFailure
 from .comparisons import distance, is_close, near
+from .pace import PACE, played
 from .common import (
     BASELINE_SAVE,
     CLEAR_WEATHER,
@@ -437,16 +438,17 @@ class Fixtures:
         """Apply the baseline once, then wait for the commanded state; report anything left different."""
         try:
             ctx.reset_baseline()
-            deadline = time.monotonic() + timeout
+            deadline = played() + timeout
             while True:
                 try:
                     problems = ctx.check_baseline()
-                    if not problems or time.monotonic() >= deadline:
+                    if not problems or played() >= deadline:
                         return problems
                 except Inconclusive:
-                    if time.monotonic() >= deadline:
+                    if played() >= deadline:
                         raise
                 ctx.check_for_crash()
+                PACE.watch(ctx.games)
                 time.sleep(0.1)
         except Inconclusive:
             raise

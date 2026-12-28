@@ -13,16 +13,17 @@ class Pace:
     def __init__(self):
         self.lock = threading.Lock()
         self.readings = {}  # game: when, frame, frames a second
+        self.due = {}  # game: when to read it next
         self.at, self.total = monotonic(), 0.0
 
     def watch(self, games):
-        """Read each game's frame counter, twice a second at most."""
+        """Read each game's frame counter, twice a second at most. One that does not answer (it loads) is left alone."""
         for game in games:
-            reading = self.readings.get(game.name)
-            if reading is None or monotonic() - reading[0] >= EVERY:
+            if monotonic() >= self.due.get(game.name, 0):
                 clock = game.rpc({"cmd": "clock"}, timeout=1.0) or {}
                 if clock.get("ok"):
                     self.saw(game.name, clock["frame"])
+                self.due[game.name] = monotonic() + (EVERY if clock.get("ok") else STALE)
 
     def saw(self, game, frame):
         with self.lock:

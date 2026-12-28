@@ -5,6 +5,7 @@ import time
 
 from .combat import body_asleep, dead_on_both, finished_dying
 from ..errors import GameCrash, TestFailure, cleanup
+from ..pace import PACE, played
 from ..utilities import log
 
 
@@ -19,14 +20,15 @@ class PlayActions:
 
     def act_finish(ctx, instance, action_id, timeout):
         """Waits for that game's action to end: its outcome {status, reason, frame, seconds, watched, series?}."""
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+        deadline = played() + timeout
+        while played() < deadline:
             state = ctx.player_command(instance, {"cmd": "act_state"})
             if state.get("id") != action_id:
                 raise ctx.failure(f"[{_name(instance)}] its action {action_id} was replaced by {state.get('id')}")
             if state.get("phase") == "ended":
                 return state["outcome"]
             ctx.check_for_crash()
+            PACE.watch(ctx.games)
             time.sleep(0.05)
         ctx.player_command(instance, {"cmd": "act_cancel"})
         raise ctx.failure(f"[{_name(instance)}] its action {action_id} did not end in {timeout:.0f}s")
