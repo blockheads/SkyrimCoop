@@ -132,6 +132,7 @@ struct HolderRead
     std::vector<Quantity> playerBindings; // only on readback of an attempted bound move
     bool dead{}; // observed on the local actor whose menu Skyrim is using
     int32_t giftUnit{}; // value of one item from the exact native entry just moved
+    bool loaded{}; // its model is in the world
 };
 
 // Difference between ordinary lists after folding the copy's worn slots.

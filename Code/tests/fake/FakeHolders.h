@@ -17,6 +17,7 @@ struct FakeHolders final : HolderPort
     std::map<uint32_t, HolderRead> objects;
     // 16059 keeps a chest's leveled list and its entry even at zero.
     std::map<uint32_t, Bag> rolls;
+    std::set<uint32_t> unloaded; // a persistent chest exists before its cell loads
     std::vector<uint32_t> loadRolls;
     std::vector<uint32_t> LoadRolls() override { return loadRolls; }
     bool reading{}, refuse{}, pending{}, refuseBinding{};
@@ -221,6 +222,7 @@ struct FakeHolders final : HolderPort
     [[nodiscard]] HolderRead Inspect(uint32_t aForm) const
     {
         auto result = objects.at(aForm);
+        result.loaded = !unloaded.contains(aForm);
         // The alias mover and menu inspect the same physical list.
         for (const auto& [id, source] : m_inventory.holders)
             if (source == SubjectId{aForm})

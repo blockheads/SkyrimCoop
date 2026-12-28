@@ -68,8 +68,6 @@ struct BGSSaveLoadGame
     static uint8_t CurrentVersion() noexcept;
 
     [[nodiscard]] bool IsSavingOrLoading() const noexcept { return (globalFlags & (kSaveGameLoading | kSaveGameSaving)) != 0; }
-    // Whether Skyrim drops the change flags for a leveled roll now (0x616ce0 and 16128), omitting it from saves.
-    [[nodiscard]] static bool DropsRollChange() noexcept;
     // While set on this thread the engine records no changes (19378, TLS +0x670 bit 0): returns whether it was clear.
     bool BeginLoading() noexcept;
     void EndLoading(bool aWasClear) noexcept;
@@ -82,12 +80,8 @@ struct BGSSaveLoadGame
 
     enum : uint32_t
     {
-        // CommonLibSSE-NG BGSSaveLoadGame::Flags (+0x340): 0x616ce0 drops unforced changes while bit 0 is set;
-        // 16128 skips 0x8000000 while bit 1 is set without bit 5 (or before Main::onIdle).
-        kGlobalAllowChanges = 1 << 0,
         kSaveGameLoading = 1 << 1,
         kSaveGameSaving = 1 << 2,
-        kPositioningPlayer = 1 << 5,
     };
 
     uint8_t pad0[0x330];

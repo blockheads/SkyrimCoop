@@ -159,7 +159,8 @@ class ClosedContainers(unittest.TestCase):
 
     @staticmethod
     def chest(items, changes=0x20, ref_id=0x13092, kind=28):
-        return {"id": ref_id, "type": kind, "base": 0x845, "position": [0, 0, 0], "items": items, "changes": changes}
+        return {"id": ref_id, "type": kind, "base": 0x845, "position": [0, 0, 0], "items": items, "changes": changes,
+                "has_3d": True}
 
     def test_the_hosts_stock_in_a_closed_chest_passes_while_both_show_loot(self):
         # The host's cleanup refilled C2CE8; both copies still hold 434370.
@@ -172,6 +173,8 @@ class ClosedContainers(unittest.TestCase):
         self.assertEqual(reference_differences(host, guest), {"items": "not empty vs empty"})
         self.assertEqual(reference_differences(guest, host), {"items": "empty vs not empty"})
         self.assertEqual(reference_differences(self.chest({0x64B3F: 0}), guest), {})
+        hidden = dict(has_3d=False, flags=0x800)
+        self.assertEqual(reference_differences(host | hidden, guest | hidden), {})
 
     def test_bodies_and_created_or_open_chests_still_compare_items(self):
         host, guest = self.chest({15: 3}), self.chest({15: 2})

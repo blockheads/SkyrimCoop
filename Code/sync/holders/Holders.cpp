@@ -266,9 +266,10 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
 void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed, bool aSameReference)
 {
     auto seen = aTarget.id.birth == ActionId{} ? m_pPort->Read(aTarget) : m_pPort->PrepareHolder(aTarget);
-    // A roll waits for its chest's cell to load here.
-    aRow.dirty = !seen || (!seen->handle && m_rolled.contains(aTarget.id));
-    if (!seen)
+    // Skyrim empties a chest when its cell first loads here (19231). A roll waits for the model, unless a menu shows it.
+    const bool shown = aListed || (m_chest && m_chest->id == aTarget.id);
+    aRow.dirty = !seen || (!shown && !seen->loaded && m_rolled.contains(aTarget.id));
+    if (aRow.dirty)
         return;
     if (aSameReference && seen->handle != aTarget.handle)
         return;

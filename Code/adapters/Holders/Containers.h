@@ -39,7 +39,6 @@ class Containers final : public HolderPort
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override;
     std::optional<HolderRead> PrepareHolder(const HolderTarget& aTarget) override;
     std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) override;
-    void LoadStarts();
     void RecordLoadRoll(uint32_t aForm);
     [[nodiscard]] std::vector<uint32_t> LoadRolls() override;
 

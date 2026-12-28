@@ -237,7 +237,8 @@ def reference_differences(host, guest, host_again=(), guest_again=(), chests_ope
             a, b = a & ~ignored, b & ~ignored
         if field == "items" and closed:
             shown = [any(count > 0 for count in (value or {}).values()) for value in (a, b)]
-            if shown[0] != shown[1]:
+            # A hidden chest fills on a guest when it appears.
+            if shown[0] != shown[1] and (host.get("has_3d") or guest.get("has_3d")):
                 differences[field] = " vs ".join("not empty" if full else "empty" for full in shown)
             continue
         if field == "changes":

@@ -627,6 +627,24 @@ TEST_CASE("The host's roll of a placed chest reaches every closed copy; a late j
     CHECK(p.one.Contents() == p.host.Contents());
 }
 
+TEST_CASE("A roll waits for its chest's cell, whose first load empties the chest",
+          "[container-transfer][req:features/items:E1][req:general/arriving-later:R5]")
+{
+    // A boss chest is persistent: it exists here before the guest arrives, and 19231 empties it on arrival.
+    Players p;
+    p.one.menus.unloaded.insert(chest.form);
+    p.host.Contents() = {{sword, 1}, {goldStack, 12}};
+    p.host.game.Holders().Rolled(chest.form);
+    p.Settle();
+    CHECK(p.one.menus.writes == 0);
+    CHECK(p.two.Contents() == p.host.Contents());
+
+    p.one.Contents().clear();
+    p.one.menus.unloaded.clear();
+    p.Settle();
+    CHECK(p.one.Contents() == p.host.Contents());
+}
+
 TEST_CASE("A placed chest rolled on the host under a load reaches a joiner whose image carries none of it",
           "[container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
 {
@@ -1767,6 +1785,16 @@ void OpenShops(Players& aGames, const Bag& aStock)
     REQUIRE(aGames.two.Contents() == host.Contents());
 }
 } // namespace
+
+TEST_CASE("A shop shows the host's stock though its chest stands in a cell that never loads here",
+          "[barter][container-transfer][req:features/items:R1]")
+{
+    Players p;
+    for (auto* guest : {&p.one, &p.two})
+        guest->menus.unloaded.insert(chest.form);
+    p.host.game.Holders().Rolled(chest.form);
+    OpenShops(p, {{sword, 2}});
+}
 
 TEST_CASE("A barter hover survives removal from the merchant and its chest",
           "[barter][container-transfer][item-menu][req:features/items:R1]")

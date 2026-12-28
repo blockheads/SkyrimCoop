@@ -28,9 +28,9 @@ struct PlayerMove
 };
 thread_local PlayerMove s_moving;
 
-HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle)
+HolderRead Inspect(TESObjectREFR& aRef, uint32_t aHandle)
 {
-    HolderRead result{aHandle};
+    HolderRead result{.handle = aHandle, .loaded = aRef.GetNiNode() != nullptr};
     if (aRef.formType == FormType::Character)
     {
         const auto& actor = static_cast<const Actor&>(aRef);
@@ -300,15 +300,10 @@ std::optional<HolderRead> Containers::Change(const HolderTarget& aTarget, const 
     return Access(aTarget, &aEdit);
 }
 
-void Containers::LoadStarts()
-{
-    std::scoped_lock lock(m_loadRollsMutex);
-    m_loadRolls.clear();
-}
-
 void Containers::RecordLoadRoll(uint32_t aForm)
 {
-    if (!aForm || aForm >= 0xff000000 || !BGSSaveLoadGame::DropsRollChange())
+    const auto* game = BGSSaveLoadGame::Get();
+    if (!aForm || aForm >= 0xff000000 || !game || !game->IsSavingOrLoading())
         return;
     std::scoped_lock lock(m_loadRollsMutex);
     m_loadRolls.insert(aForm);

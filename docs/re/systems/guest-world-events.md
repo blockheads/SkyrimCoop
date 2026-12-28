@@ -180,13 +180,21 @@ the host's contents, and opening it adds nothing (GameTests "A chest the host's 
 CommonLibSSE-NG `kGlobalAllowChanges`, is set during startup or a save load). `16128` then records change `0x8000000`
 (`CHANGE_REFR_LEVELED_INVENTORY`, `AddChangeForced` 14608) on the owner only when `Main::onIdle` (+0x14, 403449) is
 non-zero and a load is not running (`BGSSaveLoadGame` +0x340 bit 1 `kLoading` without bit 5 `kPositioningPlayer`,
-403330). `BGSSaveLoadGame::DropsRollChange` reads those fields so only rolls Skyrim leaves out of saves are kept for
-joiners. So a placed container rolled at boot or under a load receives neither `0x20` nor `0x8000000`;
-`TESObjectREFR::SaveGame` (19528, testing `0x8000020`) writes no inventory for it into a join save image. `0x8000000` is the only immediate `0x8000000` passed to the change funnel
-in the executable (searched); its opposite, `InventoryChanges__DropLeveledEntries`, passes it to the owner's vfunc
-`0x50` (inferred: its remove). The host rolls a world container at load (`InitItemImpl` 19507 -> 16038); a guest
-skips 16129 for world containers and is given the host's items as count changes (bit `0x20`). So the same contents
-carry `0x8000000` on the host only: how they came, not what they are.
+403330). So a placed container rolled at boot or under a load receives neither `0x20` nor `0x8000000`;
+`TESObjectREFR::SaveGame` (19528, testing `0x8000020`) writes no inventory for it into a join save image.
+`Containers::RecordLoadRoll` keeps the rolls of a load for whoever joins later. `0x8000000` is the only immediate
+`0x8000000` passed to the change funnel in the executable (searched); its opposite,
+`InventoryChanges__DropLeveledEntries`, passes it to the owner's vfunc `0x50` (inferred: its remove). The host rolls a
+world container at load (`InitItemImpl` 19507 -> 16038); a guest skips 16129 for world containers and is given the
+host's items as count changes (bit `0x20`). So the same contents carry `0x8000000` on the host only: how they came, not
+what they are.
+
+**A first visit empties a chest (2026-12-28, IDA 1.7.104).** A persistent chest (form flag `0x400`, many boss chests)
+is in memory from the start, filled at boot. When its cell first loads, `TESObjectCELL` 19084 → 19231 → `ResetInventory`
+(19802) empties it, and 16038 → 16129 fills it again. On a guest 16129 is skipped, so it stays empty. The host's roll
+is told when the host arrives, often before the guest does, so on a guest it waits for the chest's model, which comes
+after the reset (`Holders::Reconcile`). Written at once instead, `43FFC` in `WarehouseTraps` read "Empty" on the guest
+in 92 of 92 recorded rounds. Not traced: the write and the reset in one run.
 
 ## A lid after a disable
 
