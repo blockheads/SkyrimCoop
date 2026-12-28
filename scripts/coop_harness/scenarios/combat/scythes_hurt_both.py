@@ -30,9 +30,9 @@ def run(ctx):
 def one_holds_the_trigger_and_the_other_is_hurt(trap, victims=("host", "guest")):
     for victim in victims:
         holder = "host" if victim == "guest" else "guest"
-        for _ in range(2):
+        for _ in range(2):  # a swing can pass a standing player by
             trap.set_off(victim=victim, by=holder)
-            trap.expect_hurt(victim)
+        trap.expect_hurt_at_least_once(victim, rounds=2)
 
 
 def darts_hit_whoever_pulls_the_lever(darts):

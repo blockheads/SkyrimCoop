@@ -698,6 +698,9 @@ class TrapRounds(unittest.TestCase):
             call("", traps.BLADES.away["host"]), call("client", "FDA45", 120.0), call("client", traps.BLADES.away["guest"])])
         self.assertEqual(ctx.use.call_args_list, [call(game, "trap_lever") for game in ("client", "client", "", "")])
         self.assertEqual(ctx.order, ["still"] * 4)
+        self.play(part, miss=(1, 4))  # a swing passes each player by
+        with self.assertRaisesRegex(Failure, r"guest.*swinging blades.*missed rounds \[1, 2\]"):
+            self.play(part, miss=(3, 4))
 
     def test_blades_hang_still_only_after_a_whole_swing_without_moving(self):
         def blade(degrees):
