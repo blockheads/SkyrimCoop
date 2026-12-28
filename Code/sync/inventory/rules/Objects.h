@@ -28,7 +28,7 @@ struct ObjectUpdate
 [[nodiscard]] bool BlocksSave(const ObjectWork& aWork);
 
 [[nodiscard]] ClearStep DecideClear(SubjectId aId, const LocalObject& aSeen, std::optional<NativeGrip> aHand,
-                                    std::optional<NativeGrip> aRefused = {});
+                                    const ObjectStep& aStep);
 [[nodiscard]] FollowUp AfterClear(ClearStep aAttempted, ClearStep aNext);
 [[nodiscard]] Placement AfterPlacement(BodyAccess aResult);
 // Unscripted placed items never raise TESObjectLoadedEvent (19731), so cell-bound waits wake on TESCellFullyLoadedEvent.

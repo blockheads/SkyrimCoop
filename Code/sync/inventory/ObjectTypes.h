@@ -15,6 +15,7 @@ struct ReleaseHand
 };
 struct RemoveReference
 {
+    bool deleted{}; // The host's world lost it, whatever quest holds it here. A taken item's may have a new quest.
 };
 struct CollectStack
 {

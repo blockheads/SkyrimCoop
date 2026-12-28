@@ -2,6 +2,7 @@
 #include <fake/ArrivalPackets.h>
 #include <fake/FixtureGame.h>
 #include <fake/Party.h>
+#include <party/rules/Ownership.h>
 #include <thread>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -637,6 +638,18 @@ TEST_CASE_METHOD(Party, "A placed item the host's game deletes leaves every game
         Settle();
         CHECK(away.bag[plainMug] == 0);
         CHECK(authority.CountStack(ben, plainMug) == 0);
+    }
+    SECTION("A quest holds it, as it does most of the script's items")
+    {
+        auto& note = home.stacks[plate];
+        note.item.alias = AliasId(0xD8E56, 5);
+        away.stacks[plate] = note;
+        if (GENERATE(false, true)) // moved before
+            authority.Place({plate, note.item, true});
+        deletes(host, home);
+        Settle();
+        CHECK_FALSE(away.objects.at(plate));
+        CHECK(away.removals == 1);
     }
     SECTION("While the guest's cell is not loaded")
     {

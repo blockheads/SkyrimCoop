@@ -20,12 +20,25 @@ TEST_CASE("A tap releases even a different player's grip", "[req:features/physic
     CHECK(std::get<Unavailable>(DecideTake(sender, &player, &cup, tap, INT32_MAX)) ==
           Unavailable{cup.object, Reason::Overflow});
     const NativeGrip grip{cup.object, 1};
-    CHECK(DecideClear(cup.object, {cup.object, {}}, grip) == ClearStep::Release);
-    CHECK(DecideClear(cup.object, {cup.object, {}}, grip, NativeGrip{cup.object, 2}) == ClearStep::Done);
-    CHECK(DecideClear(cup.object, {cup.object, {}}, {}) == ClearStep::WatchGrip);
-    CHECK(DecideClear(cup.object, {}, {}) == ClearStep::Wait);
-    CHECK(DecideClear(cup.object, {SubjectId{42}, true}, {}) == ClearStep::Remove);
-    CHECK(DecideClear(cup.object, {{}, false}, {}) == ClearStep::Done);
+    const RemoveReference taken;
+    CHECK(DecideClear(cup.object, {cup.object, {}}, grip, taken) == ClearStep::Release);
+    CHECK(DecideClear(cup.object, {cup.object, {}}, grip, ReleaseHand{{cup.object, 2}}) == ClearStep::Done);
+    CHECK(DecideClear(cup.object, {cup.object, {}}, {}, taken) == ClearStep::WatchGrip);
+    CHECK(DecideClear(cup.object, {}, {}, taken) == ClearStep::Wait);
+    CHECK(DecideClear(cup.object, {SubjectId{42}, true}, {}, taken) == ClearStep::Remove);
+    CHECK(DecideClear(cup.object, {{}, false}, {}, taken) == ClearStep::Done);
+}
+
+TEST_CASE("A deleted item leaves whatever quest holds it, a taken item's reference may have a new quest",
+          "[items][req:features/items:R2]")
+{
+    const SubjectId note{0x977FF};
+    const auto alias = AliasId(0xD8E56, 5);
+    LocalObject seen{.inWorld = true, .stack = Quantity{StackKey{ItemId{5}}, 1}};
+    seen.stack->item.alias = alias;
+    CHECK(DecideClear(note, seen, {}, RemoveReference{.deleted = true}) == ClearStep::Remove);
+    CHECK(DecideClear(note, seen, {}, RemoveReference{}) == ClearStep::Done);
+    CHECK(DecideClear(alias, seen, {}, RemoveReference{.deleted = true}) == ClearStep::Done);
 }
 
 TEST_CASE("A mismatched pickup returns the original roll and the host's entire stack", "[items][req:features/items:E1]")

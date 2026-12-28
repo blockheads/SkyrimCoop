@@ -152,7 +152,7 @@ void Inventory::OnObject(const LooseItem& aItem)
             m_objects.erase(id);
         return;
     case ObjectAction::Remove:
-        m_objects[id] = {RemoveReference{}};
+        m_objects[id] = {RemoveReference{.deleted = true}};
         return;
     case ObjectAction::Place:
         // A hold still playing places its own steps, then the rest once (PlayHeld).

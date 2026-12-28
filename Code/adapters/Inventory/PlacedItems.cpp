@@ -363,7 +363,7 @@ void PlacedItems::RemoveFromWorld(SubjectId aObject)
     if (!object || !Present(*object) || Held() == aObject)
         return;
     const auto stack = Stack(*object->baseForm, object->GetExtraDataList());
-    if (!stack || stack->item.HasBinding())
+    if (!stack)
         return;
     object->DisableImpl();
     if (auto* current = ResolvePlacedItem(aObject);

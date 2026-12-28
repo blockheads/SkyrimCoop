@@ -100,10 +100,8 @@ FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
         return FollowUp::Next;
     }
 
-    const auto* release = std::get_if<ReleaseHand>(&aStep);
-    const auto refused = release ? std::optional{release->press} : std::nullopt;
     const auto hand = seen.held == aObject && grips ? grips->Hand() : std::nullopt;
-    const auto step = DecideClear(aObject, seen, hand, refused);
+    const auto step = DecideClear(aObject, seen, hand, aStep);
     switch (step)
     {
     case ClearStep::WatchGrip:
@@ -124,7 +122,7 @@ FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
         return FollowUp::Next;
     const auto after = m_port.Observe(aObject);
     const auto current = after.held == aObject && grips ? grips->Hand() : std::nullopt;
-    return AfterClear(step, DecideClear(aObject, after, current, refused));
+    return AfterClear(step, DecideClear(aObject, after, current, aStep));
 }
 
 void Inventory::WakeObjects(bool aReadersFinished, bool aCellLoaded, std::span<const SubjectId> aAppeared)

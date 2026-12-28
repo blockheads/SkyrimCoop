@@ -95,7 +95,10 @@ void HostInventory::Deleted(const LooseItem& aItem)
     if (!LeavesWorld(known, PendingPickup(aItem.object)))
         return;
     if (known)
+    {
+        known->item = aItem.item; // A script moved its list, quest binding included: the bare reference is gone.
         Retire(*known);
+    }
     else
         Place(aItem);
 }

@@ -85,20 +85,22 @@ bool BlocksSave(const ObjectWork& aWork)
     return !std::holds_alternative<std::monostate>(aWork.step);
 }
 
-ClearStep DecideClear(SubjectId aId, const LocalObject& aSeen, std::optional<NativeGrip> aHand,
-                      std::optional<NativeGrip> aRefused)
+ClearStep DecideClear(SubjectId aId, const LocalObject& aSeen, std::optional<NativeGrip> aHand, const ObjectStep& aStep)
 {
     // A refused press cannot clear a later one. A taken item must leave every hand.
-    if (aRefused && aHand != aRefused)
+    const auto* refused = std::get_if<ReleaseHand>(&aStep);
+    if (refused && aHand != refused->press)
         return ClearStep::Done;
     if (aSeen.held == aId)
         return aHand && aHand->object == aId ? ClearStep::Release : ClearStep::WatchGrip;
-    if (aRefused)
+    if (refused)
         return ClearStep::Done;
     if (!aSeen.inWorld)
         return ClearStep::Wait;
-    // An ordinary tombstone must never delete a newly bound reference.
-    if (aSeen.stack && aSeen.stack->item.HasBinding())
+    // A quest can bind a taken item's reference before it goes, and an alias names whatever fills it now.
+    const auto* removal = std::get_if<RemoveReference>(&aStep);
+    const bool deleted = removal && removal->deleted;
+    if (aSeen.stack && aSeen.stack->item.HasBinding() && (!deleted || aSeen.stack->item.alias == aId))
         return ClearStep::Done;
     return *aSeen.inWorld ? ClearStep::Remove : ClearStep::Done;
 }
