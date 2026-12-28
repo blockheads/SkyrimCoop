@@ -72,8 +72,7 @@ class Arrivals(unittest.TestCase):
         replies = [dict(ok=True, actors={"10": steps}) for steps in (slip, walker, walker, walker)]
         ctx.game.return_value.rpc.side_effect = replies
         ctx.player_copy.side_effect = [30, 40]
-        with patch.object(actions, "time") as clock:
-            clock.monotonic.side_effect = [0, 2, 12]
+        with patch.object(actions, "played", side_effect=[0, 2, 12]):
             with self.assertRaisesRegex(Failed, "feet 34"):
                 actions.watch_walks(ctx, "Riverwood", {})
         self.assertEqual(ctx.face.call_args_list, [call("", 30), call("client", 40)])
@@ -296,8 +295,7 @@ class PartyTrips(unittest.TestCase):
         ctx, trip = self.trip()
         trip.inn = 10
         ctx.player_cell.side_effect = [10, 10, 10, 20]
-        with patch.object(routes, "time") as time:
-            time.monotonic.return_value = 0
+        with patch.object(routes, "played", return_value=0), patch.object(routes.time, "sleep"):
             with self.assertRaisesRegex(Failed, "guest"):
                 trip.expect_party_stays(5)
         self.assertEqual(ctx.player_cell.call_count, 4)

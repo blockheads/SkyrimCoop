@@ -1,6 +1,5 @@
 """The Sleeping Giant Inn, with the host beside an outer wall."""
 import math
-from time import monotonic
 
 from . import combat as play
 from ..checks import death
@@ -9,6 +8,7 @@ from ..common import INN, ON_GROUND
 from ..comparisons import distance
 from ..errors import Inconclusive
 from ..evidence import check, until
+from ..pace import played
 from .. import terrain
 from ..utilities import log
 
@@ -62,7 +62,7 @@ def expect_guest_on_hosts_side(ctx):
 
 def expect_guest_stays_on_floor(ctx):
     """Three seconds of footing, judged by the deepest moment and the last one."""
-    start, lowest = monotonic(), None
+    start, lowest = played(), None
 
     def footing():
         nonlocal lowest
@@ -74,7 +74,7 @@ def expect_guest_stays_on_floor(ctx):
         gap = play.measured(here[2] - floor[2], "floor gap")
         if lowest is None or gap < lowest[0]:
             lowest = gap, here, {key: met.get(key) for key in ("ref", "layer")}
-        return dict(elapsed=monotonic() - start, deepest=lowest[0], at=lowest[1], floor=lowest[2], end_gap=gap,
+        return dict(elapsed=played() - start, deepest=lowest[0], at=lowest[1], floor=lowest[2], end_gap=gap,
                     state=ctx.local_player("guest").get("character_state"))
 
     last = until(ctx, "three seconds on its feet", footing, lambda row: elapsed(row["elapsed"], 3), 5)

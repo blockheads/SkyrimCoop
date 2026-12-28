@@ -127,7 +127,7 @@ class NativeSeats(unittest.TestCase):
 
         ctx.wait_for.side_effect = check
         with (patch.object(mounts, "read", side_effect=lambda _ctx, who, _: standing[who]),
-              patch.object(mounts, "monotonic", side_effect=[0, 0, 0.5, 0.5, 0.7, 0.9])):
+              patch.object(mounts, "played", side_effect=[0, 0, 0.5, 0.5, 0.7, 0.9])):
             self.assertEqual(ride.expect_landed("guest gets off", ("guest",), lambda r: checks.seat_problems(r, "1")),
                              standing)
 
@@ -510,7 +510,7 @@ class Stable:
         tick = count()
         with (patch.multiple(mounts, read=self.read, key=self.key, forward=self.forward, world=self.world,
                              watch_ride=self.film, connect=DEFAULT, place_horse=DEFAULT,
-                             shared_horse=Mock(return_value=7), monotonic=lambda: next(tick) * 0.2),
+                             shared_horse=Mock(return_value=7), played=lambda: next(tick) * 0.2),
               patch.object(mounts.population, "fresh") as self.fresh,
               patch.object(mounts.Ride, "trace_riders", lambda ride, section: self.film(ride, section)),
               patch.object(mounts.Ride, "expect_strides") as self.strides):

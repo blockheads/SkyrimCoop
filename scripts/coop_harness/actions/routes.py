@@ -13,6 +13,7 @@ from ..checks.session import differences
 from ..common import HOME_CELL, INN, INN_DOOR_INSIDE, INN_DOOR_OUTSIDE
 from ..errors import cleanup
 from ..evidence import check, until
+from ..pace import PACE, played
 from .magic import status
 
 ARRIVAL_GAP = 500.0  # both players from the door that a script names
@@ -173,11 +174,12 @@ class PartyTrip:
 
     def expect_party_stays(self, seconds):
         """No late trip may carry either player off again."""
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
+        end = played() + seconds
+        while played() < end:
             cells = {who: self.ctx.player_cell(who) for who in PLAYERS}
             check(self.ctx, "the party stays in the inn", cells,
                   lambda row: differences(row, dict.fromkeys(PLAYERS, self.inn)))
+            PACE.watch(self.ctx.games)
             time.sleep(0.2)
 
     # Players who share one spot

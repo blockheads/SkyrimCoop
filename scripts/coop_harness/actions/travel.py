@@ -10,6 +10,7 @@ from ..common import HOME_CELL, ON_GROUND, OUTDOOR_CELL
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
+from ..pace import played
 from .dialogue import input_state
 from .magic import reading, status
 
@@ -260,7 +261,7 @@ def walk_back(ctx, copy):
         row = _positions(ctx, "client", copy)
         gap = travel.separation(row)
         closest = min(closest, gap) if closest is not None else gap
-        now = time.monotonic()
+        now = played()
         if closest < 80 and (anchor is None or math.dist(row["player"], anchor) > 2):
             anchor, since = row["player"], now
         row.update(closest=closest, gap=gap, still=0 if since is None else now - since, anchor=anchor)
@@ -293,12 +294,12 @@ def _gait(ctx, game):
 def watch_walks(ctx, cell, walked):
     """Keep the first slide per actor even when later two-second windows are clean."""
     ctx.both_go(cell)
-    started = last = time.monotonic()
+    started = last = played()
     issues, gaps = {}, []
 
     def observed():
         nonlocal last
-        now = time.monotonic()
+        now = played()
         if now - last >= 2:
             for game in ("", "client"):
                 label = f"[{game or 'host'}] drawn steps in {cell}"

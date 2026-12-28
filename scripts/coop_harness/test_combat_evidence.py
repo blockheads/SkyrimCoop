@@ -1050,7 +1050,7 @@ class InnWall(unittest.TestCase):
             ctx.my_position.side_effect = lambda who: [0, 0, next(heights)]
             ctx.floor_under.return_value = [0, 0, 0]
             ctx.local_player.return_value = dict(character_state=play.ON_GROUND)
-            with self.subTest(gaps=gaps), patch.object(inn_wall, "monotonic", side_effect=[0, 1, 2, 3.1]):
+            with self.subTest(gaps=gaps), patch.object(inn_wall, "played", side_effect=[0, 1, 2, 3.1]):
                 if error is None:
                     inn_wall.expect_guest_stays_on_floor(ctx)
                     continue
