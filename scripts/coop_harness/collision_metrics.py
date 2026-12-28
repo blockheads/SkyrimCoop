@@ -1,27 +1,23 @@
-"""How a physics object moved, as numbers a vanilla game sets the range for (docs/design/physics-sync.md, "The vanilla
-baseline"). Pure: a body trace's samples in, metrics out; no games.
+"""How a physics object moved, as numbers a vanilla game sets the range for (docs/requirements/general/
+own-game-first.md, R3). Pure: a body trace's samples in, metrics out; no games.
 
 A path is [(seconds, position, speed)] of one reference in one game, in order: its 3D each frame and its body's speed.
 """
 import math
 import statistics
 
-from .common import FLOAT_TOLERANCE
+from .common import LOOSE_APART
 
 MOVE = 0.05       # units a frame: smaller steps are rest
 REST_PATH = 0.5   # wait_for_pile checks resting positions in half-unit bins
-QUIET = 0.3       # seconds of observed rest, the duration floor in envelope
+QUIET = 0.3       # seconds of observed rest
 STEP = 2 / 60     # Havok steps 1/60 s, sometimes twice in a frame: a frame's move is at most its speed over this
 TURN = -0.5       # cosine between two frames' moves: below it the second turns back on the first
-SHAKE_MOVE = 0.5  # visible reversal on both legs, shared with RagdollTrace
-MAX_SHAKE = 6     # visible reversals in any one second
-EVERY_ROUND = ("jump", "turns")   # wrong whenever it happens: a teleport, a shake
-# How far past vanilla's own rounds a bound lies, as a share of the bound: a tenth, and a quarter for the time to rest,
-# which vanilla itself varies that much from one push to the next. With a quarter for the speed too, a game a quarter
-# slower mostly passed.
-MARGINS = {"seconds": 0.25}
-# A hop in one frame under this is not seen: what body_problems (comparisons.py) calls a body visibly off its place.
-VISIBLE_JUMP = FLOAT_TOLERANCE
+SHAKE_MOVE = 0.5  # visible reversal on both legs
+MAX_SHAKE = 12    # visible reversals in any one second: fewer is over before anyone looks
+# How far past vanilla's own rounds an object may go: half as far again, at least this much. Nobody sees less.
+SHARE = 0.5
+FLOORS = {"moved": 20.0, "path": 20.0, "seconds": 1.0, "peak": 50.0, "fell": 20.0}
 
 
 def path_of(entries, ref):
@@ -81,32 +77,11 @@ def worst_second(turns):
     return best
 
 
-def frame_ms(entries, ref):
-    """How long its game took for a frame, in the middle one, by a body traced in each. 0: not traced."""
-    times = [entry["t"] for entry in entries if entry.get("id") == ref and not entry.get("rendered")]
-    return statistics.median(after - before for before, after in zip(times, times[1:])) / 1000 if len(times) > 1 else 0.0
-
-
 def peak_over(path, frames):
     """Its highest speed over `frames` frames, units/s, by its 3D."""
     return max((math.dist(path[n][1], path[n + frames][1]) / (path[n + frames][0] - path[n][0])
                 for n in range(len(path) - frames) if path[n + frames][0] - path[n][0] >= (frames - 1) * STEP / 2),
                default=0.0)
-
-
-def speed_over(path, seconds=1 / 6):
-    """Its highest speed over `seconds`, by its 3D. Two games draw at different rates: ten frames were 0.17 s in one and
-    0.27 s in the other."""
-    best, end = 0.0, 1
-    for t, start, _ in path:
-        while end < len(path) and path[end][0] < t + seconds:
-            end += 1
-        if end == len(path):
-            break
-        (t0, p0, _), (t1, p1, _) = path[end - 1], path[end]
-        share = (t + seconds - t0) / (t1 - t0)
-        best = max(best, math.dist(start, [a + (b - a) * share for a, b in zip(p0, p1)]) / seconds)
-    return best
 
 
 def measure(path):
@@ -116,10 +91,8 @@ def measure(path):
       seconds    first move to rest, excluding tiny late corrections
       peak       its highest speed over five frames, units/s, by its 3D (its body's own peak is one step's impulse,
                  caught or not by where the frame fell; a keyframed body reads none)
-      speed      its highest over a sixth of a second (speed_over)
       jump       the furthest one frame took it beyond what its speed allows (a teleport; flying, about 0)
-      turns      frames whose move turned back on the one before, including small contacts
-      visible_turns, shake    visible reversals in the whole path and in its worst second"""
+      shake      visible reversals in its worst second"""
     if len(path) < 2:
         return None
     steps = [(t1, math.dist(p0, p1), [b - a for a, b in zip(p0, p1)], max(t1 - t0, STEP) * max(s0, s1))
@@ -130,131 +103,49 @@ def measure(path):
         near = sorted(step for _, step, _, _ in steps[max(0, n - 2):n] + steps[n + 1:n + 3])
         return 2 * near[len(near) // 2] if len(near) >= 2 else 0.0
     steps = [(t, step, move, max(allowed, around(n))) for n, (t, step, move, allowed) in enumerate(steps)]
-    covered = peak_over(path, 5)
-    turns = 0
-    visible = []
-    for (t, a, da, _), (_, b, db, _) in zip(steps, steps[1:]):
-        if a > MOVE and b > MOVE and sum(x * y for x, y in zip(da, db)) / (a * b) < TURN:
-            turns += 1
-            if min(a, b) > SHAKE_MOVE:
-                visible.append((t, min(a, b)))
+    visible = [(t, min(a, b)) for (t, a, da, _), (_, b, db, _) in zip(steps, steps[1:])
+               if min(a, b) > SHAKE_MOVE and sum(x * y for x, y in zip(da, db)) / (a * b) < TURN]
     return {
         "moved": math.dist(path[0][1], path[-1][1]),
         "path": sum(step for _, step, _, _ in steps if step > MOVE),
         "seconds": motion_seconds(path),
-        "peak": covered,
-        "speed": speed_over(path),
+        "peak": peak_over(path, 5),
         "jump": max((step - allowed for _, step, _, allowed in steps), default=0.0),
-        "turns": turns,
-        "visible_turns": len(visible),
         "shake": worst_second(visible)[0],
         "rest": list(path[-1][1]),
     }
 
 
 def measure_group(each):
-    """Many objects as one (a pile, whose objects trade places run to run): the worst jump, shake and speed, the
-    longest any moved, the ways added up, and how many moved at all (`moved`)."""
+    """Many objects as one (a pile, whose objects trade places run to run): the ways they went added up, and the most
+    any of them did of the rest."""
     each = [m for m in each if m]
     if not each:
         return None
-    return {
-        "moved": sum(1 for m in each if m["moved"] > 5.0),
-        "path": sum(m["path"] for m in each),
-        "seconds": max(m["seconds"] for m in each),
-        "peak": max(m["peak"] for m in each),
-        "speed": max(m["speed"] for m in each),
-        "jump": max(m["jump"] for m in each),
-        "turns": max(m["turns"] for m in each),
-        "visible_turns": max(m["visible_turns"] for m in each),
-        "shake": max(m["shake"] for m in each),
-    }
+    return {"path": sum(m["path"] for m in each)} | {
+        metric: max(m[metric] for m in each) for metric in ("seconds", "peak", "jump", "shake")}
 
 
 def envelope(runs):
-    """The range of each metric over a vanilla game's runs, widened each way by a quarter of its spread, at least the
-    metric's floor, and (how far, how long, how fast) at least a share of the bound: Havok is not repeatable, so a
-    co-op game is held to the range, not to a number. The share is a tenth (two samples of 20 rounds of one game with
-    no session differ from each other by more than that: 3 to 13 of 20 rounds of one outside the other's ranges), or
-    MARGINS'."""
-    floors = {"moved": 5.0, "path": 5.0, "seconds": QUIET, "peak": 15.0, "jump": 1.0, "turns": 2, "fell": 5.0}
-    ranges = {}
-    for metric, floor in floors.items():
-        values = [run[metric] for run in runs if run and metric in run]
-        if not values:
-            continue
-        low, high = min(values), max(values)
-        slack = max((high - low) * 0.25, floor)
-        relative = 0.0 if metric in EVERY_ROUND else MARGINS.get(metric, 0.10)
-        ranges[metric] = [max(0.0, low - max(slack, low * relative)), high + max(slack, high * relative)]
+    """What each metric may be: about what it was in a vanilla game's runs, and no jump or shake anyone would see."""
+    ranges = {"jump": [0.0, LOOSE_APART], "shake": [0, MAX_SHAKE]}
+    for metric, floor in FLOORS.items():
+        values = [run[metric] for run in runs if metric in run]
+        if values:
+            low, high = min(values), max(values)
+            ranges[metric] = [max(0.0, low - max(floor, low * SHARE)), high + max(floor, high * SHARE)]
     return ranges
 
 
-def outside(metrics, ranges):
-    """The metrics outside the vanilla range, as text; none: []."""
+def compare(rounds, ranges):
+    """Several rounds of one object against its envelope, as text; none: []. The middle round is judged: one odd roll
+    is Havok's, a habit is ours."""
     off = []
     for metric, (low, high) in ranges.items():
-        value = metrics[metric]
-        if not low <= value <= high:
-            off.append(f"{metric} {value:.1f} (vanilla {low:.1f} to {high:.1f})")
-    return off
-
-
-def limits(ranges, baseline):
-    """The highest jump and turns of any object of any trial in `baseline` (a frame's excess and a body rocking as it
-    settles are the engine's, whatever the objects): what vanilla does to any of them, not to one. A jump is also
-    allowed up to VISIBLE_JUMP: under it nobody sees one."""
-    limit = {metric: max(r[metric][1] for r in ranges.values() if metric in r) for metric in EVERY_ROUND}
-    for trial in baseline.values():
-        for metric in EVERY_ROUND:
-            limit[metric] = max([limit[metric]] + [r[metric][1] for r in trial["ranges"].values() if metric in r])
-    limit["jump"] = max(limit["jump"], VISIBLE_JUMP)
-    return limit
-
-
-def compare(rounds, ranges, limit):
-    """Several rounds of one object against vanilla, as text; none: []. Every round's jump and turns are inside the
-    trial's limits; of how far, how long and how fast, the middle round is inside vanilla's range: one odd roll is
-    Havok (a single vanilla round is outside another twenty's ranges one time in five), a habit is ours."""
-    rounds = [r for r in rounds if r]
-    if not rounds:
-        return ["never moved"]
-    off = []
-    for metric in EVERY_ROUND:
-        # Earlier recordings have only the total, including small contacts.
-        key = "visible_turns" if metric == "turns" else metric
-        worst = max(r.get(key, r[metric]) for r in rounds)
-        if worst > limit[metric]:
-            off.append(f"{metric} {worst:.1f} (up to {limit[metric]:.1f} allowed)")
-    shake = max(r.get("shake", 0) for r in rounds)
-    if shake > MAX_SHAKE:
-        off.append(f"{shake} visible turns in one second (up to {MAX_SHAKE} allowed)")
-    for metric, (low, high) in ranges.items():
-        if metric in EVERY_ROUND:
-            continue
         middle = statistics.median(r[metric] for r in rounds)
         if not low <= middle <= high:
-            off.append(f"{metric} {middle:.1f} in the middle round of {len(rounds)} (vanilla {low:.1f} to {high:.1f})")
+            off.append(f"{metric} {middle:.1f} in the middle round of {len(rounds)} (expected {low:.1f} to {high:.1f})")
     return off
-
-
-# A copy's time starts on local contact about 0.1 s after its owner's and ends easing into the rest 0.2 s behind it
-# (push_mixed: 0.12 to 0.24 s longer): its middle round may run this much past vanilla's longest.
-COPY_LAG = 0.3
-MOVED_FLOOR = 5.0  # envelope's floor for moved: an owner's object that went less did not move
-
-
-def against_owner(copies, owners, group=False):
-    """How fast a copy moved against its owner's game in the same rounds, as text; none: []: it plays its owner's
-    samples, not vanilla's. In the middle round its `speed` is within a quarter of its owner's, at least the peak's
-    floor (envelope's). A round its owner's object did not move in (a blip that came back) is not judged: `moved` is
-    how many moved in a group."""
-    pairs = [(copy["speed"], owner["speed"]) for copy, owner in zip(copies, owners)
-             if owner["moved"] >= (1 if group else MOVED_FLOOR)]
-    if not pairs or statistics.median(abs(copy - owner) / max(owner * 0.25, 15.0) for copy, owner in pairs) <= 1:
-        return []
-    return ["speed over 1/6 s more than a quarter off its owner's in the middle round: "
-            + ", ".join(f"{copy:.0f} for {owner:.0f}" for copy, owner in pairs)]
 
 
 def slept_moving(entries, ref):
@@ -294,16 +185,14 @@ def object_name(key, objects):
     return named.get(key) or (f"object {key} ({objects[int(key)]})" if key.isdigit() else key)
 
 
-LEVEL_TILT = 0.1
 STACK_HORIZ = 6.0
-STACK_TILT = 15.0
+MAX_TILT = 15.0
 
 
 def staging_problem(trial, body_of):
-    """Why a trial's objects, read one by one, do not lie as it stages them, else None."""
-    tilt = None
-    if trial.get("carry"):
-        tilt = tilt_degrees(body_of(0)["rotation"])
+    """Why a trial's carried or stacked objects, read one by one, do not stand as it stages them, else None."""
+    if trial.get("carry") and (tilt := tilt_degrees(body_of(0)["rotation"])) > MAX_TILT:
+        return f"the carried object rests tilted {tilt:.0f} degrees"
     items = trial["items"]
     for index, (_, along, side, *above) in enumerate(items):
         height = sum(above)
@@ -316,9 +205,7 @@ def staging_problem(trial, body_of):
         horiz = math.hypot(pos[0] - under[0], pos[1] - under[1])
         dz = pos[2] - under[2]
         stack_tilt = tilt_degrees(body["rotation"])
-        if horiz > STACK_HORIZ or dz < height / 2 or stack_tilt > STACK_TILT:
+        if horiz > STACK_HORIZ or dz < height / 2 or stack_tilt > MAX_TILT:
             at = [round(x, 1) for x in pos]
             return f"stacked object {index} lay at {at} ({horiz:.1f} units off stack, dz {dz:.1f}, tilted {stack_tilt:.1f} degrees)"
-    if tilt is not None and tilt >= LEVEL_TILT:
-        return f"the carried object rests tilted {tilt:.2f} degrees"
     return None

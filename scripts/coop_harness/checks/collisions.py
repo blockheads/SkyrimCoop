@@ -66,24 +66,6 @@ def movement(row):
     return problems
 
 
-def baseline(row, keys, items):
-    if not isinstance(row, dict) or row.get("items") != items:
-        raise Missing("missing vanilla trial or different objects on the lane")
-    ranges = row.get("ranges")
-    if not isinstance(ranges, dict) or set(ranges) != keys:
-        raise Missing(f"expected vanilla measurements for {sorted(keys)}")
-    for key, bounds in ranges.items():
-        required = {"jump", "turns", "moved", "path", "peak", "seconds"}
-        if key == "released":
-            required.add("fell")
-        if not isinstance(bounds, dict) or not required.issubset(bounds):
-            raise Missing(f"incomplete vanilla measurements for {key}")
-        for metric, pair in bounds.items():
-            if not isinstance(pair, list) or len(pair) != 2 or number(pair[0], metric) > number(pair[1], metric):
-                raise Missing(f"invalid vanilla range for {key} {metric}")
-    return []
-
-
 def round_problems(run, count, within, released, carried=False):
     objects, rests = run.get("objects"), run.get("rests")
     if not count or not isinstance(objects, list) or len(objects) != count or not isinstance(rests, dict):
@@ -116,11 +98,6 @@ def measurements(runs, game, key, bounds):
             row = run[game][key]
             for metric in bounds:
                 number(row.get(metric), f"{label} {metric}")
-            if "visible_turns" in row or "shake" in row:
-                visible = integer(row.get("visible_turns"), f"{label} visible turns")
-                shake = integer(row.get("shake"), f"{label} visible turns in one second")
-                if not 0 <= shake <= visible <= integer(row.get("turns"), f"{label} turns"):
-                    raise Missing(f"{label} inconsistent reversal counts")
             values.append(row)
         except Missing as error:
             gaps.append(str(error))

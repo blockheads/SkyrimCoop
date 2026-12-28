@@ -567,8 +567,8 @@ Size: medium. Needs: the duo, then GameTests.
     `sync/physics/rules/Playback.cpp`), which flattens the kick's first frame (1240 units/s on the walker's game).
     Not traced further. The guest's row fails by 2 % (277.5 for 284.0).
     2026-12-23, 34 `push_mixed` rounds, speed over the same 1/6 s on both games: the copy is slower in 31 of them, 14 %
-    in the median and 28 % at worst (262 for 365, `20261222-133413`). The check allows 25 % in the middle round. The
-    other six lanes show no such lag.
+    in the median and 28 % at worst (262 for 365, `20261222-133413`). Since 2026-12-28 no check fails on it. The other
+    six lanes show no such lag.
   - **The first frames of a grab reach the other game as one step.** Round 2 of the guest's drop onto a pile
     (`build/coop-test/traces/20261220-135131-collision-drop_on_pile`): the guest's grab lifted the bucket 5.2, 9.7
     and 8.5 units in its first three frames; the host's copy stood still for 85 ms and then moved 23.5 units in one

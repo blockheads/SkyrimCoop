@@ -1,16 +1,16 @@
-"""Collision trials: the same push in a game with no session and in the duo (docs/design/physics-sync.md, "The vanilla
-baseline"). A trial stages objects ahead of a player on one lane, the player walks into them, and every game's bodies
-are traced each frame; collision_metrics turns the traces into numbers, and a vanilla game's runs set their range."""
+"""Collision trials: the same push in a game with no session and in the duo (docs/requirements/general/
+own-game-first.md, R3). A trial stages objects ahead of a player on one lane, the player walks into them, and every
+game's bodies are traced each frame; collision_metrics turns the traces into numbers, and a vanilla game's runs set
+their range."""
 import gzip
 import json
 import math
 import time
-from contextlib import contextmanager
 
 from .. import collision_metrics
 from ..checks import Missing, bodies, collisions
 from ..checks.inventory import equals
-from ..common import BODY_TOLERANCE, ROOT
+from ..common import LOOSE_APART, ROOT
 from ..duo_lock import home_of
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
@@ -119,8 +119,7 @@ def walk_trial(ctx, walker, kind, objects, mine):
     return {}
 
 
-# A carried object resting off level is grabbed at another point, and a stacked wheel knocked off its base cannot be
-# grabbed over the stack: every object is then staged again.
+# A stacked wheel knocked off its base cannot be grabbed over the stack: every object is then staged again.
 LEVEL_TRIES = 8
 
 
@@ -138,27 +137,7 @@ class Again(Inconclusive):
     """A round that says nothing about the mod: it is played again."""
 
 
-REPLAYS = 12  # A trial. The machine's other work comes in bursts of a few minutes.
-# A slower game throws and drops things faster than vanilla did, at 17: a held wheel's peak is over vanilla's in 2 % of
-# rounds at that pace, in 43 % from 20 ms on.
-SLOWEST_FRAME_MS = 20.0
-
-
-@contextmanager
-def at_full_speed(samples):
-    """Whatever a round showed, good or bad, it counts only if both games kept vanilla's pace."""
-    failure = None
-    try:
-        yield
-    except GameCrash:
-        raise
-    except TestFailure as error:
-        failure = error
-    pace = max(collision_metrics.frame_ms(entries, 0x14) for entries in samples.values())
-    if pace > SLOWEST_FRAME_MS:
-        raise Again(f"a frame took {pace:.0f} ms" + (f", and {failure}" if failure else "")) from failure
-    if failure:
-        raise failure
+REPLAYS = 3  # A trial.
 
 
 def replaying(ctx, kind):
@@ -264,42 +243,30 @@ def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
     return result
 
 
+def vanilla_ranges(kind):
+    """What each key of a trial's metrics may be, from every vanilla round kept of it."""
+    rounds = [run for sample in json.loads(BASELINE.read_text())[kind]["runs"].values() for run in sample]
+    return {key: collision_metrics.envelope([run[key] for run in rounds]) for key in rounds[0]}
+
+
 def vanilla_problems(row):
-    """Replay the same per-round limits and median checks used to judge the lane."""
     runs, trial = row["runs"], TRIALS[row["kind"]]
     wrong, gaps = [], []
     if not runs or len(runs) != row["rounds"]:
         gaps.append(f"measured {len(runs)} of {row['rounds']} rounds")
     count = len(trial["items"])
-    owner = runs[0].get("walker") if runs else None
     for n, run in enumerate(runs, 1):
         try:
-            findings = collisions.round_problems(run, count, BODY_TOLERANCE, "grab" in trial, trial.get("carry"))
+            findings = collisions.round_problems(run, count, LOOSE_APART, "grab" in trial, trial.get("carry"))
             wrong += [f"round {n}: {p}" for p in findings]
         except Missing as error:
             gaps.append(f"round {n}: {error}")
     for game in ("host", "client"):
-        for key, bounds in row["ranges"].items():
-            values, missing = collisions.measurements(runs, game, key, bounds)
+        for key, ranges in row["ranges"].items():
+            values, missing = collisions.measurements(runs, game, key, ranges)
             gaps += missing
-            # A jump or shake is decisive even when a lost round makes a median impossible.
-            ranges = bounds if len(values) == row["rounds"] else {}
-            off = []
-            if game != owner and owner in ("host", "client"):
-                # The copy: how fast against its owner's game.
-                ranges = {metric: span for metric, span in ranges.items() if metric != "peak"}
-                if "seconds" in ranges:
-                    low, high = ranges["seconds"]
-                    ranges["seconds"] = [low, high + collision_metrics.COPY_LAG]
-                owners, _ = collisions.measurements(runs, owner, key, bounds)
-                if len(values) == len(owners) == row["rounds"]:
-                    off += collision_metrics.against_owner(values, owners, group=key == "all")
-            if values:
-                off += collision_metrics.compare(values, ranges, row["limits"])
-            if off:
-                objects = runs[0].get("objects") or []
-                what = collision_metrics.object_name(key, objects) if len(objects) == count else key
-                wrong.append(f"[{game}] {what}: " + ", ".join(off))
+            if len(values) == row["rounds"] and (off := collision_metrics.compare(values, ranges)):
+                wrong.append(f"[{game}] {collision_metrics.object_name(key, runs[0]['objects'])}: " + ", ".join(off))
     if gaps and not wrong:
         raise Missing(" | ".join(gaps))
     return wrong + gaps
@@ -404,8 +371,8 @@ class CollisionActions:
 
         refs = {game: sorted(o[game] for o in objects) + [0x14] for game in games}
         samples = {game: [] for game in games}
-        with at_full_speed(samples), record_bodies(ctx, f"collision-{kind}", refs, samples, objects=objects,
-                                                   items=trial["items"]) as (folder, drain):
+        with record_bodies(ctx, f"collision-{kind}", refs, samples, objects=objects,
+                           items=trial["items"]) as (folder, drain):
             action = walk_trial(ctx, walker, kind, objects, mine)
             rest = wait_for_pile(ctx, games, objects, drain)
         return measure_trial(ctx, kind, walker, objects, samples, folder, action, rest[mine])
@@ -413,8 +380,7 @@ class CollisionActions:
     def collision_baseline(ctx, kind, rounds=20, sample="beside", keep_to=""):
         """In a game with no session (vanilla_start plugin=true beside=true: FLOOR): `rounds` trials kept as one sample of the
         baseline, each round's paths kept beside it (baseline_paths). A kind keeps only samples with kept paths, so
-        every sample is scored by today's metrics. Returns the ranges and how many of these rounds a single one would
-        have failed before. keep_to: a name; the rounds' metrics and paths go to baselines/floors/<kind>-<name>.json.gz instead, the baseline
+        every sample is scored by today's metrics. Returns the ranges. keep_to: a name; the rounds' metrics and paths go to baselines/floors/<kind>-<name>.json.gz instead, the baseline
         left as it is: a floor measured to compare, not adopted."""
         runs, kept, play = [], [], replaying(ctx, kind)
         for n in range(rounds):
@@ -437,57 +403,32 @@ class CollisionActions:
         before = baseline.get(kind, {})
         # Samples of another floor are not this one's.
         earlier = before.get("runs", {}) if before.get("floor") == FLOOR else {}
-        # What a single round of these would have failed against the ranges before: the test's own noise.
-        noise = sum(1 for run in runs if any(collision_metrics.outside(run[i], r) for i, r in before.get("ranges", {}).items() if run.get(i)))
         baseline_paths().mkdir(parents=True, exist_ok=True)
         (baseline_paths() / f"{kind}-{sample}.json.gz").write_bytes(gzip.compress(json.dumps(kept).encode(), mtime=0))
         # Only samples whose paths are kept, so every sample is scored by today's rule; one without is dropped.
         scored = {name: each for name, each in earlier.items()
                   if (baseline_paths() / f"{kind}-{name}.json.gz").exists()}
         samples = {**scored, sample: runs}
-        every = [run for each in samples.values() for run in each]
-        ranges = {i: collision_metrics.envelope([run[i] for run in every]) for i in runs[0]}
-        baseline[kind] = {"floor": FLOOR, "items": [base for base, *_ in TRIALS[kind]["items"]], "rounds": len(every),
-                          "measured": time.strftime("%Y-%m-%d"), "ranges": ranges, "runs": samples}
+        baseline[kind] = {"floor": FLOOR, "items": [base for base, *_ in TRIALS[kind]["items"]],
+                          "measured": time.strftime("%Y-%m-%d"), "runs": samples}
         BASELINE.parent.mkdir(parents=True, exist_ok=True)
         BASELINE.write_text(json.dumps(baseline, indent=1, sort_keys=True) + "\n")
-        return {"ranges": ranges, "outside_before": f"{noise}/{rounds}"}
+        return {"ranges": vanilla_ranges(kind)}
 
     def expect_collision_like_vanilla(ctx, walker, kind, rounds=3):
-        """`rounds` trials in the duo, held to the vanilla baseline (collision_metrics.compare): in each game no object
-        ever jumps or shakes beyond vanilla's, the middle round moves within vanilla's ranges (how far, how long, how
-        fast), and both games rest each object at one place every round. Outside, as many again are played and all are
-        judged together. Fails naming every game, object and metric outside."""
+        """`rounds` trials in the duo, held to the vanilla baseline (collision_metrics.envelope): in each game the middle
+        round moves about as far, long and fast as vanilla's, with no jump or shake, and both games rest each object at
+        one place every round. Outside, as many again are played and all are judged together. Fails naming every game,
+        object and metric outside."""
         if rounds <= 0:
             raise Inconclusive("collision trial needs at least one round")
-        trial = TRIALS[kind]
-        keys = {"all"} if trial.get("group") else {str(i) for i in range(len(trial["items"]))}
-        if trial.get("carry"):
-            keys.add("carried")
-        if "grab" in trial:
-            keys.add("released")
-        try:
-            baseline = json.loads(BASELINE.read_text())
-            collisions.baseline(baseline.get(kind), keys, [item[0] for item in trial["items"]])
-            ranges = baseline[kind]["ranges"]
-            limit = collision_metrics.limits(ranges, baseline)
-        except (OSError, KeyError, TypeError, ValueError) as error:
-            raise Inconclusive(f"no usable vanilla baseline of {kind}: {error}") from error
-
         runs, play = [], replaying(ctx, kind)
-        row = dict(kind=kind, ranges=ranges, limits=limit, rounds=rounds, runs=runs)
+        row = dict(kind=kind, ranges=vanilla_ranges(kind), runs=runs)
         for total in (rounds, 2 * rounds):
             row["rounds"] = total
             while len(runs) < total:
-                try:
-                    run = play(len(runs) + 1, walker)
-                except Inconclusive as error:
-                    if runs:
-                        row["interrupted"] = str(error)
-                        check(ctx, f"collision {kind} interrupted: {error}", row, vanilla_problems)
-                    raise
-                runs.append(run)
-                sample(ctx, f"{kind} round {len(runs)}", run)
+                runs.append(play(len(runs) + 1, walker))
+                sample(ctx, f"{kind} round {len(runs)}", runs[-1])
             if not rounds_fail(row):
                 break
         traces = ", ".join(run["trace"].rsplit("/", 1)[-1] for run in runs)

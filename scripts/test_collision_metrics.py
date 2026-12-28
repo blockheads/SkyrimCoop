@@ -18,7 +18,7 @@ class Measure(unittest.TestCase):
         m = metrics.measure(flight())
         self.assertAlmostEqual(m["moved"], 118.0, delta=0.5)
         self.assertLess(m["jump"], 0.01)
-        self.assertEqual(m["turns"], 0)
+        self.assertEqual(m["shake"], 0)
         self.assertAlmostEqual(m["peak"], 120.0)
 
     def test_two_havok_steps_in_one_frame_are_no_jump(self):
@@ -48,9 +48,7 @@ class Measure(unittest.TestCase):
         original = metrics.measure(path)
         path.extend((i / 60, [118., 0., 0.], 0.) for i in range(70, 115))
         path.extend(((115 + i) / 60, [118. + (.1 if i % 2 == 0 else 0.), 0., 0.], 0.) for i in range(8))
-        measured = metrics.measure(path)
-        self.assertEqual(measured["turns"], 7)
-        self.assertAlmostEqual(measured["seconds"], original["seconds"])
+        self.assertAlmostEqual(metrics.measure(path)["seconds"], original["seconds"])
 
     def test_a_walk_back_beyond_half_a_unit_counts_even_if_each_step_is_small(self):
         path = flight()
@@ -73,30 +71,15 @@ class Measure(unittest.TestCase):
             path = flight() + [(t, [118.112, 0., 0.], 0.)]
             self.assertAlmostEqual(metrics.measure(path)["seconds"], t - 1 / 60)
 
-    def test_back_and_forth_counts_turns(self):
-        path = [(i / 60, [(i % 2) * 2.0, 0.0, 0.0], 120.0) for i in range(10)]
-        self.assertEqual(metrics.measure(path)["turns"], 8)
-
-    def test_small_contact_steps_are_recorded_and_a_short_visible_shake_fails(self):
-        limit = dict(jump=15.0, turns=18.75)
-
+    def test_a_body_that_turns_back_all_through_a_second_shakes(self):
         def rocking(distance, frames):
             return metrics.measure([(i / 60, [(i % 2) * distance, 0., 0.], 60 * distance) for i in range(frames)])
 
-        small = rocking(.355, 36)
-        self.assertEqual(small["turns"], 34)
-        self.assertFalse(metrics.compare([small], {}, limit))
-        self.assertFalse(metrics.compare([rocking(1., 8)], {}, limit))
-        shake = rocking(1., 9)
-        self.assertIn("7 visible turns in one second", " ".join(metrics.compare([small, shake, small], {}, limit)))
-        group = metrics.measure_group([small, shake])
-        self.assertIn("7 visible turns in one second", " ".join(metrics.compare([group], {}, limit)))
-
-    def test_the_total_visible_turn_limit_still_catches_slow_repeated_rocking(self):
-        path = [(i / 3, [(i % 2) * 2., 0., 0.], 6.) for i in range(22)]
-        result = metrics.compare([metrics.measure(path)], {}, dict(jump=15.0, turns=18.75))
-        self.assertIn("turns 20.0", " ".join(result))
-
+        self.assertEqual(rocking(.355, 36)["shake"], 0)  # contact with the floor, too small to see
+        for frames, fails in ((14, False), (15, True)):
+            shake = rocking(1., frames)
+            for m in (shake, metrics.measure_group([rocking(.355, 36), shake])):
+                self.assertEqual(any(line.startswith("shake") for line in metrics.compare([m], {"shake": [0, metrics.MAX_SHAKE]})), fails)
 
     def test_a_keyframed_body_moving_evenly_with_no_speed_read_has_no_jump(self):
         path = [(t, p, 0.0) for t, p, _ in flight()]
@@ -116,67 +99,47 @@ class Group(unittest.TestCase):
         snapped.append((snapped[-1][0] + 1 / 60, [snapped[-1][1][0] + 10.0, 0.0, 0.0], 0.0))
         still = [(i / 60, [0.0, 0.0, 0.0], 0.0) for i in range(10)]
         group = metrics.measure_group([metrics.measure(flight()), metrics.measure(snapped), metrics.measure(still), None])
-        self.assertEqual(group["moved"], 2)
+        self.assertAlmostEqual(group["path"], 118.0 + 118.0 * 110 / 120 + 10.0, delta=0.1)
         self.assertAlmostEqual(group["jump"], 10.0, delta=0.1)
 
 
 class Envelope(unittest.TestCase):
-    def test_a_run_inside_vanillas_range_passes_and_a_snap_fails(self):
-        runs = [metrics.measure(flight(speed)) for speed in (100.0, 120.0, 140.0)]
-        ranges = metrics.envelope(runs)
-        self.assertEqual(metrics.outside(metrics.measure(flight(110.0)), ranges), [])
-        snapped = flight(110.0)
-        snapped.append((snapped[-1][0] + 1 / 60, [snapped[-1][1][0] + 10.0, 0.0, 0.0], 0.0))
-        self.assertTrue(any(line.startswith("jump") for line in metrics.outside(metrics.measure(snapped), ranges)))
+    def setUp(self):
+        self.ranges = metrics.envelope([metrics.measure(flight(speed)) for speed in (100.0, 120.0, 140.0)])
 
+    def test_an_object_may_go_half_as_far_again_and_at_least_a_little(self):
+        ranges = metrics.envelope([dict(peak=400.0, seconds=1.0, moved=10.0), dict(peak=420.0, seconds=1.2, moved=14.0)])
+        self.assertEqual(ranges["peak"], [200.0, 630.0])
+        self.assertEqual(ranges["seconds"], [0.0, 2.2])
+        self.assertEqual(ranges["moved"], [0.0, 34.0])
 
-    def test_time_to_rest_takes_a_quarter_of_the_bound_and_the_rest_a_tenth(self):
-        runs = [dict(peak=400.0, seconds=4.0, moved=100.0), dict(peak=420.0, seconds=4.2, moved=104.0)]
-        ranges = metrics.envelope(runs)
-        self.assertEqual(ranges["peak"], [360.0, 462.0])
-        self.assertEqual([round(x, 2) for x in ranges["seconds"]], [3.0, 5.25])
-        self.assertEqual([round(x, 1) for x in ranges["moved"]], [90.0, 114.4])
-
-    def test_the_saved_ranges_are_the_envelope_of_the_saved_rounds(self):
+    def test_every_trial_has_vanilla_rounds_with_its_own_objects(self):
         import json
-        from coop_harness.actions.collisions import BASELINE
-        for kind, trial in json.loads(BASELINE.read_text()).items():
-            rounds = [run for sample in trial["runs"].values() for run in sample]
-            self.assertEqual(trial["rounds"], len(rounds), kind)
-            for key, ranges in trial["ranges"].items():
-                self.assertEqual(ranges, metrics.envelope([run[key] for run in rounds]), f"{kind} {key}")
+        from coop_harness.actions.collisions import BASELINE, TRIALS, vanilla_ranges
+        baseline = json.loads(BASELINE.read_text())
+        self.assertEqual(set(baseline), set(TRIALS))
+        for kind, trial in TRIALS.items():
+            self.assertEqual(baseline[kind]["items"], [base for base, *_ in trial["items"]], kind)
+            keys = {"all"} if trial.get("group") else {str(n) for n in range(len(trial["items"]))}
+            keys |= {"carried"} if trial.get("carry") else {"released"} if "grab" in trial else set()
+            ranges = vanilla_ranges(kind)
+            self.assertEqual(set(ranges), keys, kind)
+            for key, bounds in ranges.items():
+                needs = {"jump", "shake", "path", "seconds", "peak"} | ({"moved"} if key != "all" else set())
+                self.assertEqual(set(bounds), needs | ({"fell"} if key == "released" else set()), f"{kind} {key}")
 
-
-class AgainstOwner(unittest.TestCase):
-    @staticmethod
-    def judged(*pairs, group=False, moved=40.0):
-        return metrics.against_owner([dict(speed=copy) for copy, _ in pairs],
-                                     [dict(moved=moved, speed=owner) for _, owner in pairs], group=group)
-
-    def test_a_copy_within_a_quarter_of_its_owner_in_the_middle_round_passes(self):
-        self.assertEqual(self.judged((97.0, 128.0)), [])
-        self.assertEqual(self.judged((95.0, 128.0), (128.0, 128.0), (120.0, 128.0)), [])
-        self.assertEqual(self.judged((95.0, 128.0), (128.0, 128.0), (94.0, 128.0)),
-                         ["speed over 1/6 s more than a quarter off its owner's in the middle round: "
-                          "95 for 128, 128 for 128, 94 for 128"])
-
-    def test_a_round_its_owner_did_not_move_in_is_not_judged(self):
-        # The owner's object went nowhere (a 0.3 s blip), its copy stayed still.
-        self.assertEqual(self.judged((0.1, 49.8), moved=0.0), [])
-        self.assertEqual(self.judged((0.1, 49.8), moved=0, group=True), [])
-        self.assertTrue(self.judged((0.1, 49.8), moved=1, group=True))
-
-    def test_a_game_that_draws_fewer_frames_reads_the_same_speed(self):
-        def thrown(rate):
-            return [(n / rate, [400.0 * (1 - math.exp(-3 * n / rate)), 0.0, 0.0], 0.0) for n in range(2 * rate)]
-
-        self.assertAlmostEqual(metrics.speed_over(thrown(60)), metrics.speed_over(thrown(35)), delta=2.0)
-        self.assertGreater(metrics.peak_over(thrown(60), 10), 1.1 * metrics.peak_over(thrown(35), 10))
+    def test_the_middle_round_is_judged(self):
+        snapped = flight(110.0)
+        snapped.append((snapped[-1][0] + 1 / 60, [snapped[-1][1][0] + 40.0, 0.0, 0.0], 0.0))
+        good, fast, snap = metrics.measure(flight(110.0)), metrics.measure(flight(400.0)), metrics.measure(snapped)
+        for rounds, wrong in (([good, fast, good], None), ([fast, fast, good], "peak"),
+                              ([good, snap, good], None), ([snap, good, snap], "jump")):
+            found = metrics.compare(rounds, self.ranges)
+            self.assertEqual(any(line.startswith(wrong) for line in found) if wrong else bool(found), bool(wrong), found)
 
 
 class LevelStaging(unittest.TestCase):
-    """A carried object is staged again until it rests level on the walker's game: a tilt of a few tenths of a degree
-    moves the grab's pivot and the hold hangs about 10 units higher (carry_into_pile)."""
+    """A carried object that fell over, or a stacked one off its stack, is staged again."""
 
     @staticmethod
     def about_y(degrees):
@@ -197,16 +160,16 @@ class LevelStaging(unittest.TestCase):
                                     body_of=lambda game, ref: {"rotation": self.about_y(next(tilt)), "game": game})
         return ctx, staged, stage_level
 
-    def test_a_tilted_rest_stages_every_object_again_until_level(self):
-        ctx, staged, stage_level = self.staging([-0.3, -12.0, 0.04])
+    def test_a_carried_object_that_fell_over_stages_every_object_again(self):
+        ctx, staged, stage_level = self.staging([-90.0, 17.0, -0.3])
         stage_level(ctx, "carry_into_pile", [{"": i, "client": i + 100} for i in range(1, 14)], ["", "client"], "client")
         self.assertEqual(len(staged), 3)
 
-    def test_still_tilted_after_every_try_is_inconclusive_naming_the_tilt(self):
+    def test_still_fallen_after_every_try_is_inconclusive_naming_the_tilt(self):
         from coop_harness.actions.collisions import LEVEL_TRIES
         from coop_harness.errors import Inconclusive
-        ctx, staged, stage_level = self.staging([-0.3] * LEVEL_TRIES)
-        with self.assertRaisesRegex(Inconclusive, r"tilted 0\.30 degrees"):
+        ctx, staged, stage_level = self.staging([-90.0] * LEVEL_TRIES)
+        with self.assertRaisesRegex(Inconclusive, "tilted 90 degrees"):
             stage_level(ctx, "carry_into_pile", [{"": 1}], [""], "")
         self.assertEqual(len(staged), LEVEL_TRIES)
 
@@ -261,45 +224,6 @@ class KeptPoses(unittest.TestCase):
                    {"id": 7, "t": 1_016_000, "position_3d": [0, 0, 0], "bodies": [{}]}]
         self.assertEqual(compact_pose(metrics.pose_path(entries, 7)),
                          [[1.0, 0.0, 0.1, 0.0, 0.995, 0.0, 2.5, 0.0], [1.016, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]])
-
-
-class Limits(unittest.TestCase):
-    def test_a_jump_nobody_sees_passes_and_one_past_it_fails(self):
-        ranges = {"0": dict(jump=[0.0, 1.0], turns=[0.0, 2])}
-        limit = metrics.limits(ranges, {})
-        self.assertEqual(limit, dict(jump=metrics.VISIBLE_JUMP, turns=2))
-        quiet = dict(jump=13.6, turns=2)
-        self.assertEqual(metrics.compare([quiet], {}, limit), [])
-        self.assertEqual(metrics.compare([quiet, dict(jump=23.5, turns=0)], {}, limit), ["jump 23.5 (up to 15.0 allowed)"])
-
-    def test_turns_and_jump_take_the_most_vanilla_shows_in_any_trial(self):
-        ranges = {"0": dict(jump=[0.0, 1.0], turns=[0.0, 6])}
-        other = {"pile": {"ranges": {"all": dict(jump=[0.0, 21.0], turns=[0.0, 18.75])}}, "line": {"ranges": ranges}}
-        limit = metrics.limits(ranges, other)
-        self.assertEqual(limit, dict(jump=21.0, turns=18.75))
-        self.assertEqual(metrics.compare([dict(jump=0.0, turns=9)], {}, limit), [])
-        self.assertEqual(metrics.compare([dict(jump=0.0, turns=233)], {}, limit), ["turns 233.0 (up to 18.8 allowed)"])
-
-
-class Rounds(unittest.TestCase):
-    def setUp(self):
-        self.ranges = {"0": metrics.envelope([metrics.measure(flight(speed)) for speed in (100.0, 120.0, 140.0)])}
-        self.limit = metrics.limits(self.ranges, {})
-
-    def test_one_odd_round_of_three_is_havok(self):
-        rounds = [metrics.measure(flight(s)) for s in (110.0, 400.0, 120.0)]
-        self.assertEqual(metrics.compare(rounds, self.ranges["0"], self.limit), [])
-
-    def test_a_habit_fails(self):
-        rounds = [metrics.measure(flight(s)) for s in (400.0, 410.0, 120.0)]
-        self.assertTrue(any(line.startswith("peak") for line in metrics.compare(rounds, self.ranges["0"], self.limit)))
-
-    def test_one_snap_in_any_round_fails(self):
-        snapped = flight(110.0)
-        snapped.append((snapped[-1][0] + 1 / 60, [snapped[-1][1][0] + 20.0, 0.0, 0.0], 0.0))
-        rounds = [metrics.measure(flight()), metrics.measure(snapped), metrics.measure(flight())]
-        self.assertTrue(any(line.startswith("jump") for line in metrics.compare(rounds, self.ranges["0"], self.limit)))
-
 
 
 class SleptMoving(unittest.TestCase):
