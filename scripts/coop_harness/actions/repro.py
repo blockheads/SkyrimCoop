@@ -848,7 +848,7 @@ class ReproActions:
         ctx.SCENE_KNOWN = set(differ)
         # The place's own world differences too (a river's fish, a mill's logs): only new ones fail the end check.
         ctx.SCENE_KNOWN_WORLD = {(label, field) for label, fields in ctx.check_world().items() for field in fields}
-        # A played scenario answers for the loose items of each of its scenes (Runner.comparison_checks).
+        # A played scenario answers for the loose items of each of its scenes (Runner.start_checks).
         ctx.SCENE_APART = vars(ctx).get("SCENE_APART", set()) | loose_items_apart(ctx.SCENE_KNOWN_WORLD)
         # Remembered as they lay first: one lost before a later scene in the same place still counts.
         read = vars(ctx).get("WORLDS_READ") or ({}, {})

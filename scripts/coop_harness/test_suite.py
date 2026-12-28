@@ -428,6 +428,21 @@ class Suite(unittest.TestCase):
         self.ctx.stop_duo.assert_called_once()
         self.ctx.command_duo.assert_called_once()
 
+    def test_a_kept_pair_whose_loose_items_moved_since_is_not_adopted(self):
+        self.share("a", "b")
+        lock = self.keeping()
+        cup, dust = ("2D4E3 (MISC 12FDF)", "position"), ("F0957 (MSTT 1ED66)", "pose")
+        self.ctx.prepare_baseline.return_value = {cup}
+        self.execute("run", "a")
+        self.next_run(lock)
+        self.ctx.prepare_baseline.side_effect = [{cup, dust}]
+        self.execute("run", "b")
+        self.ctx.command_duo.assert_not_called()
+        self.next_run(lock)
+        self.ctx.prepare_baseline.side_effect = [{cup, ("32AFE (MISC 319E5)", "position")}, {cup}]
+        self.execute("run", "a")
+        self.ctx.command_duo.assert_called_once()
+
     def test_no_pair_is_kept_while_someone_waits_and_other_fixtures_stop_a_kept_one(self):
         self.share("a")
         lock = self.keeping()

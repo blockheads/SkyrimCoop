@@ -11,7 +11,7 @@ import uuid
 
 from .attempt import launch_record
 from .common import BOOT_TIMEOUT, CLIENT_USER, HOME_CELL, WORLD_TIMEOUT
-from .comparisons import world_pairs
+from .comparisons import loose_items_apart, world_pairs
 from .duo_lock import waited_minutes
 from .errors import GameCrash, Inconclusive, TestFailure
 from .loaded import loaded_result
@@ -158,12 +158,15 @@ class SharedPair:
         forget_kept(ctx)
         problem = adoption_problem(record, boot_key(flow), source_hashes(), launch_record(ctx))
         if not problem:
+            before = {tuple(pair) for pair in record["known"]}
             try:
                 known = ctx.prepare_baseline(argparse.Namespace(no_restart=True), [flow.name])
+                if apart := loose_items_apart(known - before):
+                    problem = f"loose items lie apart since: {', '.join(sorted(apart)[:5])}"
             except Exception as error:
                 log(f"the kept pair is off the baseline: {error}")
                 try:
-                    world, how = ctx.restore_baseline({tuple(pair) for pair in record["known"]}, reboot=False)
+                    world, how = ctx.restore_baseline(before, reboot=False)
                 except Exception as restore_error:
                     world, how = None, f"restoring the baseline failed: {restore_error}"
                 problem = None if world is not None else how

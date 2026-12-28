@@ -308,7 +308,9 @@ class Runner:
         # The comparison's own last reading. The items of the start and of every scene (ReproActions.scene).
         if (items := vars(ctx).get("LOOSE_ITEMS")) and (lost := lost_items(items, *ctx.WORLDS_READ)):
             raise ctx.failure(f"{len(lost)} loose items gone from both games: " + " | ".join(lost[:20]))
-        # Last: what this scenario itself left apart is told first.
+
+    def start_checks(ctx):
+        """The loose items that lay apart as the pair, or a scene of this scenario, started: no later scenario tells."""
         if apart := sorted(vars(ctx).get("SCENE_APART", ())):
             raise ctx.failure(f"{len(apart)} loose items already lay apart at the start: " + " | ".join(apart[:20]))
 
@@ -411,6 +413,7 @@ class Runner:
                     run.result.notes.append(f"copies refused replayed animations: {refused}")
             if not run.result.failures:
                 run.step("comparison", comparison, run)
+            run.step("start", ctx.start_checks)
             run.save("final.json", run.inspect(ctx.games))
             if run.result.failures and until_fail:
                 run.result.restored = False

@@ -151,20 +151,17 @@ class ScenarioRunner(unittest.TestCase):
         passes = {gem: {"changes": "0x401 vs -"}, door: {"position": "a vs b"}}
         for scenes, failing in (([apart], [gem]), ([scroll], ["3C5A9"]), ([dropped], ["created MISC 747FB"]), ([passes], []),
                                 ([apart, {}], [gem]), ([apart, scroll], ["3C5A9", gem]), ([passes, {}], [])):
-            for own_checks in (False, True):
-                ctx = Mock(failure=Failed)
-                ctx.scene_start.return_value = ctx.name_nearby.return_value = {}
-                ctx.wait_for.side_effect = polls(1)
-                ctx.world_sync_problems.return_value = ctx.check_dialogue_trace.return_value = ctx.check_desync.return_value = []
-                ctx.check_world.side_effect = [*scenes, {}]
-                with self.subTest(scenes=scenes, own_checks=own_checks):
-                    for _ in scenes:
-                        ReproActions.scene(ctx)
-                    if not failing:
-                        Runner.comparison_checks(ctx, frozenset(), [], own_checks=own_checks)
-                        continue
-                    with self.assertRaisesRegex(Failed, "at the start: " + ".*".join(map(re.escape, failing))):
-                        Runner.comparison_checks(ctx, frozenset(), [], own_checks=own_checks)
+            ctx = Mock(failure=Failed)
+            ctx.scene_start.return_value = ctx.name_nearby.return_value = {}
+            ctx.check_world.side_effect = scenes
+            with self.subTest(scenes=scenes):
+                for _ in scenes:
+                    ReproActions.scene(ctx)
+                if not failing:
+                    Runner.start_checks(ctx)
+                    continue
+                with self.assertRaisesRegex(Failed, "at the start: " + ".*".join(map(re.escape, failing))):
+                    Runner.start_checks(ctx)
 
     def test_a_loose_item_gone_from_both_games_fails_even_beside_own_checks(self):
         from coop_harness.actions.repro import ReproActions
@@ -203,15 +200,12 @@ class ScenarioRunner(unittest.TestCase):
             session.run_flow("first", apart, first=first)
             self.assertEqual(session.SCENE_APART, answers)
 
-    def test_a_scenes_loose_item_apart_is_told_after_the_scenarios_own_differences(self):
-        from coop_harness.runner import Runner
-        ctx = Mock(failure=Failed, SCENE_APART={"E607D (SLGM 2E4E3)"}, SCENE_KNOWN_WORLD=set(), LOOSE_ITEMS={})
-        ctx.world_sync_problems.return_value = []
-        ctx.check_desync.side_effect = [["the guest's copy"], []]
-        ctx.check_dialogue_trace.return_value = ctx.check_world.return_value = []
-        for told in ("desync afterwards", "at the start: E607D"):
-            with self.assertRaisesRegex(Failed, told):
-                Runner.comparison_checks(ctx, frozenset(), [])
+    def test_a_loose_item_apart_at_the_start_is_told_after_the_scenarios_own_failure(self):
+        session = self.runner_fixture(lambda session: (_ for _ in ()).throw(TestFailure("the guest never arrived")))
+        result = session.run_flow("first", {("E607D (SLGM 2E4E3)", "position")})
+        own, start = (str(error) for _, error in result.failures)
+        self.assertEqual(own, "the guest never arrived")
+        self.assertIn("at the start: E607D", start)
 
     def test_a_scenario_does_not_answer_for_an_earlier_ones_scenes(self):
         session = self.runner_fixture()
