@@ -147,9 +147,10 @@ class ScenarioRunner(unittest.TestCase):
         gem, door = "E607D (SLGM 2E4E3)", "1A6F4 (DOOR 31897)"
         apart = {gem: {"position": "a vs b"}}
         scroll = {"3C5A9 (SCRL A44AE)": {"position_3d": "- vs b"}}
+        plate = {"97815 (MISC 31941)": {"collision": "Plate: in world at a vs in world at b"}}
         dropped = {"created MISC 747FB at (1, 2, 3) (FF000DBD on client)": {"present": "client only"}}
         passes = {gem: {"changes": "0x401 vs -"}, door: {"position": "a vs b"}}
-        for scenes, failing in (([apart], [gem]), ([scroll], ["3C5A9"]), ([dropped], ["created MISC 747FB"]), ([passes], []),
+        for scenes, failing in (([apart], [gem]), ([scroll], ["3C5A9"]), ([plate], ["97815"]), ([dropped], ["created MISC 747FB"]), ([passes], []),
                                 ([apart, {}], [gem]), ([apart, scroll], ["3C5A9", gem]), ([passes, {}], [])):
             ctx = Mock(failure=Failed)
             ctx.scene_start.return_value = ctx.name_nearby.return_value = {}

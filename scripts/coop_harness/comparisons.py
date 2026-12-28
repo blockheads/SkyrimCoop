@@ -511,9 +511,9 @@ def world_pairs(differences):
 
 
 def loose_items_apart(pairs):
-    """The loose items of world_pairs that lie elsewhere in one game, or in one game only. A label names its
-    reference's type (reference_label)."""
-    return {label for label, field in pairs if field in ("position", "position_3d", "present")
+    """The loose items of world_pairs that lie elsewhere in one game, or in one game only: an item is picked where its
+    body lies. A label names its reference's type (reference_label)."""
+    return {label for label, field in pairs if field in ("position", "position_3d", "collision", "present")
                    and LOOSE_ITEM_TYPES & set(re.findall(r"[A-Z]{4}", label))}
 
 
