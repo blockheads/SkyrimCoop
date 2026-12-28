@@ -239,9 +239,9 @@ class ReproActions:
                     for m in reply["machines"]}
         return {game: read(game) for game in ("host", "guest")}
 
-    def graph_stream(ctx, game, request, timeout=10):
+    def graph_stream(ctx, game, request):
         """Fail on a refused or missing observation, including a disabled graph check."""
-        reply = game.rpc({"cmd": "graph_stream", **request}, timeout=timeout) or {}
+        reply = game.rpc({"cmd": "graph_stream", **request}) or {}
         field = "states" if "states_at" in request else "actors"
         if reply.get("ok") is not True or not isinstance(reply.get(field), list):
             raise ctx.failure(f"[{game.name or 'host'}] graph_stream {request}: {reply.get('error', 'no answer')}")

@@ -90,7 +90,7 @@ class Profiling:
                     "stalls": frames.get("stalls", 0), "histogram": frames.get("histogram_ms") or [],
                     "cpu": ctx.process_cpu_seconds(pid),
                     "memory": ctx.process_memory(pid), "line": {}, "counters": {}, "network": {}}
-        response = game.rpc({"cmd": "perf", "window_ms": int(window_ms)}, timeout=10) or {}
+        response = game.rpc({"cmd": "perf", "window_ms": int(window_ms)}) or {}
         if not response.get("ok"):
             raise ctx.failure(f"[{game.name or 'host'}] no perf readout ({response.get('error', 'no answer')}); "
                               f"is the deployed build current? (`duo --keep-running` deploys it)")

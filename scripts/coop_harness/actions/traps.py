@@ -189,7 +189,7 @@ class Trap:
         self._expect(victim, self.rounds[victim][-1:], 1)
 
     def expect_hurt_at_least_once(self, victim, *, rounds):
-        """For ports that fire at random. One hit in all the rounds is enough."""
+        """One hit in all the rounds is enough: a port fires at random, a blade or a jet can miss."""
         self._expect(victim, self.rounds[victim], rounds)
 
     def _expect(self, victim, results, rounds):

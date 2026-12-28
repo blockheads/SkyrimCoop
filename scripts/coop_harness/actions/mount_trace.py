@@ -27,7 +27,7 @@ class RideCapture:
 
     def read(self, who, *, stop=False):
         try:
-            reply = self.ctx.game(who).rpc({"cmd": "body_trace", "stop": stop}, timeout=10) or {}
+            reply = self.ctx.game(who).rpc({"cmd": "body_trace", "stop": stop}) or {}
             if not reply.get("ok") or reply.get("dropped") != 0:
                 self.gaps.append(f"[{who}] body trace: {reply.get('error', 'missing or dropped samples')}")
             for row in reply["entries"]:

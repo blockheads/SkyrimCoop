@@ -95,7 +95,7 @@ second (shaking). Motion ends at a measured pause of at least 0.3 seconds if eve
 a unit of where the pause began. The baseline is about 20 rounds a trial in one game running our plugin with no
 session (its physics intercepts do nothing there; a game without the plugin cannot run the trials) while the second
 game runs beside it, as on the duo (alone, no frame hitches and a let go cabbage rolls on 20 units further). Each
-round's paths, rotations and spins are kept so a changed metric scores it again. A trial runs three rounds with two
+round's paths are kept so a changed metric scores it again. A trial runs three rounds with two
 games, and three more if those fail. In each game the middle round is within half as much again of vanilla's rounds
 for how far, how long and how fast, at least a floor (20 units, a second, 50 units/s), and shows no jump over half a
 metre and no more than twelve reversals in a second. Less than that nobody sees: of 149 trials recorded on

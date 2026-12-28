@@ -31,17 +31,6 @@ def path_of(entries, ref):
     return path
 
 
-def pose_path(entries, ref):
-    """Each frame's rotation ([x, y, z, w]) and spin (radians/s) of `ref` from a body trace's entries, as path_of."""
-    poses = []
-    for entry in entries:
-        if entry.get("id") != ref or entry.get("rendered"):
-            continue
-        body = (entry.get("bodies") or [{}])[0]
-        poses.append((entry["t"] / 1e6, body.get("rotation", [0.0, 0.0, 0.0, 1.0]), body.get("spin", [0.0, 0.0, 0.0])))
-    return poses
-
-
 def tilt_degrees(rotation):
     """How far a body's up axis leans from the world's, whatever its heading: rotation [x, y, z, w]."""
     x, y, _, _ = rotation

@@ -164,7 +164,7 @@ def copy_on_stage(ctx, session_id, goal):
 
 def stack_extras(ctx, game, holder, item):
     """The extra data types of each of the holder's stacks of that item."""
-    reply = ctx.game(game).rpc({"cmd": "stack_extras", "object": holder, "item": item}, timeout=10) or {}
+    reply = ctx.game(game).rpc({"cmd": "stack_extras", "object": holder, "item": item}) or {}
     if reply.get("ok") is not True or not isinstance(reply.get("stacks"), list):
         raise Missing(reply.get("error", "no stack_extras reply"))
     return [stack.get("types") if isinstance(stack, dict) else None for stack in reply["stacks"]]

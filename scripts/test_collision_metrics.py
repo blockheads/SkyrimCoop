@@ -215,17 +215,6 @@ class LevelStaging(unittest.TestCase):
         self.assertEqual(len(staged), LEVEL_TRIES)
 
 
-class KeptPoses(unittest.TestCase):
-    def test_a_kept_pose_is_each_frames_rotation_and_spin(self):
-        from coop_harness.actions.collisions import compact_pose
-        entries = [{"id": 7, "t": 1_000_000, "position_3d": [0, 0, 0],
-                    "bodies": [{"rotation": [0.0, 0.1, 0.0, 0.995], "spin": [0.0, 2.5, 0.0]}]},
-                   {"id": 8, "t": 1_000_000, "position_3d": [0, 0, 0], "bodies": [{}]},
-                   {"id": 7, "t": 1_016_000, "position_3d": [0, 0, 0], "bodies": [{}]}]
-        self.assertEqual(compact_pose(metrics.pose_path(entries, 7)),
-                         [[1.0, 0.0, 0.1, 0.0, 0.995, 0.0, 2.5, 0.0], [1.016, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]])
-
-
 class SleptMoving(unittest.TestCase):
     @staticmethod
     def frames(*states):

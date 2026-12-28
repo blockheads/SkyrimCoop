@@ -3,7 +3,7 @@ import contextlib
 import copy
 import json
 import unittest
-from unittest.mock import MagicMock, Mock, call, patch
+from unittest.mock import MagicMock, call, patch
 
 from .actions import collisions as actions
 from .actions import physics
@@ -156,8 +156,6 @@ class VanillaTrials(unittest.TestCase):
                 del bad["slept_moving"]
             with self.subTest(key=key), self.assertRaises(Inconclusive):
                 self.run_trial("drop_on_pile", runs)
-        with self.assertRaises(Inconclusive):
-            actions.CollisionActions.expect_collision_like_vanilla(offline(1), "", "tavern", rounds=0)
 
     def test_all_objects_must_have_the_same_frames_and_valid_velocities(self):
         entries = [dict(id=ref, t=i * 17000, position_3d=[i, 0, 0], bodies=[dict(awake=True, velocity=[60, 0, 0])])
@@ -312,30 +310,6 @@ class TrapEvidence(unittest.TestCase):
     def test_a_trap_hurts_the_horse_once_and_its_copy_loses_the_same_health(self):
         self.assertTrue(traps.horse_copy(dict(owner=95, copy=96)))
         self.assertEqual(len(traps.horse_hurt(dict(before=100, health=99.5, causes=[7]))), 2)
-
-class FloorKeptApart(unittest.TestCase):
-    def test_a_kept_floor_leaves_the_baseline_alone(self):
-        import gzip
-        import pathlib
-        import tempfile
-        with tempfile.TemporaryDirectory() as folder:
-            home = pathlib.Path(folder)
-            trace = home / "trace"
-            trace.mkdir()
-            sample = {"id": 7, "t": 0, "position": [0, 0, 0], "position_3d": [0, 0, 0]}
-            (trace / "bodies.json").write_text(json.dumps({"objects": [{"": 7}], "samples": {"": [sample]}}))
-            ctx = offline(1)
-            run = {"host": {"0": {"moved": 1.0, "seconds": 1.0, "peak": 1.0, "jump": 0.0}}, "trace": str(trace)}
-            ctx.collision_trial.side_effect = [run, actions.Again("took it"), run]
-            baseline = Mock()
-            with patch.object(actions, "ROOT", home), patch.object(actions, "baseline_paths", lambda: home / "paths"), \
-                 patch.object(actions, "BASELINE", baseline):
-                result = actions.CollisionActions.collision_baseline(ctx, "drop_on_bottles", rounds=2, keep_to="beside")
-            kept = json.loads(gzip.decompress((home / "floors/drop_on_bottles-beside.json.gz").read_bytes()))
-            self.assertEqual(result["rounds"], 2)
-            self.assertEqual(len(kept["kept"]), 2)
-            baseline.write_text.assert_not_called()
-            baseline.read_text.assert_not_called()
 
 
 class Dropping(unittest.TestCase):

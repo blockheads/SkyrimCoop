@@ -451,7 +451,7 @@ class Observations:
 
     def change_log(ctx, instance):
         _game = ctx.game(instance)
-        response = _game.rpc({"cmd": "change_log", "stop": True}, timeout=10) or {}
+        response = _game.rpc({"cmd": "change_log", "stop": True}) or {}
         if not response.get("ok"):
             raise ctx.failure(f"[{instance or 'host'}] change_log: {response.get('error', 'no answer (a test build?)')}")
         return response

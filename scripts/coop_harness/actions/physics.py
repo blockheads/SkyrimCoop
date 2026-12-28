@@ -82,7 +82,7 @@ def record_bodies(ctx, name, refs, samples, *, filename="bodies.json", **metadat
     started, gaps = [], []
 
     def collect(game, **options):
-        reply = ctx.game(game).rpc({"cmd": "body_trace", **options}, timeout=3 if "refs" in options else 10) or {}
+        reply = ctx.game(game).rpc({"cmd": "body_trace", **options}) or {}
         if not isinstance(reply, dict):
             gaps.append(f"[{game or 'host'}] unreadable body trace")
             return

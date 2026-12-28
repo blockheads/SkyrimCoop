@@ -47,7 +47,7 @@ class WatchedHost:
     def drain(self, **request):
         """Every call drains the queue, including the one that adds the copy to the watch."""
         trace = self.trace
-        reply = self.ctx.host.rpc(dict(cmd="body_trace", **request), timeout=10)
+        reply = self.ctx.host.rpc(dict(cmd="body_trace", **request))
         if not reply or not isinstance(reply.get("entries"), list):
             trace["unreadable"] += 1
             return None

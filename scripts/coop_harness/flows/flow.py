@@ -145,7 +145,7 @@ def perf_over(ctx, seconds):
     window = int(min(max(seconds, 1.0), 60.0) * 1000)
     out = {}
     for game in ("", "client"):
-        frame = ((ctx.game(game).rpc({"cmd": "perf", "window_ms": window}, timeout=10) or {}).get("perf") or {}).get("frame_ms") or {}
+        frame = ((ctx.game(game).rpc({"cmd": "perf", "window_ms": window}) or {}).get("perf") or {}).get("frame_ms") or {}
         out[game or "host"] = {key: round(frame.get(key, 0.0), 1) for key in ("p99", "max")}
     return out
 

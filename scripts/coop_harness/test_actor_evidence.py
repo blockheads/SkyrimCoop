@@ -101,7 +101,7 @@ class ActorEvidence(unittest.TestCase):
                            dict(ok=True, stacks=[dict(types=[61]), dict(types=[142, 22])])]
         result = ActorsActions.expect_stack_extra(ctx, "client", 11, 22, 61, beside=[22, 142])
         self.assertEqual(result, [[61], [142, 22]])
-        self.assertEqual(rpc.call_args_list, [call(dict(cmd="stack_extras", object=11, item=22), timeout=10)] * 3)
+        self.assertEqual(rpc.call_args_list, [call(dict(cmd="stack_extras", object=11, item=22))] * 3)
         self.assertEqual(len(actors.stack_extra([[22, 22]], 61, [22])), 2)
         for wrong in ([], [[61, 142]], [[61], [142, 22]]):
             self.assertTrue(actors.stack_extra(wrong, 61, [142]))

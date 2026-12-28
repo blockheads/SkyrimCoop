@@ -131,12 +131,12 @@ class SessionCommands(unittest.TestCase):
         from coop_harness.actions.repro import ReproActions
         ctx = Mock()
         ctx.failure = Failed
-        ctx.graph_stream.side_effect = lambda game, request, timeout=10: ReproActions.graph_stream(ctx, game, request, timeout)
+        ctx.graph_stream.side_effect = lambda game, request: ReproActions.graph_stream(ctx, game, request)
         ctx.game.return_value.rpc.return_value = {"ok": False, "error": "graph comparison disabled by SKYRIMCOOP_GRAPH_CHECK"}
         ctx.game.return_value.name = ""
         with self.assertRaisesRegex(Failed, r"\[host\] graph_stream .*disabled by SKYRIMCOOP_GRAPH_CHECK"):
             ReproActions.graph_stream_check(ctx, seconds=0.1)
-        ctx.game.return_value.rpc.assert_called_once_with({"cmd": "graph_stream", "take": True}, timeout=10)
+        ctx.game.return_value.rpc.assert_called_once_with({"cmd": "graph_stream", "take": True})
         ctx.wait_for.assert_not_called()
 
     def test_vanilla_ref_steps_turn_the_trace_off_when_the_arrival_fails(self):

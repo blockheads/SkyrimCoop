@@ -103,9 +103,9 @@ class GraphReads(unittest.TestCase):
             self.check()
         for game, ref in ((self.host, 71), (self.guest, 72)):
             self.assertEqual(game.rpc.call_args_list, [
-                call({"cmd": "graph_stream", "take": True}, timeout=10),
-                call({"cmd": "graph_stream", "take": True}, timeout=10),
-                call({"cmd": "graph_stream", "states_at": {"form": ref, "update": 4}}, timeout=10)])
+                call({"cmd": "graph_stream", "take": True}),
+                call({"cmd": "graph_stream", "take": True}),
+                call({"cmd": "graph_stream", "states_at": {"form": ref, "update": 4}})])
 
     def test_trace_overflow_and_missing_flags_are_failures(self):
         self.guest.rpc.return_value = dict(ok=False, error="trace overflow")

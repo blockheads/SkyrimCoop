@@ -215,11 +215,6 @@ def compact_path(path):
     return [[round(t, 6), *(round(x, 4) for x in position), round(speed, 3)] for t, position, speed in path]
 
 
-def compact_pose(poses):
-    """A pose path as kept with the baseline: [seconds, x, y, z, w, spin x, spin y, spin z] a frame."""
-    return [[round(t, 6), *(round(q, 6) for q in rotation), *(round(w, 4) for w in spin)] for t, rotation, spin in poses]
-
-
 def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
     trial = TRIALS[kind]
     result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},
@@ -377,28 +372,20 @@ class CollisionActions:
             rest = wait_for_pile(ctx, games, objects, drain)
         return measure_trial(ctx, kind, walker, objects, samples, folder, action, rest[mine])
 
-    def collision_baseline(ctx, kind, rounds=20, sample="beside", keep_to=""):
+    def collision_baseline(ctx, kind, rounds=20, sample="beside"):
         """In a game with no session (vanilla_start plugin=true beside=true: FLOOR): `rounds` trials kept as one sample of the
         baseline, each round's paths kept beside it (baseline_paths). A kind keeps only samples with kept paths, so
-        every sample is scored by today's metrics. Returns the ranges. keep_to: a name; the rounds' metrics and paths go to baselines/floors/<kind>-<name>.json.gz instead, the baseline
-        left as it is: a floor measured to compare, not adopted."""
+        every sample is scored by today's metrics. Returns the ranges."""
         runs, kept, play = [], [], replaying(ctx, kind)
         for n in range(rounds):
             run = play(n + 1, "", alone=True)
             runs.append({i: {k: v for k, v in m.items() if k != "rest"} if m else None for i, m in run["host"].items()})
             trace = json.loads((ROOT / run["trace"] / "bodies.json").read_text())
             kept.append({"paths": [compact_path(collision_metrics.path_of(trace["samples"][""], o[""]))
-                                   for o in trace["objects"]],
-                         "poses": [compact_pose(collision_metrics.pose_path(trace["samples"][""], o[""]))
                                    for o in trace["objects"]], "held_z": run.get("held_z")})
             log(f"baseline {kind} {n + 1}/{rounds}: " + "; ".join(
                 f"#{i} moved {m['moved']:.0f} in {m['seconds']:.1f} s, peak {m['peak']:.0f}, jump {m['jump']:.1f}"
                 for i, m in run["host"].items() if m))
-        if keep_to:
-            path = baseline_paths().parent / "floors" / f"{kind}-{keep_to}.json.gz"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(gzip.compress(json.dumps({"kind": kind, "runs": runs, "kept": kept}).encode(), mtime=0))
-            return {"rounds": rounds, "kept": str(path)}
         baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
         before = baseline.get(kind, {})
         # Samples of another floor are not this one's.
@@ -415,16 +402,14 @@ class CollisionActions:
         BASELINE.write_text(json.dumps(baseline, indent=1, sort_keys=True) + "\n")
         return {"ranges": vanilla_ranges(kind)}
 
-    def expect_collision_like_vanilla(ctx, walker, kind, rounds=3):
-        """`rounds` trials in the duo, held to the vanilla baseline (collision_metrics.envelope): in each game the middle
+    def expect_collision_like_vanilla(ctx, walker, kind):
+        """Three trials in the duo, held to the vanilla baseline (collision_metrics.envelope): in each game the middle
         round moves about as far, long and fast as vanilla's, with no jump or shake, and both games rest each object at
-        one place every round. Outside, as many again are played and all are judged together. Fails naming every game,
+        one place every round. Outside, three more are played and all are judged together. Fails naming every game,
         object and metric outside."""
-        if rounds <= 0:
-            raise Inconclusive("collision trial needs at least one round")
         runs, play = [], replaying(ctx, kind)
         row = dict(kind=kind, ranges=vanilla_ranges(kind), runs=runs)
-        for total in (rounds, 2 * rounds):
+        for total in (3, 6):
             row["rounds"] = total
             while len(runs) < total:
                 runs.append(play(len(runs) + 1, walker))
