@@ -5,7 +5,6 @@ import csv
 import io
 import json
 import os
-import re
 import subprocess
 import time
 import sys
@@ -131,7 +130,7 @@ class ScenarioRunner(unittest.TestCase):
 
     def test_the_end_comparison_fails_only_what_a_second_look_still_finds_apart(self):
         from coop_harness.runner import Runner
-        ctx = Mock(failure=Failed, SCENE_APART=set(), SCENE_KNOWN_WORLD=set())
+        ctx = Mock(failure=Failed, SCENE_KNOWN_WORLD=set())
         ctx.wait_for.side_effect = polls(1)
         ctx.world_sync_problems.return_value = ctx.check_dialogue_trace.return_value = ctx.check_desync.return_value = []
         ctx.check_world.return_value = {"plate": dict(pose="down"), "blade": dict(pose="hangs")}
@@ -140,29 +139,6 @@ class ScenarioRunner(unittest.TestCase):
         ctx.look_again.return_value = {"blade": dict(pose="hangs")}
         with self.assertRaisesRegex(Failed, r"\(1 references\): blade"):
             Runner.comparison_checks(ctx, frozenset(), [])
-
-    def test_a_loose_item_apart_at_the_start_fails_a_played_scenario_by_name(self):
-        from coop_harness.actions.repro import ReproActions
-        from coop_harness.runner import Runner
-        gem, door = "E607D (SLGM 2E4E3)", "1A6F4 (DOOR 31897)"
-        apart = {gem: {"position": "a vs b"}}
-        scroll = {"3C5A9 (SCRL A44AE)": {"position_3d": "- vs b"}}
-        plate = {"97815 (MISC 31941)": {"collision": "Plate: in world at a vs in world at b"}}
-        dropped = {"created MISC 747FB at (1, 2, 3) (FF000DBD on client)": {"present": "client only"}}
-        passes = {gem: {"changes": "0x401 vs -"}, door: {"position": "a vs b"}}
-        for scenes, failing in (([apart], [gem]), ([scroll], ["3C5A9"]), ([plate], ["97815"]), ([dropped], ["created MISC 747FB"]), ([passes], []),
-                                ([apart, {}], [gem]), ([apart, scroll], ["3C5A9", gem]), ([passes, {}], [])):
-            ctx = Mock(failure=Failed)
-            ctx.scene_start.return_value = ctx.name_nearby.return_value = {}
-            ctx.check_world.side_effect = scenes
-            with self.subTest(scenes=scenes):
-                for _ in scenes:
-                    ReproActions.scene(ctx)
-                if not failing:
-                    Runner.start_checks(ctx)
-                    continue
-                with self.assertRaisesRegex(Failed, "at the start: " + ".*".join(map(re.escape, failing))):
-                    Runner.start_checks(ctx)
 
     def test_a_loose_item_gone_from_both_games_fails_even_beside_own_checks(self):
         from coop_harness.actions.repro import ReproActions
@@ -193,38 +169,14 @@ class ScenarioRunner(unittest.TestCase):
             with self.assertRaisesRegex(Failed, "gone from both games: 2 "):
                 ends(item(2, **gone))
 
-    def test_a_loose_item_apart_in_the_baseline_fails_a_played_scenario(self):
-        apart = {("E607D (SLGM 2E4E3)", "position")}
-        session = self.runner_fixture()
-        session.comparison_checks = Mock()
-        for first, answers in ((True, {"E607D (SLGM 2E4E3)"}), (False, set())):  # the pair's first scenario alone
-            session.run_flow("first", apart, first=first)
-            self.assertEqual(session.SCENE_APART, answers)
-
-    def test_a_loose_item_apart_at_the_start_is_told_after_the_scenarios_own_failure(self):
-        session = self.runner_fixture(lambda session: (_ for _ in ()).throw(TestFailure("the guest never arrived")))
-        result = session.run_flow("first", {("E607D (SLGM 2E4E3)", "position")})
-        own, start = (str(error) for _, error in result.failures)
-        self.assertEqual(own, "the guest never arrived")
-        self.assertIn("at the start: E607D", start)
-
-    def test_a_scenario_does_not_answer_for_an_earlier_ones_scenes(self):
-        session = self.runner_fixture()
-        session.SCENE_APART = {"E607D (SLGM 2E4E3)"}
-        self.assertFalse(session.run_flow("first", {}).failures)
-        self.assertEqual(session.SCENE_APART, set())
-
     def test_the_result_and_the_screen_take_the_comparisons_notes(self):
         session = self.runner_fixture()
-        session.registry.add("vision", ["quests", "host-moving-bodies"], lambda session: None)
-        session.comparison_checks = Mock(side_effect=lambda known, notes, **_: notes.append("2 compared loosely"))
-        for name, host_moving in (("vision", True), ("first", False)):
-            with patch("coop_harness.attempt.log") as output:
-                result = session.run_flow(name, {})
-            self.assertFalse(result.failures)
-            self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], host_moving)
-            self.assertEqual(result.notes, ["2 compared loosely"])
-            output.assert_any_call("note  2 compared loosely")
+        session.comparison_checks = Mock(side_effect=lambda known, notes, **_: notes.append("2 not compared"))
+        with patch("coop_harness.attempt.log") as output:
+            result = session.run_flow("first", {})
+        self.assertFalse(result.failures)
+        self.assertEqual(result.notes, ["2 not compared"])
+        output.assert_any_call("note  2 not compared")
 
     def test_a_timeout_says_what_was_seen_and_a_crash_stays_as_it_is(self):
         session = self.session

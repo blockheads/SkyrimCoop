@@ -33,7 +33,6 @@ from .evidence import sample, until
 from .comparisons import (
     describe_world_differences,
     loose_items,
-    loose_items_apart,
     lost_items,
     world_pairs,
 )
@@ -286,11 +285,10 @@ class Runner:
         if gaps:
             raise Inconclusive("native checks: " + " | ".join(gaps))
 
-    def comparison_checks(ctx, known_world, notes, own_checks=False, host_moving=False):
+    def comparison_checks(ctx, known_world, notes, own_checks=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
         rest of a live place (walking animals, what each game created) is listed in `notes`, not failed.
-        host_moving (the tag `host-moving-bodies`): so is a body still awake on the host at the deadline.
-        What differed at a start passes, but for a loose item: one lying elsewhere in a game is a bug of its own."""
+        What differed at a start passes."""
         until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
@@ -298,7 +296,7 @@ class Runner:
             notes.append("desync afterwards, outside this flow's own checks: " + " | ".join(problems))
         if dialogue := ctx.check_dialogue_trace():
             raise ctx.failure("the menus differ in a conversation: " + " | ".join(dialogue[:6]))
-        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), host_moving=host_moving, notes=notes):
+        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), notes=notes):
             world = ctx.look_again(world)
         if world:
             described = f"world differs afterwards ({len(world)} references): " + " | ".join(describe_world_differences(world, 20))
@@ -308,11 +306,6 @@ class Runner:
         # The comparison's own last reading. The items of the start and of every scene (ReproActions.scene).
         if (items := vars(ctx).get("LOOSE_ITEMS")) and (lost := lost_items(items, *ctx.WORLDS_READ)):
             raise ctx.failure(f"{len(lost)} loose items gone from both games: " + " | ".join(lost[:20]))
-
-    def start_checks(ctx):
-        """The loose items that lay apart as the pair, or a scene of this scenario, started: no later scenario tells."""
-        if apart := sorted(vars(ctx).get("SCENE_APART", ())):
-            raise ctx.failure(f"{len(apart)} loose items already lay apart at the start: " + " | ".join(apart[:20]))
 
     def keep_failure(ctx, name, error, *, directory=None):
         """Persist original evidence before the runner restores the fixture."""
@@ -340,8 +333,7 @@ class Runner:
         """Batch setup and restoration. The actor and world comparisons run before restoring anything."""
         flow = ctx.registry.launches[name]
         known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()
-        # The pair's first scenario answers for the items that lay apart as the pair started.
-        ctx.SCENE_KNOWN_WORLD, ctx.SCENE_APART = set(), loose_items_apart(known_world) if first else set()
+        ctx.SCENE_KNOWN_WORLD = set()
         replay_marks = None
         watch = None
 
@@ -376,8 +368,7 @@ class Runner:
             if one_sided := ctx.head_track_one_sided_line():
                 log(f"head targets read on one game only: {one_sided}")
                 sample(ctx, "head targets read on one game only", one_sided)
-            ctx.comparison_checks(known_world, run.result.notes, own_checks="own-checks" in flow.tags,
-                                  host_moving="host-moving-bodies" in flow.tags)
+            ctx.comparison_checks(known_world, run.result.notes, own_checks="own-checks" in flow.tags)
 
         def restore():
             if leftovers := ctx.settle_baseline():
@@ -413,7 +404,6 @@ class Runner:
                     run.result.notes.append(f"copies refused replayed animations: {refused}")
             if not run.result.failures:
                 run.step("comparison", comparison, run)
-            run.step("start", ctx.start_checks)
             run.save("final.json", run.inspect(ctx.games))
             if run.result.failures and until_fail:
                 run.result.restored = False

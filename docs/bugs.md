@@ -50,7 +50,8 @@ every other section needs the duo.
 - [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 - [An item a cell reset brings back can be taken by nobody](#an-item-a-cell-reset-brings-back-can-be-taken-by-nobody): small, no duo
-- [A warehouse pot lay asleep 6 units apart](#a-warehouse-pot-lay-asleep-6-units-apart): small
+- [Two eggs are gone for the guest after an older save](#two-eggs-are-gone-for-the-guest-after-an-older-save): small
+- [A full chest says Empty until the guest opens it](#a-full-chest-says-empty-until-the-guest-opens-it): small, no duo
 - [A guest sees a table's items jump off it](#a-guest-sees-a-tables-items-jump-off-it): medium
 - [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
 - [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
@@ -699,20 +700,39 @@ take is granted (`ResolvePlaced`). The guests need an enable too.
 
 Size: small. Needs: GameTests only.
 
-### A warehouse pot lay asleep 6 units apart
+### Two eggs are gone for the guest after an older save
 
-After the traps of the warehouse one pot lay in another place on the guest and stayed there. Seen once, not reproduced.
+The host loads an older save while the party is far away. Two eggs that lay at the place the save returns to are there
+for the host and gone for the guest. Three of three rounds of `elder-scroll-vision-reaches-party`, always the same two
+(`F216B`, `F216E`); the end comparison leaves them out by name (`GONE_AFTER_A_LOAD`).
 
-Agent task: trace pot `78EF1` through the logs in `warehouse_traps_hurt_both` until it ends apart again, and read how
-often the guest had put it back by then.
+- **Measured** (2026-12-28, `20261228-141930` and three rounds before it): the roll of the first join put both eggs where
+  they lay on the host, into the plate under them. The guest's engine marked them as moved (change flags 0x6). The host
+  never moved them.
+- **Read** (1.7.104, disassembly): leaving for another worldspace frees the cell and with it each item's starting place
+  (`ExtraStartingPosition`), while the moved flags stay. The load of the older save then reverts what the save does not
+  have (35566, 35605): 19516 asks 19514 for the place an item started at, gets none, and 35590 deletes it.
+- Not checked: Skyrim alone should lose any loose item the same way that was moved, left and then loaded over.
 
-Size: small. Needs: the duo, then GameTests.
+Agent task: first move a loose item in a game without a session, travel far away and load a save from before. If it is
+gone there too, this is Skyrim's own and the entry goes. Otherwise start from `agent/suite-one` (6575305db), whose fake
+already reverts references as 35605 does.
 
-- **Measured** (2026-12-23, `20261223-133712-warehouse_traps_hurt_both`): `78EF1` (MSTT `3BC3E`) at (5675, -530, -121) on
-  the host and (5671, -531, -125) on the guest, turned 8.6 degrees apart, asleep on both. It lay right in 4 traced rounds
-  after that.
-- Theory, not shown: logs still push the pot after its rest, and the guest runs out of tries: `kRestCorrections` (2)
-  within the window, then `kRestRepairs` (3). After those it stays where it was left.
+Size: small. Needs: the duo for the vanilla check, then GameTests.
+
+### A full chest says Empty until the guest opens it
+
+The host loads a save next to a chest and a friend joins. The chest's prompt says "Empty" for the friend until they open
+it. Opening shows what the host has, so nothing is lost.
+
+Read, not seen live (1.7.104, disassembly). Skyrim fills a leveled chest as its cell loads and marks the change, so that a
+save carries what is in it. Under a load it drops the mark (0x616ce0, 16128), and the image a guest joins with says nothing
+about that chest. A guest's game rolls no loot of its own, so its copy stays empty.
+
+Agent task: finish `agent/kill-moves` (185a12e4e). The holder port remembers what was rolled under the load and
+`HostHolders::Join` tells each joiner. It must not remember what was rolled in solo play, since the image carries that.
+
+Size: small. Needs: GameTests only.
 
 ### A guest sees a table's items jump off it
 

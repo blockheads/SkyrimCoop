@@ -988,8 +988,8 @@ Skyrim alone keeps the vision's corpses moving. Last motion in seconds after the
 1019DE 37.2 to 38.4 in three boots of one game and 37.8 on the host in a session, the others 0.9 to 36.4. Their island
 woke at 38.9 s with no event on them, while Hakon and the dragon hit each other (MQ206 stage 35 at 29 s, 40 at 41 s, 42
 at 55 s). In 13 of the 24 runs from 2026-12-18 to 21, 3 of the 11 passes among them, one to five of them were still
-awake on the host 15 s into the end comparison, so there `host-moving-bodies` only notes them. Waiting instead does not
-work: two runs still had them awake after 30 s.
+awake on the host 15 s into the end comparison, so it only notes a loose thing still moving on the host. Waiting instead
+does not work: two runs still had them awake after 30 s.
 
 A player sees the corpses snap to the host's rest during the vision's first seconds (the host's rests arrive over
 about 2.5 s while its ragdolls settle). That is the same as a dead actor's ragdoll rest today.
@@ -1583,11 +1583,8 @@ Open:
   request of about 6.8 KB for the Bannered Mare's 247 (positions exact, rotations in 47 bits within 1.5e-4 rad;
   a pose hash flagged 71 to 86 of the 247 as different against 13 real). Built and tested offline on
   `agent/suite-two-arrival-wip` (51b5ff9df), not merged: nobody sees a chain 2 units off, clutter 0.3 units off, both
-  asleep, neither ever moved. Instead, the end comparison checks a body no game moved this session (world_state's
-  `moved`: our physics never wrote to it nor holds its track in that game) for being there and lying within
-  4 units (`UNMOVED_TOLERANCE`), any turn, without its nodes' pose. The note counts the ones that pass only that
-  way. A body moved on the host while the guest was elsewhere, whose track was dropped before the guest came, reads
-  as unmoved there.
+  asleep, neither ever moved. The end comparison checks that a loose thing is there and lies within half a metre
+  (`LOOSE_APART`), however it leans.
 
 ## Worker velocity writes (Steam 1.7.104, read 2026-12-12)
 

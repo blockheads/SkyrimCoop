@@ -222,7 +222,7 @@ A cell's load undoes it. Measured on 2026-12-28 (`20261228-140819`, the leaf log
 snap ends at `Open`'s last key in both games, and then the door stands at `Close`'s first key again. The host came back to
 QASmoke 0.65 degrees short, and the guest, whose join snapped the door again with the host's state, was right. Not found:
 the step that poses it, which passes neither 14287 nor 14297 (19539 and 19757 pose a model's first sequence at its first
-key that way). Nobody sees it: the end comparison lets a drawn part turn 0.02 rad.
+key that way). Nobody sees it: the end comparison lets a drawn part turn 5 degrees.
 
 ## A copy's base and its owner's spell list (2026-12-06, IDA 1.7.104)
 

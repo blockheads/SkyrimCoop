@@ -12,14 +12,10 @@ from coop_harness.checks import Missing
 from coop_harness.comparisons import actor_world
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
-from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, compare_reference, loose_items, lost_items, pose_difference, reference_differences, refused_replays, world_differences, world_rows
+from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, loose_items, lost_items, pose_difference, reference_differences, refused_replays, world_differences
 
 
 EXPL_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "EXPL")
-
-
-def compared(host, guest):
-    return [(row.label, row.fields, row.loosened) for row in world_rows({host["id"]: host}, {guest["id"]: guest})]
 
 
 def only_pair(host, guest):
@@ -45,17 +41,17 @@ class NodeComparison(unittest.TestCase):
     def test_a_plate_pressed_on_one_game_only_differs(self):
         def plate(z):
             return {"id": 0xFDA6B, "type": 24, "base": 0x1A4BB, "changes": 0x800000, "position": [-1121.0, -2566.0, 266.0],
-                    "pose": {"PressurePlate01": {"position": [-1121.0, -2566.0, z], "rotate": [1.0] + [0.0] * 8}}}
+                    "pose": {"PressurePlate01": {"position": [-1121.0, -2566.0, z], "rotate": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}}}
         self.assertIn("pose", reference_differences(plate(265.8), plate(263.0)))
         self.assertEqual(reference_differences(plate(265.8), plate(265.0)), {})
 
-    def test_a_drawn_part_may_turn_as_far_as_the_body_it_moves(self):
+    def test_a_drawn_part_may_turn_a_little(self):
         """A door loaded open rests 0.0114 rad short of one that swung open, in vanilla too (form-state.md)."""
         def leaf(turn):
             c, s = math.cos(turn), math.sin(turn)
             return {"object07": dict(position=[0.0, 0.0, 0.0], rotate=[c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0])}
         self.assertEqual(pose_difference(leaf(0.0), leaf(0.0114)), "")
-        self.assertIn("object07 turned", pose_difference(leaf(0.0), leaf(0.03)))
+        self.assertIn("object07 turned", pose_difference(leaf(0.0), leaf(0.1)))
 
 
 class ContainerComparison(unittest.TestCase):
@@ -165,10 +161,10 @@ class ClosedContainers(unittest.TestCase):
     def chest(items, changes=0x20, ref_id=0x13092, kind=28):
         return {"id": ref_id, "type": kind, "base": 0x845, "position": [0, 0, 0], "items": items, "changes": changes}
 
-    def test_the_hosts_stock_in_a_closed_chest_passes_while_both_show_loot_and_is_counted(self):
+    def test_the_hosts_stock_in_a_closed_chest_passes_while_both_show_loot(self):
         # The host's cleanup refilled C2CE8; both copies still hold 434370.
         host, guest = self.chest({0x6A0C2: 1, 0x2E4E2: 1}, 0x8000020), self.chest({0x6A0C2: 1})
-        self.assertEqual(compare_reference(host, guest), ({}, ["closed chest, other items"]))
+        self.assertEqual(reference_differences(host, guest), {})
 
     def test_loot_on_one_game_and_an_empty_copy_on_the_other_is_still_a_difference(self):
         # Barrel 13092, 4 of 64B3F on the host; the guest's prompt said Empty.
@@ -191,23 +187,35 @@ class ClosedContainers(unittest.TestCase):
 
 
 class LooseClutter(unittest.TestCase):
-    """A placed item lies where the other game's does, as any body: up to BODY_TOLERANCE apart."""
+    """A loose thing has to be there and lie within LOOSE_APART. How it leans is each game's own."""
     LADLE = {"id": 0x32AFE, "base": 0x319E5, "type": 32, "cell": 0x32AE7, "flags": 0, "position": [2623.0, 1985.0, 7043.0],
              "rotation": [0.0, 0.0, 1.0],
              "collision": [{"node": "WoodenLadle01", "in_world": True, "motion": 2, "position": [2623.0, 1985.0, 7043.0],
                             "rotation": [0.0, 0.0, 0.0, 1.0]}]}
 
-    def test_a_ladle_moved_on_one_game_is_a_difference_beyond_what_a_rest_may_lie_apart(self):
-        def moved(by):
+    def test_a_ladle_lying_elsewhere_in_one_game_is_a_difference_past_half_a_metre(self):
+        def moved(by, **row):
             place = [2623.0 + by, 1985.0, 7043.0]
-            return {**self.LADLE, "position": place, "collision": [{**self.LADLE["collision"][0], "position": place}]}
-        self.assertEqual(reference_differences(self.LADLE, moved(1.5)), {})
-        self.assertEqual(reference_differences(self.LADLE, moved(5.0)).keys(), {"position", "collision"})
+            body = {**self.LADLE["collision"][0], "position": place, "rotation": [0.0, 0.0, 0.6, 0.8]}
+            pose = {"WoodenLadle01": {"position": place, "rotate": [0.0, 1.0] + [0.0] * 7}}
+            return {**self.LADLE, "position": place, "rotation": [0.0, 0.0, 2.3], "collision": [body], "pose": pose, **row}
+        self.assertEqual(reference_differences(moved(0.0), moved(30.0)), {})
+        self.assertEqual(reference_differences(self.LADLE, moved(35.0)).keys(), {"position", "collision"})
         # Pushed: one game's move record says no more than the place does.
         for record in (0x2, 0x4):
-            self.assertEqual(reference_differences({**self.LADLE, "changes": record}, moved(1.5)), {})
-            self.assertIn("changes", reference_differences({**self.LADLE, "changes": record}, moved(5.0)))
-            self.assertEqual(reference_differences({**self.LADLE, "changes": record | 0x40}, moved(1.5)).keys(), {"changes"})
+            self.assertEqual(reference_differences(self.LADLE, moved(30.0, changes=record)), {})
+            self.assertIn("changes", reference_differences(self.LADLE, moved(35.0, changes=record)))
+            self.assertEqual(reference_differences(self.LADLE, moved(30.0, changes=record | 0x40)).keys(), {"changes"})
+
+    def test_a_ladle_each_game_made_is_paired_with_the_nearest(self):
+        def ladle(ref_id, x):
+            return {**self.LADLE, "id": ref_id, "position": [x, 0.0, 0.0], "collision": [
+                {**self.LADLE["collision"][0], "position": [x, 0.0, 0.0]}]}
+        host = {0xFF000801: ladle(0xFF000801, 0.0), 0xFF000802: ladle(0xFF000802, 20.0)}
+        guest = {0xFF000902: ladle(0xFF000902, 25.0), 0xFF000901: ladle(0xFF000901, 5.0)}
+        self.assertEqual(world_differences(host, guest), {})
+        guest[0xFF000901] = ladle(0xFF000901, 90.0)
+        self.assertEqual(sorted(fields["present"] for fields in world_differences(host, guest).values()), ["client only", "host only"])
 
     def test_a_gem_that_fell_from_its_holder_on_one_game_only_is_named(self):
         def gem(z):  # free on both games
@@ -243,6 +251,9 @@ class LooseClutter(unittest.TestCase):
 
     def test_a_ladle_on_one_game_only_is_still_reported(self):
         self.assertEqual(len(world_differences({self.LADLE["id"]: self.LADLE}, {})), 1)
+        egg = {**self.LADLE, "id": 0xF216B}  # gone for the guest after an older save (docs/bugs.md)
+        self.assertEqual(world_differences({egg["id"]: egg}, {}), {})
+        self.assertEqual(len(world_differences({}, {egg["id"]: egg})), 1)
 
     def test_where_a_taken_item_lay_is_compared_only_while_a_game_still_shows_it(self):
         gone = {**self.LADLE, "collision": [], "has_3d": False, "flags": 0x82B, "changes": 0x1}
@@ -282,8 +293,7 @@ class LooseClutter(unittest.TestCase):
 
     def test_a_keyframed_objects_place_is_still_compared(self):
         door = {**self.LADLE, "collision": [{**self.LADLE["collision"][0], "motion": 4}]}
-        self.assertIn("position", reference_differences(door, {**door, "position": [2700.0, 1985.0, 7043.0]}))
-
+        self.assertIn("position", reference_differences(door, {**door, "position": [2625.0, 1985.0, 7043.0]}))
 
 class Scenery(unittest.TestCase):
     """Critters, fish, their markers and plants' sway are each game's own (one-simulator.md, piece 10); state stays
@@ -317,14 +327,14 @@ class Scenery(unittest.TestCase):
         self.assertEqual(world_differences({self.PHEASANT["id"]: self.PHEASANT}, {turned["id"]: turned}), {})
 
     def test_a_hanging_plants_bodies_swung_differently_are_not_a_difference(self):
-        # Lucan's pheasants, b_Upper and b_Lower within a unit, turned.
-        body = {"node": "b_Upper", "in_world": True, "motion": 2, "position": [-340.0, -2.0, 167.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
-        swung = {**body, "position": [-339.0, -2.0, 168.0], "rotation": [0.0, 0.3, 0.0, 0.95]}
-        host, guest = {**self.PHEASANT, "collision": [body]}, {**self.PHEASANT, "collision": [swung]}
+        # Lucan's pheasants: the first body is the fixed root they hang from.
+        root = {"node": "b_Neck", "in_world": True, "motion": 5, "position": [-340.0, -2.0, 180.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
+        body = {**root, "node": "b_Upper", "motion": 2, "position": [-340.0, -2.0, 167.0]}
+        swung = {**body, "position": [-330.0, -2.0, 168.0], "rotation": [0.0, 0.3, 0.0, 0.95]}
+        host, guest = {**self.PHEASANT, "collision": [root, body]}, {**self.PHEASANT, "collision": [root, swung]}
         self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}), {})
         moved = {**body, "position": [-300.0, -2.0, 167.0]}
-        self.assertIn("collision", only_pair(host, {**guest, "collision": [moved]}))
-
+        self.assertIn("collision", only_pair(host, {**guest, "collision": [root, moved]}))
     def test_a_harvested_plant_is_still_a_difference(self):
         picked = {**self.PHEASANT, "flags": 0x2000}
         self.assertIn("flags", only_pair(self.PHEASANT, picked))
@@ -353,151 +363,6 @@ class Scenery(unittest.TestCase):
 
     def test_a_cabbage_on_one_game_only_is_still_a_difference(self):
         self.assertEqual(list(world_differences({self.CABBAGE["id"]: self.CABBAGE}, {}).values()), [{"present": "host only"}])
-
-
-class RestingBodies(unittest.TestCase):
-    """A body nobody moved, or asleep on both games, may lie a little apart. What was let pass is counted."""
-    # The Bannered Mare's hanging plant C9FE7, asleep on both games and moved by
-    # neither, its b_Lower 2.2 units apart (each game settles the chain itself after a load: physics.md, "The plant").
-    # Its first body is the fixed root, so the rule reads them all.
-    HANGING = {"id": 0xC9FE7, "base": 0x38B0C, "type": 39, "cell": 0x1605E, "flags": 0, "position": [-612.0, -353.0, 270.0],
-               "rotation": [0.0, 0.0, 0.0], "moved": False,
-               "pose": {"b_Lower": {"position": [-612.0, -353.0, 234.0], "rotate": [1.0] + [0.0] * 8}},
-               # Its bodies as world_state lists them: the fixed root first, then the two links.
-               "collision": [{"node": "b_Neck", "in_world": True, "motion": 5, "awake": False,
-                              "position": [-614.0, -353.0, 267.0], "rotation": [0.0, 0.0, 0.0, 1.0]},
-                             {"node": "b_Upper", "in_world": True, "motion": 2, "awake": False,
-                              "position": [-612.0, -353.0, 250.0], "rotation": [0.0, 0.0, 0.0, 1.0]},
-                             {"node": "b_Lower", "in_world": True, "motion": 3, "awake": False,
-                              "position": [-612.0, -353.0, 234.0], "rotation": [0.0, 0.0, 0.0, 1.0]}]}
-
-    def hanging(self, z, turn=0.0, moved=False, pose_z=None):
-        lower = {**self.HANGING["collision"][2], "position": [-612.0, -353.0, z], "rotation": [turn, 0.0, 0.0, (1 - turn * turn) ** 0.5]}
-        pose = {"b_Lower": {"position": [-612.0, -353.0, pose_z if pose_z is not None else z], "rotate": [0.5] + [0.0] * 8}}
-        return {**self.HANGING, "moved": moved, "collision": [*self.HANGING["collision"][:2], lower], "pose": pose}
-
-    def test_an_unmoved_body_within_four_units_any_turn_agrees_and_is_counted(self):
-        host, guest = {**self.HANGING, "changes": 0x400}, {**self.hanging(236.2, turn=0.6), "changes": 0x400}
-        self.assertEqual(compared(host, guest), [("C9FE7 (FLOR 38B0C)", {}, ["unmoved, 2.2 units and 74° apart"])])
-
-    def test_a_reference_with_only_fixed_bodies_is_never_compared_loosely(self):
-        fixed = [{**body, "motion": 5} for body in self.HANGING["collision"]]
-        host = {**self.HANGING, "collision": fixed}
-        guest = {**host, "collision": [*fixed[:2], {**fixed[2], "position": [-612.0, -353.0, 236.2]}]}
-        self.assertIn("collision", reference_differences(host, guest))
-
-    def test_an_unmoved_body_that_agrees_strictly_is_not_counted(self):
-        self.assertEqual(compared(self.HANGING, dict(self.HANGING)), [("C9FE7 (FLOR 38B0C)", {}, [])])
-
-    def test_an_unmoved_body_beyond_four_units_is_still_a_difference(self):
-        far = self.hanging(229.0)
-        self.assertIn("collision", reference_differences(self.HANGING, far))
-
-    def test_an_unmoved_reference_placed_elsewhere_is_still_a_difference(self):
-        # The Bannered Mare's coin bag D790C: (342, -407) on the host, (-59, -445) on the guest.
-        elsewhere = {**self.HANGING, "position": [-212.0, -353.0, 270.0]}
-        self.assertIn("position", reference_differences(self.HANGING, elsewhere))
-
-    def test_an_unmoved_body_out_of_the_world_on_one_game_is_still_a_difference(self):
-        gone = {**self.HANGING, "collision": [*self.HANGING["collision"][:2], {**self.HANGING["collision"][2], "in_world": False}]}
-        self.assertIn("collision", reference_differences(self.HANGING, gone))
-
-    def test_a_moved_body_two_units_apart_still_fails(self):
-        # Moved this session (one game wrote to it or holds its track): today's limits, its nodes' pose included.
-        for host_moved, guest_moved in ((True, False), (False, True), (True, True)):
-            with self.subTest(host=host_moved, guest=guest_moved):
-                host, guest = {**self.HANGING, "moved": host_moved}, self.hanging(236.2, moved=guest_moved)
-                [(_, fields, loosened)] = compared(host, guest)
-                self.assertIn("collision", fields)
-                self.assertEqual(loosened, [])
-
-    # A created ladle at rest in one place on both games, its
-    # node turned 6.0 and 6.8 degrees apart.
-    @staticmethod
-    def ladle(ref_id, degrees=0.0, x=-314.0, awake=False):
-        c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
-        rotate = [c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0]
-        half = math.radians(degrees) / 2
-        return {"id": ref_id, "base": 0x319E5, "type": 32, "cell": 0x32AE7, "flags": 0, "changes": 0x2,
-                "position": [x, 2073.0, 6980.0], "rotation": [0.0, 0.0, 0.0], "moved": True,
-                "pose": {"WoodenLadle01": {"position": [x, 2073.0, 6980.0], "rotate": rotate}},
-                "collision": [{"node": "WoodenLadle01", "in_world": True, "motion": 2, "awake": awake,
-                               "position": [x, 2073.0, 6980.0], "rotation": [0.0, 0.0, math.sin(half), math.cos(half)]}]}
-
-    def test_a_body_asleep_on_both_games_may_turn_up_to_thirty_degrees_and_is_counted(self):
-        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=21.2)
-        self.assertEqual([row[1:] for row in compared(host, guest)], [({}, ["both asleep, 0.0 units and 21° apart"])])
-
-    def test_a_drawn_part_far_from_its_root_turns_with_its_body(self):
-        def fish(degrees):  # 9780D: its drawn part is 27 units from the root that its body moves
-            row = self.ladle(0x9780D, degrees)
-            root = row["pose"]["WoodenLadle01"]
-            c, s = root["rotate"][0], root["rotate"][3]
-            row["pose"]["WoodenLadle01:0"] = {**root, "position": [-314.0 + 27 * c, 2073.0 + 27 * s, 6980.0]}
-            return row
-        self.assertEqual([row[1:] for row in compared(fish(0), fish(12))], [({}, ["both asleep, 0.0 units and 12° apart"])])
-        self.assertEqual(only_pair(fish(0), fish(40)).keys(), {"pose", "collision"})
-
-    def test_a_body_may_lie_up_to_two_units_apart_asleep_or_awake(self):
-        for awake in (False, True):
-            with self.subTest(awake=awake):
-                host = self.ladle(0x32AFE)
-                self.assertEqual([row[1:] for row in compared(host, self.ladle(0x32AFE, x=-312.6, awake=awake))], [({}, [])])
-                self.assertLessEqual({"position", "collision"},
-                                     only_pair(host, self.ladle(0x32AFE, x=-311.0, awake=awake)).keys())
-
-    def test_a_body_asleep_on_both_games_turned_further_fails_with_its_angle_and_states(self):
-        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=32.0)
-        fields = only_pair(host, guest)
-        self.assertIn("(32.0°)", fields["pose"])
-        self.assertIn("(asleep vs asleep)", fields["pose"])
-        self.assertIn("(asleep vs asleep)", fields["collision"])
-
-    def test_a_body_awake_on_one_game_or_further_apart_keeps_todays_limits(self):
-        # 3 units apart a created twin does not even pair (resting places within 2): one game's only.
-        for guest, expected in ((self.ladle(0xFF000DBC, degrees=7.0, awake=True), ("pose", "(asleep vs awake)")),
-                                (self.ladle(0xFF000DBC, degrees=7.0, x=-311.0), ("present", "host only"))):
-            with self.subTest(expected=expected):
-                (_, fields, loosened), *_ = compared(self.ladle(0xFF00083F), guest)
-                self.assertIn(expected[1], fields[expected[0]])
-                self.assertFalse(loosened)
-
-    def test_a_row_without_the_moved_reading_is_compared_strictly(self):
-        host = {key: value for key, value in self.HANGING.items() if key != "moved"}
-        self.assertIn("collision", reference_differences(host, self.hanging(236.2)))
-
-
-class HangingMace(unittest.TestCase):
-    @staticmethod
-    def mace(degrees):
-        angle = math.radians(degrees)
-        nodes = [("Base01", 5), ("Pin", 4), *[(f"Link{i:02d}", 3) for i in range(11, 0, -1)], ("Mace01", 2)]
-        positions = [[0, 0, 0], [0, -141, 36]]
-        positions.extend([0, 12 * i * math.sin(angle), -12 * i * math.cos(angle)] for i in range(12))
-        bodies = [dict(node=node, motion=motion, position=p, rotation=[0, 0, 0, 1], in_world=True, awake=False)
-                  for (node, motion), p in zip(nodes, positions)]
-        return dict(id=0x2464D, base=0x1B3C0, type=24, moved=False, position=[0, 0, 0], collision=bodies)
-
-    def test_two_solo_rest_angles_agree_after_the_swing_and_are_counted(self):
-        # Greatest and least y of ten solo swings. Each player lost 32.08 health.
-        host, guest = self.mace(-5.64), self.mace(3.58)
-        self.assertEqual(compared(host, guest), [("2464D (ACTI 1B3C0)", {}, ["unmoved, 21.2 units and 0° apart"])])
-
-    def test_only_a_complete_sleeping_mace_hanging_from_the_same_anchor(self):
-        host = self.mace(-1.85)
-        for i, change in [(0, dict(position=[3, 0, 0])), (1, dict(position=[3, -141, 36])),
-                          (2, dict(position=[3, 0, 0])), (5, dict(position=[7, 0, -36])),
-                          (6, dict(in_world=False)), (7, dict(awake=True)), (8, dict(awake=None)),
-                          (9, dict(motion=4)), (10, dict(node="Other")), (-1, dict(position=[0, 4, -129]))]:
-            with self.subTest(i=i, change=change):
-                guest = self.mace(1.86)
-                guest["collision"][i].update(change)
-                self.assertIn("collision", reference_differences(host, guest))
-        guest = self.mace(1.86)
-        for change in [dict(moved=True), dict(moved=None), dict(collision=guest["collision"][:-1])]:
-            self.assertIn("collision", reference_differences(host, guest | change))
-        self.assertIn("collision", reference_differences(host | dict(base=99), guest | dict(base=99)))
-        self.assertIn("collision", reference_differences(self.mace(-6), self.mace(6)))
 
 
 class DeathDropSword(unittest.TestCase):

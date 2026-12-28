@@ -7,7 +7,7 @@ from .physics import player_position
 from ..checks import bodies, recorded
 from ..checks.session import differences, field
 from ..common import DOOR_CLOSED, DOOR_MOVING, FORM_TYPE_NAMES, POSITION_TOLERANCE
-from ..comparisons import field_differences
+from ..comparisons import reference_differences
 from ..errors import cleanup
 from ..evidence import check, require_reading, sample, until
 
@@ -93,7 +93,7 @@ class Market:
                 until(ctx, f"both players see the same closed Whiterun door {door:X}",
                       lambda: {who: ctx.world_state(who, [door]).get(door) for who in market},
                       lambda rows: bodies.closed_gate(rows, DOOR_CLOSED) or [
-                          f"{field} {text}" for field, text in field_differences(rows["host"], rows["guest"]).items()], 5)
+                          f"{field} {text}" for field, text in reference_differences(rows["host"], rows["guest"]).items()], 5)
         finally:
             for who, at in market.items():
                 with cleanup(ctx):

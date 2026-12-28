@@ -86,8 +86,6 @@ struct PairProgress
 };
 [[nodiscard]] PairProgress ReadPair(ActorLife aVictim);
 [[nodiscard]] std::optional<BodyTrack> ReadBody(BodyId aId);
-// The running game's identity (a party load builds a new one), or null.
-[[nodiscard]] const void* PlayingGame();
 [[nodiscard]] bool PartyInCombat();
 [[nodiscard]] CombatLosses LostCombatWork();
 [[nodiscard]] LandingCounts SpellCounts();

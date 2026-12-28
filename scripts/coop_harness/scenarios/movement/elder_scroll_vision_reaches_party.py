@@ -6,7 +6,7 @@ from ...actions.main_quest import throat_of_the_world
 
 # hand-written: the trip's messages have to be recorded from before the Scroll is read
 NAME = "elder-scroll-vision-reaches-party"
-TAGS = ("late-save", "quests", "scripts", "travel", "host-moving-bodies")
+TAGS = ("late-save", "quests", "scripts", "travel")
 FIXTURE = "saved-story"
 SAVE = "LateAfterElderKnowledge"
 REQUIREMENTS = ("party/who-the-player-is:R6", "features/travel:R1")

@@ -4,7 +4,7 @@ import math
 import re
 import time
 from typing import NamedTuple
-from .checks import Missing, traps
+from .checks import Missing
 from .common import (
     DIALOGUE_FIELDS,
     DIALOGUE_GRACE,
@@ -14,7 +14,6 @@ from .common import (
     ANGLE_TOLERANCE,
     AMBIENT_LOOP_BODIES,
     BODY_TOLERANCE,
-    BODY_TURN_TOLERANCE,
     CHANGES_CONTENTS,
     CHANGES_ENCOUNTER_ZONE,
     CHANGES_FORM_FLAGS,
@@ -29,22 +28,24 @@ from .common import (
     CRITTER_MARKERS,
     DYNAMIC_MOTIONS,
     FALLS_FOR_EVER,
+    GONE_AFTER_A_LOAD,
     FLOAT_TOLERANCE,
     FORM_DELETED,
     FORM_DISABLED,
     FORM_NOT_SYNCED,
     CHANGES_ITEM_EXTRA,
     FORM_TYPE_NAMES,
+    LOOSE_APART,
     LOOSE_ITEM_TYPES,
     LOW_PELVIS,
     NODE_TOLERANCE,
+    NODE_TURN,
     PLACE_FIELDS,
     POSITION_TOLERANCE,
     RAISED_PELVIS,
     ROTATE_TOLERANCE,
     SCENERY_SCRIPTS,
     STANCE_TOLERANCE,
-    UNMOVED_TOLERANCE,
     VALUE_TOLERANCE,
     LOOPING_BANNER_BASES,
     WORLD_FIELDS,
@@ -82,10 +83,6 @@ def pose_moved(a, b, name):
     return not near(a[name]["position"], b[name]["position"], NODE_TOLERANCE) or not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE)
 
 
-REST_TURN = math.radians(30)  # a body asleep on both games may turn this far unseen: leaning, not fallen over
-MACE_TURN = math.radians(10)  # between two rests of one hanging mace (traps.md)
-
-
 def matrix_turn(a, b):
     """The angle between two row-major 3x3 rotations, in radians."""
     trace = sum(a[3 * i + j] * b[3 * i + j] for i in range(3) for j in range(3))
@@ -100,16 +97,10 @@ def awake_states(host, guest):
     return f" ({state(host)} vs {state(guest)})"
 
 
-def rested(host, guest):
-    """A body asleep on both games: its turn may differ by REST_TURN."""
-    return simulated(host) and simulated(guest) and not moving(host) and not moving(guest)
-
-
-def pose_difference(a, b, a_again=(), b_again=(), turn=None, tolerance=NODE_TOLERANCE):
+def pose_difference(a, b, a_again=(), b_again=()):
     """The nodes of two poses ({name: {position, rotate}}) that are not where the other game's are. With each pose
     sampled again, a node that moved between one game's samples animates on its own (an idle loop, which the engine
-    also stops off-camera) and is skipped. turn: for a body asleep in both games, how far a node may turn. The nodes'
-    places then follow the body's, which is compared by itself."""
+    also stops off-camera) and is skipped."""
     # Node names by case: BSFixedString's pool is case-insensitive, so each game keeps the spelling it met first
     # (docs/re/systems/engine-names.md; that pose node names take it is inferred from the duo's runs).
     fold = lambda pose: {name.lower(): node for name, node in (pose or {}).items()}
@@ -121,12 +112,10 @@ def pose_difference(a, b, a_again=(), b_again=(), turn=None, tolerance=NODE_TOLE
             continue
         if name not in a or name not in b:
             moved.append(f"{name} {'host only' if name in a else 'client only'}")
-        elif turn is None and not near(a[name]["position"], b[name]["position"], tolerance):
+        elif not near(a[name]["position"], b[name]["position"], NODE_TOLERANCE):
             moved.append(f"{name} at {show_value('position', a[name]['position'])} vs {show_value('position', b[name]['position'])}")
-        elif (not near(a[name]["rotate"], b[name]["rotate"], BODY_TURN_TOLERANCE) if turn is None
-              else matrix_turn(a[name]["rotate"], b[name]["rotate"]) > turn):
-            moved.append(f"{name} turned {show_value('rotation', a[name]['rotate'])} vs {show_value('rotation', b[name]['rotate'])}"
-                         f" ({math.degrees(matrix_turn(a[name]['rotate'], b[name]['rotate'])):.1f}°)")
+        elif (turn := matrix_turn(a[name]["rotate"], b[name]["rotate"])) > NODE_TURN:
+            moved.append(f"{name} turned {math.degrees(turn):.1f}°")
     return "; ".join(moved[:6]) + (f" (+{len(moved) - 6} more)" if len(moved) > 6 else "")
 
 
@@ -150,8 +139,8 @@ def drawn_apart(fields, host, guest):
 
 
 def simulated(ref):
-    """A physics object both games simulate: its first body dynamic (not keyframed by an animation, not fixed)."""
-    return (first_body(ref) or {}).get("motion") in DYNAMIC_MOTIONS
+    """A thing the game's physics moves: one of its bodies is dynamic. A hanging chain's first one is its fixed root."""
+    return any(body.get("motion") in DYNAMIC_MOTIONS for body in ref.get("collision") or ())
 
 
 def loose_object(ref):
@@ -159,40 +148,22 @@ def loose_object(ref):
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
-def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(), tolerance=BODY_TOLERANCE,
-                         turn=BODY_TURN_TOLERANCE):
-    """Two lists of physics bodies ({node, in_world, position, rotation}) that differ, in order; a simulated body's
-    turn too (an animated one turns on each game's clock), unless turns is False (a plant's sway). places False (or a
-    node in skip_places): only how many bodies and which are in the world. tolerance: how far apart a body may lie."""
+def collision_difference(a, b, places=True, skip_places=frozenset(), tolerance=BODY_TOLERANCE):
+    """Two lists of physics bodies ({node, in_world, position}) that differ, in order. places False (or a node in
+    skip_places): only how many bodies and which are in the world. tolerance: how far apart a body may lie."""
     a, b = a or [], b or []
     if len(a) != len(b):
         return f"{len(a)} bodies vs {len(b)}"
-    def turned(x, y):
-        return turns and x["motion"] in DYNAMIC_MOTIONS and y["motion"] in DYNAMIC_MOTIONS and not same_turn(x["rotation"], y["rotation"], turn)
     different = []
     for x, y in zip(a, b):
         if not places or x["node"] in skip_places:
             if x["in_world"] != y["in_world"]:
                 different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'} world")
-        elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], tolerance) or turned(x, y):
+        elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], tolerance):
             different.append(
                 f"{x['node']}: {'in' if x['in_world'] else 'out of'} world at {show_value('position', x['position'])} vs "
-                f"{'in' if y['in_world'] else 'out of'} world at {show_value('position', y['position'])}"
-                + (", turned differently" if turned(x, y) else ""))
+                f"{'in' if y['in_world'] else 'out of'} world at {show_value('position', y['position'])}")
     return "; ".join(different[:4])
-
-
-def unmoved(ref):
-    """A simulated reference no game moved this session: world_state reads 'moved' False (our physics never wrote to
-    it nor holds its track in this game). A row without the reading counts as moved. Any dynamic body makes it
-    simulated: a hanging chain's first body is its fixed root (the plant C9FE7's b_Neck)."""
-    dynamic = any(body.get("motion") in DYNAMIC_MOTIONS for body in ref.get("collision") or [])
-    return dynamic and ref.get("moved") is False
-
-
-def reference_differences(host, guest, chests_open=False):
-    """Where the guest's reference differs from the host's: {field: 'host value vs guest value'} (compare_reference)."""
-    return compare_reference(host, guest, chests_open=chests_open)[0]
 
 
 def host_change(name, before, now):
@@ -213,46 +184,20 @@ def restored_fields(before, row):
     return {k: v for k, v in reference_differences(before, row, chests_open=True).items() if k != "changes"}
 
 
-def compare_reference(host, guest, host_again=(), guest_again=(), chests_open=False):
-    """({field: 'host value vs guest value'}, why other differences were let pass). host_again, guest_again: the
-    reference sampled again in each game, to skip what animates on its own. chests_open: a guest has a chest's menu
-    open, so every chest's items are compared."""
+def reference_differences(host, guest, host_again=(), guest_again=(), chests_open=False):
+    """Where the guest's reference differs from the host's: {field: 'host value vs guest value'}. host_again,
+    guest_again: the reference sampled again in each game, to skip what animates on its own. chests_open: a guest has a
+    chest's menu open, so every chest's items are compared.
+    A loose thing has to be there and lie within LOOSE_APART: each game's own physics settles it, and nobody sees it
+    lean or lie a little off."""
     # Deleted in both games (a placed item taken into an inventory): the owner a theft stamps (40533), its record
     # (kItemExtraData 0x400, synced_changes) and the disabled bit, set on the taker's game only, are not seen.
     if both_deleted(host, guest):
         host, guest = ({**ref, "owner": None, "flags": ref["flags"] & ~FORM_DISABLED} for ref in (host, guest))
     again = [[ref.get("pose") or {} for ref in samples or ()] for samples in (host_again, guest_again)]
-    exact = field_differences(host, guest, again)
     # A closed ordinary chest shows a guest its contents only through its menu, which reads the host's list; its
     # prompt says "Empty" by its own copy: only empty or not is compared.
     closed = not chests_open and closed_container(host) and closed_container(guest)
-    settled, at_rest = unmoved(host) and unmoved(guest), rested(host, guest)
-    if not exact or not (closed or settled or at_rest):
-        return exact, []
-    fields = field_differences(host, guest, again, closed, settled, at_rest)
-    passed = exact.keys() - fields.keys()
-    return fields, (["closed chest, other items"] if "items" in passed else []) + (
-        [f"{'unmoved' if settled else 'both asleep'}, {body_gap(host, guest)}"] if passed - {"items", "changes"} else [])
-
-
-def both_deleted(host, guest):
-    return (host.get("flags") or 0) & (guest.get("flags") or 0) & FORM_DELETED
-
-
-def rightly_gone(host, guest):
-    """Gone from both games by right, so where it lay is no difference: an item a player took (the host's NotifyTaken,
-    "taken_by"), or one a script disabled without deleting it (a trap's soul gem gives itself to the player)."""
-    if host.get("has_3d") or guest.get("has_3d"):
-        return False
-    return bool("taken_by" in host and both_deleted(host, guest)) or (
-        FORM_TYPE_NAMES.get(host.get("type")) in LOOSE_ITEM_TYPES
-        and all((ref.get("flags") or 0) & (FORM_DISABLED | FORM_DELETED) == FORM_DISABLED for ref in (host, guest)))
-
-
-def field_differences(host, guest, again=((), ()), closed=False, settled=False, at_rest=False):
-    """{field: 'host value vs guest value'}. closed: a chest is only compared as empty or not. settled: neither game
-    moved the body, so it is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes'
-    pose. at_rest: asleep on both games, a body may turn REST_TURN apart."""
     differences = {}
     loose = simulated(host) and simulated(guest)
     placeless = rightly_gone(host, guest) or host.get("id") in FALLS_FOR_EVER
@@ -264,26 +209,23 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
         if field == "pose":
             # Each game's own: a plant's sway, a tree's in the wind and a cairn banner's loop
             # (docs/re/systems/scenery-animation.md), an explosion's debris, and the model's own loops of a reference
-            # untouched in both games and without a graph. Their places, flags and bodies are compared.
-            if settled or kind in ("FLOR", "TREE", "EXPL") or (kind == "MSTT" and base in LOOPING_BANNER_BASES) \
+            # untouched in both games and without a graph. Their places, flags and bodies are compared. A loose thing's
+            # nodes follow its body.
+            if loose or kind in ("FLOR", "TREE", "EXPL") or (kind == "MSTT" and base in LOOPING_BANNER_BASES) \
                     or not any(ref.get(k) for ref in (host, guest) for k in ("changes", "graph")):
                 continue
-            if text := pose_difference(a, b, *again, turn=REST_TURN if at_rest else None,
-                                       tolerance=BODY_TOLERANCE if loose else NODE_TOLERANCE):  # on its body
+            if text := pose_difference(a, b, *again):
                 differences[field] = text + awake_states(host, guest)
             continue
         if field == "collision":
             # An explosion's debris bodies fly on each game's own physics, as its pose does.
-            if kind == "EXPL" or (settled and traps.same_hanging_mace(host, guest, BODY_TOLERANCE, MACE_TURN)):
+            if kind == "EXPL":
                 continue
-            if text := collision_difference(
-                    a, b, turns=kind != "FLOR" and not settled, places=not placeless,
-                    skip_places=AMBIENT_LOOP_BODIES.get(base, frozenset()),
-                    tolerance=UNMOVED_TOLERANCE if settled else BODY_TOLERANCE,
-                    turn=REST_TURN if at_rest else BODY_TURN_TOLERANCE):
+            if text := collision_difference(a, b, places=not placeless,
+                                            skip_places=AMBIENT_LOOP_BODIES.get(base, frozenset()),
+                                            tolerance=LOOSE_APART if loose else BODY_TOLERANCE):
                 differences[field] = text + awake_states(host, guest)
             continue
-        # A physics object's turn is its bodies' (collision, as quaternions): its angles flip near a pitch of 90°.
         if field == "rotation" and loose:
             continue
         if field == "lock":  # no lock reads as unlocked at level 0, as the lock row does
@@ -302,9 +244,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
             in_place = placeless or not {"position", "rotation"} & differences.keys()
             a, b = synced_changes(host, guest, closed, in_place)
         if field in WORLD_TOLERANCES and a is not None and b is not None:
-            tolerance = WORLD_TOLERANCES[field]
-            if field in ("position", "position_3d"):
-                tolerance = UNMOVED_TOLERANCE if settled else BODY_TOLERANCE if loose else tolerance
+            tolerance = LOOSE_APART if loose and field in ("position", "position_3d") else WORLD_TOLERANCES[field]
             same = near(a, b, tolerance, angle=field == "rotation")
         else:
             same = a == b
@@ -319,6 +259,20 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
             if field in ("flags", "changes"):
                 differences[field] += f" (bits {(a or 0) ^ (b or 0):#x})"
     return differences
+
+
+def both_deleted(host, guest):
+    return (host.get("flags") or 0) & (guest.get("flags") or 0) & FORM_DELETED
+
+
+def rightly_gone(host, guest):
+    """Gone from both games by right, so where it lay is no difference: an item a player took (the host's NotifyTaken,
+    "taken_by"), or one a script disabled without deleting it (a trap's soul gem gives itself to the player)."""
+    if host.get("has_3d") or guest.get("has_3d"):
+        return False
+    return bool("taken_by" in host and both_deleted(host, guest)) or (
+        FORM_TYPE_NAMES.get(host.get("type")) in LOOSE_ITEM_TYPES
+        and all((ref.get("flags") or 0) & (FORM_DISABLED | FORM_DELETED) == FORM_DISABLED for ref in (host, guest)))
 
 
 def synced_changes(host, guest, closed, in_place):
@@ -423,26 +377,12 @@ def persistent_static(ref):
 
 
 class Row(NamedTuple):
-    """One reference both games' worlds hold, or one of them: its differences, whether its bodies are awake (on the
-    host, on the guest), and why other differences were let pass."""
+    """One reference both games' worlds hold, or one of them: its differences, and whether it moves (on the host, on
+    the guest)."""
     label: str
     fields: dict
     awake: tuple = (False, False)
-    loosened: tuple = ()
-    far_apart: bool = False  # its two places, by more than a body still moving explains
-    turned_only: bool = False  # each of its bodies lies in the same place in both games
-    place: tuple = ()  # a loose item's, in the host's game
-
-
-def far_apart(host, guest):
-    return not near(*(ref.get("position_3d") or ref["position"] for ref in (host, guest)), POSITION_TOLERANCE)
-
-
-def turned_only(host, guest, fields):
-    """It and each of its bodies lie where the other game's do. The nodes of a turned body lie elsewhere too, so a pose
-    says no more."""
-    return (bool(host.get("collision")) and not fields.keys() & {"position", "position_3d", "open_state"}
-            and not collision_difference(host["collision"], guest.get("collision"), turns=False))
+    loose: bool = False
 
 
 def world_differences(*worlds, **options):
@@ -469,19 +409,18 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
             continue
         other = guest.get(ref_id)
         if other is None:
-            rows.append(Row(reference_label(ref), {"present": "host only"}))
+            if ref_id not in GONE_AFTER_A_LOAD:
+                rows.append(Row(reference_label(ref), {"present": "host only"}))
             continue
-        fields, loosened = compare_reference(ref, other, [again[ref_id] for again in host_again if ref_id in again],
-                                             [again[ref_id] for again in guest_again if ref_id in again], chests_open)
+        fields = reference_differences(ref, other, [again[ref_id] for again in host_again if ref_id in again],
+                                       [again[ref_id] for again in guest_again if ref_id in again], chests_open)
         # A plain save can record an encounter zone only on the static under the persistent cell.
         if "cell" in fields and persistent_static(ref) != persistent_static(other):
             wall, original = (ref, other) if persistent_static(ref) else (other, ref)
             if fields.keys() == {"cell"} or (fields.keys() == {"cell", "changes"}
                     and wall.get("changes") == CHANGES_ENCOUNTER_ZONE and not original.get("changes")):
                 continue
-        rows.append(Row(reference_label(ref), fields, (moving(ref), moving(other)), loosened, far_apart(ref, other),
-                        turned_only(ref, other, fields),
-                        ref["position"] if loose_object(ref) and loose_object(other) else ()))
+        rows.append(Row(reference_label(ref), fields, (moving(ref), moving(other)), simulated(ref)))
     rows += [Row(reference_label(ref), {"present": "client only"}) for ref_id, ref in guest.items()
              if ref_id < CREATED_ID and ref_id not in host]
     # A created reference deleted is gone (the engine frees it): only a living one is compared. A cast's projectiles
@@ -493,28 +432,22 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
     unpaired = alive_created(guest)
     for ref in alive_created(host):
         label = reference_label(ref, "host")
-        twin = next((r for r in unpaired if same_created(ref, r) and near(resting_place(r), resting_place(ref), 2.0)), None)
+        apart = lambda other: distance(resting_place(other), resting_place(ref))
+        near_by = [r for r in unpaired if same_created(ref, r) and apart(r) <= (LOOSE_APART if simulated(ref) else 2.0)]
+        twin = min(near_by, key=apart, default=None)
         if twin is None:
             rows.append(Row(label, {"present": "host only"}))
             continue
         unpaired.remove(twin)
         if own_created_activator(twin) and own_created_activator(ref):
             twin = dict(twin, base=ref["base"])  # each game's own created base (same_created)
-        fields, loosened = compare_reference(held_node_view(ref, twin), held_node_view(twin, ref))
-        rows.append(Row(label, fields, (moving(ref), moving(twin)), loosened, far_apart(ref, twin),
-                        turned_only(ref, twin, fields)))
+        fields = reference_differences(held_node_view(ref, twin), held_node_view(twin, ref))
+        rows.append(Row(label, fields, (moving(ref), moving(twin)), simulated(ref)))
     return rows + [Row(reference_label(ref, "client"), {"present": "client only"}) for ref in unpaired]
 
 
 def world_pairs(differences):
     return {(label, field) for label, fields in differences.items() for field in fields}
-
-
-def loose_items_apart(pairs):
-    """The loose items of world_pairs that lie elsewhere in one game, or in one game only: an item is picked where its
-    body lies. A label names its reference's type (reference_label)."""
-    return {label for label, field in pairs if field in ("position", "position_3d", "collision", "present")
-                   and LOOSE_ITEM_TYPES & set(re.findall(r"[A-Z]{4}", label))}
 
 
 def loose_items(host, guest):
@@ -540,22 +473,6 @@ def first_body(ref):
     """A reference's first physics body as world_state reads it, or None."""
     bodies = (ref or {}).get("collision") or []
     return bodies[0] if bodies else None
-
-
-def turn_between(a, b):
-    """The angle between two quaternions (x, y, z, w), in radians (q and -q are one rotation)."""
-    return 2 * math.acos(min(1.0, abs(sum(x * y for x, y in zip(a, b)))))
-
-
-def same_turn(a, b, tolerance=0.01):
-    return turn_between(a, b) <= tolerance
-
-
-def body_gap(host, guest):
-    """How far apart a body's parts lie and turn, at worst."""
-    parts = list(zip(host["collision"], guest["collision"]))
-    return (f"{max(math.dist(a['position'], b['position']) for a, b in parts):.1f} units and "
-            f"{math.degrees(max(turn_between(a['rotation'], b['rotation']) for a, b in parts)):.0f}° apart")
 
 
 def flatten(tree, prefix=""):

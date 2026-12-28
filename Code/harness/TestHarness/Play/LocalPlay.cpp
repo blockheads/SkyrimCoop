@@ -594,11 +594,6 @@ std::optional<BodyTrack> ReadBody(BodyId aId)
     return {};
 }
 
-const void* PlayingGame()
-{
-    return s_local->Playing();
-}
-
 ObjectProgress ReadObjects()
 {
     const auto& local = *s_local;

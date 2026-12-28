@@ -1,7 +1,6 @@
 """The two games' observations of a loose object, a shared reference or a ragdoll."""
 import bisect
 import math
-from typing import NamedTuple
 
 from . import PLAYERS, compare_each, findings, Missing
 from .carry import carrying_problems
@@ -216,60 +215,14 @@ def settling(current, known, awake, streaks, now, was_held=(), first=False):
     return result, held
 
 
-def loosened(rows):
-    return [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
-
-
-MOTION_RANGE = 4096.0  # the host sends a body's motion only to a player this near it (NearBody), its rest to everyone
-
-
-class Excused(NamedTuple):
-    """The references still awake as the end comparison ends whose difference is noted, not failed."""
-    moving: list = []  # on the host, in a scene Skyrim itself keeps in motion
-    unsent: list = []  # on the host, a loose item whose motion is sent to no player
-    turned: list = []  # in both games, with each of its bodies in the same place
-
-
-def excused(rows, held, host_moving, players):
-    """held: the references that wait for their rest. players: where each player stands, None if not known."""
-    result = Excused([], [], [])
-    for row in sorted((row for row in rows if row.label in held), key=lambda row: row.label):
-        host, guest = row.awake
-        if host and host_moving and not row.far_apart:
-            result.moving.append(row.label)
-        elif host and row.place and all(player and math.dist(row.place, player) > MOTION_RANGE for player in players):
-            result.unsent.append(row.label)
-        elif host and guest and row.turned_only:
-            result.turned.append(row.label)
-    return result
-
-
-def comparison_notes(loose, left=Excused()):
-    """What the end comparison left out or compared loosely, for the run's result."""
-    notes = [f"{len(labels)} {why}: " + ", ".join(labels) for labels, why in (
-        (left.moving, "not compared, still moving on the host"),
-        (left.unsent, "not compared, still moving on the host with no player near"),
-        (left.turned, "only turned apart, still moving in both games")) if labels]
-    if loose:
-        more = f" (+{len(loose) - 20} more)" if len(loose) > 20 else ""
-        notes.append(f"{len(loose)} compared loosely: " + "; ".join(loose[:20]) + more)
-    return notes
-
-
-def still_moving(held, seen, seconds, readings):
-    """A held difference at the deadline, with the game its reference was awake in: on one game only in all of the
-    wait's readings, or as last read."""
+def still_moving(rows, held, seconds):
+    """The held references at the deadline: ({ref: {field: text}} to fail, the loose ones to note). The host tells the
+    others where a thing lies once it rests, so one that still moves there says nothing yet."""
     games = {(True, False): "on the host", (False, True): "on the guest", (True, True): "in both games"}
-    result = {}
-    for ref, fields in held.items():
-        states = seen.get(ref) or []
-        if len(states) == readings and len(set(states)) == 1 and states[0] in ((True, False), (False, True)):
-            other = "on the guest" if states[0] == (True, False) else "on the host"
-            who = f"awake {games[states[0]]} only, asleep {other}, all the wait"
-        else:
-            who = f"awake {games.get(states[-1], 'in neither game') if states else 'in neither game'}"
-        result[ref] = {field: f"still moving after {seconds:.0f} s ({who}): {text}" for field, text in fields.items()}
-    return result
+    awake = {row.label: row for row in rows if row.label in held}
+    left = sorted(ref for ref, row in awake.items() if row.loose and row.awake[0])
+    return {ref: {field: f"still moving {games[awake[ref].awake]} after {seconds:.0f} s: {text}"
+                  for field, text in fields.items()} for ref, fields in held.items() if ref not in left}, left
 
 
 def reference(row):

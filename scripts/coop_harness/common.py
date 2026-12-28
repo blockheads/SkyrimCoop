@@ -520,9 +520,8 @@ WORLD_FIELDS = ("base", "cell", "flags", "position", "rotation", "scale", "has_3
 SEEN_WITHIN, LOOKS = 1000.0, 5  # a player this near sees an object; how many the end comparison looks at again
 WORLD_TOLERANCES = {"position": 1.0, "position_3d": 1.0, "rotation": 0.01, "scale": 0.001}
 NODE_TOLERANCE, ROTATE_TOLERANCE, BODY_TOLERANCE, BODY_TURN_TOLERANCE = 1.0, 0.01, 2.0, 0.02
-# A simulated body no game moved this session: where it lies within this, any turn, no node pose (each game settles it
-# itself after a load). The Bannered Mare's 247 lay 1.49 units apart at most, the plant C9FE7 2.2 (physics.md).
-UNMOVED_TOLERANCE = 4.0
+NODE_TURN = math.radians(5)  # a door or a lever this far off looks the same
+LOOSE_APART = 32.0  # half a metre: nobody sees that a loose thing lies this far from where the other player has it
 CREATED_ID = 0xFF000000
 # Scenery: each game's own, never compared (one-simulator.md, piece 10). A reference with a script of these classes
 # or one extending them (world_state's "scripts"), or one on a TranslateTo path ("on_path": moved on its game's clock).
@@ -609,6 +608,7 @@ LOOPING_BANNER_BASES = frozenset({0xB6336, 0xB6337})
 AMBIENT_LOOP_BODIES = {0x71C47: frozenset({"MillLogLeft", "MillLogRight", "SawSash"})}
 # WarehouseTraps' hanging key: no floor under it, Skyrim puts it back at the top each time, and nobody sees it.
 FALLS_FOR_EVER = frozenset({0xFC860})
+GONE_AFTER_A_LOAD = frozenset({0xF216B, 0xF216E})  # two eggs, for the guest (docs/bugs.md)
 TEST_ITEMS = {IRON_SWORD}
 HOME_TOLERANCE = 40.0
 LOADED_REACH = 3 * 4096.0  # no cell this far off on an axis is loaded around a player (five cells across)

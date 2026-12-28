@@ -1,5 +1,6 @@
 """Exercise the shared rest controls and world probes without launching Skyrim."""
 import json
+import math
 import os
 import unittest
 from contextlib import nullcontext
@@ -26,6 +27,12 @@ from .scenarios.world import (
 
 COPY = 0xFF000042
 MORNING = dict(day=1, month=0, year=202, raw_days=9, hour=2.5, days_passed=9.1)
+
+
+def turned(degrees):
+    """A node's rotation about the vertical, as world_state reads one."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return [c, -s, 0, s, c, 0, 0, 0, 1]
 
 
 class RestControls(unittest.TestCase):
@@ -539,7 +546,7 @@ class ScriptedObjects(unittest.TestCase):
         def reference(who, ids):
             at = 1 if frozen else state[who]
             return {ids[0]: dict(id=ids[0], base=42, graph={"position": at}, pose={
-                "Ring": dict(position=[0, 0, 0], rotate=[at, 0, 0, 0, 1, 0, 0, 0, at])})}
+                "Ring": dict(position=[0, 0, 0], rotate=turned(120 * at))})}
 
         ctx.activate_on.side_effect = ctx.console_on.side_effect = turn
         ctx.disconnect_client.side_effect = lambda: state.update(joined=False)
@@ -693,19 +700,19 @@ class TrapRounds(unittest.TestCase):
         self.assertEqual(ctx.order, ["still"] * 4)
 
     def test_blades_hang_still_only_after_a_whole_swing_without_moving(self):
-        def turned(x):
-            return dict(pose=dict(Blade=dict(position=[0, 0, 0], rotate=[1, x, 0, -x, 1, 0, 0, 0, 1])))
-        for xs, still in (((0, 0, 0), True), ((0, 0, 0.1), False), ((0, 0.1, 0.1), False)):
+        def blade(degrees):
+            return dict(pose=dict(Blade=dict(position=[0, 0, 0], rotate=turned(degrees))))
+        for swing, still in (((0, 0, 0), True), ((0, 0, 6), False), ((0, 6, 6), False)):
             ctx = offline(3)
-            ctx.world_state.side_effect = [{1: turned(x), 2: turned(0)} for x in xs]
-            with self.subTest(xs=xs), patch.object(traps.time, "monotonic", side_effect=[0, 1.5, 3]):
+            ctx.world_state.side_effect = [{1: blade(degrees), 2: blade(0)} for degrees in swing]
+            with self.subTest(swing=swing), patch.object(traps.time, "monotonic", side_effect=[0, 1.5, 3]):
                 if still:
                     traps.hang_still(ctx, "client", (1, 2))
                 else:
                     with self.assertRaisesRegex(Inconclusive, "hang still"):
                         traps.hang_still(ctx, "client", (1, 2))
         ctx = offline(3)
-        ctx.world_state.return_value = {1: turned(0)}
+        ctx.world_state.return_value = {1: blade(0)}
         with self.assertRaisesRegex(Inconclusive, "blade"):
             traps.hang_still(ctx, "client", (1, 2))
 

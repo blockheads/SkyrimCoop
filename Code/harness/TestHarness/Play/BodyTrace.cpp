@@ -67,9 +67,6 @@ struct Frame
 };
 
 std::set<uint32_t> s_watched;
-// Every reference a write reached, kept for the running game only (a party load builds a new one).
-std::set<uint32_t> s_written;
-const void* s_writtenIn{};
 std::vector<Frame> s_frames;
 size_t s_parts{}, s_dropped{};
 
@@ -293,23 +290,6 @@ Json Trace(const Json& aRequest)
     reply["dropped"] = std::exchange(s_dropped, 0);
     reply["entries"] = std::move(entries);
     return reply;
-}
-
-void ObserveWrite(uint32_t aForm, Coop::BodyWrite aWrite)
-{
-    if (aWrite == Coop::BodyWrite::None)
-        return;
-    if (const auto* game = Coop::LocalPlay::PlayingGame(); game != s_writtenIn)
-    {
-        s_written.clear();
-        s_writtenIn = game;
-    }
-    s_written.insert(aForm);
-}
-
-bool Written(uint32_t aForm)
-{
-    return s_writtenIn && s_writtenIn == Coop::LocalPlay::PlayingGame() && s_written.contains(aForm);
 }
 
 void StopTrace()

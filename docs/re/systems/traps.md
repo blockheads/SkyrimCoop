@@ -283,11 +283,6 @@ still needs every remaining body to be dynamic.
 In `002158` two disconnected games each walked from (1536, -1250, -128) into the mace five times,
 loading their own pre-swing save between trials. Each player lost 32.08 health on every swing. The head
 hung from 1.90 to 5.64 degrees off vertical on either side. The greatest distance across all ten rests
-was 21.22 units, with 0.57 units of height difference at most. Comparing every pair by the four-unit
-limit for untouched objects failed 27 of 45 pairs. The 12-unit links varied by at most 1.26 units
-sideways per link.
-
-For this model only, two sleeping chains that neither game wrote can agree by the existing ten-degree
-rest angle at each distance below the peg. The peg, pin, attachment, each drop of twelve units and
-each link's height still have to agree within two units. All bodies must be present, in the world and
-in their released motion types. The scenario checks the hit independently. All 45 solo pairs now agree.
+was 21.22 units, with 0.57 units of height difference at most. The 12-unit links varied by at most 1.26 units
+sideways per link. So where the mace rests is each game's own, and the end comparison lets it be (`LOOSE_APART`).
+The scenario checks the hit.
