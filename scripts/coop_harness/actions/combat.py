@@ -929,15 +929,15 @@ def cross_swings(ctx, trace, copies, first):
 
 
 def watch_exchange(ctx):
-    start = played()
+    start = time.monotonic()  # real seconds, as the loser's return counts them
     down = None
     # Keep the full-rate watch: two simultaneous deaths cannot settle into a win.
-    while played() - start < KILL_MOVE_BLOW_WINDOW:
+    while time.monotonic() - start < KILL_MOVE_BLOW_WINDOW:
         down = down_states(ctx)
         if all(value is True for value in down.values()):
-            sample(ctx, "both players died", down, death.one_winner(down), elapsed=played() - start)
-            raise ctx.failure(f"both players died {played() - start:.1f}s after the swings")
-        PACE.watch(ctx.games)
+            elapsed = time.monotonic() - start
+            sample(ctx, "both players died", down, death.one_winner(down), elapsed=elapsed)
+            raise ctx.failure(f"both players died {elapsed:.1f}s after the swings")
     return check(ctx, "one player dies during the kill moves", down, death.one_winner)
 
 
