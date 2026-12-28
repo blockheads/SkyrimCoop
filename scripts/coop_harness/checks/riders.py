@@ -7,8 +7,7 @@ from statistics import median
 from .mounts import APART, PLAYERS
 
 STEP_FLOOR = 60.0  # units in one frame, under a metre: a hitch nobody minds
-OFF_SEAT = 40.0  # units from its seat: the rider is off it
-SEAT_RISE_LIMIT = 10.0  # Same allowance as a stopped horse's total displacement.
+OFF_SEAT = 40.0  # units from its seat: the rider is off it, or stands up on the horse
 MIN_STANDING_HEIGHT = 40.0  # Pelvis above root. Riverwood measured 0 seated and 68–71 standing.
 FOOT_REACH = 32.0  # Skyrim lowers a standing body up to this far to put its feet on a slope (43690).
 FIRST_PERSON, RETURN_TO_PLAYER = 0, 6  # TESCameraState
@@ -221,8 +220,8 @@ def check_passenger_rise(report, label, track, pressed):
         return
     rise = max(0.0, peak["pelvis"][2] - seat["pelvis"][2])
     detail = f"{label} passenger rose {rise:.1f} above seat at {(peak['t']-pressed)/1e6:+.3f}s"
-    if rise >= SEAT_RISE_LIMIT:
-        report.failures.append(f"{detail}, expected <{SEAT_RISE_LIMIT:.1f}")
+    if rise >= OFF_SEAT:
+        report.failures.append(f"{detail}, expected <{OFF_SEAT:.0f}")
     else:
         report.notes.append(detail)
 

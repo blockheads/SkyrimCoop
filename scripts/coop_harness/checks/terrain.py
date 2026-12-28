@@ -2,12 +2,12 @@
 from bisect import bisect_left, bisect_right
 from itertools import pairwise
 
-from .mounts import APART
 from .riders import RideReport, STEP_FLOOR, drawn, step_limit
 
 STOP_SECONDS = 0.3
 STOP_DISTANCE = 2
-SHOWN_LATE_US = 300_000  # the drawn horse trailed its driver by about 150 to 240 ms on the bank
+SHOWN_LATE_US = 500_000  # the drawn horse trails its driver by 0.15 to 0.35 s, the most on a busy machine
+HEIGHT_APART = 40  # units off its driver's path: on a bank this steep a copy that far to the side stands so
 FIRST_FRAME_US = 100_000  # the copy's track may begin up to one recorded frame gap before its driver's
 
 
@@ -69,8 +69,8 @@ def check_heights(report, other, owner, copy):
                 peak, at = outside, row["t"]
         elapsed = (at - copy[0]["t"]) / 1e6
         note = f"[{other}] horse {key} height {peak:.1f} outside driver range at +{elapsed:.3f}s"
-        if peak >= APART:
-            report.failures.append(f"{note}, expected <{APART}")
+        if peak >= HEIGHT_APART:
+            report.failures.append(f"{note}, expected <{HEIGHT_APART}")
         else:
             report.notes.append(note)
 

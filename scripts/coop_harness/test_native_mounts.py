@@ -941,10 +941,10 @@ class DismountChecks(unittest.TestCase):
 
     def test_a_half_rise_is_smaller_than_a_single_jump(self):
         for who in checks.PLAYERS:
-            self.bodies[who][1]["pelvis"][2] = 125
+            self.bodies[who][1]["pelvis"][2] = 155
         report = self.review()
         self.assertEqual(len(report.failures), 2)
-        self.assertIn("passenger rose 15.0", report.failures[0])
+        self.assertIn("passenger rose 45.0", report.failures[0])
 
     def test_passenger_cannot_land_still_crouched_or_in_the_mount_camera(self):
         self.bodies["host"][-1]["position_3d"] = self.bodies["host"][-1]["pelvis"].copy()

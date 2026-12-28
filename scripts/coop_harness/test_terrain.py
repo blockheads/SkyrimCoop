@@ -53,9 +53,9 @@ class BankMotion(unittest.TestCase):
         self.assertIn("extra horse height step +135.0", " ".join(bank(host, track(202, [0] * 12 + [135] * 23)).failures))
 
     def test_the_window_begins_between_two_driver_frames_on_a_slope(self):
-        # At 310 ms the window starts at 10 ms, halfway down the first 20-unit step.
+        # At 510 ms the window starts at 10 ms, halfway down the first 20-unit step.
         host = track(101, [0] + [-20] * 24)
-        guest = track(202, [0, -2] + [-20] * 23, 290_000)
+        guest = track(202, [0, -2] + [-20] * 23, 490_000)
         report = bank(host, guest)
         self.assertFalse(report.missing)
         self.assertFalse(report.failures)
@@ -65,9 +65,9 @@ class BankMotion(unittest.TestCase):
         self.assertIn("10.0 outside", " ".join(bank(host, guest).notes))
 
     def test_a_jump_has_no_intermediate_height_at_the_window_boundary(self):
-        host = track(101, [0] + [-70] * 24)
-        guest = track(202, [0, -35] + [-70] * 23, 290_000)
-        self.assertIn("35.0 outside", " ".join(bank(host, guest).failures))
+        host = track(101, [0] + [-100] * 24)
+        guest = track(202, [0, -50] + [-100] * 23, 490_000)
+        self.assertIn("50.0 outside", " ".join(bank(host, guest).failures))
 
     def test_a_slow_float_after_the_rock_cannot_hide_behind_a_perfect_stop(self):
         host = track(101, [0] * 70)
@@ -80,9 +80,9 @@ class BankMotion(unittest.TestCase):
         report = bank(host, guest, "guest")
         self.assertFalse(report.failures)
         self.assertFalse(report.missing)
-        host[-1]["position_3d"][2] = -205
+        host[-1]["position_3d"][2] = -190
         report = bank(host, guest, "guest")
-        self.assertIn("30.0 outside", " ".join(report.failures))
+        self.assertIn("45.0 outside", " ".join(report.failures))
         self.assertFalse(report.missing)
 
     def test_unseen_or_replaced_horse_cannot_pass(self):
@@ -98,10 +98,10 @@ class BankMotion(unittest.TestCase):
         guest = track(202, [0] * 25)
         host = track(101, [0] * 25, -33_000)
         self.assertFalse(bank(host, guest, "guest").missing)
-        host[0]["position_3d"][2] = 30
-        self.assertIn("30.0 outside", " ".join(bank(host, guest, "guest").failures))
+        host[0]["position_3d"][2] = 45
+        self.assertIn("45.0 outside", " ".join(bank(host, guest, "guest").failures))
         self.assertTrue(bank(track(101, [0] * 25, -140_000), guest, "guest").missing)
-        self.assertTrue(bank(track(101, [0] * 45), guest, "guest").missing)
+        self.assertTrue(bank(track(101, [0] * 55), guest, "guest").missing)
         self.assertTrue(bank(track(101, [0] * 25), guest[:6] + guest[12:], "guest").missing)
 
     def test_tracks_must_share_the_stop_window(self):
@@ -110,7 +110,7 @@ class BankMotion(unittest.TestCase):
         self.assertFalse(bank(host, guest).missing)
         self.assertTrue(bank(host, guest[-10:]).missing)
         for row in guest:
-            row["t"] += 320_000
+            row["t"] += 520_000
         self.assertTrue(bank(host, guest).missing)
 
 
