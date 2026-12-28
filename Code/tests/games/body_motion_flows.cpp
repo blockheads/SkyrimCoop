@@ -737,9 +737,9 @@ TEST_CASE("A guest who walks up to a body that rolled far away sees it where the
         prop.awake = false;
         games.Frame(90);
         CHECK(x(copy) == Approx(at).margin(0.5));
-        for (float to = 12000; to > 1000; to -= 500)
+        for (int to = 12000; to > 1000; to -= 500)
         {
-            walk(to);
+            walk(static_cast<float>(to));
             games.Frame();
         }
         games.Frame(60);
@@ -748,9 +748,9 @@ TEST_CASE("A guest who walks up to a body that rolled far away sees it where the
     }
     SECTION("It is still rolling as the guest comes near, and then rests")
     {
-        for (float to = 12000; to > 3000; to -= 500)
+        for (int to = 12000; to > 3000; to -= 500)
         {
-            walk(to);
+            walk(static_cast<float>(to));
             roll();
         }
         for (int i = 0; i < 10; ++i)

@@ -783,7 +783,8 @@ TEST_CASE_METHOD(BodyGames, "An item that settled by itself where no game could 
     CHECK(count() - seen <= 10);
 }
 
-TEST_CASE_METHOD(BodyGames, "An item that never moved is asked about by nobody", "[physics][placed]")
+TEST_CASE_METHOD(BodyGames, "An item that never moved is asked about by nobody",
+                 "[physics][placed][req:features/physics:R1]")
 {
     away.native.At(saucer).sample.root.x = away.native.At(saucer).sample.parts.front().position.x = 0.5f;
     Frame(120);
