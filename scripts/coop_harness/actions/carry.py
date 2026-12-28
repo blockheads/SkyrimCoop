@@ -8,6 +8,7 @@ from ..checks import PLAYERS, bodies, carry
 from ..checks.inventory import counts, ready
 from ..errors import Inconclusive
 from ..evidence import check, observing, sample, until
+from ..pace import played
 
 TANKARD = 0x00060185
 INN = 0x000133C6
@@ -92,13 +93,13 @@ class Tankard:
                        "keep": [{"holding": TANKARD}], "seconds": TRY_SECONDS + 1, "allow_menus": True},
             "": {"name": "tries to grab it", "ready": ["takes_input"], "buttons": ["activate"],
                  "until": [{"for": TRY_SECONDS}], "keep": [{"holding": 0}], "keep_after": SKYRIM_GRABS + GIVE_BACK, "seconds": TRY_SECONDS + 1}})
-        self.let_go = time.monotonic()
+        self.let_go = played()
 
     def expect_still_with_guest(self):
         check(self.ctx, "guest alone keeps the tankard",
               dict(host=self.attempt.get(""), guest=self.attempt.get("client")), bodies.exclusive)
         until(self.ctx, "host hold refused without a pickup",
-              lambda: dict(rows=self.read_carried(), seconds=time.monotonic() - self.let_go),
+              lambda: dict(rows=self.read_carried(), seconds=played() - self.let_go),
               lambda row: carry.pose(row["rows"], self.guest) + carry.lasted(row["seconds"], RELEASE_SECONDS), 10)
 
     def host_taps_activate_on_it(self):

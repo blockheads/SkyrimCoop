@@ -126,7 +126,7 @@ class BucketChecks(unittest.TestCase):
         fallen = part(position=[1, 0, -40])
         for last, verdict in ((part(1), Failed), (None, Inconclusive)):
             ctx.body_of.side_effect = [fallen if verdict is Failed else None, last, part()]
-            with (patch.object(native_physics.time, "monotonic", side_effect=[0, 0, 0, 5, 5, 11]),
+            with (patch.object(native_physics, "played", side_effect=[0, 0, 0, 5, 5, 11]),
                   patch.object(native_physics.time, "sleep"), self.assertRaises(verdict) as failure):
                 bucket.expect_stays_there()
             self.assertIs(type(failure.exception), verdict)
@@ -353,7 +353,7 @@ class RagdollChecks(unittest.TestCase):
             ctx.actor_snapshot.side_effect = [dict(state=dict(knock=k)) for k in (1, 1, 1, 1, 0, 0)]
             ctx.ragdoll_of.side_effect = [[part()], parts, [part()], parts]
             ctx.wait_for = polls()
-            with patch.object(actions.time, "monotonic", side_effect=[0, 0.12, 1.1]):
+            with patch.object(actions, "played", side_effect=[0, 0.12, 1.1]):
                 if expected:
                     with self.assertRaises(expected) as failure:
                         actions.follow_fall(ctx, "", 1, "client", 2)

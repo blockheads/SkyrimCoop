@@ -9,6 +9,7 @@ from ..checks.inventory import counts, equals
 from ..common import HEIRLOOM, INSTANCE, IRON_SWORD
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
+from ..pace import PACE, played
 
 WATCH_SECONDS = 10
 
@@ -86,9 +87,9 @@ class EnchantedSword:
         until(ctx, f"[{other}] shows it where it rests", lambda: ctx.body_of(other, self.refs[other]),
               lambda body: rules.near_rest(body, rest), 10)
         watch = dict(rest=rest, farthest=rest, lowest=rest, at=0, samples=0)
-        start = time.monotonic()
+        start = played()
         while True:
-            elapsed = time.monotonic() - start
+            elapsed = played() - start
             try:
                 body = ctx.body_of(other, self.refs[other])
                 position = rules.point((body or {}).get("position"), "sword position")
@@ -102,6 +103,7 @@ class EnchantedSword:
                 watch.update(farthest=position, at=elapsed)
             if elapsed >= WATCH_SECONDS:
                 break
+            PACE.watch(ctx.games)
             time.sleep(min(0.1, WATCH_SECONDS - elapsed))
         check(ctx, f"[{other}] the sword stayed at rest for {WATCH_SECONDS} s", watch, rules.drift)
 

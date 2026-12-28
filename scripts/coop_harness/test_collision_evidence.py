@@ -325,7 +325,7 @@ class TrapEvidence(unittest.TestCase):
         ctx.actor_place.return_value = dict(position=[1, 2, 3])
         events = [dict(kind="trap_hit", target=7, type=2), dict(kind="hit", target=20, cause=0)]
         ctx.engine_events.side_effect = [([], 10), ([], 15), (events, 12), (events, 17)]
-        with patch.object(physics.time, "monotonic", side_effect=[0, 1, 5]), patch.object(physics.time, "sleep"):
+        with patch("coop_harness.actions.traps.played", side_effect=[0, 1, 5]), patch.object(physics.time, "sleep"):
             result = trap_round(ctx, "client", None, 0, None, None, "78EE0", "FDA6B", 35, 4, 100)
         self.assertEqual(result["hits"], [0.8, 0.8])
         self.assertEqual(result["samples"], [100, 99.2, 98.4, 98.3])
@@ -378,7 +378,7 @@ class Dropping(unittest.TestCase):
         floor = dict(awake=False, position=[0, 0, 0])
         ctx = offline(1)
         now = [0.0]
-        with patch.object(physics.time, "monotonic", side_effect=lambda: now[0]):
+        with patch.object(physics, "played", side_effect=lambda: now[0]):
             read = physics.dropping(ctx, 0x871, lambda body: body["position"][2] > 1)
             for at, body, wakes in ((0.5, air, 0), (1.5, air, 1), (2, air, 1), (3, air, 2), (5, moving, 2), (6, floor, 2), (7, None, 2)):
                 now[0], ctx.body_of.return_value = at, body

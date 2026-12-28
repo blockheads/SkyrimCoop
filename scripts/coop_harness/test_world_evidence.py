@@ -613,8 +613,8 @@ class TrapRounds(unittest.TestCase):
 
     def test_hits_during_placement_count_only_after_the_action_that_fires_the_trap(self):
         for plate in (None, traps.BLADES.trigger):
-            with self.subTest(plate=plate), patch.object(traps, "time") as clock:
-                clock.monotonic.side_effect = [0, 1, 7]
+            with self.subTest(plate=plate), patch.object(traps, "played", side_effect=[0, 1, 7]), \
+                 patch.object(traps.time, "sleep"):
                 ctx = offline()
                 health = 100
 
@@ -705,7 +705,7 @@ class TrapRounds(unittest.TestCase):
         for swing, still in (((0, 0, 0), True), ((0, 0, 6), False), ((0, 6, 6), False)):
             ctx = offline(3)
             ctx.world_state.side_effect = [{1: blade(degrees), 2: blade(0)} for degrees in swing]
-            with self.subTest(swing=swing), patch.object(traps.time, "monotonic", side_effect=[0, 1.5, 3]):
+            with self.subTest(swing=swing), patch.object(traps, "played", side_effect=[0, 1.5, 3]):
                 if still:
                     traps.hang_still(ctx, "client", (1, 2))
                 else:

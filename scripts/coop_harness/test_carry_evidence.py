@@ -170,7 +170,7 @@ class CarryEvidence(unittest.TestCase):
             ctx.act_both.return_value = {"": host, "client": done}
             tankard = carried(ctx)
             with (patch.object(carry.Tankard, "read", side_effect=rows), patch.object(carry, "aim"),
-                  patch.object(carry.time, "monotonic", side_effect=[0, 0.1, 0.7])):
+                  patch.object(carry, "played", side_effect=[0, 0.1, 0.7])):
                 tankard.host_holds_activate_on_it()
                 if verdict:
                     with self.assertRaisesRegex(verdict, text) as failure:
@@ -195,7 +195,7 @@ class CarryEvidence(unittest.TestCase):
         stages = [views(), views(held=True), moving, moving, dict(host=removed(4), guest=removed(3))]
         with (patch.object(pickup, "connect"), patch.object(carry, "place_at_tankard"),
               patch.object(carry.Tankard, "read", side_effect=stages), patch.object(carry, "aim") as aim,
-              patch.object(carry, "key") as key, patch.object(carry.time, "monotonic", side_effect=[0, 1])):
+              patch.object(carry, "key") as key, patch.object(carry, "played", side_effect=[0, 1])):
             keyboard_carry.run(ctx)
         self.assertEqual(aim.call_args_list, [call(ctx, "guest"), call(ctx, "host"), call(ctx, "host")])
         self.assertEqual(key.call_args_list, [call(ctx, "guest", "e", 1.0), call(ctx, "guest", "s", 0.42),
