@@ -768,7 +768,7 @@ Keep pointers out of stored selections. The original
 entry and construction are in `dc4d621a2:Code/hooks/AnimationHooks.cpp` and
 `dc4d621a2:Code/hooks/Copy/KillMoves.cpp`. Query mode at 38949 (E2) remains separate.
 
-`ResolvePairStart` compares pre-call and post-call instances, both actors and the selected action. 32803 can return true for an existing pair. A blocked sweep on the victim's game can fail after the starter succeeded. Restrict any replay layout override to this approved pair's sweep. Restore saved actor state on failure. A player victim needs an actual instance and both kill flags for restrictions. Observers follow the accepted timing and placement. A clip alone cannot lock controls. E4–5, E8.
+`ResolvePairStart` compares pre-call and post-call instances, both actors and the selected action. 32803 can return true for an existing pair. Only the starter's game judges the room: a replay's sweep, of either actor, always passes. Restore saved actor state on failure. A player victim needs an actual instance and both kill flags for restrictions. Observers follow the accepted timing and placement. A clip alone cannot lock controls. E4–5, E8.
 
 #### Who can report the final blow?
 

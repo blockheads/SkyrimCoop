@@ -15,7 +15,7 @@ struct PairCallbacks
     void (*participant)(BGSSynchronizedAnimationInstance*, uint32_t, const BSFixedString*);
     bool (*member)(BGSSynchronizedAnimationInstance*, uint32_t, bool);
     bool (*layout)(BGSSynchronizedAnimationInstance*, Engine::SignatureOf<32792>*);
-    bool (*sweep)(bhkCharacterController*, const void*, bool);
+    bool (*sweep)(bool);
     void (*activate)(BGSSynchronizedAnimationInstance*);
     void (*deactivate)(BGSSynchronizedAnimationInstance*, Engine::SignatureOf<32797>*);
     bool (*contact)(const BSRagdollContactListener*, const hkpContactPointEvent*, bool, bool);

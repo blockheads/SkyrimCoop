@@ -554,8 +554,12 @@ Yielding has to stop a playing pair, which took four things, each measured:
 **4. The victim's game refused the pair.** 32792's sweep runs on each game's own positions, so it could fail on the victim's
 after passing on the attacker's: the attacker's kill move ran 5 s alone and the victim fell to the plain forwarded blow at
 1.4 s. 4 of 10 rounds in one layout (victim facing east, attacker to its south-west). Now a replayed pair passes the sweep
-(`PairMarkClear`, `HookTryMoveTo`): the attacker's game judged it. Same layout: 4 sweeps blocked, 0 refused, 10 of 10 halves
+(`AllowSweep`, on 78260): the attacker's game judged it. Same layout: 4 sweeps blocked, 0 refused, 10 of 10 halves
 played. An early counter read 0 here only because those rounds never used this layout.
+
+The swept actor is the clip's supporting one, which can be the attacker: `pa_KillMoveBearA` and `pa_KillMove2HWSprigganA`
+slide the attacker about 165 units around the victim. While a replay passed only at the victim's own place, the host refused
+2 of 52 pairs a guest had started and showed neither half (2026-12-28, `kill-moves-every`).
 
 ## Early deaths: the victim touched a wall
 

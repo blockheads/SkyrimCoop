@@ -5,13 +5,6 @@
 
 namespace Coop
 {
-// Valid only for the synchronous layout sweep inside PerformGrantedPair.
-struct PairSweep
-{
-    virtual ~PairSweep() = default;
-    [[nodiscard]] virtual bool Clear(const Sweep& aSweep) const = 0;
-};
-
 struct KillMovePort
 {
     virtual ~KillMovePort() = default;
@@ -27,7 +20,7 @@ struct KillMovePort
     [[nodiscard]] virtual PairObservation Observe(const Attack& aAttack) const = 0;
     virtual void AllowClipDeath(const ActorKey& aVictim, bool aAllow) = 0;
     virtual void SetGraphRandom(const ActorKey& aActor, uint32_t aRandom) = 0;
-    [[nodiscard]] virtual bool PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep) = 0;
+    [[nodiscard]] virtual bool PerformGrantedPair(const PairAction& aAction) = 0;
     virtual void RestrictPlayer(const NativeInstance& aInstance) = 0;
     // The attacker's own game shows its player's kill move through the kill cam, as Skyrim's own pick does (41233).
     virtual void PlayKillCam(const NativeInstance& aInstance) = 0;

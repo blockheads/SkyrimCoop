@@ -44,7 +44,7 @@ struct FakeKillMoves final : KillMovePort
     std::map<SubjectId, SwingState> swingStates;
     std::shared_ptr<PairCallbacks> input;
     bool refuseAward{};
-    bool blocked{}, otherSweep{}, noPartner{}, missingFlag{}, fail{}, stopBoth{true};
+    bool blocked{}, noPartner{}, missingFlag{}, fail{}, stopBoth{true};
     bool refuseDeath{}, holdDeath{};
     int restrictions{};
     std::vector<NativeInstance> killCams;
@@ -67,7 +67,7 @@ struct FakeKillMoves final : KillMovePort
     [[nodiscard]] PairObservation Observe(const Attack& aAttack) const override;
     void AllowClipDeath(const ActorKey& aVictim, bool aAllow) override;
     void SetGraphRandom(const ActorKey& aActor, uint32_t aRandom) override;
-    [[nodiscard]] bool PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep) override;
+    [[nodiscard]] bool PerformGrantedPair(const PairAction& aAction) override;
     void RestrictPlayer(const NativeInstance& aInstance) override;
     void PlayKillCam(const NativeInstance& aInstance) override;
     void StopHalf(const ActorKey& aActor, InstanceId aInstance) override;

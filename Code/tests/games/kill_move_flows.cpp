@@ -224,19 +224,15 @@ TEST_CASE_METHOD(PairGames, "A late grant or a failed start leaves one plain swi
     REQUIRE(observer.native.At(guard).instance);
 }
 
-TEST_CASE_METHOD(PairGames, "Only an approved replay sweep can bypass a blocked mark and restrict the victim",
+TEST_CASE_METHOD(PairGames, "A replay needs no room of its own, and only a whole pair restricts the victim",
                  "[kill-move][replay][pair-hold][req:features/kill-moves:E8]")
 {
     guest.native.blocked = true;
     guest.native.stopBoth = GENERATE(true, false);
     bool succeeds = false;
-    SECTION("The approved victim mark")
+    SECTION("The starter's game found room")
     {
         succeeds = true;
-    }
-    SECTION("A different sweep stays blocked")
-    {
-        guest.native.otherSweep = true;
     }
     SECTION("A clip without both kill flags never owns controls")
     {

@@ -19,7 +19,7 @@ namespace Coop
 [[nodiscard]] StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSwing, bool aReplay,
                                     PlaybackFrame aFrame, const PairObservation& aBefore);
 [[nodiscard]] PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay, InstanceId aInstance);
-[[nodiscard]] bool AllowSweep(const PairAction& aAction, const Sweep& aSweep);
+[[nodiscard]] bool AllowSweep(const PairAction& aAction, bool aClear);
 [[nodiscard]] std::optional<NativeInstance> ResolvePairStart(const PairAction& aAction, const PairObservation& aBefore,
                                                              const PairObservation& aAfter, bool aReturned);
 [[nodiscard]] std::optional<NativeInstance> StartedHalf(const PairAction& aAction, const PairObservation& aAfter);

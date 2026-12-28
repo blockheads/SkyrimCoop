@@ -147,10 +147,10 @@ PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay, In
     return result;
 }
 
-bool AllowSweep(const PairAction& aAction, const Sweep& aSweep)
+bool AllowSweep(const PairAction& aAction, bool aClear)
 {
-    return aSweep.clear || (aAction.source == PairSource::Replay && aAction.layout && aAction.pair == aSweep.pair &&
-                            aAction.actors == aSweep.actors && aAction.layout->partner == aSweep.target);
+    // 32792 sweeps the clip's supporting actor, either one, to its mark. Only the starter's game judges that room.
+    return aClear || aAction.layout;
 }
 
 namespace

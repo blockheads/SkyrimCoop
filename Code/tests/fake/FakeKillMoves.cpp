@@ -1,4 +1,5 @@
 #include <fake/FakeKillMoves.h>
+#include <kill_moves/rules/Selection.h>
 #include <utility>
 
 namespace Coop::Tests
@@ -122,7 +123,7 @@ void FakeKillMoves::SetGraphRandom(const ActorKey& aActor, uint32_t aRandom)
         actor->random = aRandom;
 }
 
-bool FakeKillMoves::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep)
+bool FakeKillMoves::PerformGrantedPair(const PairAction& aAction)
 {
     calls.push_back(aAction);
     auto* lead = Resolve(aAction.actors.attacker);
@@ -136,10 +137,7 @@ bool FakeKillMoves::PerformGrantedPair(const PairAction& aAction, const PairSwee
         positions[lead->key.body.actor] = aAction.layout->lead;
         positions[partner->key.body.actor] = aAction.layout->partner;
     }
-    Sweep sweep{aAction.pair, aAction.actors, positions.at(partner->key.body.actor), !blocked};
-    if (otherSweep)
-        ++sweep.target.x;
-    if (!aSweep.Clear(sweep))
+    if (!AllowSweep(aAction, !blocked))
         return false;
     const NativeInstance started{aAction.instance, aAction.actors, aAction.action, aAction.idle};
     lead->instance = started;

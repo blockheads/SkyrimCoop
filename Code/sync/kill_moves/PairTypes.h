@@ -219,17 +219,9 @@ struct PairAction
     std::string lead;
     std::string partner;
     PairSource source{};
-    std::optional<PairLayout> layout;
+    std::optional<PairLayout> layout; // A replay's: the starter's game put them there and judged their room.
     InstanceId instance{};
     uint64_t swing{};
-};
-
-struct Sweep
-{
-    ActionId pair{};
-    PairActors actors;
-    Location target;
-    bool clear{};
 };
 
 struct Contact

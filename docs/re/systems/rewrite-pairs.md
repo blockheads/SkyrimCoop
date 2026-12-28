@@ -28,9 +28,8 @@ These are static observations. The new detours still need live validation.
   saved at registration is only an equality key. 32796 increments the active generator count later. 32797 can
   run more than once and clears the participant count at +0x70 before sending PairEnd. Keep the generation from
   before the call so re-entry cannot end a replacement. 32809 also calls 32784 and can stop both halves.
-- 32792 passes 78260 a three-float support mark in game units. Only the partner controller's actual mark can
-  match the current `PairSweep`. A lead-as-support sweep or a mark different from the transmitted partner
-  position retains Skyrim's result. 63092 compares the event bodies with the listener's watched bodies at
+- 32792 passes 78260 a three-float support mark in game units, for either actor of the pair. A replay's sweep
+  always passes: the starter's game found the room. 63092 compares the event bodies with the listener's watched bodies at
   +0x28, count +0x30. After the original, only a newly raised trigger on a watched body is a candidate.
 
 ## Following one kill

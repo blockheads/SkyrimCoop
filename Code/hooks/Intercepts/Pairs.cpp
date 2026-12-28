@@ -91,7 +91,7 @@ struct TryMoveTo : Detour<78260>
     {
         const bool clear = Real(apController, apPoint, apArgument, aDepth);
         if (s_callbacks.sweep && _ReturnAddress() == s_sweep)
-            return s_callbacks.sweep(apController, apPoint, clear);
+            return s_callbacks.sweep(clear);
         return clear;
     }
 };

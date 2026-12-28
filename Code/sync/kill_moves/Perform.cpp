@@ -6,22 +6,6 @@
 
 namespace Coop
 {
-namespace
-{
-struct LayoutSweep final : PairSweep
-{
-    explicit LayoutSweep(const PairAction& aAction) : action(aAction)
-    {
-    }
-    const PairAction& action;
-    [[nodiscard]] bool Clear(const Sweep& aSweep) const override
-    {
-        return AllowSweep(action, aSweep);
-    }
-};
-
-} // namespace
-
 void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
 {
     const auto& pair = aRun.pair;
@@ -48,7 +32,7 @@ void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
             m_pPort->AllowClipDeath(action.actors.victim, true);
         if (attack.selection.random)
             m_pPort->SetGraphRandom(action.actors.attacker, attack.selection.random);
-        const bool returned = m_input->Read() && m_pPort->PerformGrantedPair(action, LayoutSweep(action));
+        const bool returned = m_input->Read() && m_pPort->PerformGrantedPair(action);
         if (!m_input->Read())
             return;
         const auto after = m_pPort->Observe(attack);

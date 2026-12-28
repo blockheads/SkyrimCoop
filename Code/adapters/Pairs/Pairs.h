@@ -52,7 +52,7 @@ class Pairs final : public KillMovePort
     [[nodiscard]] PairObservation Observe(const Attack& aAttack) const override;
     void AllowClipDeath(const ActorKey& aVictim, bool aAllow) override;
     void SetGraphRandom(const ActorKey& aActor, uint32_t aRandom) override;
-    [[nodiscard]] bool PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep) override;
+    [[nodiscard]] bool PerformGrantedPair(const PairAction& aAction) override;
     void RestrictPlayer(const NativeInstance& aInstance) override;
     void PlayKillCam(const NativeInstance& aInstance) override;
     void StopHalf(const ActorKey& aActor, InstanceId aInstance) override;
@@ -67,7 +67,7 @@ class Pairs final : public KillMovePort
     void Participant(BGSSynchronizedAnimationInstance*, uint32_t, const BSFixedString*);
     bool Member(BGSSynchronizedAnimationInstance*, uint32_t, bool);
     bool Layout(BGSSynchronizedAnimationInstance*, Engine::SignatureOf<32792>*);
-    bool SweepClear(bhkCharacterController*, const void*, bool);
+    static bool SweepClear(bool aClear);
     void Activate(BGSSynchronizedAnimationInstance*);
     void Deactivate(BGSSynchronizedAnimationInstance*, Engine::SignatureOf<32797>*);
     bool ContactRaised(const BSRagdollContactListener*, const hkpContactPointEvent*, bool, bool);

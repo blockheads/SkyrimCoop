@@ -10,7 +10,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Pairs/Pairs.h>
 #include <copy/CopyTypes.h>
-#include <cstring>
+#include <kill_moves/rules/Selection.h>
 #if COOP_TEST_HARNESS
 #include <adapters/Pairs/ActionObserver.h>
 #endif
@@ -33,7 +33,6 @@ struct Grant
 {
     TESActionData& data;
     const PairAction& action;
-    const PairSweep& sweep;
     std::shared_ptr<PairCallbacks> input;
     const void* scene{};
     InstanceId id{};
@@ -176,7 +175,7 @@ void Pairs::Hit(Actor* apActor)
     row->input->Hit(key.body, row->swing.id);
 }
 
-bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep)
+bool Pairs::PerformGrantedPair(const PairAction& aAction)
 {
     const auto lead = Read(aAction.actors.attacker);
     const auto partner = Read(aAction.actors.victim);
@@ -250,7 +249,7 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
     if (!aAction.layout && (!swing.admitted || swing.hit || swing.id != aAction.swing ||
                             swing.target != aAction.actors.victim))
         return false;
-    Grant grant{data, aAction, aSweep, lead->input};
+    Grant grant{data, aAction, lead->input};
     const ScopedSet scope(s_grant, &grant);
     ENGINE_FUNCTION(perform, 38953);
     const bool performed = perform(mediator, &data) != 0;
@@ -302,31 +301,8 @@ bool Pairs::Layout(BGSSynchronizedAnimationInstance* apScene, Engine::SignatureO
     return apReal(apScene);
 }
 
-bool Pairs::SweepClear(bhkCharacterController* apController, const void* apPoint, bool aClear)
+bool Pairs::SweepClear(bool aClear)
 {
-    const auto* grant = s_layout;
-    if (!grant || !apPoint || aClear)
-        return aClear;
-    const auto& action = grant->action;
-    const auto lead = Read(action.actors.attacker);
-    const auto partner = Read(action.actors.victim);
-    if (!lead || !partner || !lead->scene || !partner->scene || lead->scene->ended || partner->scene->ended ||
-        lead->scene->pair.instance.id != grant->id || partner->scene->pair.instance.id != grant->id)
-        return false;
-    // The support can be either actor. The current layout only approves a partner destination.
-    auto* victim = static_cast<Actor*>(*grant->data.target);
-    if (*grant->data.actor != lead->identity || victim != partner->identity)
-        return false;
-    const auto* process = victim->currentProcess;
-    if (!process || !process->middleProcess ||
-        process->middleProcess->charController != apController)
-        return false;
-    auto mark = Position(*victim);
-    float point[3];
-    std::memcpy(point, apPoint, sizeof(point));
-    mark.x = point[0];
-    mark.y = point[1];
-    mark.z = point[2];
-    return grant->sweep.Clear({action.pair, action.actors, mark, aClear});
+    return s_layout ? AllowSweep(s_layout->action, aClear) : aClear;
 }
 } // namespace Coop::Native

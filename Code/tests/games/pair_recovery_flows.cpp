@@ -83,8 +83,7 @@ TEST_CASE_METHOD(PairGames, "An NPC starter keeps its original credit without aw
 TEST_CASE_METHOD(PairGames, "A failed victim replay still receives the confirmed death and fall exactly once",
                  "[kill-move][replay][friendly-fire][req:features/kill-moves:R3]")
 {
-    observer.native.blocked = true;
-    observer.native.otherSweep = true;
+    observer.native.fail = true;
     const auto active = Begin(guest, Swing(second, third));
     REQUIRE(observer.native.calls.size() == 1);
     REQUIRE_FALSE(observer.native.At(third).instance);

@@ -76,25 +76,12 @@ TEST_CASE("A successful call must have created the same selected instance on bot
     CHECK_FALSE(ResolvePairStart(request, before, after, true));
 }
 
-TEST_CASE("A blocked layout override belongs to one replay, one actor pair and one mark", "[kill-move]")
+TEST_CASE("Only the starter's game needs room for the pair", "[kill-move]")
 {
-    const auto replay = PrepareAction(pair, actors, true, started.id);
-    Sweep sweep{action, actors, pair.layout.partner};
-    REQUIRE(AllowSweep(replay, sweep));
-    CHECK_FALSE(AllowSweep(PrepareAction(pair, actors, false, started.id), sweep));
-    SECTION("Different layout")
-    {
-        ++sweep.target.y;
-    }
-    SECTION("Different pair")
-    {
-        sweep.pair = ActionId{2};
-    }
-    SECTION("New renderer")
-    {
-        ++sweep.actors.victim.model;
-    }
-    CHECK_FALSE(AllowSweep(replay, sweep));
+    const bool replay = GENERATE(false, true);
+    const auto start = PrepareAction(pair, actors, replay, started.id);
+    CHECK(AllowSweep(start, true));
+    CHECK(AllowSweep(start, false) == replay);
 }
 
 TEST_CASE("Death needs a transition on the original native job, even when local credit is null", "[kill-move]")
