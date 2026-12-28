@@ -154,7 +154,7 @@ rider's exit pair) is fixed, so retries are rare.
 
 Agent task: read what unseats a copy at sit state 4 (`FinishDismount` 38696 from the copy's replayed exit), and keep a
 copy seated while its owner's ride is live (ended only by `NotifyDismount`); then `MountRequest` can go. GameTests
-`[mounts][holds]` "A get-on the engine retries" is the flow to change.
+`[mounts][holds]` "A spectator relinks the same approved rider when Skyrim drops the first interaction" (`mount_playback_flows.cpp`) is the flow to change.
 
 Size: small. Needs: IDA, the duo (`party-buys-horse-host` failed without the re-tell).
 
@@ -162,11 +162,11 @@ Size: small. Needs: IDA, the duo (`party-buys-horse-host` failed without the re-
 ### A seated owner's copy keeps an old action
 
 **Unclear (triage 2026-11-28):** seen once (2026-11-06, 1 of 7), before the graph input stream; not seen on Proventus
-since (2026-11-22: 2 of 2 failed on other shapes). `party-buys-house-host --repeat 6` on dev settles it.
+since (2026-11-22: 2 of 2 failed on other shapes). `party-buys-house-guest --repeat 6` on dev settles it.
 
 Agent task: read how a copy reused from an earlier visit gets its animation state when its owner already sits.
 
-Size: small. Needs: IDA, the duo (`party-buys-house-host`, `--repeat`), then GameTests.
+Size: small. Needs: IDA, the duo (`party-buys-house-guest`, `--repeat`), then GameTests.
 
 - **A held copy shows an action from an earlier visit** (1 of 7): Proventus `1A67D` placed in his chair on the host,
   `IdleChairEnterInstant`, which it never sent (`animation_sent` empty); his copy's last action was `IdleTalkAndUseItem`, 17 minutes
@@ -178,10 +178,10 @@ After the guest's conversation with Lucan ended (his goodbye, the host's E waite
 comparison found his copy facing 34 degrees off his owner: host `[0, 0, 3.139]`, guest copy `[0, 0, 3.734]`
 (`dialogue-host-talks-during-guest-turn-in`, 1 of 2 runs, 2026-11-27, `agent/dialogue-interrupted-reset`). Every step before
 it passed. Not read: whether the owner's turn back after the conversation is sent, or the copy keeps the turn to the
-guest's character (`HookShouldRotateToTrack`, dialogue.md "Who the speaker looks at").
+guest's character (`Hooks::Rotate` in `Code/hooks/Intercepts/Dialogue.cpp`, dialogue.md "Who the speaker looks at").
 
-Agent task: recreate it through the MCP (the flow was deleted 2026-12-02; GameTests `dialogue_races.cpp` "The host
-talking to an NPC saying a guest's goodbye" does not check facing), read Lucan's rotation on both games through the
+Agent task: recreate it through the MCP (the flow was deleted 2026-12-02; GameTests `conversation_walk_flows.cpp`
+"An end script holds the guest's goodbye even when the host asks to join" does not check facing), read Lucan's rotation on both games through the
 conversation's end (`observe`), and find which side stops following.
 
 Size: small. Needs: the duo.
@@ -295,9 +295,8 @@ Agent task: Add a readout of the weapon's 3D on a copy, catch it empty-handed, t
 
 Size: medium. Needs: IDA, a harness readout, duo, then GameTests.
 
-- Fixed meanwhile, so not these: the engine's outfit reset emptying a copy's hands (GameTests "A copy whose hands the
-  engine's outfit reset emptied holds its owner's weapon again") and a bow left in one hand (PR #108, GameTests "A
-  copy left holding its bow in one hand holds it in both again"; `re/systems/hand-slots.md`).
+- Fixed meanwhile, so not these: the engine's outfit reset emptying a copy's hands and a bow left in one hand (PR #108,
+  GameTests `representation_flows.cpp` "A model rebuild repairs missing process hands and leaves a matching torch and bow alone"; `re/systems/hand-slots.md`).
 - Lead: copy `13485`'s engine tried to equip about once a second for over 2 minutes in the 2026-11-04 playtest.
 - The Winterhold guards' torches (2026-11-22 playtest) did not reproduce (2026-11-23, 30 s at night); a `/bug` on one
   would show its hands and worn marks.
@@ -309,10 +308,10 @@ Size: medium. Needs: IDA, a harness readout, duo, then GameTests.
 Agent task: find what draws a Riverwood rabbit's copy (weapon state 3) while its owner reads 1, and how the copy
 should take its owner's.
 
-Size: small. Needs: the duo (`copies_keep_place_on_arrival`), then GameTests.
+Size: small. Needs: the duo (`npc-copies`), then GameTests.
 
 - **Rabbits `105A35` and `6E297`: `weapon_drawn` false and `weapon_state` 1 on the host, true and 3 on the copy**
-  (2026-12-06, agent/copy-combat-ai): every run of `copies_keep_place_on_arrival` (4 of 4) and 3 of 5 runs of
+  (2026-12-06, agent/copy-combat-ai): every run of `copies_keep_place_on_arrival` (now `npc-copies`) (4 of 4) and 3 of 5 runs of
   `follower-travels-with-anchor`, at the end comparison after the party's arrival in Riverwood. Also on dev's own build
   (dec1a0d2d, 1 of 1), so not this branch's combat or sit changes.
 
@@ -389,7 +388,7 @@ Agent task: find what puts a revived player's ragdoll back in the world, sunk in
 ragdoll trace.
 
 Size: medium. Needs: duo (`revived-guest-gets-up --until-fail`), then a GameTests revive
-flow (beside `travel_flows.cpp` "A dead following player travels with the party and stays dead").
+flow (beside `player_death_flows.cpp` "A fallen guest and both dead copies follow a door during combat without reviving").
 
 - **A respawned guest can stay ragdolled, sunk into the floor** (2026-10-29, v1 triage). `death-spectate-guest` once
   timed out on "the respawned player can walk again": the guest's player had its 18 ragdoll bodies awake and stood
@@ -587,8 +586,8 @@ Every let-go now logs those four values: "Grab let go from <address>: held, spri
 plugin's log (`NativeProbes.cpp`). A line from `+0x754095` answers it; none has come yet (178 lines read 2026-12-22).
 
 Agent task: read that line from the next run where the hand opens. Then the fake learns it and `GameTests` gets the
-case (`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand"), and the probe goes with its
-types (`Trace::DestroySprings`, `PlayerCharacter::GrabSprings`).
+case (`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand and passes unclaimed clutter"), and the probe goes with its
+types (`Hooks::Trace::DestroySprings`, `PlayerCharacter::GrabSprings`).
 
 Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
 
@@ -720,11 +719,11 @@ Size: medium. Needs: the duo, heap history.
 
 ### A passenger jumps 57 units as it takes the reins
 
-Seen on the duo 2026-11-18; `party-shares-a-horse` (Whiterun plains, `cow Tamriel 0 -4`) is its scenario.
+Seen on the duo 2026-11-18; `party-shares-a-horse` (now `native-mounts`; Whiterun plains, `cow Tamriel 0 -4`) is its scenario.
 
 Agent task: read what hands the horse to a seated passenger and why its body jumps (start below).
 
-Size: small. Needs: IDA, the duo (`party-shares-a-horse`), then GameTests.
+Size: small. Needs: IDA, the duo (`native-mounts`), then GameTests.
 
 - `party-shares-a-horse`, "the host gets off": the guest's own player, seated as a passenger, moved 57 units in one
   frame (19 ms) 0.84 s into the host's get-off, as the horse was handed to it. 1 of 3 runs; the other two smooth.
@@ -752,7 +751,7 @@ not read.
 Agent task: read 42774 and its caller in IDA (an animation graph's load from a save), then what of the guest's
 player, still seated or half on, the load reads freed.
 
-Size: small. Needs: IDA, the duo (`party-shares-a-horse`, until its get-on fails), heap history.
+Size: small. Needs: IDA, the duo (`native-mounts`, until its get-on fails), heap history.
 
 ### An arriving guest pushes the horse the host sits on
 
@@ -821,7 +820,7 @@ guest took off Orgnar's bar: `33288 (ALCH 64B36): flags 0x29 vs 0x829 (bits 0x80
 the picked-up reference is deleted and disabled with its owner kept; on the host it is deleted but not disabled, and
 its `ExtraOwnership` names the bottle's own base. Measured 2026-11-29 on the branch of PR "The fine ends an NPC's
 fight with a guest" with no give-back (the take alone), 2 of 2; the host logs `delete 33288` for it. Not read: which
-call the host runs for a guest's pickup of a reference it did not create (`HookPickUpObject` 40533 on the host's copy?)
+call the host runs for a guest's pickup of a reference it did not create (`Pickup` 40533 in `Code/hooks/Intercepts/Pickup.cpp` on the host's copy?)
 and what writes that ownership. Second, `guest-theft-warned`'s warning walk reached the guest's copy in 2 of 3 runs
 (the third: no given-back in 30 s, nothing in the host's log after "Steal warning: to the guest's copy").
 On PR #191's final code (2026-11-30) `guest-theft-warned` reached its end and failed on 33288 as above;
@@ -898,7 +897,7 @@ Size: small. Needs: duo.
     vanilla first.
   - Test: the flow's `reward` and `leave` steps (SEEN: `placement.position`).
 - **Unclear (triage 2026-11-28):** not rerun since copies stopped being stepped toward the cell they left and late
-  snapshots stopped taking a copy back (58583b68f, 7d64cb1d1, 2026-11-25; `copies_keep_place_through_door` (now `copies_keep_place_on_arrival`)). The
+  snapshots stopped taking a copy back (58583b68f, 7d64cb1d1, 2026-11-25; `copies_keep_place_through_door` (now `npc-copies`)). The
   flow's `reward` step against a session-idle game at the same spot settles it.
 
 ## Found by the full runs of 2026-11-11 and 2026-11-12
@@ -1079,7 +1078,7 @@ worktree. Engine paths are still to be read (step 0, CLAUDE.md) unless an entry 
 ### A copy at Sheathed while its owner draws
 
 `client-angers-host-ally` (now `guest-angers-ally-party-enemy`) 2 of 2 (2026-11-22): the guest burns the host's ally Lydia until she turns on it; every step
-passes, then the end comparison finds her owner at `state.weapon_state` 2 (Drawing, `WeaponState.h`) and her copy on
+passes, then the end comparison finds her owner at `state.weapon_state` 2 (Drawing, `Code/engine/Misc/ActorState.h`) and her copy on
 the guest at 0 (Sheathed), both times. Neither capture shows a transition: whether the copy's draw never started, or
 started and was undone, is not read.
 
@@ -1094,7 +1093,7 @@ Size: small. Needs: the duo, then GameTests.
 
 ### A dragged corpse's copy apart from its owner
 
-`guest-drags-host-corpse` 2 of 2 (2026-11-22): the guest drags a host wolf's corpse back. First run: its copy on the
+`guest-drags-host-corpse` (now `guest-drags-dead-host`) 2 of 2 (2026-11-22): the guest drags a host wolf's corpse back. First run: its copy on the
 guest does not lie as the host's body (bones 1 to 19 degrees and 1-8 units off). Second: "[host] the ragdoll of
 FF0019A6 comes to rest" timed out after 30 s. Not read.
 
@@ -1112,14 +1111,14 @@ Agent task: when one shows again, give it its own entry.
 Size: small. Needs: the duo.
 
 - `dive-host-player` (now `dive-client-player`): "copy's health while under water [97, 98, 99, 100], owner's 100".
-- `guest-sets-down-item` (now `guest-throw-lands-where-thrown`): "[host] shows it where it rests" timed out after 5 s.
+- `guest-sets-down-item` (now `native-physics`): "[host] shows it where it rests" timed out after 5 s.
 - `guest-bump-moves-host`: "[host] 1 objects back where they were" timed out after 30 s.
 - `world-changes-reach-guest`: "the client's world does not follow the host's". Second sighting 2026-11-27 (the
   cleanup branch `20a4acde`, 1 of 8 runs that night): the `open` step, the host saw `lock_changed` and `open`, the
   guest only `lock_changed`; the next 4 runs passed.
-- `guest-steals-created-item` (now `guest-theft-bounty-message`) (scene, one run): "the party's bounty is {'host': {}, 'guest': {}}, expected at least 1".
+- `guest-steals-created-item` (now `guest-theft-warned`) (scene, one run): "the party's bounty is {'host': {}, 'guest': {}}, expected at least 1".
 - `object-rests-beside-orgnar` (scene, one run): "[guest] cheese has the host's rest" timed out after 2 s.
-- `guest-rejoins-while-joined` and `guest_shows_only_hosts_npcs` (scenes): see [Headtracking on copies](#headtracking-on-copies)
+- `guest-rejoins-while-joined` and `guest_shows_only_hosts_npcs` (now `copies_follow_owners_graphs_in_town`) (scenes): see [Headtracking on copies](#headtracking-on-copies)
 
 - `guest-weather-own-region` (2026-11-23, every step passed): its end comparison found a Snow Fox (`107C2B`, Winterhold)
   at `weapon_state` 0 on the host and its copy on the guest at 3 (Drawn). The reverse of
@@ -1202,7 +1201,7 @@ Size: small. Needs: the duo.
 - `dive-client-player`: the guest's player at `swimStop` and its copy on the host at `SwimStart`.
 - `party-item-moves-host` and `-guest`: both players' copies carried the house key and neither player did, at the start.
 - `created-chest-reaches-guest-empty`: "[client] does not take input: menus ['Fader Menu']".
-- `dialogue-guest-s9-exits` (now `dialogue-guest-exits-alone`) ("the guest opens dialogue alone" timed out) and `dialogue-guest-picks-at-greeting-end` (now `dialogue-pick-reaches-host`)
+- `dialogue-guest-s9-exits` (now `dialogue-witness`) ("the guest opens dialogue alone" timed out) and `dialogue-guest-picks-at-greeting-end` (now `dialogue-witness`)
   ("the host accepts the selected topic and INFO", the guest's SWF unchanged by the press).
 - `rejoined-guest-sees-rider`: its end comparison on an iron longsword (`35514`): in the world on one game, inside a
   container on the other.
@@ -1291,7 +1290,7 @@ Once in run 1, not in run 2 (still in the gate):
 Seen once: `guest-murder-party-alarm` passed its steps and failed its comparison on two lock-order inversions on the
 host, ours on the stack (`SkyrimSE.exe+0x8185a5 > +0x11d4493` against `+0x11d394e > +0x818c83`); 1 of 2 passed
 after its staging fix. Read 2026-12-05: the engine's own path arbiter / combat group pair, `[ours]` only through the
-pass-through `HookUpdateCombatGroup`, now listed (`re/systems/lock-order.md`).
+pass-through `UpdateGroup` (`Code/hooks/Intercepts/Combat.cpp`), now listed (`re/systems/lock-order.md`).
 
 ### A guest's drag of the dead host
 
@@ -1310,14 +1309,14 @@ Size: small. Needs: the duo.
 
 ### The host's copy of a guest off the floor after a knockdown
 
-`knockdown-front-and-back` 2 of 4 (the full run's audit, 2026-12-01): the host's copy of the guest's player sunk 32
+`knockdown-front-and-back` (now `ragdoll-lies-as-host`) 2 of 4 (the full run's audit, 2026-12-01): the host's copy of the guest's player sunk 32
 units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read. 2026-12-09
 (`agent/keep-corpse-killmoves`): 2 of 8 with action replay removed and 3 of 8 before that (`371233f93`), 35.8 units.
 
 Agent task: trace the guest's player and its copy on the host through the get-up (`RagdollTrace`), and read which
 game's pose the copy keeps once its owner stands.
 
-Size: small. Needs: the duo, then GameTests `physics_flows.cpp` (the knockdown cases).
+Size: small. Needs: the duo, then GameTests `ragdoll_motion_flows.cpp` (the knockdown cases).
 
 ## Found by the timed run of 2026-12-03
 
@@ -1420,9 +1419,9 @@ fixed 1/60), then write a flow that measures what crept, and check it fails with
 Size: small. Needs: the duo.
 
 - 2026-12-02: its failures (2 of 5 shuffled) were Orgnar's: the bar's seven woke through his body 13486 at either step
-  (physics.md, "Woken still"); with the inn's NPCs frozen it passed 5 of 5 shuffled. But with `HavokStepFix` left out
+  (physics.md, "Woken still"); with the inn's NPCs frozen it passed 5 of 5 shuffled. But with `FrameGuards` left out
   it passes too, frozen (0 awake at 0.04) or not (15 against 15 awake, nothing moved over 1 unit in either window).
-  With the hook in, `setini fMaxTime` is overwritten each frame (`HookUpdatePhysicsTimes`), so its two windows run
+  With the hook in, `setini fMaxTime` is overwritten each frame (`UpdatePhysicsTimes` in `Code/hooks/Intercepts/FrameGuards.cpp`), so its two windows run
   the same step. Dropped.
 
 ### dropped-item-handed-back fails staging on the ownership branch
