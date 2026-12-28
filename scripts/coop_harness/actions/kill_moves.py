@@ -32,9 +32,10 @@ class KillMoves:
         self.unstaged = 0  # swings in a row that could not be staged
 
     def play_all(self):
-        """Swing at each row's victim until all its kill moves have played. The longest rows also cover others."""
+        """Swing at each row's victim until all its kill moves have played. The longest rows also cover others. Those
+        with perks come last: half of their swings pick a decapitation."""
         played = set()
-        for row in sorted(self.rows, key=lambda row: -len(row["events"])):
+        for row in sorted(self.rows, key=lambda row: (bool(row["perks"]), -len(row["events"]))):
             events = set(row["events"])
             swings, swing = 0, {}
             paired = bool(events & played)

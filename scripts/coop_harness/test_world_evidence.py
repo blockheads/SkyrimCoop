@@ -879,6 +879,13 @@ class KillMoves(unittest.TestCase):
             self.assertEqual(ctx.kill_move_on.call_args_list[0].kwargs["base"], "2")
             self.assertEqual(ctx.cleanup_errors, [])
 
+    def test_the_plain_rows_play_the_moves_a_row_with_perks_shares(self):
+        plain = self.ROWS[1]
+        perks = plain | dict(perks=["Decapitation"], events=["decapitate", *plain["events"]])
+        with patch.object(KillMoves, "ROWS", [perks, plain]):
+            ctx = self.play(["stab", "throw", "decapitate"])
+        self.assertEqual([c.kwargs["perks"] for c in ctx.kill_move_on.call_args_list], [[], [], ["Decapitation"]])
+
     def test_the_hosts_swings_are_a_required_launch_of_the_same_scenario(self):
         host, = kill_moves_every.ROUNDS
         self.assertEqual((host.run, host.fixture), (kill_moves_every.host_swings, kill_moves_every.FIXTURE))
