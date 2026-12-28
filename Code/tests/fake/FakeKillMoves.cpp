@@ -1,5 +1,4 @@
 #include <fake/FakeKillMoves.h>
-#include <kill_moves/rules/Selection.h>
 #include <utility>
 
 namespace Coop::Tests
@@ -52,14 +51,14 @@ std::optional<PairEligibility> FakeKillMoves::Eligibility(ActorLife aBody) const
     return facts;
 }
 
-bool FakeKillMoves::Pick(PairCallbacks& aInput, const Attack& aAttack, PairSource aSource)
+bool FakeKillMoves::Pick(PairCallbacks& aInput, const Attack& aAttack)
 {
     const auto lead = Eligibility(aAttack.attacker);
     const auto victim = Eligibility(aAttack.victim);
     if (!lead)
         return false;
     const SelectedSwing pick{aAttack, {lead->key, victim ? victim->key : ActorKey{}}, lead->player, lead->copy};
-    if (!aInput.Select(pick, aSource, true))
+    if (!aInput.Select(pick, true))
         return false;
     m_selected[aAttack.attacker.actor] = pick;
     auto& actor = actors.at(aAttack.attacker.actor);
@@ -137,7 +136,7 @@ bool FakeKillMoves::PerformGrantedPair(const PairAction& aAction)
         positions[lead->key.body.actor] = aAction.layout->lead;
         positions[partner->key.body.actor] = aAction.layout->partner;
     }
-    if (!AllowSweep(aAction, !blocked))
+    if (blocked && !aAction.layout)
         return false;
     const NativeInstance started{aAction.instance, aAction.actors, aAction.action, aAction.idle};
     lead->instance = started;

@@ -79,9 +79,7 @@ TEST_CASE("A successful call must have created the same selected instance on bot
 TEST_CASE("Only the starter's game needs room for the pair", "[kill-move]")
 {
     const bool replay = GENERATE(false, true);
-    const auto start = PrepareAction(pair, actors, replay, started.id);
-    CHECK(AllowSweep(start, true));
-    CHECK(AllowSweep(start, false) == replay);
+    CHECK(PrepareAction(pair, actors, replay, started.id).layout.has_value() == replay);
 }
 
 TEST_CASE("Death needs a transition on the original native job, even when local credit is null", "[kill-move]")
@@ -261,12 +259,12 @@ TEST_CASE("A finishing job needs the original task source, scene, lives and loca
 TEST_CASE("A paired bash or victim event cannot start a kill move",
           "[kill-move][req:features/kill-moves:R2]")
 {
-    CHECK(DeferPair(attack, PairSource::Selection));
+    CHECK(DeferPair(attack));
     auto other = attack;
     for (const auto* name : {"pa_1HMShieldBash", "KillMove1HMWolfA", "pa_K"})
     {
         other.selection.lead = name;
-        CHECK_FALSE(DeferPair(other, PairSource::Selection));
+        CHECK_FALSE(DeferPair(other));
     }
 }
 

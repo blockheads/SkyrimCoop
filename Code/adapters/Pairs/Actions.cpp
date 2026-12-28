@@ -10,7 +10,6 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Pairs/Pairs.h>
 #include <copy/CopyTypes.h>
-#include <kill_moves/rules/Selection.h>
 #if COOP_TEST_HARNESS
 #include <adapters/Pairs/ActionObserver.h>
 #endif
@@ -101,7 +100,7 @@ int Pairs::Start(void* apManager, TESActionData* apData, Engine::SignatureOf<328
                 }
             }
             const SelectedSwing swing{attack, {pick->actor, target}, attacker->binding.player, attacker->binding.copy};
-            const bool deferred = attack.swing && pick->input->Select(swing, PairSource::Selection, m_canAct());
+            const bool deferred = attack.swing && pick->input->Select(swing, m_canAct());
             spdlog::debug("Kill move pick {} by {:X} on {:X} (idle {:X}): {}, {}", lead, apData->actor->formID,
                           (*apData->target)->formID, apData->idleForm->formID,
                           deferred ? "deferred" : "passed to Skyrim",
@@ -303,6 +302,7 @@ bool Pairs::Layout(BGSSynchronizedAnimationInstance* apScene, Engine::SignatureO
 
 bool Pairs::SweepClear(bool aClear)
 {
-    return s_layout ? AllowSweep(s_layout->action, aClear) : aClear;
+    // 32792 sweeps the clip's supporting actor, either one, to its mark. A replay's room has been judged.
+    return aClear || (s_layout && s_layout->action.layout);
 }
 } // namespace Coop::Native

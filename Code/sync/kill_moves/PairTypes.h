@@ -54,13 +54,6 @@ enum class InstanceId : uint64_t
 enum class TaskId : uint64_t
 {
 };
-enum class PairSource : uint8_t
-{
-    Selection,
-    Granted,
-    Replay,
-    Forced
-};
 enum class Origin : uint8_t
 {
     Contact,
@@ -218,7 +211,6 @@ struct PairAction
     bool flag{};
     std::string lead;
     std::string partner;
-    PairSource source{};
     std::optional<PairLayout> layout; // A replay's: the starter's game put them there and judged their room.
     InstanceId instance{};
     uint64_t swing{};

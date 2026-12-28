@@ -10,8 +10,6 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
 {
     const auto attack = Swing();
     const auto kills = guest.Input();
-    CHECK_FALSE(guest.Pick(attack, PairSource::Replay));
-    CHECK_FALSE(guest.Pick(attack, PairSource::Granted));
     REQUIRE(guest.Pick(attack));
     CHECK(guest.native.swings == std::vector{attack});
     CHECK(guest.native.calls.empty());
@@ -25,7 +23,7 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
     CHECK(start.idle == attack.selection.idle);
     CHECK(start.lead == attack.selection.lead);
     CHECK(start.partner == attack.selection.partner);
-    CHECK(start.source == PairSource::Granted);
+    CHECK_FALSE(start.layout);
     CHECK(guest.native.At(second).random == attack.selection.random);
     CHECK(guest.native.At(guard).clipDeath);
     CHECK(guest.Input()->Protected(guard));
@@ -34,7 +32,7 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
     for (auto* game : {&home, &observer})
     {
         REQUIRE(game->native.calls.size() == 1);
-        CHECK(game->native.calls.front().source == PairSource::Replay);
+        CHECK(game->native.calls.front().layout);
         CHECK(game->native.swings.empty());
         CHECK(game->native.At(second).place == guest.native.At(second).place);
         CHECK(game->native.At(guard).place == guest.native.At(guard).place);
@@ -294,7 +292,7 @@ TEST_CASE_METHOD(LoadingHost, "A paused native load cannot start a wind-up or a 
     Pending();
     const SelectedSwing next{Swing(player, guard, 2), {pairs.At(player).key, pairs.At(guard).key}, true};
     // As in 32803, consume the targeted selection without requesting a pair.
-    CHECK(selection->Select(next, PairSource::Selection, native.input->CanAct()));
+    CHECK(selection->Select(next, native.input->CanAct()));
     Frame(4);
     CHECK(pairs.swings.size() == 1);
     CHECK(pairs.calls.empty());
@@ -316,7 +314,7 @@ TEST_CASE_METHOD(LoadingHost, "A refused native load reopens the original world'
     REQUIRE(selection);
     Pending();
     const SelectedSwing pick{Swing(player), {pairs.At(player).key, pairs.At(guard).key}, true};
-    CHECK(selection->Select(pick, PairSource::Selection, input->CanAct()));
+    CHECK(selection->Select(pick, input->CanAct()));
     CHECK(net.Playing()->Kills().Settled());
     Refuse();
     REQUIRE(native.input == input);
@@ -335,7 +333,7 @@ TEST_CASE_METHOD(PairGames, "Another selection callback cannot reopen a swing af
     REQUIRE(guest.Pick(swing));
     kills->Hit(swing.attacker, swing.swing);
     const SelectedSwing repeat{swing, {guest.native.At(second).key, guest.native.At(guard).key}, true};
-    REQUIRE(kills->Select(repeat, PairSource::Selection, true));
+    REQUIRE(kills->Select(repeat, true));
     Frame(7);
     CHECK(guest.native.swings.size() == 1);
     CHECK(guest.native.calls.empty());
@@ -414,8 +412,6 @@ TEST_CASE_METHOD(PairGames, "A copied selection or an unknown target cannot requ
                  "[kill-move][copies][req:features/kill-moves:R2]")
 {
     const auto input = guest.Input();
-    CHECK_FALSE(guest.native.Pick(*input, Swing(), PairSource::Replay));
-    CHECK_FALSE(guest.native.Pick(*input, Swing(), PairSource::Granted));
     REQUIRE(guest.native.Eligibility(second));
     CHECK_FALSE(guest.native.Eligibility(second)->copy);
     REQUIRE(guest.native.Eligibility(guard));
@@ -531,7 +527,7 @@ TEST_CASE_METHOD(PairGames, "Crossed player finishers grant one clip and only it
         CHECK(call.pair == pair.pair);
         CHECK(call.actors.attacker.body == winner.body);
         CHECK(call.actors.victim.body == loser.body);
-        CHECK(call.source == (side == &winner ? PairSource::Granted : PairSource::Replay));
+        CHECK(call.layout.has_value() == (side != &winner));
         REQUIRE(side->native.At(winner.body).instance);
         CHECK(side->native.At(winner.body).instance == side->native.At(loser.body).instance);
         CHECK(side->native.At(loser.body).clipDeath == (side == &winner));
@@ -733,7 +729,7 @@ TEST_CASE_METHOD(PairGames, "A closed guest input cannot turn a native selection
     // The game view may still be accepting when travel or exit closes the native input.
     REQUIRE(input->Read()->accepting);
     CHECK_FALSE(callbacks.CanAct());
-    REQUIRE(input->Select(pick, PairSource::Selection, callbacks.CanAct()));
+    REQUIRE(input->Select(pick, callbacks.CanAct()));
     CHECK(guest.game.Kills().Settled());
     Frame(6);
     CHECK_FALSE(home.Input()->Protected(guard));

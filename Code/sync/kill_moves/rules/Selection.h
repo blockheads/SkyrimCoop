@@ -5,7 +5,7 @@
 
 namespace Coop
 {
-[[nodiscard]] bool DeferPair(const Attack& aAttack, PairSource aSource);
+[[nodiscard]] bool DeferPair(const Attack& aAttack);
 [[nodiscard]] PickRefusal RequestRefusal(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanRequest(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanPair(const PairEligibility& aActor);
@@ -19,7 +19,6 @@ namespace Coop
 [[nodiscard]] StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSwing, bool aReplay,
                                     PlaybackFrame aFrame, const PairObservation& aBefore);
 [[nodiscard]] PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay, InstanceId aInstance);
-[[nodiscard]] bool AllowSweep(const PairAction& aAction, bool aClear);
 [[nodiscard]] std::optional<NativeInstance> ResolvePairStart(const PairAction& aAction, const PairObservation& aBefore,
                                                              const PairObservation& aAfter, bool aReturned);
 [[nodiscard]] std::optional<NativeInstance> StartedHalf(const PairAction& aAction, const PairObservation& aAfter);

@@ -56,7 +56,7 @@ struct FakeKillMoves final : KillMovePort
                  const CopyView&) override;
     void Clear(const PairCallbacks& aInput, bool aReplaced) override;
     [[nodiscard]] bool OwnsTask(const PendingTask& aTask) const;
-    [[nodiscard]] bool Pick(PairCallbacks& aInput, const Attack& aAttack, PairSource aSource = PairSource::Selection);
+    [[nodiscard]] bool Pick(PairCallbacks& aInput, const Attack& aAttack);
     [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const override;
     [[nodiscard]] InstanceId ReserveInstance() override
     {

@@ -81,7 +81,7 @@ TEST_CASE_METHOD(PairGames, "A guest pair overtakes an earlier swing still loadi
     {
         REQUIRE(watcher->native.calls.size() == 1);
         const auto& call = watcher->native.calls.front();
-        CHECK(call.source == PairSource::Replay);
+        CHECK(call.layout);
         CHECK(watcher->Input()->OwnsGraph(call.actors.attacker));
         CHECK(watcher->Input()->OwnsGraph(call.actors.victim));
     }

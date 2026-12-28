@@ -15,11 +15,10 @@ bool Ready(WorldId aWorld, const PairActor& aActor, ActorLife aBody)
 }
 } // namespace
 
-bool DeferPair(const Attack& aAttack, PairSource aSource)
+bool DeferPair(const Attack& aAttack)
 {
     const auto& pick = aAttack.selection;
-    return aSource == PairSource::Selection && aAttack.swing && pick.action && pick.idle &&
-           pick.lead.starts_with("pa_Kill") && !pick.partner.empty();
+    return aAttack.swing && pick.action && pick.idle && pick.lead.starts_with("pa_Kill") && !pick.partner.empty();
 }
 
 bool CanPair(const PairEligibility& aActor)
@@ -84,8 +83,7 @@ bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const
               const ActorFacts& aVictim)
 {
     return aSender == aAttacker.owner && aAttack.attacker == aAttacker.body && aAttack.victim == aVictim.body &&
-           aAttack.swing > aPrevious && DeferPair(aAttack, PairSource::Selection) &&
-           CanStartTogether(aAttacker, aVictim);
+           aAttack.swing > aPrevious && DeferPair(aAttack) && CanStartTogether(aAttacker, aVictim);
 }
 
 StepResult DecidePairStep(PlayerId aSender, const Pair& aPair, const PairStep& aStep, const ActorFacts& aAttacker,
@@ -137,20 +135,14 @@ StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSw
 PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay, InstanceId aInstance)
 {
     const auto& selected = aPair.attack.selection;
-    PairAction result{aPair.id,        aActors,          selected.type & 3U,
-                      selected.action, selected.idle,    (selected.type & 4U) != 0,
-                      selected.lead,   selected.partner, aReplay ? PairSource::Replay : PairSource::Granted};
+    PairAction result{aPair.id,        aActors,         selected.type & 3U,
+                      selected.action, selected.idle,   (selected.type & 4U) != 0,
+                      selected.lead,   selected.partner};
     result.instance = aInstance;
     result.swing = aPair.attack.swing;
     if (aReplay)
         result.layout = aPair.layout;
     return result;
-}
-
-bool AllowSweep(const PairAction& aAction, bool aClear)
-{
-    // 32792 sweeps the clip's supporting actor, either one, to its mark. Only the starter's game judges that room.
-    return aClear || aAction.layout;
 }
 
 namespace

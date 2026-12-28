@@ -64,9 +64,9 @@ struct PairGame
     {
         return game.Kills().Callbacks();
     }
-    [[nodiscard]] bool Pick(const Attack& aAttack, PairSource aSource = PairSource::Selection)
+    [[nodiscard]] bool Pick(const Attack& aAttack)
     {
-        return native.input && native.Pick(*native.input, aAttack, aSource);
+        return native.input && native.Pick(*native.input, aAttack);
     }
     // The ordinary controls retry is a graph event, independent of the pair grant.
     void RecordPlainSwing(uint64_t aTick)

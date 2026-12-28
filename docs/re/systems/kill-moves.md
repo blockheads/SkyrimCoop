@@ -308,7 +308,8 @@ Not settled. Playtest item 16. What limits a kill move here may be the idles' he
   what the condition item passes for an empty reference, so whether the window acts at all.
 - **Read in IDA.** `LayoutParticipants` 32792 gives a support's mark the lead's height; `TryMoveTo` 78260 sweeps it
   there, `MoveCheckCountsLayer` 78300 picking layers (`0x01010000`: terrain, static, ground). What a contact's value
-  means to its depth test is not read.
+  means to its depth test is not read. The sweep only asks: 78260 puts the controller back after its cast, and the pair
+  itself slides the actor to its mark in its first 0.2 s (alike in both games, 2026-12-28).
 - **Measured** (duo, Riverwood's hillside, 24 degrees, a restrained bandit, a sword). The attacker moved to the victim's
   height: 25 below, raised 34; above, lowered 17 to 28 (so here the victim leads). Attacker above its victim by 18.4:
   no kill move; 23.2, 24.4, 24.5, 25.6, 40.2 and one unread: paired; 35.3, 35.6 and 43: none. The height is read before the
@@ -554,12 +555,13 @@ Yielding has to stop a playing pair, which took four things, each measured:
 **4. The victim's game refused the pair.** 32792's sweep runs on each game's own positions, so it could fail on the victim's
 after passing on the attacker's: the attacker's kill move ran 5 s alone and the victim fell to the plain forwarded blow at
 1.4 s. 4 of 10 rounds in one layout (victim facing east, attacker to its south-west). Now a replayed pair passes the sweep
-(`AllowSweep`, on 78260): the attacker's game judged it. Same layout: 4 sweeps blocked, 0 refused, 10 of 10 halves
+(`Pairs::SweepClear`, on 78260): the attacker's game judged it. Same layout: 4 sweeps blocked, 0 refused, 10 of 10 halves
 played. An early counter read 0 here only because those rounds never used this layout.
 
 The swept actor is the clip's supporting one, which can be the attacker: `pa_KillMoveBearA` and `pa_KillMove2HWSprigganA`
 slide the attacker about 165 units around the victim. While a replay passed only at the victim's own place, the host refused
-2 of 52 pairs a guest had started and showed neither half (2026-12-28, `kill-moves-every`).
+2 of 52 pairs a guest had started and showed neither half (2026-12-28, `kill-moves-every`). Since then both have played
+alike in every round. A pair the starter's own game has no room for becomes a plain swing in every game, as without the mod.
 
 ## Early deaths: the victim touched a wall
 
