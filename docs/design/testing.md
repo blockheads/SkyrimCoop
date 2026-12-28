@@ -979,8 +979,8 @@ an unseen game's window is 640x360 (`Runtime.window`). A game on the desktop kee
 harness clicks: the game answers in that layout (`LayoutScale`, `Play/Menus.cpp`). With the small window the thread is busy 39 %, and three trials kept 16.4 ms a frame, one of
 them through a short burst of load (a long one is not measured yet).
 
-A collision trial's round in which either game took over 20 ms a frame counts neither way and is played again, up to 12
-times a trial (`at_full_speed`): vanilla was measured at 17 ms.
+A slow game fails no scenario for being slow. Waits count seconds of play (`pace.py`), and a collision trial allows an
+object half as much again as vanilla did (`collision_metrics.py`).
 
 ### Two pairs
 
