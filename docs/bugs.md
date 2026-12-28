@@ -49,6 +49,7 @@ every other section needs the duo.
 - [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
 - [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
+- [An item a cell reset brings back can be taken by nobody](#an-item-a-cell-reset-brings-back-can-be-taken-by-nobody): small, no duo
 - [A warehouse pot lay asleep 6 units apart](#a-warehouse-pot-lay-asleep-6-units-apart): small
 - [A guest sees a table's items jump off it](#a-guest-sees-a-tables-items-jump-off-it): medium
 - [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
@@ -64,6 +65,7 @@ every other section needs the duo.
 - [A guest crashes loading the baseline after a failed ride](#a-guest-crashes-loading-the-baseline-after-a-failed-ride): small
 - [A guest that came back stays travelling for the host](#a-guest-that-came-back-stays-travelling-for-the-host): small
 - [An arriving guest pushes the horse the host sits on](#an-arriving-guest-pushes-the-horse-the-host-sits-on): small
+- [A guest's horse leaps on the host as its ride ends](#a-guests-horse-leaps-on-the-host-as-its-ride-ends): small
 
 **Plugin compatibility**
 
@@ -681,6 +683,22 @@ created drop consume the host's record so that every game removes its twin.
 
 Size: small. Needs: GameTests only.
 
+### An item a cell reset brings back can be taken by nobody
+
+Someone in the party takes an item, and 10 or 30 days later in the same session its cell resets. The item stands there
+again, and every press on it says that it is gone, the host's own too, until the host loads a save.
+
+Read, not seen live. The reset (19286) clears the deleted flag of an item that respawns. `HostInventory` keeps the
+record that says it was taken, and `RefuseTap` (`rules/Pickup.cpp`) refuses a press on it. A guest whose copy we removed
+also stays without it: our removal disables first, and the reset leaves that flag
+([world objects](re/systems/rewrite-world-objects.md)).
+
+Agent task: a `GameTests` flow in which the host's game shows a taken item again and a guest takes it. Then let the host
+drop that record. A plain read is not enough to tell it by, because a game still shows an item for a moment after its
+take is granted (`ResolvePlaced`). The guests need an enable too.
+
+Size: small. Needs: GameTests only.
+
 ### A warehouse pot lay asleep 6 units apart
 
 After the traps of the warehouse one pot lay in another place on the guest and stayed there. Seen once, not reproduced.
@@ -796,6 +814,20 @@ Agent task: give an arriving player the pass a rider has after getting off (`Pla
 a player on the same spot. Then `rides.beside` can ask for the exact distance again.
 
 Size: small. Needs: GameTests, then the duo (`native-mounted-join`).
+
+### A guest's horse leaps on the host as its ride ends
+
+The guest rides 300 units with the host behind and stops. About 8 s in, the host sees the horse and both riders leap.
+
+- 2026-12-23 (`20261223-012559-native-mounts-suite`, `W2-guest`): 122.7 units in 38 ms at 8.294 s, 31.8 of them up. The
+  host's rider got a new seat in that moment. Eight older runs show 53 to 72 units at 7.9 to 8.3 s.
+- One cause is known: the horse wedged on a rock's edge and leapt 88 units (`4068ec47d`). The ride goes round that rock
+  since. `native-mounts` then passed 3 of 3 on 2026-12-23, so this may be gone.
+
+Agent task: if it comes back, read whether the guest's own horse leaps too. If it does, move the ride. If it does not,
+read why the host's copy fell behind.
+
+Size: small. Needs: the duo (`native-mounts`).
 
 ### A guest that came back stays travelling for the host
 
