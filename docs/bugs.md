@@ -50,6 +50,7 @@ every other section needs the duo.
 - [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 - [A warehouse pot lay asleep 6 units apart](#a-warehouse-pot-lay-asleep-6-units-apart): small
+- [A guest sees a table's items jump off it](#a-guest-sees-a-tables-items-jump-off-it): medium
 - [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
 - [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
 
@@ -694,6 +695,28 @@ Size: small. Needs: the duo, then GameTests.
   after that.
 - Theory, not shown: logs still push the pot after its rest, and the guest runs out of tries: `kRestCorrections` (2)
   within the window, then `kRestRepairs` (3). After those it stays where it was left.
+
+### A guest sees a table's items jump off it
+
+Two players walk up to a camp's table. In the guest's game a fish and the plate under it jump off and roll away, in the
+host's game they lie still. Each goes back once it has stopped, up to three times.
+
+- **Measured** (2026-12-23, `20261223-233214`, a probe that put both players 120 units from the fish `9780D`, on the plate
+  `97815`; no scenario has shown it):
+  - On arrival the guest's pair lay 1.3 units lower than the host's. Both were steered to the host's rest at once and
+    pushed each other: the fish flew 55 units and was put back a second later.
+  - With the players there, the pair woke in both games. The host's woke six times in 13 s and never moved. The guest's
+    crept 1 unit and was put back, then woke 3.5 s later. Within 50 ms the two moved at 86 and 77 units a second, and a
+    second later the fish was 470 units away. It was still rolling after 7 s.
+- **Read in the code:** `FollowRest` steers each body of a pile on its own, at 200 units a second or more. Past `kSettleMs`
+  `KeepRest` leaves a body that wakes to Skyrim until it sleeps again.
+- **Not known:** what wakes the pair, and what pushes it in the guest's game alone. The satchel `97802` stands 21 units
+  away.
+
+Agent task: stand the players there with `who_wakes` and `body_trace` on the pair until it jumps, and name the body that
+pushes it. Then a flow that shows it, and the fix.
+
+Size: medium. Needs: the duo, then GameTests.
 
 ## Party scripts
 
