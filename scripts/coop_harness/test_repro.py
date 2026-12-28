@@ -457,7 +457,7 @@ class Scenes(unittest.TestCase):
 
     def test_known_differences_are_left_out_of_the_lasting_ones(self):
         from coop_harness.observations import Observations
-        ctx = Mock()
+        ctx = Mock(games=())
         ctx.find_desyncs.return_value = [("guard level", "old"), ("lydia hands", "new")]
         self.assertEqual(Observations.lasting_desyncs(ctx, samples=2, interval=0, known={"guard level"}), {"lydia hands": "new"})
         self.assertEqual(Observations.lasting_desyncs(ctx, samples=1, interval=0, known={"guard level", "lydia hands"}), {})

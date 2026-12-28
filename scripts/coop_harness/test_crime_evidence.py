@@ -2,7 +2,6 @@
 import contextlib
 import json
 import unittest
-from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 from .checks import Missing, arrest, crime
@@ -193,14 +192,14 @@ class Story(unittest.TestCase):
     """The feature objects against scripted readings from both games."""
 
     def setUp(self):
-        self.ctx = ctx = Mock(cleanup_errors=[])
+        self.ctx = ctx = Mock(cleanup_errors=[], games=())
         ctx.wait_for = polls(2)
         ctx.failure = Failed
         ctx.player_copy.return_value = GUEST
         self.clock = 0.0
-        patcher = patch.object(story, "time", SimpleNamespace(monotonic=self.now, sleep=self.sleep))
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (patch.object(story, "played", self.now), patch.object(story.time, "sleep", self.sleep)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def now(self):
         return self.clock

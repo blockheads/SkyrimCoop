@@ -279,7 +279,7 @@ class BlessingTimers(unittest.TestCase):
 
         self.ctx.wait_for = poll
         times = iter(at)
-        with patch.object(blessings, "monotonic", side_effect=lambda: next(times)):
+        with patch.object(blessings, "played", side_effect=lambda: next(times)):
             self.timers.expect_still_between_hours()
 
     def test_only_one_step_of_the_wait_can_prove_stillness_or_drift(self):

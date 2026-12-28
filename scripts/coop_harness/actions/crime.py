@@ -8,6 +8,7 @@ from ..checks.dialogue import field
 from ..checks.inventory import equals, point
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check, require_reading, sample, until
+from ..pace import PACE, played
 from ..utilities import log
 from .expectations import GAMES
 from .magic import reading, status
@@ -127,8 +128,8 @@ class CrimeActions:
 
     def crime_watch(ctx, npcs, seconds=10.0, every=0.25):
         """One row per change of a witness's alarm, package, target or last sight of each player."""
-        start, last, rows, stole = time.monotonic(), {}, [], False
-        while time.monotonic() - start < seconds:
+        start, last, rows, stole = played(), {}, [], False
+        while played() - start < seconds:
             for npc in npcs:
                 actor = ctx.resolve(npc, "host")
                 state = ctx.crime_command("", "actor_state", actor=actor)
@@ -144,7 +145,8 @@ class CrimeActions:
                         row["sees_" + who] = "level" in known and field(known, "level") > 0
                 if row != last.get(npc):
                     last[npc] = row
-                    rows.append([round(time.monotonic() - start, 2), npc, row])
+                    rows.append([round(played() - start, 2), npc, row])
+            PACE.watch(ctx.games)
             time.sleep(every)
         return {"rows": rows, "stole_today": stole, "bounty": crime.total(ctx.party_bounty()["host"])}
 

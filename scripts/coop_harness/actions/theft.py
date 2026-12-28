@@ -20,6 +20,7 @@ from ..checks.inventory import after_payment, balances, counts, equals, number, 
 from ..common import ESCAPE_KEY, GOLD, HOME_CELL, ITEM_LISTS, LISTS_SHOWN, SMALL_CHEST, SWEETROLL, TAKE_ALL_KEY
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
+from ..pace import PACE, played
 
 WHITERUN, GUARD, ORGNAR = 0x267EA, 0x267EE, 0x13479
 WHITERUN_JAIL = 0x4A376
@@ -529,21 +530,22 @@ def wait_charge(ctx, description, faction):
 
 def watch(ctx, description, read, problems, seconds):
     """Hold every reading to the same expectation. What breaks it once cannot be undone by a clean last reading."""
-    start = time.monotonic()
+    start = played()
     while True:
         row = None
         try:
             row = read()
             found = problems(row)
         except (Missing, Inconclusive) as error:
-            sample(ctx, description, row, gap=str(error), seconds=time.monotonic() - start)
+            sample(ctx, description, row, gap=str(error), seconds=played() - start)
             raise Inconclusive(f"{description}: {error}") from error
-        elapsed = time.monotonic() - start
+        elapsed = played() - start
         if found or elapsed >= seconds:
             sample(ctx, description, row, found, seconds=elapsed)
             if found:
                 raise ctx.failure(f"{description} after {elapsed:.2f}s: " + " | ".join(found))
             return
+        PACE.watch(ctx.games)
         time.sleep(min(0.05, seconds - elapsed))
 
 

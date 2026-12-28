@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from .checks import Missing
 from .evidence import sample
+from .pace import PACE, played
 from .common import (
     CRASH_REGISTER,
     DESYNC_INTERVAL,
@@ -271,7 +272,7 @@ class Observations:
                       for game in ctx.games}
         except Missing as error:
             raise Inconclusive(str(error)) from error
-        recent = add_to_trails(trails, worlds, time.monotonic()) if trails is not None else None
+        recent = add_to_trails(trails, worlds, played()) if trails is not None else None
         if observed is not None:
             observed.update(worlds)
         return compare_actors(worlds, recent)
@@ -286,6 +287,7 @@ class Observations:
             if not persistent:
                 break
             if index + 1 < samples:
+                PACE.watch(ctx.games)
                 time.sleep(interval)
         if persistent is None:
             raise Inconclusive("no actor comparison requested")
@@ -391,8 +393,8 @@ class Observations:
         noise = None
         if noise_seconds:
             # The same game again: what changes on its own in that time is noise, not drift.
-            started = time.monotonic()
-            ctx.wait_for(f"{noise_seconds:.0f}s of play", lambda: time.monotonic() - started >= noise_seconds, noise_seconds + 5)
+            started = played()
+            ctx.wait_for(f"{noise_seconds:.0f}s of play", lambda: played() - started >= noise_seconds, noise_seconds + 5)
             again = ctx.save_game("", name + "-again")
             ctx.wait_for("the second host save written", ctx.saves_written(again), 60)
             noise = save_diff.noise_from(host, again)

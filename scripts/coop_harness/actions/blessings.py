@@ -8,6 +8,7 @@ from ..checks import PLAYERS, actors, Missing, travel
 from ..checks.travel import BLESSING
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
+from ..pace import played
 from ..utilities import log
 
 
@@ -95,7 +96,7 @@ class Blessings:
             if running:
                 first = None
                 return dict(after=pair, elapsed=0)
-            now = monotonic()
+            now = played()
             if not first or any(first[0][who]["remaining"] != pair[who]["remaining"] for who in PLAYERS):
                 first = pair, now
                 return dict(after=pair, elapsed=0)

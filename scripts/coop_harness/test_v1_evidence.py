@@ -410,8 +410,7 @@ class SaveGate(unittest.TestCase):
         ctx.spawn_beside_host.return_value, ctx.client_on_host.return_value = 57, 33
         party = self.party(ctx)
         bags = party.inventories()
-        with patch.object(reloads, "time") as clock:
-            clock.monotonic.side_effect = [0, 0, 61]
+        with patch.object(reloads, "played", side_effect=[0, 0, 61]):
             party.expect_fight_runs()
         party.expect_same_world()
         party.expect_inventories(bags)

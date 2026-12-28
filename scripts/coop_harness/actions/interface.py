@@ -15,6 +15,7 @@ from ..common import (
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
+from ..pace import PACE, played
 from .dialogue import input_state
 from .inventory import open_menus, wait_menu
 from .magic import frame, reading
@@ -64,10 +65,11 @@ class InterfaceActions:
 
     def held_a_frame(ctx, instance):
         """A menu can miss a key released in the same frame. Keep this quiet per keystroke."""
-        first, end = frame(ctx, instance), time.monotonic() + 5
+        first, end = frame(ctx, instance), played() + 5
         while frame(ctx, instance) <= first:
-            if time.monotonic() > end:
+            if played() > end:
                 raise Inconclusive(f"[{instance or 'host'}] no frame after {first} while a key was held")
+            PACE.watch(ctx.games)
             time.sleep(0.005)
 
     def tap_key(ctx, instance, code, shift=False):

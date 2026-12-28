@@ -1,6 +1,5 @@
 """The party's NPCs through joining, travel and the return to solo play."""
 from contextlib import contextmanager
-from time import monotonic
 
 from . import pickup, population
 from .actors import bodies_loaded
@@ -11,6 +10,7 @@ from ..checks.session import field
 from ..common import BANNERED_MARE, DO_NOTHING_PACKAGE, INN, INN_DOOR_INSIDE, INN_DOOR_OUTSIDE, LUCAN, OUTDOOR_CELL
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
+from ..pace import played
 
 EMBRY = 0x3550C  # He sits eating at his table, then leans on a wall.
 FURNITURE_USERS = {EMBRY: "Embry", 0x1348B: "Frodnar", 0x1348A: "Hod"}
@@ -216,7 +216,7 @@ class Visit:
     def next_15_seconds(self, label, problems, first=None):
         for seconds in (5, 10, 15):
             rows = population.census(self.ctx, f"{label}, {seconds} s", lambda host, guest: problems(host, guest, seconds),
-                                     after=monotonic() + 5, first=first)
+                                     after=played() + 5, first=first)
             if first is not None:
                 inn_model(self.ctx, rows, self.model)
             self.sample = population.sample_interval(self.ctx, rows, self.sample)
@@ -233,7 +233,7 @@ class MarketVisit(Visit):
         before = population.census(self.ctx, "twenty shared placed NPCs before joining", rules.busy, timeout=20, setup=True)
         start = population.sample_interval(self.ctx, before, solo=True)
         solo = population.census(self.ctx, "five seconds in the busy market solo", rules.busy,
-                                 after=monotonic() + 5, setup=True)
+                                 after=played() + 5, setup=True)
         self.sample = population.sample_interval(self.ctx, solo, start, solo=True)
         self.originals = rules.residents(solo["guest"]["actors"])
 
@@ -258,7 +258,7 @@ class MarketVisit(Visit):
 
     def expect_market_after_return(self):
         rows = population.census(self.ctx, "twenty market copies after the Bannered Mare", self._crowd,
-                                 after=monotonic() + 5, timeout=20)
+                                 after=played() + 5, timeout=20)
         population.sample_interval(self.ctx, rows, self.sample)
         check(self.ctx, "[host] Bannered Mare cell loads",
               dict(before=self.loads, after=rows["host"].get("cell_loads")), rules.interior)

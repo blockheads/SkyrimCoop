@@ -642,7 +642,7 @@ def inn_games(case):
     clock = iter(range(0, 100000, 6))
     for item in (patch.object(inn_visit.pickup, "connect", join), patch.object(town, "log"),
                  patch.object(town, "player_loaded", lambda status: status["player"]["has_3d"]),
-                 patch.object(town, "monotonic", lambda: next(clock)), patch.object(inn_visit, "monotonic", lambda: 0)):
+                 patch.object(town, "played", lambda: next(clock)), patch.object(inn_visit, "played", lambda: 0)):
         item.start()
         case.addCleanup(item.stop)
     return ctx, state
@@ -676,7 +676,7 @@ class NpcStories(unittest.TestCase):
         together = (host, world(_80=actor(7, role="copy")))
         ctx.worlds.side_effect = [(host, world()), together, together, together]
         with (patch.object(riverwood_wolf.expectations, "agreement") as agreement, patch.object(riverwood_wolf, "log"),
-              patch.object(riverwood_wolf, "monotonic", side_effect=[0, 4.9, 5.0])):
+              patch.object(riverwood_wolf, "played", side_effect=[0, 4.9, 5.0])):
             wolf.run(ctx)
             self.assertEqual(agreement.call_args_list, [call(ctx, "wolf")] * 2)
         ctx.name_handle.assert_called_once_with("wolf", {"host": 50, "guest": 80})
