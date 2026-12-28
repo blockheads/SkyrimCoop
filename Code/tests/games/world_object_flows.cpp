@@ -274,6 +274,155 @@ TEST_CASE_METHOD(ObjectGames, "An unchanged native refusal corrects a guest's pr
     CHECK(away.At(door).state.open);
 }
 
+// A soul gem's script (trapSoulGemController) disables the gem it gives to the player and enables it at a reset.
+TEST_CASE_METHOD(ObjectGames, "A placed item the host's script disables is gone from every game until it is enabled",
+                 "[objects][loose][req:features/items:R2][req:general/same-on-every-game:R1]")
+{
+    constexpr uint32_t gem = 0xe6077;
+    for (auto* port : {&home, &away, &late})
+        port->Put(gem, ObjectKind::Item);
+    const auto disables = [&](bool aDisabled) {
+        home.At(gem).state.flags.disabled = aDisabled;
+        host.Objects().Inputs()->Changed(gem, ObjectFlags);
+        Frame();
+    };
+    SECTION("And comes back")
+    {
+        disables(true);
+        CHECK(away.At(gem).state.flags.disabled);
+        Join();
+        CHECK(late.At(gem).state.flags.disabled);
+        disables(false);
+        CHECK_FALSE(away.At(gem).state.flags.disabled);
+        CHECK_FALSE(late.At(gem).state.flags.disabled);
+    }
+    SECTION("While the guest's cell is not loaded")
+    {
+        const auto unloaded = away.objects.extract(gem);
+        disables(true);
+        away.objects[gem] = unloaded.mapped();
+        guest.Objects().CellLoaded(); // A plain item raises no event of its own.
+        Frame();
+        CHECK(away.At(gem).state.flags.disabled);
+    }
+    SECTION("A deleted one leaves by its own record")
+    {
+        home.At(gem).state.flags.deleted = true;
+        disables(true);
+        CHECK_FALSE(away.At(gem).state.flags.disabled);
+        CHECK_FALSE(away.At(gem).state.flags.deleted);
+    }
+}
+
+TEST_CASE_METHOD(ObjectGames, "A taken item's old flag is never told again",
+                 "[objects][loose][req:features/items:R2][req:general/once:R1]")
+{
+    constexpr uint32_t gem = 0xe6077;
+    for (auto* port : {&home, &away, &late})
+        port->Put(gem, ObjectKind::Item);
+    const auto turns = [&](ObjectStatus aFlags) {
+        home.At(gem).state.flags = aFlags;
+        host.Objects().Inputs()->Changed(gem, ObjectFlags);
+        Frame();
+    };
+    turns({.disabled = true});
+    turns({});
+    REQUIRE_FALSE(away.At(gem).state.flags.disabled);
+    // 40533 deletes what it takes and leaves the disabled flag alone.
+    turns({.deleted = true});
+    // Our own removal also disables. A cell reset (19286) clears only the deleted flag.
+    away.At(gem).state.flags = late.At(gem).state.flags = {.disabled = true};
+    SECTION("To a player who joins")
+    {
+        Join();
+        CHECK(late.At(gem).state.flags.disabled);
+    }
+    SECTION("As a guest's cell attaches again")
+    {
+        away.At(gem).recorded = ObjectFlags;
+        guest.Objects().Appeared(gem);
+        Frame();
+        CHECK(away.At(gem).state.flags.disabled);
+    }
+    SECTION("Until the host's own reset brings it back")
+    {
+        turns({});
+        CHECK_FALSE(away.At(gem).state.flags.disabled);
+        Join();
+        CHECK_FALSE(late.At(gem).state.flags.disabled);
+    }
+}
+
+TEST_CASE_METHOD(ObjectGames, "A guest's press and grab of an item reach the host's script",
+                 "[objects][loose][req:party/who-the-player-is:R1][req:general/once:R1]")
+{
+    constexpr uint32_t form = 0xe607b;
+    constexpr SubjectId gem{form};
+    for (auto* port : {&home, &away})
+        port->Put(form, ObjectKind::Item).base = static_cast<uint32_t>(mug);
+    for (auto* bag : {&a, &b})
+    {
+        bag->objects[gem] = true;
+        bag->stacks[gem] = {plainMug, 1};
+    }
+    SECTION("A blocked item's script answers the guest's press")
+    {
+        home.At(form).blocked = true;
+        a.blocked.insert(gem);
+        for (int press = 0; press < 2; ++press)
+        {
+            REQUIRE(guest.Items().PickUp(gem));
+            Frame();
+        }
+        CHECK(home.activations == std::vector<ActorLife>{second, second});
+        CHECK(a.objects.at(gem));
+        CHECK(b.bag[plainMug] == 0);
+    }
+    SECTION("The host's own script already ran before its pickup")
+    {
+        home.At(form).blocked = true;
+        a.blocked.insert(gem);
+        REQUIRE(host.Items().PickUp(gem));
+        Frame();
+        CHECK(home.activations.empty());
+        CHECK(a.bag[plainMug] == 1);
+    }
+    SECTION("An open item is taken")
+    {
+        REQUIRE(guest.Items().PickUp(gem));
+        Frame();
+        CHECK(home.activations.empty());
+        CHECK(b.bag[plainMug] == 1);
+    }
+    SECTION("The guest's grab is told once")
+    {
+        REQUIRE(b.TryGrab(gem));
+        guest.Items().Grabbed(gem);
+        guest.BetweenFrames();
+        Frame();
+        CHECK(a.grabs == std::vector{gem});
+        CHECK(b.grabs.empty());
+    }
+    SECTION("A grab Skyrim drops at once is told too")
+    {
+        guest.Items().Grabbed(gem); // Its body is keyframed: nothing stays in the hand.
+        guest.BetweenFrames();
+        Frame();
+        CHECK(a.grabs == std::vector{gem});
+        CHECK_FALSE(b.held);
+    }
+    SECTION("Skyrim told of the host's own grab")
+    {
+        REQUIRE(a.TryGrab(gem));
+        host.Items().Grabbed(gem);
+        host.BetweenFrames();
+        Frame();
+        REQUIRE(host.Items().Status()->objects.at(gem).grip);
+        CHECK(a.grabs.empty());
+        CHECK(b.grabs.empty());
+    }
+}
+
 TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other games see the lid",
                  "[objects][world][holders][req:features/world:E14][req:general/same-on-every-game:R2]")
 {

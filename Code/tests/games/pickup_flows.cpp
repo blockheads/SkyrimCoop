@@ -659,6 +659,14 @@ TEST_CASE_METHOD(Party, "A placed item the host's game deletes leaves every game
         CHECK(away.bag[plainMug] == 1);
         CHECK(authority.CountStack(ben, plainMug) == 1);
     }
+    SECTION("Only disabled once the host asks again")
+    {
+        home.disabled.insert(plate);
+        host.Items().PlacedDeleted(scroll);
+        Settle();
+        CHECK(away.objects.at(plate));
+        CHECK(away.removals == 0);
+    }
     SECTION("On the guest alone")
     {
         deletes(guest, away);

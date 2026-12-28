@@ -49,6 +49,12 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
         return;
     if (object->kind == ObjectKind::Hazard && object->state.flags.deleted)
         return Gone(id.form);
+    if (object->kind == ObjectKind::Item && object->state.flags.deleted)
+    {
+        // The item's own record says it is gone. A reset can bring it back with new flags.
+        m_records.erase(id.form);
+        return;
+    }
     auto fields = ReferenceFields(id, Applicable(*object, aChange.fields));
     if (fields & ObjectGraph)
     {

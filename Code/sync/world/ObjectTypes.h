@@ -19,7 +19,8 @@ enum class ObjectKind : uint8_t
     Activator,
     Plant,
     Hazard,
-    Cell
+    Cell,
+    Item // A plugin's loose item. Its taking and its place have their own records.
 };
 
 struct ObjectCounts
@@ -59,6 +60,7 @@ enum class PressStep : uint8_t
     Local,
     Predict,
     Order,
+    Take, // A pickup asked of the host, whose script answers it.
     Refuse
 };
 

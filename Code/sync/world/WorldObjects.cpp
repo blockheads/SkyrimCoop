@@ -43,6 +43,13 @@ void WorldObjects::Appeared(uint32_t aForm)
         m_appeared.insert(aForm);
 }
 
+void WorldObjects::CellLoaded()
+{
+    for (const auto& [id, record] : m_records)
+        if (record.waiting)
+            m_work.insert(id);
+}
+
 void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
 {
     auto events = m_input->Drain();

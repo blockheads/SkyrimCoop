@@ -205,6 +205,12 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
         return OnReport(aSender, *report);
     if (const auto* grab = MessageAs<RequestGrab>(aMessage))
         return OnGrab(aSender, *grab, aLocal, aDragging, aNow);
+    if (const auto* grab = MessageAs<RequestScriptGrab>(aMessage))
+    {
+        if (TellGrab(aSender == m_host, FindPlayer(aSender), Find(m_objects, grab->object), *grab))
+            m_grabbed.push_back(grab->object);
+        return;
+    }
     if (const auto* release = MessageAs<RequestRelease>(aMessage))
         return OnRelease(aSender, *release);
     if (const auto* pose = MessageAs<RequestPose>(aMessage))

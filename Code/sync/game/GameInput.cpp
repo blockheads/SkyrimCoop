@@ -136,7 +136,10 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     if (readersFinished.exchange(false))
         aGame.Items().ReadersFinished();
     if (cellLoaded.exchange(false))
+    {
         aGame.Items().CellLoaded();
+        aGame.Objects().CellLoaded();
+    }
     for (const auto& lesson : tuition.Drain())
         if (aReady && CanAct())
             aGame.Trained(lesson);
@@ -173,6 +176,9 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         for (const auto object : pickups.Drain())
             if (!fallen)
                 aGame.Items().PickUp(object);
+        for (const auto object : grabs.Drain())
+            if (!fallen)
+                aGame.Items().Grabbed(object);
     }
 }
 } // namespace Coop

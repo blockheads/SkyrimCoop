@@ -123,9 +123,7 @@ void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
     if (plan.apply.fields)
         m_port->Apply(here->address, wanted, plan.apply);
     aRecord.waiting = (aRecord.waiting & ~aFields) | plan.wait;
-    // A fresh answer comes at each attachment. Do not keep a row per shop and passage ever visited.
-    if (aSnap && id.birth == ActionId{} && AccessFields(here->kind) &&
-        !(wanted.fields & ~(AccessFields(here->kind) | ObjectFlags)) && !aRecord.waiting && !aRecord.animated)
+    if (!aRecord.waiting && !aRecord.animated && AsksAgain(*here, wanted, aSnap))
         aRecord.latest = {};
 }
 

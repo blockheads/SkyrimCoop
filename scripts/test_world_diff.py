@@ -252,6 +252,15 @@ class LooseClutter(unittest.TestCase):
         self.assertIn("position", reference_differences(host, {**guest, "has_3d": True}))
         self.assertIn("position", reference_differences(host, {**guest, "flags": 0}))
 
+    def test_where_an_item_a_script_disabled_lay_is_compared_only_while_a_game_still_shows_it(self):
+        host = {**self.LADLE, "collision": [], "has_3d": False, "flags": 0x809}
+        guest = {**host, "position": [2628.0, 1985.0, 7043.0], "rotation": [0.4, 0.0, 1.3]}
+        self.assertEqual(reference_differences(host, guest), {})
+        self.assertIn("position", reference_differences(host, {**guest, "has_3d": True}))
+        self.assertIn("position", reference_differences(host, {**guest, "flags": 0x9}))
+        chest = dict(type=next(k for k, v in FORM_TYPE_NAMES.items() if v == "CONT"))  # enabled again, it stands there
+        self.assertIn("position", reference_differences({**host, **chest}, {**guest, **chest}))
+
     def test_an_item_gone_from_both_games_is_lost_unless_taken(self):
         lies = {self.LADLE["id"]: {**self.LADLE, "has_3d": True}}
         items = loose_items(lies, lies)
@@ -260,8 +269,11 @@ class LooseClutter(unittest.TestCase):
             return len(lost_items(items, *({gone["id"]: {**gone, **dict(row)}} for row in (host, guest))))
         self.assertEqual(lost(), 1)
         self.assertEqual(lost(host={"taken_by": 0}), 0)  # the host's own player is 0
+        self.assertEqual(lost(host={"taken_by": 0}, guest={"flags": 0x9}), 1)  # the guest's was never removed
         self.assertEqual(lost(host={"has_3d": True}), 0)
         self.assertEqual(lost(guest={"has_3d": True}), 0)
+        self.assertEqual(lost({"flags": 0x809}, {"flags": 0x809}), 0)  # a script's disable, on both
+        self.assertEqual(lost({"flags": 0x809}), 1)
         self.assertEqual(lost_items(items, {}, {}), [])  # its cell is not loaded
 
     def test_a_created_items_place_is_still_compared(self):

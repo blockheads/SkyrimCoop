@@ -55,6 +55,8 @@ uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
         return aFields & (ObjectOwner | CellAccess);
     if (aObject.kind == ObjectKind::Hazard)
         return aFields & (aObject.state.pose.cell ? ObjectFlags | ObjectMove : ObjectFlags);
+    if (aObject.kind == ObjectKind::Item)
+        return aObject.state.flags.deleted ? 0 : aFields & ObjectFlags;
     uint32_t allowed = ObjectFlags | ObjectOwner | ObjectScale | ObjectMove | ObjectGraph;
     if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Chest || aObject.kind == ObjectKind::Passage)
         allowed |= ObjectLocked;
@@ -209,6 +211,14 @@ std::optional<float> EndKey(uint32_t aCycle, float aFrequency, float aEnd)
     if (!aCycle || !(aFrequency > 0.f) || !std::isfinite(aFrequency) || !std::isfinite(aEnd / aFrequency))
         return {};
     return aEnd / aFrequency;
+}
+
+bool AsksAgain(const ObjectFacts& aHere, const ObjectReport& aWanted, bool aSnap)
+{
+    if (aHere.kind == ObjectKind::Item)
+        return true;
+    const auto access = AccessFields(aHere.kind);
+    return aWanted.id.birth == ActionId{} && aSnap && access && !(aWanted.fields & ~(access | ObjectFlags));
 }
 
 bool KeepClip(uint64_t aSince, uint64_t aNow, bool aModel)

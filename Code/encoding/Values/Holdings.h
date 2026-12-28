@@ -158,6 +158,18 @@ struct Grab
     bool operator==(const Grab&) const = default;
 };
 
+// Skyrim told this game's scripts that its player grabbed a reference.
+struct ScriptGrab
+{
+    SubjectId object{};
+    ActorLife actor{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(object, actor);
+    }
+    bool operator==(const ScriptGrab&) const = default;
+};
+
 struct Release
 {
     ActorLife actor{};

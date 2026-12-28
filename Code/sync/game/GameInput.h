@@ -32,6 +32,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     [[nodiscard]] bool PickPin(std::optional<MapPoint> aPin);
     Posted<uint32_t> markers;
     Posted<SubjectId> pickups;
+    Posted<SubjectId> grabs;
     Posted<NativeDrop> drops;
     Posted<SubjectId> appeared;
     Posted<SubjectId> picks; // The host's picks of placed leveled items (CHANGE_REFR_BASEOBJECT on XLIB).

@@ -230,6 +230,8 @@ struct TESObjectREFR : TESForm
     bool SendAnimationEvent(BSFixedString* apEventName) noexcept;
     // A furniture with KeywordActivatorFurnitureNoPlayer: a lever, pull bar or chain the player pulls without entering.
     [[nodiscard]] bool IsActivatorFurniture() const noexcept;
+    // A script's BlockActivation: only its OnActivate answers a press.
+    [[nodiscard]] bool BlocksActivation() const noexcept;
     // The pull's graph event TESFurniture::Activate 17420 sends for aActivator: ActionActivate from its own idles
     // (24602). Empty: not a lever furniture, its activation blocked (19796 stops at kBlockActivate) or aActivator
     // sitting (17420 stands it up instead).

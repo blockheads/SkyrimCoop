@@ -26,6 +26,8 @@ class HostObjects
     [[nodiscard]] std::vector<std::pair<ObjectId, ObjectAddress>> Rest(GameLoop, WorldPort& aPort, ActionId aCompleted);
     void Retire(GameLoop, ActorLife aBody);
     void Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const ObjectUse& aUse);
+    // A guest pressed an item its script guards. The script runs here with the guest's copy as the activator.
+    void PressItem(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, uint32_t aForm, uint32_t aBase);
     void MoveNpc(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const ActorFacts& aActor, const NpcMove& aMove);
     void Command(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, WorldCommand aCommand);
     [[nodiscard]] std::vector<GroundStack> Commands(GameLoop, WorldPort& aPort);

@@ -159,7 +159,7 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
         apHost->BetweenFrames(*this);
         for (const auto& item : m_deleted)
             // An item Skyrim only frees (GarbageCollector::Add 36459) has lost its form id: it is not found.
-            if (m_port.Observe(item.object).removed)
+            if (m_port.Observe(item.object).deleted)
                 apHost->Deleted(item);
         // A tracked loose item already has its record. Its native pick travels with that record.
         for (const auto object : m_picks)

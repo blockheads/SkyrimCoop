@@ -16,6 +16,7 @@
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Objects.h>
 #include <Intercepts/Pairs.h>
+#include <Intercepts/Pickup.h>
 #include <Intercepts/Quests.h>
 #include <Intercepts/SaveList.h>
 #include <Intercepts/Screen.h>
@@ -684,6 +685,7 @@ void Attach(std::shared_ptr<GameInput> aInput)
     Hooks::WatchQuests(journal && journal->host);
     // The world inbox can be published later by GameInput::Deliver. Only guest inboxes request access.
     Hooks::WatchCells(aInput != nullptr);
+    Hooks::WatchGrabs(aInput != nullptr);
     live.input.store(std::move(aInput));
 }
 

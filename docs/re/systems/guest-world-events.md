@@ -86,6 +86,25 @@ back would have looped between the games (the guest's proposal, the host's chang
   is the copy cast by a script running for a guest; PvP only covers a player's own casts. The PvP block itself
   is gone since 2026-10-26 (friendly fire, `docs/design/friendly-fire.md`).
 
+## A placed item's script: press and grab
+
+A guest's pickup is a request to the host (`RequestTake`), so on the host no reference is activated. An item whose
+script blocks its activation (`BlockActivation`, `ExtraFlags` bit 0) answers a press only in `OnActivate`: the host
+then gives nothing and activates it (19796) with the guest's copy. `akActivator == Game.GetPlayer()` holds and
+`addItem` gives to the guest, as for a lever. The host's own press ran the script before its pickup (40533) reached
+us.
+
+A hold reaches `CreateMouseSprings` (40555), which sends `TESGrabReleaseEvent {reference, grabbed}` at `0x14075283b`,
+before it tests the body. A keyframed or fixed one, as a gem over its trap, is let go in the same call (`0x140752eac`), so
+no frame sees it in the hand. The guest therefore passes the event on (`RequestScriptGrab`), not its grip, and the host
+raises it once. The VM's sink sends `OnGrab` without
+arguments (it picks the name by the flag at +8), so a script that asks for the player there is not told who grabbed. A
+guest's `OnRelease` is not raised: no script of the game, its Creation Club content or our two mods handles it.
+
+Not covered: a script that blocks an item and then gives it with `Activate(akActivator, true)`. The guest's copy would
+pick it up on the host. No script of `Skyrim - Misc.bsa` does it to an item: the 11 that make this call are for doors,
+furniture and activators.
+
 ## Containers: changes as counts
 
 A container's items are world state like a lock: the host's change goes out as a `kItems` object change

@@ -124,6 +124,11 @@ TEST_CASE("A hazard needs an actual creation outside the explosion that places i
     ObjectFacts fire{{0xff001a23, 6}, 99, ObjectKind::Hazard};
     fire.state.pose.cell = 12;
     CHECK(Applicable(fire, UINT32_MAX) == (ObjectFlags | ObjectMove));
+    ObjectFacts gem{{0xe6077, 7}, 0x6a0c2, ObjectKind::Item};
+    gem.state.pose.cell = 12;
+    CHECK(Applicable(gem, UINT32_MAX) == ObjectFlags);
+    gem.state.flags.deleted = true;
+    CHECK(Applicable(gem, UINT32_MAX) == 0);
     ObjectReport wanted{{fire.address.form, ActionId{8}}, fire.base, {}, ObjectFlags | ObjectOpen | ObjectOwner};
     wanted.state.flags.disabled = true;
     wanted.state.owner = 99;
@@ -149,6 +154,18 @@ TEST_CASE("A guest can reconcile independent record bits only after a matching p
     CHECK(RestFields(here, wanted) == 0);
 }
 
+TEST_CASE("Only a placed item, shop or passage is asked for again instead of kept", "[objects][world]")
+{
+    ObjectFacts here{{0xa0, 7}, 0xb0, ObjectKind::Item};
+    const ObjectReport row{{0xa0}, 0xb0, {}, ObjectFlags};
+    CHECK(AsksAgain(here, row, false));
+    here.kind = ObjectKind::Passage;
+    CHECK(AsksAgain(here, row, true));
+    CHECK_FALSE(AsksAgain(here, row, false));
+    here.kind = ObjectKind::Lever;
+    CHECK_FALSE(AsksAgain(here, row, true));
+}
+
 TEST_CASE("Only plain interactions are predicted and the load door never replays", "[objects][world]")
 {
     for (const auto kind : {ObjectKind::Door, ObjectKind::Activator, ObjectKind::Lever})
@@ -164,6 +181,11 @@ TEST_CASE("Only plain interactions are predicted and the load door never replays
     for (const auto kind : {ObjectKind::Passage, ObjectKind::Chest, ObjectKind::Other})
         CHECK(DecidePress({0xa0, 0xb0, kind}, false) == PressStep::Local);
     CHECK(DecidePress({0xa0, 0xb0, ObjectKind::Plant}, false) == PressStep::Order);
+    Activation item{0xa0, 0xb0, ObjectKind::Item};
+    CHECK(DecidePress(item, false) == PressStep::Local);
+    item.blocked = true;
+    CHECK(DecidePress(item, false) == PressStep::Take);
+    CHECK(DecidePress(item, true) == PressStep::Local);
 }
 
 TEST_CASE("Cell and reference changes have different meanings for the same flags", "[objects][world]")

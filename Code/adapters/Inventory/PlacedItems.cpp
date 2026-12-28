@@ -1,3 +1,4 @@
+#include <Events/EventDispatcher.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESQuest.h>
 #include <Functions/Actor.h>
@@ -218,6 +219,16 @@ bool PlacedItems::Free(SubjectId aObject)
     return true;
 }
 
+void PlacedItems::Grabbed(SubjectId aObject)
+{
+    auto* object = ResolvePlacedItem(aObject);
+    auto* events = EventDispatcherManager::Get();
+    if (!object || !events)
+        return;
+    const TESGrabReleaseEvent event{object, true};
+    events->grabReleaseEvent.PushEvent(&event);
+}
+
 bool PlacedItems::FreeAll(bool aWorldReplaced)
 {
     if (aWorldReplaced)
@@ -262,12 +273,14 @@ LocalObject InspectPlaced(SubjectId aObject)
     if (auto* object = ResolvePlacedItem(aObject))
     {
         seen.inWorld = Present(*object);
-        seen.removed = object->IsDisabled() || object->IsDeleted();
+        seen.deleted = object->IsDeleted();
+        seen.removed = seen.deleted || object->IsDisabled();
         if (*seen.inWorld)
         {
             auto* list = object->GetExtraDataList();
             seen.leveled = list && list->Contains(ExtraDataType::LeveledItemBase);
             seen.stack = Stack(*object->baseForm, list);
+            seen.blocked = object->BlocksActivation();
         }
     }
     else

@@ -239,9 +239,14 @@ def both_deleted(host, guest):
     return (host.get("flags") or 0) & (guest.get("flags") or 0) & FORM_DELETED
 
 
-def taken(host, guest):
-    """A player took it (the host's NotifyTaken) and it is gone from both games: where it lay before is no difference."""
-    return "taken_by" in host and both_deleted(host, guest) and not (host.get("has_3d") or guest.get("has_3d"))
+def rightly_gone(host, guest):
+    """Gone from both games by right, so where it lay is no difference: an item a player took (the host's NotifyTaken,
+    "taken_by"), or one a script disabled without deleting it (a trap's soul gem gives itself to the player)."""
+    if host.get("has_3d") or guest.get("has_3d"):
+        return False
+    return bool("taken_by" in host and both_deleted(host, guest)) or (
+        FORM_TYPE_NAMES.get(host.get("type")) in LOOSE_ITEM_TYPES
+        and all((ref.get("flags") or 0) & (FORM_DISABLED | FORM_DELETED) == FORM_DISABLED for ref in (host, guest)))
 
 
 def field_differences(host, guest, again=((), ()), closed=False, settled=False, at_rest=False):
@@ -249,7 +254,7 @@ def field_differences(host, guest, again=((), ()), closed=False, settled=False, 
     moved the body, so it is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes'
     pose. at_rest: asleep on both games, a body may lie REST_APART and turn REST_TURN apart."""
     differences = {}
-    placeless = taken(host, guest) or host.get("id") in FALLS_FOR_EVER
+    placeless = rightly_gone(host, guest) or host.get("id") in FALLS_FOR_EVER
     kind, base = FORM_TYPE_NAMES.get(host.get("type")), host.get("base")
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)
@@ -506,10 +511,10 @@ def loose_items(host, guest):
 
 
 def lost_items(items, host, guest):
-    """Those of loose_items without 3D in both games now, which no comparison of the two shows. Not one a player took
-    (the host's NotifyTaken, "taken_by"), nor one whose cell is no longer loaded."""
+    """Those of loose_items without 3D in both games now, which no comparison of the two shows. Not one rightly_gone, nor
+    one whose cell is no longer loaded."""
     return [label for i, label in items.items() if i in host and i in guest
-            and not (host[i]["has_3d"] or guest[i]["has_3d"] or "taken_by" in host[i])]
+            and not (host[i]["has_3d"] or guest[i]["has_3d"] or rightly_gone(host[i], guest[i]))]
 
 
 def describe_world_differences(differences, limit=None):

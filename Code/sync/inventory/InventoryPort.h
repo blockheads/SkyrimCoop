@@ -24,6 +24,8 @@ struct GripPort
     // No native hand may be driving this reference while applying a remote position.
     virtual BodyAccess Place(const Pose& aPose, bool aHeld) = 0;
     virtual bool Free(SubjectId aObject) = 0;
+    // Tell this game's scripts that a player took the reference in hand.
+    virtual void Grabbed(SubjectId aObject) = 0;
     // Between frames only. A new world invalidates all saved body identities.
     virtual bool FreeAll(bool aWorldReplaced) = 0;
     virtual void ReleaseGrip(NativeGrip aGrip) = 0;

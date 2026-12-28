@@ -24,6 +24,16 @@ std::optional<Reason> RefuseTap(const Taker* apPlayer, const LooseItem* apKnown,
     return {};
 }
 
+bool LeftToScript(bool aHostPlayer, SubjectId aObject, const LocalObject& aSeen)
+{
+    return !aHostPlayer && aSeen.blocked && !SessionDrop(aObject);
+}
+
+bool TellGrab(bool aHostPlayer, const Taker* apPlayer, const LooseItem* apKnown, const ScriptGrab& aGrab)
+{
+    return !aHostPlayer && Eligible(apPlayer, aGrab.actor) && (!apKnown || apKnown->present);
+}
+
 std::variant<Taken, Unavailable> DecideTake(PlayerId aSender, const Taker* apPlayer, const LooseItem* apItem,
                                             const Take& aTap, int32_t aHeld)
 {

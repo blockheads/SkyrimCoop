@@ -11,6 +11,8 @@ PressStep DecidePress(const Activation& aPress, bool aHost)
         aPress.kind == ObjectKind::Chest || aPress.kind == ObjectKind::Other || aPress.kind == ObjectKind::Cell ||
         aPress.kind == ObjectKind::Hazard)
         return PressStep::Local;
+    if (aPress.kind == ObjectKind::Item)
+        return !aHost && aPress.blocked ? PressStep::Take : PressStep::Local;
     if (aPress.moving)
         return PressStep::Refuse;
     // The host's native call runs the scripts. A guest can already play a physical action.
@@ -67,7 +69,7 @@ UsePlan DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aU
                 return {UseStep::OfferPlant};
         }
         else if (aObject.kind != ObjectKind::Door && aObject.kind != ObjectKind::Lever &&
-                 aObject.kind != ObjectKind::Activator)
+                 aObject.kind != ObjectKind::Activator && !(aObject.kind == ObjectKind::Item && aObject.blocked))
             return {};
         return {UseStep::Activate, {}, ObjectOpen | ObjectHarvest | ObjectLocked};
     case ObjectVerb::Unlock: {

@@ -92,6 +92,28 @@ TEST_CASE("A stationary grip refreshes after packet loss and rejects invalid ori
     CHECK_FALSE(NextSample(&item, writer, read, first, 0, 0));
 }
 
+TEST_CASE("Only a guest's press and grab of a placed item are left to the host's script", "[loose]")
+{
+    LocalObject seen;
+    CHECK_FALSE(LeftToScript(false, SubjectId{2}, seen));
+    seen.blocked = true;
+    CHECK(LeftToScript(false, SubjectId{2}, seen));
+    CHECK_FALSE(LeftToScript(true, SubjectId{2}, seen));
+    CHECK_FALSE(LeftToScript(false, DropId(ActionId{2}), seen));
+
+    const Taker taker{.body = {SubjectId{7}, LifeId{1}}, .alive = true};
+    const ScriptGrab grab{SubjectId{2}, taker.body};
+    CHECK(TellGrab(false, &taker, nullptr, grab));
+    CHECK_FALSE(TellGrab(true, &taker, nullptr, grab)); // Its own game told the scripts.
+    CHECK_FALSE(TellGrab(false, &taker, nullptr, {SubjectId{2}, {SubjectId{7}, LifeId{2}}}));
+    CHECK_FALSE(TellGrab(false, nullptr, nullptr, grab));
+    LooseItem item{.object = SubjectId{2}};
+    item.present = true;
+    CHECK(TellGrab(false, &taker, &item, grab));
+    item.present = false;
+    CHECK_FALSE(TellGrab(false, &taker, &item, grab));
+}
+
 TEST_CASE("A hand remembers the last press even when it is empty", "[physics][req:general/once:R1]")
 {
     const Taker player{{SubjectId{8}, LifeId{1}}};

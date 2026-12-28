@@ -155,13 +155,15 @@ bool FakeInventory::TryGrab(SubjectId aObject)
 LocalObject FakeInventory::Observe(SubjectId aObject)
 {
     LocalObject seen{held};
-    seen.removed = removed.contains(aObject);
+    seen.deleted = removed.contains(aObject);
+    seen.removed = seen.deleted || disabled.contains(aObject);
     if (!objects.contains(aObject))
         return seen;
     seen.inWorld = objects.at(aObject);
     if (stacks.contains(aObject))
         seen.stack = stacks.at(aObject);
     seen.leveled = leveled.contains(aObject);
+    seen.blocked = blocked.contains(aObject);
     return seen;
 }
 

@@ -14,7 +14,7 @@ void SetAliasSelector(AliasSelector aSelect);
 [[nodiscard]] uint32_t DropAlias(const Quantity& aStack, const DropSite& aSite);
 // No aliases (or only the player's returned drop) is an engaged, zero id.
 [[nodiscard]] std::optional<SubjectId> ReadAlias(const ExtraDataList& aList);
-// A lying item, held through each engine call. HeldObject is its opposite: it leaves every item out.
+// A lying item, held through each engine call. HeldObject reads the same item as a world object.
 class HeldItem
 {
   public:

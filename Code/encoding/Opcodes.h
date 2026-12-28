@@ -72,7 +72,8 @@
     X(RequestNpcRefresh)               \
     X(RequestScriptPlace)              \
     X(RequestScriptFields)             \
-    X(RequestStatResult)
+    X(RequestStatResult)               \
+    X(RequestScriptGrab)
 
 #define COOP_NOTIFICATIONS(X)          \
     X(NotifyTimeSettings)              \

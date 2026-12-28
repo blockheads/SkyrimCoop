@@ -52,6 +52,7 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     std::optional<Pose> Position(SubjectId aObject) override;
     BodyAccess Place(const Pose& aPose, bool aHeld) override;
     bool Free(SubjectId aObject) override;
+    void Grabbed(SubjectId aObject) override;
     bool FreeAll(bool aWorldReplaced) override;
     void ReleaseGrip(NativeGrip aGrip) override;
     std::optional<LooseItem> InspectLoose(SubjectId aObject) override;

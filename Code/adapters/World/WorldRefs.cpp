@@ -1,5 +1,4 @@
 #include <Components/BGSDestructibleObjectForm.h>
-#include <ExtraData/ExtraFlags.h>
 #include <ExtraData/ExtraObjectHealth.h>
 #include <ExtraData/ExtraTeleport.h>
 #include <Forms/TESBoundObject.h>
@@ -82,7 +81,7 @@ ObjectKind Kind(const TESObjectREFR& aRef)
     case FormType::Flora:
         return ObjectKind::Plant;
     default:
-        return ObjectKind::Other;
+        return ItemBase(aRef.baseForm) ? ObjectKind::Item : ObjectKind::Other;
     }
 }
 } // namespace
@@ -93,6 +92,11 @@ bool WorldRefs::Placeable(const TESForm& aBase)
     return type == FormType::Activator || type == FormType::Door || type == FormType::Container ||
            type == FormType::MovableStatic || type == FormType::Static || type == FormType::Furniture ||
            type == FormType::Tree || type == FormType::Flora;
+}
+
+bool WorldRefs::PlacedItem(const TESObjectREFR* apRef)
+{
+    return apRef && apRef->formType == FormType::Reference && !apRef->IsTemporary() && ItemBase(apRef->baseForm);
 }
 
 bool WorldRefs::Physical(const TESObjectREFR* apRef)
@@ -111,7 +115,7 @@ TESObjectREFR* HeldObject::Get() const&
     auto* ref = m_ref.Get();
     if (!ref || (m_form && ref->formID != m_form))
         return nullptr;
-    return WorldRefs::Physical(ref) || PlacedHazard(ref) ? ref : nullptr;
+    return WorldRefs::Physical(ref) || PlacedHazard(ref) || WorldRefs::PlacedItem(ref) ? ref : nullptr;
 }
 
 ObjectAddress WorldRefs::Spawned(uint32_t aHandle)
@@ -218,8 +222,7 @@ ObjectAddress WorldRefs::PickTarget()
 Activation WorldRefs::Press(TESObjectREFR& aObject)
 {
     Activation result{aObject.formID, aObject.baseForm->formID, Kind(aObject)};
-    const auto* flags = static_cast<ExtraFlags*>(aObject.extraData.GetByType(ExtraDataType::Flags));
-    result.blocked = flags && (flags->flags & ExtraFlags::kBlockActivate);
+    result.blocked = aObject.BlocksActivation();
     if (result.kind == ObjectKind::Door || result.kind == ObjectKind::Chest || result.kind == ObjectKind::Passage)
         if (const auto* lock = aObject.GetLock())
         {
@@ -268,7 +271,8 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
         return {};
     auto* ref = static_cast<TESObjectREFR*>(form);
     const bool hazard = PlacedHazard(ref);
-    if (!hazard && !Physical(ref))
+    const bool item = PlacedItem(ref);
+    if (!hazard && !item && !Physical(ref))
         return {};
     facts.address = {aForm, ref->GetHandle().handle.iBits};
     facts.base = ref->baseForm->formID;
@@ -286,6 +290,11 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
     const auto press = Press(*ref);
     facts.kind = press.kind;
     facts.blocked = press.blocked;
+    if (item)
+    {
+        facts.recorded &= ObjectFlags; // Its other rows are the item record's and the bodies'.
+        return facts;
+    }
     facts.moving = press.moving;
     state.harvested = (ref->formFlags & 0x2000) != 0;
     state.open = press.open;

@@ -157,12 +157,17 @@ bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESB
         return *press;
     const auto controls = ActionInput();
     const auto input = controls ? controls->objects.load() : nullptr;
-    if (!input || !WorldRefs::Physical(apRef))
+    if (!input || !(WorldRefs::Physical(apRef) || WorldRefs::PlacedItem(apRef)))
         return original();
     if (!controls->CanControl())
         return false;
     const auto before = WorldRefs::Press(*apRef);
     const auto step = input->Press(before);
+    if (step == PressStep::Take)
+    {
+        controls->pickups.Post(SubjectId{before.form});
+        return true;
+    }
     if (step == PressStep::Refuse || step == PressStep::Order)
         return step == PressStep::Order;
     if (input->Hosting() || (!before.locked && before.kind != ObjectKind::Chest))
