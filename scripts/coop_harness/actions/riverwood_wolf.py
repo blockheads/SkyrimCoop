@@ -1,6 +1,5 @@
 """A wolf in the host's cells outside Riverwood, before and after the guest loads them."""
 from contextlib import contextmanager
-from time import monotonic
 
 from . import expectations
 from .travel import visiting
@@ -8,6 +7,7 @@ from ..checks import npcs as rules
 from ..common import OUTDOOR_CELL
 from ..errors import cleanup
 from ..evidence import check, until
+from ..pace import played
 from ..utilities import log
 
 # The host stands in cells the guest has not loaded from Riverwood. Lift each player first, clear of the hills.
@@ -66,13 +66,13 @@ class Walk:
 
     def expect_wolf_agrees(self, seconds=5):
         """Its place, looks and state hold together across the comparison window."""
-        start = monotonic()
+        start = played()
 
         def watch():
             check(self.ctx, "the guest still sees the same wolf", self.worlds(),
                   lambda row: rules.shown_to_guest(row, self.wolf))
             expectations.agreement(self.ctx, "wolf")
-            return monotonic() - start
+            return played() - start
 
         until(self.ctx, f"the two games agree on the wolf for {seconds}s", watch,
               lambda elapsed: [] if elapsed >= seconds else ["still watching"], seconds + 10, setup=True)

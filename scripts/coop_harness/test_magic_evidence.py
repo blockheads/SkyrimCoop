@@ -498,7 +498,7 @@ class PartyFights(unittest.TestCase):
         ctx = context(3)
         ctx.client_on_host.return_value = 71
         ctx.game.return_value.read_status.side_effect = [host(71), host(0), host(0, down=False)]
-        with patch.object(foes, "monotonic", side_effect=[0, 1, 5, 10]), patch.object(foes, "check") as checked:
+        with patch.object(foes, "played", side_effect=[0, 1, 5, 10]), patch.object(foes, "check") as checked:
             checked.side_effect = Failure("back")
             with self.assertRaisesRegex(Failure, "back"):
                 foes.expect_guest_fights_on(foes.Foe(ctx, 11, 11))
@@ -521,7 +521,7 @@ class PartyFights(unittest.TestCase):
             ctx.client_on_host.return_value = 71
             ctx.game.return_value.read_status.side_effect = [host(True), host(later), host(True)]
             orgnar = foes.Foe(ctx, 11, 11)
-            with self.subTest(later=later), patch.object(foes, "monotonic", side_effect=[0, 1, 11, 12]):
+            with self.subTest(later=later), patch.object(foes, "played", side_effect=[0, 1, 11, 12]):
                 if error is None:
                     foes.expect_guest_fights_on(orgnar)
                     self.assertEqual(ctx.game.return_value.read_status.call_count, 3)

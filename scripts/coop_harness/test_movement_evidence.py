@@ -77,7 +77,7 @@ class MovementEvidence(unittest.TestCase):
 
     def test_one_frame_of_standing_fails_the_hold_and_a_lost_reply_does_not_end_it(self):
         ctx, guest = self.sneaker(sneaking(41, True, 10), sneaking(41, True, 11), None, sneaking(41, True, 71))
-        with patch.object(sneaks, "monotonic", side_effect=[0, 0.2, 1.1]):
+        with patch.object(sneaks, "played", side_effect=[0, 0.2, 1.1]):
             guest.expect_copy_keeps_sneaking()
         ctx, guest = self.sneaker(sneaking(41, True, 10), sneaking(41, False, 30), sneaking(41, True, 71))
         with self.assertRaisesRegex(Failed, "stopped sneaking") as failure:
@@ -87,7 +87,7 @@ class MovementEvidence(unittest.TestCase):
     def test_fast_frames_do_not_shorten_the_sneak_or_prevent_cleanup_on_failure(self):
         readings = [sneaking(41, True, f) for f in (1, 2, 70)] + [sneaking(41, False, 75)]
         ctx, _ = self.sneaker(*readings)
-        with patch.object(sneaks, "monotonic", side_effect=[0, 0.5, 0.6]), self.assertRaisesRegex(Failed, "stopped sneaking"):
+        with patch.object(sneaks, "played", side_effect=[0, 0.5, 0.6]), self.assertRaisesRegex(Failed, "stopped sneaking"):
             sneak_client_player.run(ctx)
         self.assertEqual(ctx.sneak.call_args_list, [call("guest", True), call("guest", False)])
 

@@ -9,6 +9,7 @@ from ..checks import OTHER, combat, death
 from ..common import CAMERA_STATES, CHARACTER_LAYER, IRON_SWORD, ON_GROUND
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
+from ..pace import played
 
 RIGHT_ARROW = 0xCD  # steps through the living players, as a click does
 THIRD_PERSON = CAMERA_STATES.index("third person")
@@ -98,8 +99,8 @@ class FallenPlayer:
 
     def expect_bodies_stand(self):
         """Three seconds later neither body is still lying, floating or sunk."""
-        start = monotonic()
-        until(self.ctx, "three seconds standing", lambda: monotonic() - start, lambda t: combat.elapsed(t, 3), 4)
+        start = played()
+        until(self.ctx, "three seconds standing", lambda: played() - start, lambda t: combat.elapsed(t, 3), 4)
         play.check_bodies(self.ctx, f"the {self.who} after its return",
                           {self.who: 0x14, self.other: play.player_copy(self.ctx, self.other)})
 

@@ -1,6 +1,5 @@
 """Deaths around the party's saves: a wipe, a load in the middle of a death and a door."""
 from contextlib import ExitStack, contextmanager
-from time import monotonic
 
 from . import native_save, reloads
 from .party_save import PartySaves
@@ -8,6 +7,7 @@ from ..checks import PLAYERS, death, Missing
 from ..checks.combat import elapsed, expected
 from ..common import FIREBOLT, INN_DOOR_INSIDE
 from ..evidence import check, until
+from ..pace import played
 
 BLESSING = 0xFB99A
 
@@ -94,14 +94,14 @@ def observe(ctx, label, problems, timeout=15, *, setup=False):
 
 
 def hold_wipe(ctx, world):
-    start = monotonic()
+    start = played()
 
     def read():
         rows = read_deaths(ctx)
         # A revival is final even if another wipe is visible at the deadline.
         if differences := death.wiped(rows):
             check(ctx, "The wipe ended before the host chose a save", rows, lambda _: differences)
-        return dict(rows=rows, elapsed=monotonic() - start)
+        return dict(rows=rows, elapsed=played() - start)
 
     until(ctx, "No automatic reload while the party waits", read, lambda row: elapsed(row["elapsed"], 12), 20)
     check(ctx, "The world stays put until the host chooses a save", native_save.wait_world(ctx),

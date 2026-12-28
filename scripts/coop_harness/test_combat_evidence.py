@@ -76,7 +76,7 @@ class Hits(unittest.TestCase):
         duel = duels.Duel.__new__(duels.Duel)
         duel.ctx, duel.attacker, duel.victim, duel.copy = ctx, "", "client", 34
         duel.weapon, duel.before, duel.asked = "sword", 100, 0
-        with (patch.object(play, "asked_damage", return_value=600), patch.object(play.time, "monotonic", side_effect=[0, 0.5, 1]),
+        with (patch.object(play, "asked_damage", return_value=600), patch.object(play, "played", side_effect=[0, 0.5, 1]),
               self.assertRaisesRegex(Failure, "second health drop")):
             duel.expect_one_hit()
         result = ctx.observe.call_args.kwargs

@@ -1,12 +1,12 @@
 """Players sneaking before each other."""
 from contextlib import contextmanager
-from time import monotonic
 
 from ..checks import Missing, stealth
 from ..checks.dialogue import after_frames
 from ..checks.inventory import equals
 from ..errors import cleanup
 from ..evidence import check, sample, until
+from ..pace import played
 from .locomotion import installed_copy, other_player
 from .magic import frame, reading, wait_frames
 
@@ -44,14 +44,14 @@ class WatchedSneaker:
     def expect_copy_keeps_sneaking(self, frames=60):
         """The copy's own update would stand it up again: it must not in any frame we see."""
         ctx, start = self.ctx, frame(self.ctx, self.watcher)
-        started = monotonic()
+        started = played()
 
         def still_sneaking():
             row = self._read()
             if problems := stealth.copy_sneaks(row, self.copy, True):
                 sample(ctx, f"[{self.watcher}] the copy while its owner sneaks", row, problems)
                 raise ctx.failure(f"[{self.watcher}] the {self.who}'s copy stopped sneaking: " + " | ".join(problems))
-            return dict(frame=row["frame"], elapsed=monotonic() - started)
+            return dict(frame=row["frame"], elapsed=played() - started)
 
         def held(row):
             return after_frames(row["frame"], start, frames) or ([] if row["elapsed"] >= 1 else ["under one second"])

@@ -1,6 +1,5 @@
 """A fight with one player is the party's. The host's NPC picks its target and both games show the fight."""
 from contextlib import contextmanager
-from time import monotonic
 
 from .actors import host_npc
 from .combat import npc_health, player_copy, wait_down
@@ -15,6 +14,7 @@ from ..common import FIREBOLT, HOME_CELL, INN, INN_DOOR_OUTSIDE, INSTANCE, LYDIA
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 from ..objects import GodMode
+from ..pace import played
 
 ANDURS = "00013BA8"
 # fCombatStaminaRegenRateMult 0.35 over the resting 10.25 and 5.0, measured on the owner's game.
@@ -224,14 +224,14 @@ def host_dies(ctx):
 def expect_guest_fights_on(foe):
     """The NPC turns to the guest. Their fight keeps the host down for longer than its ten seconds."""
     ctx = foe.ctx
-    guest, start = ctx.client_on_host(), monotonic()
+    guest, start = ctx.client_on_host(), played()
     last_seen = None  # a failure tells when the NPC last fought the guest, not only that it no longer does
 
     def read():
         nonlocal last_seen
         host = status(ctx, "")
         npc = (host.get("world") or {}).get(str(foe.npc)) or {}
-        row = dict(target=(npc.get("ai") or {}).get("combat_target"), elapsed=monotonic() - start,
+        row = dict(target=(npc.get("ai") or {}).get("combat_target"), elapsed=played() - start,
                    host_down=((host.get("game") or {}).get("death") or {}).get("down"))
         if row["target"] == guest:
             last_seen = row["elapsed"]

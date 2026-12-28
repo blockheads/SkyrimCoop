@@ -1,6 +1,5 @@
 """The host swings from a saddle it shares with the guest. The blows land on the wolf beside them."""
 from contextlib import contextmanager
-from time import monotonic
 
 from .mounts import player_copy, world
 from ..checks import combat, rides
@@ -9,6 +8,7 @@ from ..common import IRON_SWORD, WOLF
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 from ..objects import AnimTrace
+from ..pace import played
 
 WOLF_RIGHT, WOLF_AHEAD = 95, 55
 LAST_BLOW_SECONDS = 3  # the last blow's delivery to the guest's game
@@ -70,10 +70,10 @@ class SaddleFight:
         check(ctx, "neither game shows the guest react to a blow", played, rides.no_reaction)
 
     def watch_last_blow(self):
-        ended = monotonic()
+        ended = played()
 
         def untouched():
-            row = dict(self.guest(), seconds=monotonic() - ended)
+            row = dict(self.guest(), seconds=played() - ended)
             if problems := rides.blow_passed(row):
                 sample(self.ctx, "the guest after the last swing", row, problems)
                 raise self.ctx.failure("the host's swing reached its passenger: " + " | ".join(problems))
