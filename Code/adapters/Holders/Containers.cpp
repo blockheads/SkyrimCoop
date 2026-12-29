@@ -125,7 +125,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
                                 bool aPrepare)
 {
     if (!apRef || apRef == PlayerCharacter::Get() || apRef->formID != aTarget.form || apRef->IsDeleted() ||
-        apRef->IsDisabled() || !apRef->baseForm || !apRef->GetContainer())
+        !apRef->baseForm || !apRef->GetContainer())
         return HolderRead{};
     if (aTarget.id.life == LifeId{})
     {
@@ -133,7 +133,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
             apRef->IsTemporary() != (aTarget.id.birth != ActionId{}) || (apRef->IsTemporary() && !aTarget.handle))
             return HolderRead{};
     }
-    else if (apRef->formType != FormType::Character)
+    else if (apRef->formType != FormType::Character || apRef->IsDisabled()) // a hidden chest is filled too (19507)
         return HolderRead{};
 
     const auto handle = apRef->GetHandle().handle.iBits;

@@ -645,6 +645,24 @@ TEST_CASE("A roll waits for its chest's cell, whose first load empties the chest
     CHECK(p.one.Contents() == p.host.Contents());
 }
 
+TEST_CASE("A chest that is hidden as the host's cell loads fills for a guest once it is shown",
+          "[container-transfer][req:features/items:E1][req:general/arriving-later:R5]")
+{
+    // House furniture before it is bought: 19507 fills it with its cell, and it has no model on any game.
+    Players p;
+    for (auto* player : {&p.host, &p.one})
+        player->menus.unloaded.insert(chest.form);
+    p.host.Contents() = {{sword, 1}, {goldStack, 12}};
+    p.host.game.Holders().Rolled(chest.form);
+    p.Settle();
+    CHECK(p.one.Contents().empty());
+
+    for (auto* player : {&p.host, &p.one})
+        player->menus.unloaded.clear();
+    p.Settle();
+    CHECK(p.one.Contents() == p.host.Contents());
+}
+
 TEST_CASE("A placed chest rolled on the host under a load reaches a joiner whose image carries none of it",
           "[container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
 {

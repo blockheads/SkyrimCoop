@@ -196,6 +196,10 @@ is told when the host arrives, often before the guest does, so on a guest it wai
 after the reset (`Holders::Reconcile`). Written at once instead, `43FFC` in `WarehouseTraps` read "Empty" on the guest
 in 92 of 92 recorded rounds. Not traced: the write and the reset in one run.
 
+A chest that starts disabled is filled with its cell all the same (480 of Skyrim.esm's 11,345 placed chests with rolled
+items: the furniture of a house before it is bought, for one). So the host reads it hidden (`Containers::Visit`), and a
+guest's copy fills when it is shown and its model comes.
+
 ## A lid after a disable
 
 Read in IDA 1.7.104 (2026-11-18) and measured in the duo the same day (`guest-chest-lid-after-disable`,
