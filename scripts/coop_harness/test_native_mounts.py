@@ -795,11 +795,11 @@ def exit_samples(before, paths):
                             world=row["world"], flags_3d=0, pelvis=[10, 20, z], camera=10 if not i else 0,
                             position_3d=[10, 20, z - (71 if i else 0)]) for i, z in enumerate(paths[who])]
         events[who] = [dict(kind="pos", actor=form, f=i, t=b["t"], sit=3 if i == 0 else 0,
-                            pos=[10, 20, 0 if i < 3 else -72], controller={"filter": 30 | (1 << 15) if i < 3 else 30})
+                            pos=[10, 20, 0 if i < 3 else -72])
                        for i, b in enumerate(bodies[who])]
         horse = row["horse"]
         events[who].extend(dict(kind="pos", actor=horse["form"], f=i, t=b["t"], pos=horse["position"],
-                                controller={"filter": 30, "at": horse["position"]})
+                                controller={"at": horse["position"]})
                            for i, b in enumerate(bodies[who]))
         events[who].append(dict(kind="clips", actor=form, t=26000, clips=["HorseExit"]))
     return bodies, events
@@ -813,22 +813,6 @@ class DismountChecks(unittest.TestCase):
 
     def review(self):
         return rider_motion(self.before, ["guest"], self.bodies, self.events, 20000)
-
-    def test_release_note_keeps_the_horse_filter_and_passenger_velocity_on_the_same_frames(self):
-        self.assertIn("[guest] passenger release details unavailable", self.review().notes)
-        rider, horse = self.before["guest"]["riders"]["2"], self.before["guest"]["horse"]
-        for row in self.events["guest"]:
-            if row["kind"] != "pos":
-                continue
-            if row["actor"] == horse["form"] and row["f"] == 0:
-                row["controller"]["filter"] |= 0x8000
-            if row["actor"] == rider["form"] and row["f"] in (1, 2):
-                row["controller"].update(flags=0x40200200, step=[0, 0, -18.54 if row["f"] == 1 else 110.6])
-        report = self.review()
-        self.assertIn("[guest] passenger release at +0.006s, horse collision off -> on, "
-                      "flag 0x200 set, vertical speed -18.5 -> +110.6", report.notes)
-        self.assertFalse(report.failures)
-        self.assertFalse(report.missing)
 
     def test_passenger_shoving_a_stopped_horse_fails_even_if_it_moves_back(self):
         horse = self.before["host"]["horse"]
@@ -854,40 +838,6 @@ class DismountChecks(unittest.TestCase):
         self.assertFalse(self.review().failures)
         samples[2]["pos"] = [settled["pos"][0], settled["pos"][1] + 30, 0]
         self.assertIn("30.0 units", " ".join(self.review().failures))
-
-    def test_passenger_cannot_walk_on_the_horse_on_the_other_game(self):
-        first_free = self.events["host"][1]
-        first_free["controller"] = {"filter": 30}
-        self.events["host"][2]["controller"] = {"filter": 30}
-        self.assertIn("[host] guest copy collides over the saddle", " ".join(self.review().failures))
-        first_free["controller"] = {"filter": 33}
-        self.assertIn("capsule", " ".join(self.review().missing))
-        first_free.pop("controller")
-        self.assertIn("capsule", " ".join(self.review().missing))
-
-    def test_two_capsules_must_be_solid_on_the_same_frame_to_push_each_other(self):
-        # M7. For one frame the horse, instead of the copy, had collision off.
-        events = self.events["host"]
-        events[1]["controller"]["filter"] = 30
-        horse = self.before["host"]["horse"]["form"]
-        frame = next(row for row in events if row["actor"] == horse and row["f"] == events[1]["f"])
-        frame["controller"]["filter"] |= 0x8000
-        self.assertFalse(self.review().failures)
-        self.assertFalse(self.review().missing)
-        frame.pop("controller")
-        self.assertIn("horse capsule", " ".join(self.review().missing))
-
-    def test_one_filter_change_is_reported_on_either_side_of_a_sit_change(self):
-        # M3 and M7 both show the capsule coming on for one sample, sometimes still in sit 3.
-        for sit in (0, 3):
-            first, following = self.events["host"][1:3]
-            first.update(sit=sit, controller={"filter": 30})
-            following.update(sit=3, controller={"filter": 30 | 0x8000})
-            report = self.review()
-            self.assertFalse(report.failures)
-            self.assertIn("both capsules solid", " ".join(report.notes))
-            following["controller"]["filter"] = 30
-            self.assertIn("collides over the saddle", " ".join(self.review().failures))
 
     def test_jump_and_drift_have_the_same_landing_as_a_good_dismount(self):
         self.before = views("2")

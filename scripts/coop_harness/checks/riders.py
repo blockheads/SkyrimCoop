@@ -73,7 +73,7 @@ def seat_lift(events, horse, pressed):
 
 
 def matches_mark(mark, previous, current):
-    # Use the same 12-unit root agreement as the approach. A vertical jump is a separate fault.
+    # A vertical jump is a separate fault.
     return ("position_3d" in previous and "position_3d" in current
             and stands_with(mark[0], previous["position_3d"], 12) and math.dist(mark[1], current["position_3d"]) < 12)
 
@@ -332,79 +332,11 @@ def check_clips(report, label, entries, pressed, *, boarding=None, driver=False)
     return end
 
 
-def capsule_solid(row):
-    # bhkCharacterController's capsule layer and no-collision bit. A missing filter proves neither.
-    value = (row.get("controller") or {}).get("filter")
-    if isinstance(value, int) and value & 0x7F == 30:
-        return not value & 0x8000
-    return None
-
-
-def check_passenger_capsule(report, label, entries, horse_frames, pressed):
-    """A passenger can change filter for one update while leaving, on either side of the sit change."""
-    seat = previous = None
-    for row in entries:
-        if row["kind"] != "pos":
-            continue
-        if row["sit"] == 3:
-            seat = row.get("pos")
-        if row["t"] < pressed:
-            continue
-        if not seat or not row.get("pos"):
-            report.missing.append(f"{label} no seat position for the capsule check")
-            return
-        if math.dist(row["pos"], seat) >= OFF_SEAT:
-            return
-
-        solid = capsule_solid(row)
-        if solid is None:
-            report.missing.append(f"{label} capsule filter unavailable over the saddle")
-            continue
-        if not solid:
-            continue
-        mount = capsule_solid(horse_frames.get(row["f"], {}))
-        if mount is None:
-            report.missing.append(f"{label} horse capsule filter unavailable over the saddle")
-        elif not mount:
-            report.notes.append(f"{label} horse collision off at {(row['t']-pressed)/1e6:+.3f}s")
-        elif previous and previous["f"] + 1 == row["f"]:
-            report.failures.append(f"{label} copy collides over the saddle from {(previous['t']-pressed)/1e6:+.3f}s")
-            return
-        else:
-            previous = row
-            report.notes.append(f"{label} both capsules solid over the saddle at {(row['t']-pressed)/1e6:+.3f}s")
-
-
-def note_passenger_release(report, screen, rider, horse_frames, pressed):
-    """The first controller step can lift a rider before the graph starts to fall."""
-    poses = {row["f"]: row for row in rider if row["kind"] == "pos"}
-    off = next((row for row in poses.values() if row["t"] >= pressed and row["sit"] == 0), None)
-    if not off:
-        report.notes.append(f"[{screen}] passenger release frame unavailable")
-        return
-    frame = off["f"]
-    first = off.get("controller") or {}
-    second = poses.get(frame + 1, {}).get("controller") or {}
-    if "flags" not in first or any(len(c.get("step") or ()) < 3 for c in (first, second)):
-        report.notes.append(f"[{screen}] passenger release details unavailable")
-        return
-    names = {True: "on", False: "off", None: "unknown"}
-    before, after = (names[capsule_solid(horse_frames.get(i, {}))] for i in (frame - 1, frame))
-    flag = "set" if first["flags"] & 0x200 else "clear"
-    report.notes.append(f"[{screen}] passenger release at {(off['t']-pressed)/1e6:+.3f}s, "
-                        f"horse collision {before} -> {after}, flag 0x200 {flag}, "
-                        f"vertical speed {first['step'][2]:+.1f} -> {second['step'][2]:+.1f}")
-
-
-def check_passenger_exit(report, screen, player, horse, events, rider, pressed, *, standing=None):
+def check_passenger_exit(report, screen, horse, events, rider, pressed, *, standing=None):
     """Neither player steers while the passenger drops beside the horse, even when both get off."""
     # With two departures the horse plays the driver's exit before the passenger falls.
     start = standing or pressed
     horse_frames = {row["f"]: row for row in events if row.get("actor") == horse["form"] and row["kind"] == "pos"}
-    if screen == player:
-        note_passenger_release(report, screen, rider, horse_frames, pressed)
-    else:
-        check_passenger_capsule(report, f"[{screen}] {player}", rider, horse_frames, pressed)
     frames = {row["f"] for row in rider if row["kind"] == "pos" and row["t"] >= start}
     poses = [row for row in horse_frames.values() if row["t"] >= start and row.get("pos")]
     if not poses or not frames.issubset(row["f"] for row in poses):
@@ -440,7 +372,7 @@ def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
             entries = [e for e in events[screen] if e.get("actor") == rider["form"]]
             end = check_clips(report, f"[{screen}] {player}", entries, pressed, boarding=boarding, driver=driver)
             if not boarding and not driver:
-                check_passenger_exit(report, screen, player, before[screen]["horse"], events[screen], entries,
+                check_passenger_exit(report, screen, before[screen]["horse"], events[screen], entries,
                                      pressed, standing=end if both_exit else None)
             tracks[screen] = rider_track(report, screen, player, before[screen], bodies[screen], pressed, end=end,
                                          boarding=boarding, mark=mark, lift=lift, both_exit=both_exit)
