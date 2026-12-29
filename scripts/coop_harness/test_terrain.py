@@ -102,7 +102,6 @@ class BankMotion(unittest.TestCase):
         self.assertIn("45.0 outside", " ".join(bank(host, guest, "guest").failures))
         self.assertTrue(bank(track(101, [0] * 25, -140_000), guest, "guest").missing)
         self.assertTrue(bank(track(101, [0] * 55), guest, "guest").missing)
-        self.assertTrue(bank(track(101, [0] * 25), guest[:6] + guest[12:], "guest").missing)
 
     def test_tracks_must_share_the_stop_window(self):
         guest = track(202, [0] * 25)

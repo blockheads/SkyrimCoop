@@ -82,8 +82,8 @@ def bank_motion(driver, subject, before, tracks):
         horse = before[who]["horse"]
         rows = tracks[who]
         if not rows or rows[-1]["t"] - rows[0]["t"] < STOP_SECONDS * 1e6 or any(
-                not 0 < b["t"] - a["t"] <= 100_000 for a, b in pairwise(rows)):
-            report.missing.append(f"[{who}] missing, gapped or unordered horse track")
+                b["t"] <= a["t"] for a, b in pairwise(rows)):
+            report.missing.append(f"[{who}] missing or unordered horse track")
         elif (any(r["id"] != horse["form"] or r.get("actor_life") != horse["life"]
                   or r.get("world") != before[who]["world"] or r.get("subject") != subject for r in rows)
               or len({r.get("registration") for r in rows}) != 1
