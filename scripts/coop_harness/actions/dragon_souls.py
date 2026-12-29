@@ -15,24 +15,37 @@ from ..evidence import check, until
 
 @contextmanager
 def grounded_dragon(ctx):
-    """One dragon on the host, gone again afterwards. Skyrim puts off a flying dragon's death until it
-    lands, so this one is placed disabled and grounded before its AI first runs."""
-    placed = ctx.script_answer("host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
-    if not placed:
-        raise Inconclusive("PlaceAtMe placed no dragon")
-    npc = placed["form"]
-    try:
-        beast = Dragon(ctx, npc)
-        for order in ("setallowflying 0", "enable"):
-            ctx.console_on("host", f"{npc:08X}.{order}")
-        yield beast
-    finally:
-        discard(ctx, "", npc)
+    """One dragon that stands on the host, gone again afterwards. Skyrim puts off a flying dragon's death until it
+    lands, so this one is placed disabled and grounded before its AI first runs. One whose AI runs before its model is
+    there takes off all the same (28890): another takes its place."""
+    for _ in range(3):
+        placed = ctx.script_answer("host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
+        if not placed:
+            raise Inconclusive("PlaceAtMe placed no dragon")
+        npc = placed["form"]
+        try:
+            for order in ("setallowflying 0", "enable"):
+                ctx.console_on("host", f"{npc:08X}.{order}")
+            session = spawn_session(ctx, npc)
+            if not flying(ctx, npc):
+                yield Dragon(ctx, npc, session)
+                return
+        finally:
+            discard(ctx, "", npc)
+    raise Inconclusive("three dragons took off")
+
+
+def flying(ctx, npc):
+    """Its fly state: bits 18 to 20 of ActorState's first flags (docs/re/systems/actor-state.md)."""
+    flags = until(ctx, f"[host] the state of {npc:X}",
+                  lambda: ((ctx.actor_snapshot("host", npc).get("mod") or {}).get("runtime") or {}).get("state1"),
+                  lambda flags: [] if type(flags) is int else ["no state yet"], 5, setup=True)
+    return flags >> 18 & 7
 
 
 class Dragon:
-    def __init__(self, ctx, npc):
-        self.ctx, self.npc = ctx, npc
+    def __init__(self, ctx, npc, session):
+        self.ctx, self.npc, self.session = ctx, npc, session
         self.killer = self.copy = None
         self.before = self.souls()
 
@@ -42,10 +55,9 @@ class Dragon:
     def killed_by(self, who):
         """The kill names the player. Both then stand where its soul reaches."""
         self.killer = player_on_host(self.ctx, who)
-        session = spawn_session(self.ctx, self.npc)
         self.ctx.script_call("host", "Actor", "Kill", [{"form": self.killer}], on=self.npc)
         actor_dead(self.ctx, "host", self.npc, "the dragon dies", 10)
-        self.copy = self.ctx.copy_of("guest", session)
+        self.copy = self.ctx.copy_of("guest", self.session)
         self.ctx.place_before("host", self.npc, 400)
         self.ctx.place_before("guest", self.copy, 400)
 

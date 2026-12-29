@@ -677,7 +677,7 @@ class PartyDeeds(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaisesRegex(Failure, detail):
                 self.relief(**changes)
 
-    def dragon(self, gains=(1, 1), stream=True, dies=True):
+    def dragon(self, gains=(1, 1), stream=True, dies=True, flags=(0x41,)):
         ctx = self.ctx
         souls = {"host": 2, "guest": 0}
         body = dict(session_id=5, dead=False)
@@ -685,7 +685,9 @@ class PartyDeeds(unittest.TestCase):
         ctx.copy_of.return_value = 99
         ctx.script_answer.return_value = {"form": 77}
         ctx.host_npc_state.return_value = body
-        ctx.actor_snapshot.side_effect = lambda *_: {"state": {"dead": body["dead"]}}
+        flags = list(flags)
+        ctx.actor_snapshot.side_effect = lambda *_: {"state": {"dead": body["dead"]},
+                                                     "mod": {"runtime": {"state1": flags.pop(0) if flags else 0}}}
         ctx.script_call.side_effect = lambda *_, **__: body.update(dead=dies)
         ctx.dragon_souls.side_effect = souls.__getitem__
         light = dict(shader=False, form=15, target=0x14, aim_target=99)
@@ -718,6 +720,14 @@ class PartyDeeds(unittest.TestCase):
             "host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
         self.assertEqual([c.args[1] for c in self.ctx.console_on.call_args_list][:2],
                          ["0000004D.setallowflying 0", "0000004D.enable"])
+
+    def test_another_takes_the_place_of_a_dragon_that_took_off(self):
+        self.dragon(flags=(0x80041, 0x41))
+        self.assertEqual([c.args[1] for c in self.ctx.console_on.call_args_list].count("0000004D.markfordelete"), 2)
+        self.setUp()
+        with self.assertRaisesRegex(Inconclusive, "three dragons took off"):
+            self.dragon(flags=(0x80041,) * 3)
+        self.ctx.script_call.assert_not_called()
 
     def test_a_dragon_that_was_not_placed_is_inconclusive(self):
         self.ctx.script_answer.return_value = None
