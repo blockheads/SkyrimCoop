@@ -443,6 +443,10 @@ void Justice::Warning(AIProcess* apProcess, Actor* apActor, Engine::SignatureOf<
     const ScopedSet<Actor*> warned(s_warned, Copy(thief) ? thief : nullptr);
     // A departed target must never make 16120 take the local player's items instead.
     const ScopedSet missing(s_missingThief, !s_warned && (!thief || thief != PlayerCharacter::Get()));
+    // It runs when over 500 units from this game's player (39673). Here that is the thief.
+    auto& distance = apProcess->highProcess->playerDistanceSquared;
+    const auto apart = (s_warned ? s_warned : PlayerCharacter::Get())->position - apActor->position;
+    const ScopedSet closer(distance, s_warned ? glm::dot(apart, apart) : distance);
     apReal(apProcess, apActor);
 }
 

@@ -105,7 +105,9 @@ struct HighProcessData
     uint8_t pad15E[0x218 - 0x15E];
     char* strVoiceSubtitle;
     GameArray<std::tuple<uint32_t, void*>> KnowledgeArray; // BSTuple, std::tuple is prolly wrong
-    uint8_t pad238[0x2FC - 0x238];
+    uint8_t pad238[0x278 - 0x238];
+    float playerDistanceSquared; // 278, to this game's player, each update (39637)
+    uint8_t pad27C[0x2FC - 0x27C];
     BSSoundHandle soundHandles[2]; // [0] the voice line (CommonLib)
     uint8_t pad314[0x430 - 0x314];
     void* actionClipsLoaded; // 430, the callback of the action's load under way (39625)
@@ -119,6 +121,7 @@ static_assert(sizeof(BSSoundHandle) == 0xC);
 static_assert(offsetof(HighProcessData, staminaRegenDelay) == 0x20);
 static_assert(offsetof(HighProcessData, headTrackTarget) == 0x140);
 static_assert(offsetof(HighProcessData, headTracked) == 0x158);
+static_assert(offsetof(HighProcessData, playerDistanceSquared) == 0x278);
 static_assert(offsetof(HighProcessData, soundHandles) == 0x2FC);
 static_assert(offsetof(HighProcessData, actionClipsLoaded) == 0x430);
 static_assert(offsetof(HighProcessData, pendingCrime) == 0x440);
