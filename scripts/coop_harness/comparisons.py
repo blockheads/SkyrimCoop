@@ -843,10 +843,12 @@ def compare_actors(worlds, trails=None):
                 # on the host is strict: the host's NPCs detect it.
                 if field == "state.noise" and other != "host":
                     continue
+                # Nothing shows what a dead body has left of its health, magicka or stamina.
+                if field.startswith("values.") and mine.get("state.dead") and theirs.get("state.dead"):
+                    continue
                 # A pool's regen delay (+0x1C/+0x20/+0x24) counts down only in 38461, which 38785 runs only for a living
                 # actor the engine updates (kProcessMe): it freezes otherwise (docs/re/systems/actor-values.md).
-                if field.startswith("values.") and field.endswith("_regen.delay") and (
-                        mine.get("state.dead") or owned["mod"].get("process_me") is False):
+                if field.startswith("values.") and field.endswith("_regen.delay") and owned["mod"].get("process_me") is False:
                     continue
                 # The mod leaves a dead body's hands as they are: NeedsDraw (sync/copy/rules/Representation.cpp).
                 if field in ("state.weapon_drawn", "state.weapon_state") and mine.get("state.dead"):

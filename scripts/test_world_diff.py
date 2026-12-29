@@ -523,8 +523,9 @@ class CurrentActorLinks(unittest.TestCase):
                 self.worlds["client"]["4278193626"] = npc | {"role": "copy", "state": {"dead": dead}, "values": regen(0.0)}
                 self.assertEqual("stamina_regen.delay" in self.problems(), reported)
         self.worlds["client"]["4278193626"]["values"]["stamina_regen"]["damaged"] = False  # the rest stays compared
-        self.worlds["host"]["4278193624"]["state"] = self.worlds["client"]["4278193626"]["state"] = {"dead": True}
         self.assertIn("stamina_regen.damaged", self.problems())
+        self.worlds["host"]["4278193624"]["state"] = self.worlds["client"]["4278193626"]["state"] = {"dead": True}
+        self.assertNotIn("stamina_regen.damaged", self.problems())  # nor anything else left in a dead body
 
     def test_an_ordinary_npc_copy_s_stamina_delay_is_its_own_but_a_player_s_or_a_mount_s_is_compared(self):
         # Orgnar alive and updated in both games, owner 2.30, copy 0.0. Only
