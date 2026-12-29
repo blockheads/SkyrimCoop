@@ -4,8 +4,15 @@
 # Review history below describes the corresponding 1.6.1170 stacks; live overlaps still fail.
 
 # Lock-order patterns reviewed and accepted (coop_test.py ignores them).
-# One pattern per line, as the checker prints it between the brackets (either order); '#' starts a comment.
+# One pattern per line, as the checker prints it between the brackets (either order); '#' starts a comment. It may
+# have the wildcards of Python's fnmatch.
 # Only add a pattern after reading both stacks (scripts/re/symbolize_crash.py on the report).
+
+# The Havok world against a reference's extra-data list, whatever the sites. Skyrim takes both orders itself all the
+# time (docs/re/systems/lock-order.md, "The Havok world and a reference's list"), so a call of ours into Havok, such as
+# PlaceBody's bhkRigidBody::SetPositionAndRotation 78082, brings no new one about.
+SkyrimSE.exe+0x10[45]???? > SkyrimSE.exe+0x1[5-8]???? vs SkyrimSE.exe+0x1[5-8]???? > SkyrimSE.exe+0x10[45]????
+SkyrimSE.exe+0x1b5bfa > SkyrimSE.exe+0x1[5-8]???? vs SkyrimSE.exe+0x1[5-8]???? > SkyrimSE.exe+0x10[45]????
 
 # Load: worker threads read extra-data while the main thread writes them; only our pass-through
 # hooks (HookCheckForNewPackage, HookForceState) are on the stack. Vanilla.
@@ -55,38 +62,12 @@ SkyrimSE.exe+0x187955 > SkyrimSE.exe+0x6756f4 vs SkyrimSE.exe+0x17294b > SkyrimS
 # hooks, passing through. Both stacks read 2026-10-24 (a client restarted with coc QASmoke, then loading a save).
 SkyrimSE.exe+0x1884d1 > SkyrimSE.exe+0x3d85c7 vs SkyrimSE.exe+0x3d9288 > SkyrimSE.exe+0x18772f
 
-# coc while the exterior world steps: the main thread detaches a cell (CenterOnCell -> TES -> TESObjectCELL ->
-# TESObjectREFR::DetachHavok -> ExtraDataList::RemoveExtraData, then bhkWorld enter-write) while
-# UpdateExteriorWorldJob holds the bhkWorld write lock and a trap trigger reads a ref's keywords
-# (bhkTrapListener -> TriggerEntry -> TESObjectREFR::HasKeywordHelper -> ExtraDataList::GetExtraData). Both
-# stacks read on 2026-10-12 (the checker now prints the other thread's first stack); ours is only the main loop.
-SkyrimSE.exe+0x17fa69 > SkyrimSE.exe+0x1047ff2 vs SkyrimSE.exe+0x104ad57 > SkyrimSE.exe+0x17e87d
-SkyrimSE.exe+0x104ad57 > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x17fa69 > SkyrimSE.exe+0x1047ff2
-
 # An NPC's package travel (UpdateLowActorsAI -> Character::UpdateAI -> AIProcess::UpdatePackageAndProcess ->
 # PackageLocation) against a Character being constructed during a cell load. Ours on the stacks: only the
 # pass-throughs HookUpdateAI (an owned actor) and HookCharacterConstructor. Both stacks read on 2026-10-12.
 SkyrimSE.exe+0x77b820 > SkyrimSE.exe+0x3d85c7 vs SkyrimSE.exe+0x3d9288 > SkyrimSE.exe+0x77a8cb
 SkyrimSE.exe+0x3d9288 > SkyrimSE.exe+0x77a8cb vs SkyrimSE.exe+0x77b820 > SkyrimSE.exe+0x3d85c7
 
-# The same coc detach, against the world step's Havok island activation (bhkWorld::Func50_77851 ->
-# ahkpWorld -> FOIslandActivationListener::islandActivatedCallback -> hkpRigidBody -> extra-data read at
-# 0x1650b0+0x55), seen leaving the river in dive-host-player. Both stacks read on 2026-10-12; ours is only
-# the main loop.
-SkyrimSE.exe+0x17fa69 > SkyrimSE.exe+0x1047ff2 vs SkyrimSE.exe+0x104ad57 > SkyrimSE.exe+0x16a695
-SkyrimSE.exe+0x104ad57 > SkyrimSE.exe+0x16a695 vs SkyrimSE.exe+0x17fa69 > SkyrimSE.exe+0x1047ff2
-# The same coc detach on one thread, leaving an exterior (dive-client-player, cow river -> coc QASmoke):
-# CenterOnCell_Impl -> 40438 -> TES::SetCurrentCell -> DetachHavok -> RemoveExtraData, then bhkWorld write;
-# and 40438 -> PositionPlayerEvent -> bhkWorld -> FOIslandActivationListener::islandDeactivatedCallback ->
-# GetExtraData under the bhkWorld lock. Both stacks read on 2026-10-13; ours is only HookMainLoop.
-SkyrimSE.exe+0x17fa69 > SkyrimSE.exe+0x1047ff2 vs SkyrimSE.exe+0x1b5bfa > SkyrimSE.exe+0x17e87d
-SkyrimSE.exe+0x1b5bfa > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x17fa69 > SkyrimSE.exe+0x1047ff2
-# The same detach on the host leaving the river (dive-host-player, 2026-10-14; the client now follows by the
-# party tether, so only the host runs the coc): the read is under islandActivatedCallback (hkpRigidBody 25857 ->
-# sub_1401650B0) instead. Stacks read: ConsoleFunc CenterOnCell -> PositionPlayerEvent -> TESObjectCELL 13676 ->
-# bhkWorld; ours is only the main loop.
-SkyrimSE.exe+0x17fa69 > SkyrimSE.exe+0x1047ff2 vs SkyrimSE.exe+0x1b5bfa > SkyrimSE.exe+0x16a695
-SkyrimSE.exe+0x1b5bfa > SkyrimSE.exe+0x16a695 vs SkyrimSE.exe+0x17fa69 > SkyrimSE.exe+0x1047ff2
 # An owned NPC's package conditions (UpdateMiddleLowActorsAI -> Character::UpdateAI -> EvaluatePackage ->
 # CheckForNewPackage -> ExtraAliasInstanceArray 12721 -> TESConditionItem -> Actor::IsInFaction -> GetExtraData)
 # against Papyrus filling a quest alias (BGSRefAlias 24012 -> TESObjectREFR 19653 -> ExtraAliasInstanceArray 12719
@@ -111,10 +92,6 @@ SkyrimSE.exe+0x187955 > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x17294b > SkyrimS
 # (party-uses-door).
 SkyrimSE.exe+0x187a10 > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x174a1b > SkyrimSE.exe+0x1885d5
 SkyrimSE.exe+0x187a10 > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x172a5b > SkyrimSE.exe+0x187881
-# The arrival's PositionPlayerEvent (40438 -> TESObjectCELL 13676 -> bhkWorld -> islandDeactivatedCallback ->
-# GetExtraData) against a cell attach on Job_IO (TES 13355 -> TESObjectREFR 19742 -> bhkRigidBody_setMotionType,
-# bhkWorld write). Ours only HookMainLoop. Both stacks read on 2026-10-13 (party-uses-door).
-SkyrimSE.exe+0x1b5bfa > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x17014d > SkyrimSE.exe+0x10587a6
 # An NPC's movement against the combat manager (party-fast-travels, 2026-10-14, the host in Riverwood):
 # Actor::UpdateMovement -> HookApplyMovement (ours, a pass-through for a real actor) -> MovementControllerAI ->
 # MovementPathManagerArbiter 90873 (path lock) -> Character 37766 -> sub_140803DF0 (combat group lock), against
@@ -122,18 +99,6 @@ SkyrimSE.exe+0x1b5bfa > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x17014d > SkyrimS
 # (path lock). Both stacks read; vanilla.
 SkyrimSE.exe+0x11d4685 > SkyrimSE.exe+0x818c83 vs SkyrimSE.exe+0x8185a5 > SkyrimSE.exe+0x11d4493
 SkyrimSE.exe+0x8185a5 > SkyrimSE.exe+0x11d4493 vs SkyrimSE.exe+0x11d4685 > SkyrimSE.exe+0x818c83
-# A trap listener's OnTriggerEnter against a cell load (party-uses-door, 2026-10-21, the host): Job_Cell_animations ->
-# bhkWorld 77851 (world lock) -> bhkTrapListener 26053 -> TESTriggerEnterEvent sink 54001 -> HookSendEvent (ours, a
-# pass-through on the host) -> VirtualMachine::SendEvent 104800 -> ExtraDataList::GetUniqueIDs 12030 (extra-data lock),
-# against Job_IO -> TESObjectREFR 19742 (extra-data lock) -> bhkRigidBody_setMotionType 78077 (world lock). Both
-# stacks read; vanilla (seen engine-only the same morning).
-SkyrimSE.exe+0x104ad57 > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x17014d > SkyrimSE.exe+0x10587a6
-# Travel against a reference loading (party-uses-door, 2026-10-21, the guest): the main thread's
-# PlayerCharacter::ProcessQueuedTravel 40438 -> TESObjectCELL 13676 -> bhkWorld 77921 (world lock) ->
-# FOIslandActivationListener::islandDeactivated 25850 -> ExtraDataList 11968/12329 (extra-data lock), against
-# Job_IO -> TESObjectREFR 19742 (extra-data lock) -> bhkRigidBody 78081 (world lock). Ours only by HookMainLoop at
-# the bottom of the main thread's stack; the same pair as the 78077 line above. Both stacks read; vanilla.
-SkyrimSE.exe+0x1b5bfa > SkyrimSE.exe+0x17e87d vs SkyrimSE.exe+0x17014d > SkyrimSE.exe+0x1058a00
 # An actor's permanent effects relayed to its aliases against a quest clearing them (vilkas-counts-client-hits,
 # 2026-10-21, the host): BackgroundProcessThread -> Actor::Load3D 37177 -> CastPermanentMagic -> FindTargets/AddTarget
 # (HookFindTargets, HookAddTarget: pass-throughs here) -> SkyrimVM::RelayEvent 54033 -> ExtraAliasInstanceArray 12720

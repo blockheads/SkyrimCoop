@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from fnmatch import fnmatchcase
 from .checks import Missing
 from .evidence import sample
 from .pace import PACE, played
@@ -343,7 +344,7 @@ class Observations:
                 kept_apart = not overlapped and KEPT_APART in report[:len("[ours] ") + len(KEPT_APART)]
                 if match.group(2).startswith("live"):
                     sites = "live: " + sites
-                elif sites in known:
+                elif any(fnmatchcase(sites, pattern) for pattern in known):
                     continue
                 elif kept_apart:
                     sites = "kept apart: " + sites

@@ -107,6 +107,20 @@ The 2026-11-04 playtest's reports (12 on the host, read in IDA 1.7.104) are all 
   `ExtraDataList::AddAliasInstance` (12046). Our respawn calls it, as the engine does from `Load3D` and `Set3D`.
 - Quest and alias locks during the wipe's load.
 
+### The Havok world and a reference's list
+
+Skyrim takes these two in both orders by itself, so no call of ours into Havok can bring a new order about. The harness
+fails only on a live overlap of them (`scripts/lock_order_known-1.7.104.txt`). Of the 88 reports the suite failed on from
+2026-12-16 to 2026-12-28, 77 were this pair, none of them live. The stacks were read in IDA (`DetachHavok`'s in
+1.6.1170); that of `PlaceBody` is the report's own, with the database's names.
+
+- **World first.** `bhkWorld::Step` 77851 (`+0x104ad57`) and a cell's arrival (`TESObjectCELL` 13676 `+0x1b5bfa` > 77921)
+  hold the world. Their callbacks reach a list: a trap's trigger (26053), an island that wakes (25849 > 25857 > 11837) or
+  sleeps (25850 > 11968 > 12329). Our `PlaceBody` holds it in `bhkRigidBody::SetPositionAndRotation` 78082 and wakes an
+  island too (`sword-box-asks-client`, 2026-12-28).
+- **List first.** `TESObjectREFR::DetachHavok` > `RemoveExtraData` 11576 > 19932 > 77803 as a cell goes, and `Job_IO`'s 3D
+  of a reference, 19742 > 11979 (`+0x17014d`) > 78077 or 78081.
+
 2026-11-16, `party-buys-house-guest` on the host (read in IDA 1.7.104, each named that day):
 `ExtraAliasInstanceArray::FindAliasPackageThatCanRun` 12721 (array lock, read) > `TESPackage::CanRunFor` 29619 (once per
 day, `kOncePerDay` 0x400, then schedule and conditions) > `ExtraDataList::HasRunOncePack` (11737, `0x140165460`, the list

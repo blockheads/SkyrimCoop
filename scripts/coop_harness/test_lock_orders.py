@@ -70,6 +70,14 @@ class LockOrderTests(unittest.TestCase):
         with patch("coop_harness.game.time.time", return_value=14), self.assertRaisesRegex(Inconclusive, "client"):
             self.ctx.lock_order_reports()
 
+    def test_a_reviewed_pattern_can_cover_every_site_of_two_kinds_of_lock(self):
+        self.ctx.known_lock_patterns.return_value = {"SkyrimSE.exe+0x[13] > * vs SkyrimSE.exe+0x[13] > *"}
+        self.host.read_status.return_value = status(OURS)
+        self.assertFalse(self.ctx.lock_order_reports())
+        other = OURS.replace("+0x3", "+0x5")
+        self.host.read_status.return_value = status(other)
+        self.assertEqual([report for _, report, _ in self.ctx.lock_order_reports().values()], [other])
+
     def test_a_reviewed_order_never_suppresses_a_live_overlap(self):
         self.ctx.known_lock_patterns.return_value = {SITES}
         self.guest.read_status.return_value = status(OURS, LIVE)
