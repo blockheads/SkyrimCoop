@@ -192,7 +192,12 @@ def wait_for_pile(ctx, games, objects, drain):
             anchor, since = places, now
         return dict(positions=positions, seconds=now - since)
 
-    return until(ctx, "every object rests in every game", read, collisions.still, 45)["positions"]
+    try:
+        return until(ctx, "every object rests in every game", read, collisions.still, 45)["positions"]
+    except GameCrash:
+        raise
+    except TestFailure as error:
+        raise Again(str(error)) from error
 
 
 def round_metrics(trial, paths, held_z=None):
