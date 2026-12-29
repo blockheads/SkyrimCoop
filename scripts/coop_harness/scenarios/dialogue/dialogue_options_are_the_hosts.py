@@ -35,7 +35,7 @@ def guest_gives_a_coin(brenuin):
 
 
 def empty_purses_take_the_coin_off_the_list(brenuin):
-    brenuin.hours_pass()
+    brenuin.day_passes()
     brenuin.party_carries(0)
     brenuin.guest.talks()
     brenuin.guest.expect_not_offered(GIVE_COIN_TOPIC)

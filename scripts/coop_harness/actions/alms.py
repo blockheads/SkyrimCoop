@@ -18,9 +18,9 @@ class Beggar(Speaker):
     def party_carries(self, gold):
         self.ctx.set_party_gold(gold)
 
-    def hours_pass(self):
-        """The coin line waits four hours before it is offered again."""
-        self.ctx.console_on("host", "set gamehour to gamehour + 5")
+    def day_passes(self):
+        """The coin line waits four hours before it is offered again. A day, as the baseline puts the hour back (reset_world)."""
+        self.ctx.console_on("host", "set gamehour to gamehour + 24")
 
     def purses(self):
         return self.ctx.player_golds()
@@ -89,7 +89,7 @@ def beggar(ctx):
     golds = purses(ctx, setup=True)
     try:
         with speaker(ctx, BRENUIN, Beggar) as brenuin:
-            brenuin.hours_pass()
+            brenuin.day_passes()
             yield brenuin
     finally:
         for who in ("host", "guest"):
