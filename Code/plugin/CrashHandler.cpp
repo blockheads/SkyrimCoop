@@ -407,6 +407,7 @@ void LogOtherThreadsInOurCode(DWORD aMainThreadId)
     struct Captured
     {
         DWORD Id;
+        CONTEXT Context;
         DWORD64 Frames[32];
         int Count;
         DWORD64 SpinLock;
@@ -431,12 +432,11 @@ void LogOtherThreadsInOurCode(DWORD aMainThreadId)
             continue;
         if (SuspendThread(cThread) != static_cast<DWORD>(-1))
         {
-            CONTEXT context{};
-            context.ContextFlags = CONTEXT_FULL;
             Captured& slot = captured[used];
+            slot.Context.ContextFlags = CONTEXT_FULL;
             slot.Id = cId;
             slot.SpinLock = 0;
-            slot.Count = GetThreadContext(cThread, &context) ? CaptureBacktrace(context, slot.Frames, 32, &slot.SpinLock) : 0;
+            slot.Count = GetThreadContext(cThread, &slot.Context) ? CaptureBacktrace(slot.Context, slot.Frames, 32, &slot.SpinLock) : 0;
             ResumeThread(cThread);
             ++used;
         }
@@ -450,6 +450,7 @@ void LogOtherThreadsInOurCode(DWORD aMainThreadId)
                                             [&](DWORD64 aFrame) { return aFrame >= cOurBase && aFrame < ourEnd; });
         spdlog::error("HangWatchdog: thread {}{}:", cThread.Id, cInOurCode ? " (our code on its stack)" : "");
         LogFrames(cThread.Frames, cThread.Count);
+        LogRegisters(cThread.Context); // what a loop that never ends is working on
         if (cThread.SpinLock)
             LogSpinLock(cThread.SpinLock);
     }
