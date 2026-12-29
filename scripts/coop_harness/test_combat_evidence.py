@@ -482,7 +482,7 @@ class KillMoves(unittest.TestCase):
             self.assertFalse(problems)
             self.assertEqual(times["deaths_apart_s"], 0.25)
             rows[attacker].update(blow=4.11, kill_queued=True)
-            rows[other]["victim"].update(died=5, synced=True, entered=False)
+            rows[other]["victim"].update(died=5.1, synced=True, entered=False)
             rows[other]["blow"] = 4.1
             _, problems = combat.pair_deaths(rows, attacker, 2)
             self.assertEqual(len(problems), 6, problems)

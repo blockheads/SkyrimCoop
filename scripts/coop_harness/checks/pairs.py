@@ -3,7 +3,8 @@ import math
 
 from .gait import walks
 
-KILL_MOVE_LATE = 0.6  # Seconds between the two games in a kill move's start, blow and death. No player sees both.
+KILL_MOVE_LATE = 1.0  # Seconds between the two games in a kill move's start, blow and death. No player sees both.
+STANDS_AFTER_BLOW = 0.6  # Seconds a victim may stand after the blow, which its player does see.
 KILL_MOVE_APART = 25.0  # Allowed cross-game difference in partner gap, height or final body position.
 
 
