@@ -28,8 +28,6 @@ class VanillaTrials(unittest.TestCase):
             places = [[i, 1, 0] for i in range(len(trial["items"]))]
             result = dict(objects=trial["items"], trace=f"trace{n}", host=copy.deepcopy(row), client=copy.deepcopy(row),
                           rests=dict(host=places, client=copy.deepcopy(places)))
-            if "carried" in row:
-                result["held_to_the_end"] = True
             if "released" in row:
                 result["slept_moving"] = dict(host=0, client=0)
             runs.append(result)
@@ -212,12 +210,12 @@ class VanillaTrials(unittest.TestCase):
                  contextlib.nullcontext() if rests else self.assertRaisesRegex(TestFailure, "every object rests"):
                 actions.wait_for_pile(ctx, ["", "client"], [{"": 1, "client": 2}], places)
 
-    def test_walker_cannot_move_nothing_or_lose_the_bucket_before_release(self):
+    def test_walker_moves_something_and_a_bucket_lost_on_the_way_is_played_again(self):
         self.assertEqual(collisions.movement({"host": [0, 1], "guest": [1, 0]}), [])
         self.assertEqual(len(collisions.movement({"host": [0], "guest": [0.99]})), 2)
         ctx = offline(1)
         ctx.local_player.return_value = dict(grabbed=0)
-        with self.assertRaisesRegex(Failed, "grabbed"):
+        with self.assertRaisesRegex(actions.Again, "let go of 5"):
             actions.walk_trial(ctx, "guest", "carry_into_pile", [{"client": 5}], "client")
         ctx.tap.assert_not_called()
 

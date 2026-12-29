@@ -3,7 +3,7 @@ import math
 
 from . import Missing
 from .bodies import position
-from .inventory import equals, integer, number, point
+from .inventory import integer, number, point
 
 
 def lane(row, away):
@@ -66,11 +66,11 @@ def movement(row):
     return problems
 
 
-def round_problems(run, count, within, released, carried=False):
+def round_problems(run, count, within, released):
     objects, rests = run.get("objects"), run.get("rests")
     if not count or not isinstance(objects, list) or len(objects) != count or not isinstance(rests, dict):
         raise Missing(f"expected {count} objects and their rests")
-    problems = equals(run.get("held_to_the_end"), True, "held through walk") if carried else []
+    problems = []
     for game in ("host", "client"):
         places = rests.get(game)
         if not isinstance(places, list) or len(places) != count:

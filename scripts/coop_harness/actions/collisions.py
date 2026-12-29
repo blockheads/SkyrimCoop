@@ -112,10 +112,9 @@ def walk_trial(ctx, walker, kind, objects, mine):
         ctx.act(walker, {"name": f"walks into the {kind} objects", "ready": ready,
                          "buttons": ["forward"], "until": [{"for": trial["walk"]}], "seconds": trial["walk"] + 2})
     if trial.get("carry"):
-        grabbed = check(ctx, "carried the bucket into the pile", ctx.local_player(walker).get("grabbed"),
-                        lambda value: equals(value, first, "grabbed"))
+        if ctx.local_player(walker).get("grabbed") != first:  # Skyrim's own: it stood on the held body (UpdateGrab 40556)
+            raise Again(f"[{walker or 'host'}] the hand let go of {first:X} on the way into the pile")
         release(ctx, walker, first)
-        return dict(held_to_the_end=grabbed == first)
     return {}
 
 
@@ -220,8 +219,6 @@ def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
     result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},
               "objects": [f"{base} {o['']:X}" for o, (base, *_) in zip(objects, trial["items"])]}
     distances = {}
-    if trial.get("carry"):
-        result["held_to_the_end"] = action["held_to_the_end"]
     if "grab" in trial:
         result["fell"] = round(action["position"][2] - rest[trial["grab"]][2], 1)
         result["held_z"] = action["position"][2]
@@ -252,7 +249,7 @@ def vanilla_problems(row):
     count = len(trial["items"])
     for n, run in enumerate(runs, 1):
         try:
-            findings = collisions.round_problems(run, count, LOOSE_APART, "grab" in trial, trial.get("carry"))
+            findings = collisions.round_problems(run, count, LOOSE_APART, "grab" in trial)
             wrong += [f"round {n}: {p}" for p in findings]
         except Missing as error:
             gaps.append(f"round {n}: {error}")
