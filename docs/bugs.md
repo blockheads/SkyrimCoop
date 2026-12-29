@@ -913,8 +913,8 @@ Size: medium. Needs: the duo.
 Each failed in the full runs (2026-11-11 to 2026-11-22) and passed alone. The others of that list passed in the full
 run of 2026-11-22 and were dropped (triage 2026-11-28).
 
-- **`dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`)** (see also [The guest's chat misses a refused
-  start](#the-guests-chat-misses-a-refused-start)): "[client] its chat shows the host's refusal". 2026-11-11, 2026-11-16 (the
+- **`dialogue-refused-pick-restores-list` (now `dialogue-question-answered-by-who-can`)**:
+  "[client] its chat shows the host's refusal". 2026-11-11, 2026-11-16 (the
   run's 25th scenario, so not only deep in a run) and 2026-11-22 (the 23rd); passed in each rerun.
   2026-11-28, dev `087613325`: the same in the full run, passed in the rerun.
 

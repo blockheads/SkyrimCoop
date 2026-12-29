@@ -260,10 +260,7 @@ void SampleActor(Log& aLog, Actor& aActor, Watch& aWatch)
         entry["graph_update"] = update;
     if (const auto capsule = Bodies::Inspect("controller", aActor); capsule.at("ok").get<bool>())
         entry["controller"] = {{"state", capsule.at("state")},
-                               {"flags", capsule.at("flags")},
-                               {"filter", capsule.at("filter")},
                                {"at", capsule.at("position")},
-                               {"step", capsule.at("step_velocity")},
                                {"tilt", capsule.at("tilt")}};
     if (auto* root = model)
     {

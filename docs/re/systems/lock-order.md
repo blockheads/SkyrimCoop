@@ -141,9 +141,8 @@ lay past its written 0x50-byte size; measured since 2026-11-22 (above).
     `TESObjectCELL` 13676's (+0x1b5bfa, cell vfunc 0x140, +0x430), held through 77921 > 77851 > 61410 > 25849 > 11837.
   - List first: `ExtraDataList::RemoveExtraData` 12355 > 11576 > 19932 > 77803 on the main thread, or `Job_IO`'s
     reference 3D (13023 > 13355 > 19742 > 11979 > 19535 > 77883 > 19538) > `bhkRigidBody::SetMotionType` 78077.
-  - Only pass-through hooks on the stacks, so they warn and fail nothing. Not added to the reviewed list: that would
-    also hide a later `[ours]` report at the same sites. The `Job_IO` side runs beside the frame, so nothing keeps it
-    apart: none was live.
+  - Only pass-through hooks on the stacks, so they warn and fail nothing. The `Job_IO` side runs beside the frame, so nothing keeps it
+    apart: none was live. The rule is under "The Havok world and a reference's list".
 - On the guest (`party-buys-house-host`), two reviewed load pairs read `[ours]`, rightly: `GuestEngine::ApplyFills` >
   `QuestEvents::HookForceRef`, and `CharacterService::OnCharacterSpawn` > `HookMoveTo` > 56626 > `HookForceState`, each
   against fast travel's alias fills (25083 > 24011). The new `ours from` line named those two frames.
