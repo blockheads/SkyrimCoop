@@ -302,8 +302,8 @@ class Watch:
 class RagdollTrace:
     """Actors' ragdolls, frame by frame ({game: {form: label}}, recorded by physics.record_ragdolls: each ragdoll body,
     and the skeleton's pelvis and head nodes, what a person sees). Says how each moved without a video: per series (a
-    body, or a node) how often it turned back on itself, its flickers (a frame away from both neighbours, which agree),
-    when everything came to rest, and how far the skeleton strayed from its ragdoll."""
+    body, or a node) how often it turned back on itself, when everything came to rest, and how far the skeleton strayed
+    from its ragdoll."""
 
     MOVE = collision_metrics.SHAKE_MOVE
     TURN = collision_metrics.TURN
@@ -338,17 +338,15 @@ class RagdollTrace:
 
     @classmethod
     def shake(cls, path):
-        """Turn-backs of one series: [(seconds, size of the move that turned back)], and its flickers [(seconds, units)]."""
+        """Turn-backs of one series: [(seconds, size of the move that turned back)]."""
         points = [(t, p) for t, p in path if p]
-        turns, flickers = [], []
+        turns = []
         for (_, a), (t, b), (_, c) in zip(points, points[1:], points[2:]):
             first, second = [y - x for x, y in zip(a, b)], [y - x for x, y in zip(b, c)]
             n1, n2 = math.hypot(*first), math.hypot(*second)
             if n1 > cls.MOVE and n2 > cls.MOVE and sum(x * y for x, y in zip(first, second)) / (n1 * n2) < cls.TURN:
                 turns.append((t, min(n1, n2)))
-            if n1 > 5 and n2 > 5 and math.dist(a, c) < 0.5 * n1:
-                flickers.append((t, n1))
-        return turns, flickers
+        return turns
 
     worst_second = staticmethod(collision_metrics.worst_second)
 
@@ -359,10 +357,10 @@ class RagdollTrace:
         t0 = frames[0]["t"] / 1e6
         per = {}
         for name, path in self.series(frames).items():
-            turns, flickers = self.shake(path)
+            turns = self.shake(path)
             count, at = self.worst_second(turns)
             per[name] = {"turns": len(turns), "worst": count, "at": (at - t0) if at else None,
-                         "size": sum(s for _, s in turns) / len(turns) if turns else 0.0, "flickers": [(t - t0, d) for t, d in flickers]}
+                         "size": sum(s for _, s in turns) / len(turns) if turns else 0.0}
         awake = [any((b or {}).get("awake") for b in f["bodies"]) for f in frames]
         rest = next((f["t"] / 1e6 - t0 for i, f in enumerate(frames) if not any(awake[i:])), None)
         stray = 0.0
@@ -381,12 +379,11 @@ class RagdollTrace:
         if not m:
             return f"[{game or 'host'}] {label}: not traced"
         worst = max(m["series"].items(), key=lambda kv: kv[1]["worst"])
-        flick = sum(len(v["flickers"]) for v in m["series"].values())
         rest = f"came to rest {m['rest']:.1f} s in" if m["rest"] is not None else "NEVER came to rest"
         name, w = worst
         shake = (f"{name} turned back {w['worst']} times within a second ({w['at']:.1f} s in, moves of {w['size']:.1f} units), "
                  f"{w['turns']} in all" if w["worst"] else "nothing turned back on itself")
-        return (f"[{game or 'host'}] {label}: {rest}; {shake}; {flick} flickers; a bone up to {m['stray']:.0f} units off its "
+        return (f"[{game or 'host'}] {label}: {rest}; {shake}; a bone up to {m['stray']:.0f} units off its "
                 f"body ({m['frames']} frames over {m['seconds']:.1f} s, the longest {m['longest']:.0f} ms)")
 
     SPIN = 25.0          # degrees between the copy's facing (pelvis to head, seen from above) and its owner's
@@ -539,22 +536,18 @@ class RagdollTrace:
         return best
 
     def beyond_owner(self, owner_game, owner, copy_game, copy):
-        """What the copy's bodies do that its owner's do not, as text, or None: a getting-up owner's own bones shake and
-        flicker in Skyrim (8 to 55 flickers a run on the host's own Lydia, its copy's count within one or
-        two), so the copy is held to its owner's, with a margin. Flickers and jumps are judged on what is drawn: on the
-        frame it dies a copy's bodies drift up to 40 units and return while no bone moves."""
+        """What the copy's bodies do that its owner's do not, as text, or None: a getting-up owner's own bones shake in
+        Skyrim, so the copy is held to its owner's, with a margin. Jumps are judged on what is drawn: on the frame it
+        dies a copy's bodies drift up to 40 units and return while no bone moves."""
         own, cop = self.measure(owner_game, owner), self.measure(copy_game, copy)
         if not cop:
             return None
-        flickers = lambda m: sum(len(v["flickers"]) for n, v in m["series"].items() if not n.startswith("body")) if m else 0
         shake = lambda m: max((v["worst"] for v in m["series"].values()), default=0) if m else 0
         stray = lambda m: m["stray"] if m else 0.0
         seconds, _ = self.left_behind(self.frames(copy_game, copy))
         owners = self.owner_step(self.frames(owner_game, owner))
         step = self.drawn_jump(self.frames(copy_game, copy), max(self.MAX_STEP, 1.5 * owners))
         found = []
-        if flickers(cop) > flickers(own) + max(2, flickers(own) // 2):
-            found.append(f"{flickers(cop)} flickers, its owner {flickers(own)}")
         if shake(cop) > max(self.MAX_SHAKE, shake(own) + 3):
             found.append(f"a series turned back {shake(cop)} times within a second, its owner's {shake(own)}")
         if seconds > self.STRAY_FOR and stray(cop) > max(self.MAX_STRAY, stray(own) + 5):

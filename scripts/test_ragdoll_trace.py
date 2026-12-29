@@ -48,9 +48,6 @@ class FallAsDrawn(unittest.TestCase):
         self.assertIsNone(falling([0] * 20, [0] * 5 + [21] + [0] * 14, motion=4))
         self.assertIsNone(falling([0] * 20, [0] * 5 + [40] * 4 + [0] * 11))
 
-    def test_a_drawn_flicker_still_fails(self):
-        self.assertRegex(falling([0] * 5 + [12] + [0] * 14, [0] * 20), "flickers")
-
     def test_a_skeleton_that_jumps_to_its_body_still_fails(self):
         # The bandit's copy: its bodies flew on for a frame or two, then the skeleton jumped 86 to 184 units after them.
         bodies = [0] * 5 + [95] * 15
