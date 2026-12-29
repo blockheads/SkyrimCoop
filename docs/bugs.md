@@ -45,12 +45,9 @@ every other section needs the duo.
 
 - [Another player can shove an item someone carries](#another-player-can-shove-an-item-someone-carries): small
 - [Physics against vanilla](#physics-against-vanilla): medium
-- [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
-- [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
 - [An item a cell reset brings back can be taken by nobody](#an-item-a-cell-reset-brings-back-can-be-taken-by-nobody): small, no duo
 - [Two eggs are gone for the guest after an older save](#two-eggs-are-gone-for-the-guest-after-an-older-save): small
 - [A guest sees a table's items jump off it](#a-guest-sees-a-tables-items-jump-off-it): medium
-- [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
 
 **Party scripts**
 
@@ -566,66 +563,6 @@ Size: medium. Needs: the duo, then GameTests.
   this was the only change in the shaking verdict. Keep the raw count, judge visible
   turns against the solo upper bound and catch short bursts of more than six visible
   turns within any second. A missing half of the new measurements is inconclusive.
-
-### A guest's hand opens on an object held against an NPC
-
-A guest carries a bucket at chest height and swings or rests it against Lydia (a restrained follower's copy). Its
-hand opens by itself and the bucket falls: 1.2 s into the swing (`20261220-044108`, `guest-holds-into-npc`: "[guest]
-keeps the bucket through the swing: failed frame 67 (1.18 s): holding broke"), 2.5 s into it (`20261220-114915`),
-and 5.7 s and 7.4 s after the swing ended with the bucket resting against her (`20261220-114254`, both rounds). In
-one swing of 2.7 s it stayed (`20261220-112518`). The host's own player kept its bucket against the owner for the
-16 s measured (`20261220-114915`).
-
-The let-go is Skyrim's own, in `PlayerCharacter::UpdateGrab` (40556) at `0x140754090`, read from the activation
-stack (`SkyrimSE+0x754213 < +0x754095`): not the mod's release (40553), not the 96 unit stretch and not the
-contact-mass rule. That site has four conditions (`docs/re/systems/physics.md`, "The first let-go"): the held
-reference is gone, the grab spring is null, the spring's body or its wrapper is gone, or the player's controller
-stands on the held body alone. Which one fires is not measured.
-
-Every let-go now logs those four values: "Grab let go from <address>: held, springs, entity, wrapper, support" in the
-plugin's log (`NativeProbes.cpp`). A line from `+0x754095` answers it; none has come yet (178 lines read 2026-12-22).
-
-Agent task: read that line from the next run where the hand opens. Then the fake learns it and `GameTests` gets the
-case (`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand and passes unclaimed clutter"), and the probe goes with its
-types (`Hooks::Trace::DestroySprings`, `PlayerCharacter::GrabSprings`).
-
-Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
-
-### A guest's hand opens on a copy the host claimed
-
-`guest-push-mixed-like-vanilla` at 5da4ac3ab (16:05), guest `carry_into_pile`, trace
-`20261221-155838-collision-carry_into_pile`: the guest's hand let go of the bucket at 2.771 s inside the pile. The
-host's pile had woken at 1.759 s and the host claimed the kettle over a 0.2-unit settle (`Wake`, action 11343 at
-1.828 s), so the guest's kettle copy held the host's pose against the guest's bucket until the guest's claim came
-back at 2.874 s. Inferred: the touching-mass let-go (physics.md, "The hold each frame"); not measured. First seen in
-the whole history. Likely the same cause as the jitter-wake claim (fixed in 7f04e22ea).
-
-### The host's hand opens carrying a wheel off a pile
-
-The host's player grabs the top wheel of a six-wheel pile and carries it forward across the pile
-(`pile_carry_release`, host walks). The hand opened by itself 0.64 s in, about 60 ms after the player stopped
-(`20261221-010746`, trace `20261221-011813-collision-pile_carry_release`: "carries FF00083C (back 0.4 s): failed
-after 1 frames: holding broke: holds nothing"). This was one break in the 8 host carries on disk since 2026-12-20,
-and in none of 20 solo rounds (one game with the plugin and no session).
-
-The held wheel lagged the hand more than in any other carry. The estimated stretch (wheel against the player plus its
-offset at the grab) was 64.7 units at 529 ms, against 36 to 49 in the seven carries that held. After the player
-stopped, the wheel kept going at about 290 units/s; in the held rounds the spring brought it back. Not ours, as far
-as read: the host's own pile rests landed 49 to 84 ms into the carry, but every Sleep was refused (all six wheels
-stayed one awake island) and each PlaceAsleep moved its wheel at most 0.01 units. Skyrim's
-`PlayerCharacter::UpdateGrab` (40556) lets go in three places (`docs/re/systems/physics.md`, "The hold each
-frame"): the first let-go's four conditions, a stretch over 96 units, or a stretch over `fZKeyMaxContactDistance`
-(10) while touching more than `fZKeyMaxContactMassRatio` (4) times the held mass. The estimated 64.7 is under 96, and
-equal wheels give a ratio of 1, so which site fired is not measured. Open question: is the larger lag ours? Carried
-paths run shorter in session than solo too (about 220 against 268 to 285, `carry_into_pile`); if so, the two may
-share one cause.
-
-Agent task: with the tracing from "A guest's hand opens on an object held against an NPC" (the spring's body and the
-controller's support body), plus the stretch (`v48`) and the touching mass ratio (`v64`) at `0x140753b89`, carry a
-wheel off the pile on the host until the hand opens, and read which site's return address fires (`activate_watch`).
-
-Size: small. Needs: the duo (`guest-push-mixed-like-vanilla`'s `pile_carry_release` rounds); waits for the lag
-question above.
 
 ### An item a cell reset brings back can be taken by nobody
 

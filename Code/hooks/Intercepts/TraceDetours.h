@@ -1,5 +1,4 @@
 #pragma once
-#include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
 #include <Functions/Interface.h>
@@ -14,7 +13,6 @@ void Story(int32_t aCode, const uint32_t* apEvent, const TESForm* apForm);
 void Activate(void* apEntity, Engine::SignatureOf<60849>* apReal);
 void Island(const void* apIsland);
 uint64_t Update(AnimationFileManager* apManager, Engine::SignatureOf<63980>* apReal);
-void LetGo(const PlayerCharacter* apPlayer, const void* apCaller);
 
 struct StoryLog : Detour<32374>
 {
@@ -31,16 +29,6 @@ struct ActivateBody : Detour<60849>
     static void Hook(void* apEntity)
     {
         Activate(apEntity, &Real);
-    }
-};
-
-// Every let-go of the Activate grab, with UpdateGrab 40556's first let-go conditions as they stand (physics.md).
-struct DestroySprings : Detour<40557>
-{
-    static void Hook(PlayerCharacter* apPlayer)
-    {
-        LetGo(apPlayer, _ReturnAddress());
-        Real(apPlayer);
     }
 };
 

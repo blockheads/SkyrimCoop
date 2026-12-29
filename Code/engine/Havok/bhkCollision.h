@@ -135,20 +135,6 @@ struct bhkWorldObject
     hkpRigidBody* referencedObject; // 10, a rigid body's for a bhkRigidBody
 };
 
-// hkpMouseSpringAction (62469), a hkpUnaryAction: its entity is the held body (UpdateGrab 40556).
-struct hkpMouseSpringAction
-{
-    uint8_t pad0[0x30];
-    hkpRigidBody* entity; // 30
-};
-
-// Its bhk wrapper, one per grab spring (PlayerCharacter::grabSprings).
-struct bhkMouseSpringAction
-{
-    uint8_t pad0[0x10];
-    hkpMouseSpringAction* referencedObject; // 10
-};
-
 struct NiAVObject;
 
 struct bhkNiCollisionObject
@@ -266,8 +252,6 @@ struct TESObjectREFR;
 static_assert(offsetof(hkpSimulationIsland, marks) == 0x32);
 static_assert(offsetof(hkpRigidBody, world) == 0x10);
 static_assert(offsetof(hkpRigidBody, userData) == 0x18);
-static_assert(offsetof(hkpMouseSpringAction, entity) == 0x30);
-static_assert(offsetof(bhkMouseSpringAction, referencedObject) == 0x10);
 static_assert(offsetof(hkpRigidBody, collidable) == 0x20);
 static_assert(offsetof(hkpRigidBody, simulationIsland) == 0x130);
 static_assert(offsetof(hkpRigidBody, motion) == 0x150);
