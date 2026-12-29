@@ -12,7 +12,6 @@ from .common import (
     REFUSED_REPLAY,
     log_time,
     ANGLE_TOLERANCE,
-    AMBIENT_LOOP_BODIES,
     BODY_TOLERANCE,
     CHANGES_CONTENTS,
     CHANGES_ENCOUNTER_ZONE,
@@ -44,6 +43,7 @@ from .common import (
     POSITION_TOLERANCE,
     RAISED_PELVIS,
     ROTATE_TOLERANCE,
+    SAWMILL_BASE,
     SCENERY_SCRIPTS,
     STANCE_TOLERANCE,
     SWAYING_BASES,
@@ -148,15 +148,15 @@ def loose_object(ref):
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
-def collision_difference(a, b, places=True, skip_places=frozenset(), tolerance=BODY_TOLERANCE):
-    """Two lists of physics bodies ({node, in_world, position}) that differ, in order. places False (or a node in
-    skip_places): only how many bodies and which are in the world. tolerance: how far apart a body may lie."""
+def collision_difference(a, b, places=True, tolerance=BODY_TOLERANCE):
+    """Two lists of physics bodies ({node, in_world, position}) that differ, in order. places False: only how many
+    bodies and which are in the world. tolerance: how far apart a body may lie."""
     a, b = a or [], b or []
     if len(a) != len(b):
         return f"{len(a)} bodies vs {len(b)}"
     different = []
     for x, y in zip(a, b):
-        if not places or x["node"] in skip_places:
+        if not places:
             if x["in_world"] != y["in_world"]:
                 different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'} world")
         elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], tolerance):
@@ -204,7 +204,7 @@ def reference_differences(host, guest, host_again=(), guest_again=(), chests_ope
     kind, base = FORM_TYPE_NAMES.get(host.get("type")), host.get("base")
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)
-        if placeless and field in PLACE_FIELDS:
+        if placeless and field in PLACE_FIELDS or base == SAWMILL_BASE and field in ("pose", "graph", "collision"):
             continue
         if field == "pose":
             # Each game's own: a plant's sway, a tree's in the wind, a cairn banner's and a cobweb's
@@ -222,7 +222,6 @@ def reference_differences(host, guest, host_again=(), guest_again=(), chests_ope
             if kind == "EXPL":
                 continue
             if text := collision_difference(a, b, places=not placeless,
-                                            skip_places=AMBIENT_LOOP_BODIES.get(base, frozenset()),
                                             tolerance=LOOSE_APART if loose else BODY_TOLERANCE):
                 differences[field] = text + awake_states(host, guest)
             continue

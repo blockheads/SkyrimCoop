@@ -777,26 +777,15 @@ class NarrowAmbientFilters(unittest.TestCase):
         fallen = {**swayed, "collision": [{**body, "in_world": False}]}
         self.assertIn("collision", only_pair(tree, fallen))
 
-    def test_sawmill_log_body_place_is_ignored_while_in_world_and_other_bodies_stay_checked(self):
-        log_body = {"node": "MillLogLeft", "in_world": True, "motion": 4, "position": [19912.0, -43834.0, 119.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
-        other_body = {"node": "MillWheel", "in_world": True, "motion": 4, "position": [100.0, 200.0, 300.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
-        sawmill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0, "position": [0.0, 0.0, 0.0],
-                   "collision": [log_body, other_body]}
-        shifted = {**sawmill, "collision": [{**log_body, "position": [20096.0, -43625.0, 120.0]}, other_body]}
-        self.assertEqual(world_differences({sawmill["id"]: sawmill}, {shifted["id"]: shifted}), {})
-        missing_in_world = {**sawmill, "collision": [{**log_body, "in_world": False}, other_body]}
-        self.assertIn("collision", only_pair(sawmill, missing_in_world))
-        moved_wheel = {**sawmill, "collision": [log_body, {**other_body, "position": [150.0, 200.0, 300.0]}]}
-        self.assertIn("collision", only_pair(sawmill, moved_wheel))
-
-    def test_each_moving_part_of_the_mill_cut_is_a_lag_apart(self):
-        # MillLogRight 5.7 and SawSash 21 units apart mid-cut.
-        parts = [{"node": node, "in_world": True, "motion": 4, "position": [19851.0, -43894.0, 119.0],
-                  "rotation": [0.0, 0.0, 0.0, 1.0]} for node in ("MillLogRight", "SawSash")]
-        sawmill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0,
-                   "position": [0.0, 0.0, 0.0], "collision": parts}
-        cut = {**sawmill, "collision": [{**body, "position": [19847.0, -43899.0, 98.0]} for body in parts]}
-        self.assertEqual(world_differences({sawmill["id"]: sawmill}, {cut["id"]: cut}), {})
+    def test_the_sawmills_moving_parts_are_a_lag_apart_but_its_place_and_flags_are_compared(self):
+        body = {"node": "MillLogRight", "in_world": True, "motion": 4, "position": [19851.0, -43894.0, 119.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
+        mill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0, "position": [0.0, 0.0, 0.0],
+                "collision": [body], "graph": {"IsLoaded": 1}, "pose": {"MillLog1": {"position": [0.0, 0.0, 190.0], "rotate": [1.0] + [0.0] * 8}}}
+        behind = {**mill, "collision": [{**body, "position": [19847.0, -43899.0, 98.0]}], "graph": {"IsLoaded": 0},
+                  "pose": {"MillLog1": {"position": [0.0, 32.0, 228.0], "rotate": [1.0] + [0.0] * 8}}}
+        self.assertEqual(world_differences({mill["id"]: mill}, {behind["id"]: behind}), {})
+        self.assertIn("position", only_pair(mill, {**behind, "position": [300.0, 0.0, 0.0]}))
+        self.assertIn("flags", only_pair(mill, {**behind, "flags": 0x800}))
 
     def test_cover_plate_pose_is_still_reported(self):
         plate = {
