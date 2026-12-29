@@ -746,8 +746,8 @@ class NarrowAmbientFilters(unittest.TestCase):
         """ref, and the same reference with its bone frozen at another phase (the elder-scroll and golden-claw runs)."""
         return {**ref, "pose": {node: {**ref["pose"][node], "rotate": other_rotate}}}
 
-    def test_a_cairn_banners_looping_bones_are_not_state_but_its_place_presence_and_flags_are(self):
-        for base, node in ((0xB6336, "Banner4_Bot1_05"), (0xB6337, "Banner3_Bot1_05")):
+    def test_a_cairn_banners_or_cobwebs_swaying_bones_are_not_state_but_its_place_presence_and_flags_are(self):
+        for base, node in ((0xB6336, "Banner4_Bot1_05"), (0xB6337, "Banner3_Bot1_05"), (0x1EEB9, "bone01")):
             banner = {"id": 0x9BBB7, "base": base, "type": self.MSTT_TYPE, "cell": 0x9766, "flags": 9, "changes": 2,
                       "position": [100.0, 200.0, 300.0], "rotation": [0.0, 0.0, 1.2],
                       "pose": {node: {"position": [10.0, 20.0, 30.0], "rotate": [1.0] + [0.0] * 8}}}

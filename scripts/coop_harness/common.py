@@ -600,7 +600,8 @@ BASELINE_SAVE = "coop-baseline"  # the host's save of the settled baseline (runn
 HISTORY_FILE = "flow-history.jsonl"  # append-only per-flow verdicts and durations (admission, flake rate, LPT)
 # Cairn banners (MSTT B6336, B6337: RockCairnBanner02, 01): their bones move only by the model's looping
 # SpecialIdle, on each game's clock and frozen away from its player (docs/re/systems/scenery-animation.md).
-LOOPING_BANNER_BASES = frozenset({0xB6336, 0xB6337})
+# A cobweb across a corridor (ACTI 1EEB9) sways on its own as well.
+SWAYING_BASES = frozenset({0xB6336, 0xB6337, 0x1EEB9})
 # Riverwood's sawmill (FURN 71C47): its cut moves both logs and the saw sash, a copy's replay a lag behind the owner's
 # (docs/re/systems/furniture-graphs.md); copy-worker-drives-furniture keeps them in step.
 AMBIENT_LOOP_BODIES = {0x71C47: frozenset({"MillLogLeft", "MillLogRight", "SawSash"})}
