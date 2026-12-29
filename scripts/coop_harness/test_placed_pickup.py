@@ -63,8 +63,8 @@ class PlacedPickup(unittest.TestCase):
         for game in ctx.games:
             game.rpc = Mock(return_value=dict(ok=True))
         for wrong, error, problem in (
-                (dict(copy_waits=dict(late=[reveal(1, copy, "state") for copy in (7, 8, 9)])), TestFailure,
-                 "revealed 3 late.*00000007 after state"),
+                (dict(copy_waits=dict(late=[reveal(1, copy, "state") for copy in range(7, 18)])), TestFailure,
+                 "revealed 11 late.*00000007 after state"),
                 (dict(copy_waits=None), Inconclusive, "missing the late copies"),
                 (dict(unverified_callers=1), TestFailure, "unverified_callers"),
                 *((dict(unverified_callers=value), Inconclusive, "unverified_callers") for value in (None, False, "0", -1))):

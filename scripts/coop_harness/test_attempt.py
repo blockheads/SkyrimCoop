@@ -233,7 +233,7 @@ class Batch(unittest.TestCase):
         self.assertEqual(self.action.call_count, 2)
 
     def test_a_late_copy_fails_only_the_scenario_it_was_late_in(self):
-        late = lambda ms: [reveal(ms, copy, "state") for copy in (7, 8, 9)]
+        late = lambda ms: [reveal(ms, copy, "state") for copy in range(7, 18)]
         # Late in the first; quiet; late again, beside a new unverified caller; the games started anew and one late.
         rounds = iter([(late(1), 1), (late(1), 1), (late(1) + late(2), 2), (late(3), 1)])
 
@@ -246,7 +246,7 @@ class Batch(unittest.TestCase):
         first, quiet, again, anew = self.history()
         self.assertEqual(quiet["verdict"], "PASS")
         for entry in (first, again, anew):
-            self.assertRegex(entry["result"], "unverified_callers=1 .*host revealed 3 late")
+            self.assertRegex(entry["result"], "unverified_callers=1 .*host revealed 11 late")
 
     def test_setup_cannot_fail_an_action_that_never_started(self):
         self.ctx.check_dialogue_trace.side_effect = TestFailure("could not clear the dialogue trace")
