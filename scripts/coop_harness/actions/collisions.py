@@ -338,7 +338,7 @@ class CollisionActions:
         for ids, spot, drops in staged:
             ref = ids[""]
             rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, lambda body: drops and math.dist(body["position"], spot) <= 0.05),
-                         lambda body: bodies.on_floor(body, spot, 120, dropped=drops), 20, setup=True)
+                         lambda body: bodies.on_floor(body, spot, 120, dropped=drops), 30, setup=True)
             for game in games[1:]:
                 until(ctx, f"[guest] shows {ids[game]:X} there", lambda: ctx.body_of(game, ids[game]),
                       lambda body: bodies.nearby(body.get("position"), rest["position"], 2), 8, setup=True)

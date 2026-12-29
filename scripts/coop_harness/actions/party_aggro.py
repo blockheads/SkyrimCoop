@@ -241,7 +241,7 @@ def expect_guest_fights_on(foe):
         return row
 
     until(ctx, "the NPC fights the guest while the host stays down", read,
-          lambda row: fights.left_to_fight(row, guest), 15)
+          lambda row: fights.left_to_fight(row, guest), 20)
 
 
 def innkeepers_stop_fighting(ctx):

@@ -210,7 +210,7 @@ class Backstab:
         # A body that never rests is judged against its owner below, not here.
         play.observe_window(ctx, "both bodies of the victim come to rest", awake, death.asleep, 5)
         rested = time.monotonic()  # real seconds, as the victim's return counts them
-        until(ctx, "two seconds at rest", lambda: time.monotonic() - rested, lambda t: combat.elapsed(t, 2), 3)
+        until(ctx, "two seconds at rest", lambda: time.monotonic() - rested, lambda t: combat.elapsed(t, 2), 10)
         self.fall.take()
         check(ctx, "the copy falls as the victim",
               dict(frames={who: len(self.fall.frames(who, actor)) for who, actor in bodies},

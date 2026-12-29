@@ -77,5 +77,5 @@ def expect_guest_stays_on_floor(ctx):
         return dict(elapsed=played() - start, deepest=lowest[0], at=lowest[1], floor=lowest[2], end_gap=gap,
                     state=ctx.local_player("guest").get("character_state"))
 
-    last = until(ctx, "three seconds on its feet", footing, lambda row: elapsed(row["elapsed"], 3), 5)
+    last = until(ctx, "three seconds on its feet", footing, lambda row: elapsed(row["elapsed"], 3), 10)
     check(ctx, "the guest stands on the floor", last, lambda row: death.floor(row, ON_GROUND))

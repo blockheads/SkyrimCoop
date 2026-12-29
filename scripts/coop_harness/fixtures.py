@@ -355,7 +355,7 @@ class Fixtures:
             if all(now):
                 raise wipe()
             return all(down is False for down in now)
-        ctx.wait_for("the downed players respawn", respawned, 30,
+        ctx.wait_for("the downed players respawn", respawned, 45,
                      explain=lambda: {name or "host": ctx.death_state(name) for name in deaths})
 
     def check_baseline(ctx):

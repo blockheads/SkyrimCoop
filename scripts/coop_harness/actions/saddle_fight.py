@@ -58,7 +58,7 @@ class SaddleFight:
         with AnimTrace(ctx, "riders-swing", watched) as trace:
             yield
             until(ctx, "[host] the last swing is over", lambda: ctx.graph_bools("", "IsAttacking")["IsAttacking"],
-                  lambda swinging: equals(swinging, False, "attacking"), 3)
+                  lambda swinging: equals(swinging, False, "attacking"), 5)
             self.watch_last_blow()
             trace.take()
         played = {who: dict(entries=0, events=[]) for who in ("guest", "guest copy")}

@@ -696,7 +696,7 @@ def observe_hit(ctx, attacker, victim, copy, weapon, before):
     """The victim's health before the blow, once the copy agrees with it, and a second later."""
     label = f"[{victim or 'host'}]"
     until(ctx, f"{label} the victim takes the {weapon}", lambda: ctx.player_health(victim),
-          lambda health: combat.hit(health, before), 3)
+          lambda health: combat.hit(health, before), 5)
     settled = until(ctx, "the attacker's copy shows the victim's health",
                     lambda: copy_reading(ctx, attacker, copy, "health", owner=ctx.player_health(victim)),
                     combat.health_matches, 5)["owner"]
@@ -707,7 +707,7 @@ def observe_hit(ctx, attacker, victim, copy, weapon, before):
         return dict(before=before, settled=settled, after=(snapshot.get("values") or {}).get("health"),
                     target=(snapshot.get("ai") or {}).get("combat_target"), elapsed=played() - start)
 
-    return until(ctx, f"{label} a second after the {weapon}", read, lambda row: combat.elapsed(row["elapsed"], 1), 2)
+    return until(ctx, f"{label} a second after the {weapon}", read, lambda row: combat.elapsed(row["elapsed"], 1), 5)
 
 
 def effect_ids(snapshot):

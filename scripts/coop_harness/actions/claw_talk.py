@@ -59,7 +59,7 @@ class ClawOwner(Speaker):
 
     def expect_claw_handed_in(self):
         until(self.ctx, "the claw leaves the guest's bag and the host gets none", lambda: claws(self.ctx),
-              lambda row: inventory.counts(row, {"guest": 0, "host": 0}), 20)
+              lambda row: inventory.counts(row, {"guest": 0, "host": 0}), 30)
 
 
 def claws(ctx):

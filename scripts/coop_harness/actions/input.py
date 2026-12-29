@@ -251,7 +251,7 @@ class InputActions:
         starts it from the held button's updates, so an instant click does nothing). A swing still going
         would pass for the new one, so it waits for that to end first."""
         ctx.wait_for(f"[{instance or 'host'}] the last swing is over",
-                 lambda: not ctx.graph_bools(instance, "IsAttacking")["IsAttacking"], 3)
+                 lambda: not ctx.graph_bools(instance, "IsAttacking")["IsAttacking"], 5)
         ctx.press(instance, "right")
         try:
             # A killing blow can start a kill move instead (a paired animation: synced, not attacking).

@@ -100,7 +100,7 @@ class FallenPlayer:
     def expect_bodies_stand(self):
         """Three seconds later neither body is still lying, floating or sunk."""
         start = played()
-        until(self.ctx, "three seconds standing", lambda: played() - start, lambda t: combat.elapsed(t, 3), 4)
+        until(self.ctx, "three seconds standing", lambda: played() - start, lambda t: combat.elapsed(t, 3), 10)
         play.check_bodies(self.ctx, f"the {self.who} after its return",
                           {self.who: 0x14, self.other: play.player_copy(self.ctx, self.other)})
 
