@@ -653,7 +653,7 @@ TEST_CASE_METHOD(KilledInFlight, "A ragdoll that starts late takes up the flight
     constexpr float turn = 1.5f; // radians between the two games' arms at the death
     const int late = GENERATE(2, 3); // frames: a slow game starts further behind the flight
     away.native.ragdollDelay = late;
-    const float gap = 64 + (late - 2) * kStep;
+    const float gap = late == 2 ? 64 : 64 + kStep;
     Kill();
     home.native.At(id).sample.parts.back().rotation = {std::sin(turn / 2), 0, 0, std::cos(turn / 2)};
     while (away.native.At(id).sample.phase != BodyPhase::Dead || away.native.Count(BodyWrite::Steer) == 0)
