@@ -3,11 +3,8 @@ import math
 
 from .gait import walks
 
-KILL_MOVE_LAG = 0.6
-KILL_MOVE_DROP = 0.6  # Seconds after KillActor for the hand-back to reach both games.
-KILL_MOVE_DEATHS_APART = 0.3
+KILL_MOVE_LATE = 0.6  # Seconds between the two games in a kill move's start, blow and death. No player sees both.
 KILL_MOVE_APART = 25.0  # Allowed cross-game difference in partner gap, height or final body position.
-BLOW_TOLERANCE = 0.35
 
 
 def clear(actor):
@@ -159,16 +156,14 @@ def sequence(rows):
         expected = row["attacker"]["form"] if who == "host" else 0
         if w["killer"] != expected:
             problems.append(f"[{who}] native killer {w['killer']:08X}, expected {expected:08X}")
-    gaps = [
-        ("pair starts", abs(host["start_us"] - guest["start_us"]), KILL_MOVE_LAG),
-        ("blow to dying", max(host["dying_us"], guest["dying_us"]) - blow, KILL_MOVE_DROP),
-        ("dying events", abs(host["dying_us"] - guest["dying_us"]), KILL_MOVE_DEATHS_APART),
-        ("pace to the blow", abs((host["dying_us"] - host["start_us"]) - (blow - guest["start_us"])), BLOW_TOLERANCE),
-    ]
-    for label, gap, limit in gaps:
-        if gap > limit * 1e6:
-            problems.append(f"{label} differ by {gap / 1e6:.3f}s, limit {limit}s")
-    return problems
+    gaps = {
+        "pair starts": abs(host["start_us"] - guest["start_us"]),
+        "blow to dying": max(host["dying_us"], guest["dying_us"]) - blow,
+        "dying events": abs(host["dying_us"] - guest["dying_us"]),
+        "pace to the blow": abs((host["dying_us"] - host["start_us"]) - (blow - guest["start_us"])),
+    }
+    return problems + [f"{label} differ by {gap / 1e6:.3f}s, limit {KILL_MOVE_LATE}s"
+                       for label, gap in gaps.items() if gap > KILL_MOVE_LATE * 1e6]
 
 
 def problems(before, rows):

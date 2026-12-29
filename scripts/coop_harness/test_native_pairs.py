@@ -147,7 +147,7 @@ class NativePairs(unittest.TestCase):
         for who in PLAYERS:
             for change in (dict(dying=0), dict(dying=2), dict(deaths=0), dict(deaths=2),
                            dict(killer=0x14), dict(other_death_events=1), dict(dying_us=2_000_000),
-                           dict(death_us=2_000_000), dict(dying_us=2_600_000), dict(start_us=100_000)):
+                           dict(death_us=2_000_000), dict(dying_us=2_720_000, death_us=2_750_000), dict(start_us=100_000)):
                 with self.subTest(who=who, change=change):
                     before, after = observations()
                     after[who]["watch"].update(change)

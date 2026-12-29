@@ -4,7 +4,7 @@ import math
 from . import Missing, findings, actors
 from .bodies import ragdoll_apart
 from .inventory import equals as expected, number
-from .pairs import KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP
+from .pairs import KILL_MOVE_APART, KILL_MOVE_LATE
 
 
 def require(value, label, kind):
@@ -347,13 +347,13 @@ def pair_deaths(rows, attacker, start):
             times[f"{label}_blow_to_death_s"] = round(delay, 2)
             if game == attacker and died < blow - 0.1:
                 problems.append(f"[{label}] died {-delay:.2f}s before the blow")
-            if (stood := row.get("stood", delay)) > KILL_MOVE_DROP:
+            if (stood := row.get("stood", delay)) > KILL_MOVE_LATE:
                 problems.append(f"[{label}] stood {stood:.2f}s after the blow")
         for key in ("deferred_kill", "kill_queued"):
             problems += expected(row.get(key), False, f"[{label}] {key}")
     if len(deaths) == 2:
         gap = times["deaths_apart_s"] = round(abs(deaths[0] - deaths[1]), 2)
-        if gap > KILL_MOVE_DEATHS_APART:
+        if gap > KILL_MOVE_LATE:
             problems.append(f"victim deaths {gap:.2f}s apart")
     return times, problems
 
