@@ -619,10 +619,9 @@ STANCE_TOLERANCE = 20.0  # how an actor's body stands, off the floor and tall
 FLOAT_TOLERANCE = 15.0
 RAISED_PELVIS = 85.0
 LOW_PELVIS = 40.0
-DESYNC_WINDOW = 0.8
+# How long two games may differ: a copy sits down or turns right round (over 2 s) the playback delay behind its owner.
+DESYNC_WINDOW = 3.0
 DESYNC_INTERVAL = 0.1
-# A speaker turning to face a player: a 180 takes over 2 s, its copy that turn on the playback delay behind (about 30 deg).
-TURN_SAMPLES = int(3.0 / DESYNC_INTERVAL) + 1
 # Group 1 ours, 2 the kind, 3 the sites. KEPT_APART: an inversion the frame keeps apart (lock-order.md), never a failure.
 KEPT_APART = "kept apart by the frame: "
 LOCK_PATTERN = re.compile(r"^(\[ours\] )?(?:kept apart by the frame: )?(live lock order inversion|lock order inversion|self-deadlock) \[([^\]]*)\]")
