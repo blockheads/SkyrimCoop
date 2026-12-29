@@ -1,7 +1,7 @@
 """What one player pays for in Whiterun is the whole party's, and both players pay half.
 
 The host rents a room and the guest sleeps in it. The guest buys Breezehome, and the host unlocks it with its own key,
-empties a container and sleeps in the bed. None of it is a crime."""
+empties a container and sleeps in the bed. None of it is a crime. An alchemy laboratory comes filled for both."""
 from ...actions.ownership import breezehome_for_sale, room_to_rent
 
 
@@ -48,3 +48,4 @@ def guest_buys_breezehome(ctx):
         house.expect_no_bounty()
         house.host_sleeps()
         house.expect_no_bounty()
+        house.expect_new_furniture_filled()

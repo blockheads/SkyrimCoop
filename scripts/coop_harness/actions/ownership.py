@@ -27,6 +27,7 @@ BREEZEHOME_DOOR_OUTSIDE = 0x1A6F9  # its locked front door, on Whiterun's side
 PROVENTUS = 0x1A67D  # Whiterun's steward
 HOUSE_WHITERUN_TOPIC, HOUSE_TAKE_IT_TOPIC = 0xA7B19, 0xA7B18
 HOUSE_PURCHASE = 0xA7B33
+ALCHEMY_LAB, LAB_SATCHEL = 0xE4EC8, 0x109E0D  # Breezehome's upgrade, hidden until bought, and its ingredients
 WHITERUN_JARLS = (0x1A677, 0x1A6A1)  # Balgruuf, Vignar: HousePurchase's Jarl aliases
 SKULVAR = 0x1A69C  # Whiterun's stablemaster
 BUY_HORSE_TOPIC, BUY_HORSE_YES_TOPIC = 0x68CBA, 0x68CB6
@@ -84,6 +85,8 @@ def breezehome_for_sale(ctx):
                 for game in INSTANCE.values():
                     with cleanup(ctx):
                         ctx.crime_command(game, "set_cell_owner", owner=cell_owner)
+                with cleanup(ctx):
+                    ctx.console_on("host", f"{ALCHEMY_LAB:X}.disable")
         with cleanup(ctx):
             ctx.both_go(HOME_CELL)
         with cleanup(ctx):
@@ -244,6 +247,13 @@ class House(Purchase):
 
     def host_sleeps(self):
         sleeps_in(self.ctx, "host", self.room["beds"][0])
+
+    def expect_new_furniture_filled(self):
+        """The steward's script shows a bought upgrade. Its satchel was filled as the house loaded, still hidden."""
+        self.ctx.console_on("host", f"{ALCHEMY_LAB:X}.enable")
+        until(self.ctx, "both games show the laboratory's ingredients",
+              lambda: {who: self.ctx.container_items(game, LAB_SATCHEL) for who, game in INSTANCE.items()},
+              lambda row: ([] if row["host"] else ["none on the host"]) + chest.agreement(row), 10)
 
 
 class Stables(Purchase):

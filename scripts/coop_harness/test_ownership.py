@@ -158,6 +158,18 @@ class Use(unittest.TestCase):
                 visit(**wrong)
             self.assertEqual(failed.exception.verdict, "FAIL")
 
+    def test_a_new_laboratorys_satchel_must_hold_the_same_for_both(self):
+        ctx = scenario()
+        house = buying.House(ctx)
+        held = {"": {1: 1}, "client": {1: 1}}
+        ctx.container_items.side_effect = lambda game, ref: held[game]
+        house.expect_new_furniture_filled()
+        ctx.console_on.assert_called_once_with("host", "E4EC8.enable")
+        for empty in ({"client": {}}, {"": {}, "client": {}}):
+            held.update(empty)
+            with self.subTest(empty), self.assertRaises(Failed):
+                house.expect_new_furniture_filled()
+
     def test_only_a_blocked_placement_allows_selecting_another_chest(self):
         ctx = scenario()
         ctx.place_before.side_effect = [Inconclusive("no clear spot"), None]

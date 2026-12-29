@@ -9,7 +9,7 @@
 
 - **Items.** Guest removals, Take All, shelf purchases, open-menu updates and closed or load-rolled chests drifted from
   the host (`147f01766`, `56d35b51d`, `1ac05bc2d`, `446c617b9`, `b8e194615`, `aa50c2825`, `185a12e4e`, `b23022c9c`,
-  `bc5f47cfb`).
+  `bc5f47cfb`, `e18205b6b`).
 - Placed leveled items and save-created loose items disagreed or refused pickup (`744defed9`, `aa9cad636`, `cb7656453`,
   `763bdee24`).
 - Placed items moved, dropped, disabled or deleted by scripts vanished, stayed on one screen or missed a guest's press
