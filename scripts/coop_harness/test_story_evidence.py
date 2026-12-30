@@ -917,8 +917,8 @@ class PartyScripts(unittest.TestCase):
             "host", "Quest", "SetCurrentStageID", [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)
         ctx.console_on.assert_not_called()
         # Both entered at the altar and never walked; the walk starts from the door.
-        self.assertEqual(ctx.put_player.call_args_list, [call("", wedding.DOOR), call("client", wedding.DOOR)])
-        self.assertLess(ctx.method_calls.index(call.put_player("client", wedding.DOOR)),
+        self.assertEqual(ctx.put_player.call_args_list, [call("", wedding.DOOR["host"]), call("client", wedding.DOOR["guest"])])
+        self.assertLess(ctx.method_calls.index(call.put_player("client", wedding.DOOR["guest"])),
                         ctx.method_calls.index(call.script_answer("host", "Quest", "SetCurrentStageID",
                                                                   [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)))
 

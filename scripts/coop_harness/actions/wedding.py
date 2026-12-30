@@ -21,8 +21,8 @@ TEMPLE = "RiftenTempleofMara"
 EVERYONE_INSIDE = 10  # set by the quest's own timer on the day: its fragment starts the ceremony's scene (74791)
 I_DO = 0x75C9D  # the vow the priest asks for in his forced conversation
 WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple
-# Where both players enter; a coc can land at the altar instead.
-DOOR = [-1356.0, 218.0, 64.0]
+# Where the players enter, side by side; a coc can land at the altar instead.
+DOOR = {"host": [-1356.0, 188.0, 64.0], "guest": [-1356.0, 248.0, 64.0]}
 
 
 @contextmanager
@@ -83,7 +83,7 @@ class Ceremony:
     def everyone_comes_in(self):
         """The quest's own script brings the wedding party in, as its timer does on the day."""
         for who in PLAYERS:
-            self.ctx.put_player(INSTANCE[who], DOOR)
+            self.ctx.put_player(INSTANCE[who], DOOR[who])
         self.entered = self.places()
         native_quests.world_script_sets_stage(self.ctx, "host", WEDDING, EVERYONE_INSIDE)
         until(self.ctx, "the ceremony's scene casts the host's player", self.cast, lambda scene: story.changed(scene, 0), 60)
