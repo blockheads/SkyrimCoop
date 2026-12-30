@@ -107,7 +107,7 @@ def measure(path):
         "path": sum(step for _, step, _, _ in steps if step > MOVE),
         "seconds": motion_seconds(path),
         "peak": peak_over(path, 5),
-        "jump": max((step - allowed for _, step, _, allowed in steps), default=0.0),
+        "jump": max(0.0, *(step - allowed for _, step, _, allowed in steps)),
         "shake": worst_second(visible)[0],
         "rest": list(path[-1][1]),
     }
