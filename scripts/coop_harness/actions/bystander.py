@@ -8,7 +8,7 @@ from ..checks import items as rules
 from ..checks.inventory import equals
 from ..common import BASELINE_SAVE
 from ..errors import cleanup
-from ..evidence import check, until
+from ..evidence import check, sample, until
 
 ORGNAR, DAGGER = "13479", 0x1397E
 HAND_BACK, OTHER = 0x18965, 0x35B67  # WIRemoveItem02, whose script returns the item, and 05
@@ -67,7 +67,9 @@ class Bystander:
 
     def guest_picks_it_up(self):
         self.ctx.stage({"players": {"guest": {"near": "dagger", "gap": 100}}})
-        self.ctx.use("client", "dagger")
+        pressed = self.ctx.use("client", "dagger")
+        lies = {who: self.ctx.world_state(who, [ref := self.ctx.resolve("dagger", who)]).get(ref) for who in ("host", "guest")}
+        sample(self.ctx, "the guest's press, and the dagger still in the world", dict(pressed=pressed, lies=lies))
 
     def expect_owner(self, owner):
         """One player has the dagger, as an ordinary item. The other gets no copy, at once or as a story's gift."""
