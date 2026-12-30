@@ -2,6 +2,7 @@
 from contextlib import nullcontext
 from functools import partial
 from types import SimpleNamespace
+import itertools
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -62,6 +63,17 @@ class SpawnStaging(unittest.TestCase):
                                      call.place("", "FF000830", [0.0, 0.0, 0.0], [-400.0, -70.0, 0.0]),
                                      call.copy_seen(), *after])
 
+
+    def test_a_copy_is_on_the_stage_once_it_has_landed(self):
+        from .actions import actors as staging
+        ctx, falls = offline(times=8), iter([70.0, 70.0, 40.0, 10.0])
+        ctx.copy_of.return_value = 12
+        ctx.game.return_value.read_status.side_effect = lambda live: dict(
+            actors={"12": dict(session_id=7, actual=[0.0, 0.0, next(falls, 0.0)])})
+        clock = itertools.count(0, 0.1)
+        with patch.object(staging, "played", lambda: next(clock)):
+            self.assertEqual(staging.copy_on_stage(ctx, 7, [0.0, 0.0, 0.0]), 12)
+        self.assertIsNone(next(falls, None))
 
 
 class ActorEvidence(unittest.TestCase):

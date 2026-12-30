@@ -4,7 +4,7 @@ import math
 import time
 from contextlib import contextmanager
 
-from .combat import comes_to_rest
+from .actors import comes_to_rest
 from ..checks import Missing, join
 from ..checks.session import field
 from ..common import TRACES

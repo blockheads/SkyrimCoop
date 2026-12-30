@@ -11,7 +11,7 @@ from ..checks import Missing, combat, death, magic
 from ..evidence import check, observing, require_reading, sample, until
 from ..game import player_loaded
 from ..pace import PACE, played
-from .actors import copy_reading
+from .actors import comes_to_rest, copy_reading
 from .magic import counters, frame, reading, status
 from .physics import GAMES, dead_flag, discard, pressing, record_ragdolls
 from ..checks.actors import staged
@@ -655,24 +655,6 @@ def lies_with_owner(ctx, npc, copy):
                          lambda: (ctx.host_world(npc).get("placement") or {}).get("position"), 0.5)
     until(ctx, "[guest] the copy's body lies with it", lambda: copy_reading(ctx, "client", copy, "actual", owner=rest),
           lambda row: combat.together(row, POSITION_TOLERANCE), 5)
-
-
-def stillness(position_of):
-    """A reader of the position and how long it has held within 2 units. `path`: where it was each time it moved on."""
-    path = []
-
-    def read():
-        at, now = combat.point(position_of()), played()
-        if not path or math.dist(at, path[-1][1]) > 2:
-            path.append((now, at))
-        return dict(position=at, still=now - path[-1][0], path=path)
-
-    return read
-
-
-def comes_to_rest(ctx, label, position_of, seconds, *, setup=False):
-    return until(ctx, label, stillness(position_of), lambda row: combat.elapsed(row["still"], seconds), 10,
-                 setup=setup)["position"]
 
 
 def kill_opportunity(ctx, game, victim):
