@@ -22,6 +22,7 @@
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Install.h>
+#include <Interface/UI.h>
 #include <core/Profile.h>
 #include <format>
 #include <game/NetworkGame.h>
@@ -86,7 +87,10 @@ void ObserveWaits()
     if (std::exchange(s_waitWorld, world) != world)
         s_seenLate = 0;
     const auto late = game ? game->Actors().Late() : std::span<const LateReveal>{};
-    for (const auto& row : late.subspan(std::min(s_seenLate, late.size())))
+    // Behind an arrival's fade nobody sees a copy appear.
+    const auto* ui = UI::Get();
+    const bool covered = ui && (ui->GetMenuOpen("Fader Menu") || ui->GetMenuOpen("Loading Menu"));
+    for (const auto& row : late.subspan(covered ? late.size() : std::min(s_seenLate, late.size())))
         s_late.push_back({{"ms", now},
                           {"copy", row.copy.form},
                           {"reason", row.reason},

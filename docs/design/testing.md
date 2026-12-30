@@ -185,6 +185,7 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
   the copies shown late, `copy_waits.late`, on both games. A nonzero counter or a late copy fails the run. A
   missing one makes it inconclusive. Both outcomes exit nonzero.
   A copy whose owner stands in a place this game has not loaded stays hidden and is never late.
+  Neither is one shown behind an arrival's fade or a loading screen.
   A late copy of a host the scenario stopped is noted instead. So is a late pose when the copy waited for its turn in Skyrim's file line, which starts at most one load per
   update ([engine note](../re/systems/animation-file-loads.md)). `clip_waits` gives each copy's ask and finish, and
   when it was ready: it had played all that was due and one graph job held the rest. The copy's last wait is taken off,
