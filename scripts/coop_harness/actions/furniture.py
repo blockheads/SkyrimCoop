@@ -69,14 +69,15 @@ class Sawmill:
         self.ctx.expect_actor("hod", "ai.furniture", "host", SAWMILL, 300)
 
     def expect_log_moves_on_both(self):
-        """An idle mill agrees too: the host's log has to move first."""
+        """An idle mill agrees too: the host's log has to move first. A guest that came in as Hod loaded a log missed
+        that cue, and its mill joins at the next log."""
         ctx = self.ctx
         start = until(ctx, "[host] the mill before its log moves", lambda: self._log("host"), lambda state: [], 5,
                       setup=True)
-        moved = until(ctx, f"[host] the log moves on from {start!r}", lambda: self._log("host"),
-                      lambda state: [f"still {start!r}"] if state == start else [], 300)
-        until(ctx, f"[guest] the log follows to {moved!r}", lambda: self._log("guest"),
-              lambda state: difference("log", state, moved), 5)
+        until(ctx, f"[host] the log moves on from {start!r}", lambda: self._log("host"),
+              lambda state: [f"still {start!r}"] if state == start else [], 300)
+        until(ctx, "[guest] the log moves with the host's", lambda: dict(host=self._log("host"), guest=self._log("guest")),
+              lambda row: ["idle"] if not row["guest"] else difference("log", row["guest"], row["host"]), 120)
 
     def expect_logs_stay_together(self, seconds=20):
         ctx, samples = self.ctx, []
