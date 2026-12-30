@@ -64,6 +64,8 @@
 
 - Clock drift shrinks `PlaybackClock`'s buffer over long sessions (~2 hours at 50 ppm, simulated, not seen in play).
 - A guest's arrow dealt the host no damage in 2 of 50 friendly-fire runs (cause unknown; hits are now logged).
+- A wolf the guest killed with a kill move slid about 600 units, down a slope in QASmoke, and still moved 10 s later (once
+  in some 30 kills, 2026-12-30, `client-melee-kill-credit`; both games showed it alike, cause unknown; its path is logged now).
 - Failed character installs show a generic world-load error in the join panel; mid-cutscene host saves are untested.
 - Radiant job history lacks a start id; an undetected bystander's Wait refusal opens the menu on a guest before failing.
 - Flyers over an unloaded host grid, joining between quest-item bind and pickup, and shrine recasts curing disease again

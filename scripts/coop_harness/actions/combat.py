@@ -658,17 +658,14 @@ def lies_with_owner(ctx, npc, copy):
 
 
 def stillness(position_of):
-    """A reader of the position and how long it has held within 2 units."""
-    anchor = None
-    since = None
+    """A reader of the position and how long it has held within 2 units. `path`: where it was each time it moved on."""
+    path = []
 
     def read():
-        nonlocal anchor, since
-        at = combat.point(position_of())
-        now = played()
-        if anchor is None or math.dist(at, anchor) > 2:
-            anchor, since = at, now
-        return dict(position=at, anchor=anchor, still=now - since)
+        at, now = combat.point(position_of()), played()
+        if not path or math.dist(at, path[-1][1]) > 2:
+            path.append((now, at))
+        return dict(position=at, still=now - path[-1][0], path=path)
 
     return read
 
