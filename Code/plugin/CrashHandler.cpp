@@ -484,6 +484,7 @@ DWORD WINAPI HangWatchdog(LPVOID apMainThread)
 
         spdlog::error("HangWatchdog: main loop stalled for 10s after {} ticks", cTicks);
         LogFrames(frames, frameCount);
+        LogRegisters(context);
         if (spinLock)
             LogSpinLock(spinLock);
         LogOtherThreadsInOurCode(GetThreadId(cMainThread));
