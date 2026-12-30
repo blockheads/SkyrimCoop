@@ -693,11 +693,11 @@ class NpcStories(unittest.TestCase):
         self.assertEqual(ctx.console_on.call_count, 3)
         ctx.unstage.assert_called_once()
 
-    def package_story(self, *, talks=True, ends_after_join=False, copy=(), runtime=(), let_go=True, forgotten=True):
+    def package_story(self, *, killed=(), talks=True, ends_after_join=False, copy=(), runtime=(), let_go=True, forgotten=True):
         """The host's talk lasts while both animals are frozen. A join gives the guest what the host has at that moment."""
         ctx = offline()
         frozen, both = set(), {stored_package.RABBIT, stored_package.OTHER_RABBIT}
-        state = SimpleNamespace(talking=False, guest={}, held=False)
+        state = SimpleNamespace(talking=False, guest={}, held=False, dead=set(killed))
 
         def pair(on):
             return dict(persistent=False, extra_package=on, extra_package_data=on)
@@ -707,6 +707,8 @@ class NpcStories(unittest.TestCase):
 
         def console(who, line):
             state.talking = state.talking or talks and "StartConversation" in line
+            if line.endswith(".resurrect"):
+                state.dead.discard(int(line.split(".")[0], 16))
 
         def join():
             state.guest = dict(pair(state.talking and frozen == both), **dict(runtime))
@@ -715,7 +717,7 @@ class NpcStories(unittest.TestCase):
         def row(who, form):
             state.talking = state.talking and frozen == both
             if who == "host":
-                return dict(mod=dict(runtime=pair(state.talking)))
+                return dict(mod=dict(runtime=pair(state.talking)), state=dict(dead=form in state.dead))
             held = dict(state.guest, persistent=state.held or state.guest["persistent"])
             return dict(dict(role="copy", mod=dict(runtime=held)), **dict(copy))
 
@@ -738,6 +740,11 @@ class NpcStories(unittest.TestCase):
         ctx.in_memory.assert_called_with("guest", stored_package.RABBIT)
         self.assertFalse(self.frozen or ctx.cleanup_errors)
         self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
+
+    def test_a_rabbit_that_died_earlier_is_brought_back_first(self):
+        ctx = self.package_story(killed=[stored_package.OTHER_RABBIT])
+        package.run(ctx)
+        self.assertEqual(ctx.console_on.call_args_list[0], call("host", f"{stored_package.OTHER_RABBIT:X}.resurrect"))
 
     def test_half_the_pair_on_the_guest_is_a_failure_and_the_party_still_goes_home(self):
         ctx = self.package_story(runtime=dict(extra_package=False))
