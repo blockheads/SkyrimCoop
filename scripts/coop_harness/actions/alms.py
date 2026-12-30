@@ -7,7 +7,7 @@ from .story import active_spells
 from .talks import Speaker, click_together, speaker
 from ..checks import dialogue as rules
 from ..checks.inventory import after_payment
-from ..common import BRENUIN, GIFT_OF_CHARITY, GIVE_COIN_INFO, GIVE_COIN_TOPIC
+from ..common import BASELINE_SAVE, BRENUIN, GIFT_OF_CHARITY, GIVE_COIN_INFO, GIVE_COIN_TOPIC
 from ..errors import cleanup
 from ..evidence import check, until
 
@@ -86,10 +86,10 @@ class Beggar(Speaker):
 @contextmanager
 def beggar(ctx):
     """Brenuin, ready to ask for a coin. The players get their own gold back and lose his blessing."""
+    ctx.retry(BASELINE_SAVE)  # the coin waits four hours after an earlier flow gave it, and that clock is put back
     golds = purses(ctx, setup=True)
     try:
         with speaker(ctx, BRENUIN, Beggar) as brenuin:
-            brenuin.day_passes()
             yield brenuin
     finally:
         for who in ("host", "guest"):
