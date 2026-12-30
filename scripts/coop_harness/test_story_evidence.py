@@ -688,7 +688,7 @@ class PartyDeeds(unittest.TestCase):
         flags = list(flags)
         ctx.actor_snapshot.side_effect = lambda *_: {"state": {"dead": body["dead"]},
                                                      "mod": {"runtime": {"state1": flags.pop(0) if flags else 0}}}
-        ctx.script_call.side_effect = lambda *_, **__: body.update(dead=dies)
+        ctx.script_call.side_effect = lambda *_, **__: body.update(dead=dies and not (flags and flags[0] >> 18))
         ctx.dragon_souls.side_effect = souls.__getitem__
         light = dict(shader=False, form=15, target=0x14, aim_target=99)
 
@@ -700,8 +700,7 @@ class PartyDeeds(unittest.TestCase):
 
         ctx.player_command.side_effect = effects
         with patch.object(dragon_souls, "script_frames", return_value=[]), \
-                dragon_souls.grounded_dragon(ctx) as beast:
-            beast.killed_by("guest")
+                dragon_souls.slain_dragon(ctx, "guest") as beast:
             beast.expect_soul_for_both()
 
     def test_the_guests_dragon_gives_both_one_soul_and_shows_the_streams(self):
@@ -727,11 +726,11 @@ class PartyDeeds(unittest.TestCase):
         self.setUp()
         with self.assertRaisesRegex(Inconclusive, "three dragons took off"):
             self.dragon(flags=(0x80041,) * 3)
-        self.ctx.script_call.assert_not_called()
+        self.ctx.place_before.assert_not_called()
 
     def test_a_dragon_that_was_not_placed_is_inconclusive(self):
         self.ctx.script_answer.return_value = None
-        with self.assertRaisesRegex(Inconclusive, "PlaceAtMe placed no dragon"), dragon_souls.grounded_dragon(self.ctx):
+        with self.assertRaisesRegex(Inconclusive, "PlaceAtMe placed no dragon"), dragon_souls.slain_dragon(self.ctx, "guest"):
             pass
 
     def test_a_dragon_that_never_dies_fails_at_its_death_and_is_cleared_away(self):

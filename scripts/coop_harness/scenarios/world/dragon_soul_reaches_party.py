@@ -1,5 +1,5 @@
 """The host and then the guest kill a dragon. Both players see its soul absorbed each time and each gains one."""
-from ...actions.dragon_souls import grounded_dragon
+from ...actions.dragon_souls import slain_dragon
 
 
 # hand-written: the streams of light last moments and have to be collected while the souls arrive
@@ -12,6 +12,5 @@ TESTS = ("test_story_evidence",)
 
 def run(ctx):
     for killer in ("host", "guest"):
-        with grounded_dragon(ctx) as beast:
-            beast.killed_by(killer)
+        with slain_dragon(ctx, killer) as beast:
             beast.expect_soul_for_both()

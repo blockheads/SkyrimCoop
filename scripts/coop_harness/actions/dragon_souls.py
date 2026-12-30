@@ -2,7 +2,6 @@
 from contextlib import contextmanager
 
 from .actors import spawn_session
-from .combat import actor_dead
 from .party_aggro import player_on_host
 from .story import script_frames
 from .physics import discard
@@ -14,9 +13,9 @@ from ..evidence import check, until
 
 
 @contextmanager
-def grounded_dragon(ctx):
-    """One dragon that stands on the host, gone again afterwards. Skyrim puts off a flying dragon's death until it
-    lands, so this one is placed disabled and grounded before its AI first runs. One whose AI runs before its model is
+def slain_dragon(ctx, killer):
+    """One dragon that `killer` kills on the ground, gone again afterwards. Skyrim puts off a flying dragon's death until
+    it lands, so this one is placed disabled and grounded before its AI first runs. One whose AI runs before its model is
     there takes off all the same (28890): another takes its place."""
     for _ in range(3):
         placed = ctx.script_answer("host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
@@ -26,21 +25,18 @@ def grounded_dragon(ctx):
         try:
             for order in ("setallowflying 0", "enable"):
                 ctx.console_on("host", f"{npc:08X}.{order}")
-            session = spawn_session(ctx, npc)
-            if not flying(ctx, npc):
-                yield Dragon(ctx, npc, session)
+            beast = Dragon(ctx, npc, spawn_session(ctx, npc))
+            if beast.dies_by(killer):
+                yield beast
                 return
         finally:
             discard(ctx, "", npc)
     raise Inconclusive("three dragons took off")
 
 
-def flying(ctx, npc):
-    """Its fly state: bits 18 to 20 of ActorState's first flags (docs/re/systems/actor-state.md)."""
-    flags = until(ctx, f"[host] the state of {npc:X}",
-                  lambda: ((ctx.actor_snapshot("host", npc).get("mod") or {}).get("runtime") or {}).get("state1"),
-                  lambda flags: [] if type(flags) is int else ["no state yet"], 5, setup=True)
-    return flags >> 18 & 7
+def flying(state1):
+    """The fly state: bits 18 to 20 of ActorState's first flags (docs/re/systems/actor-state.md)."""
+    return type(state1) is int and state1 >> 18 & 7 != 0
 
 
 class Dragon:
@@ -52,14 +48,24 @@ class Dragon:
     def souls(self):
         return {who: self.ctx.dragon_souls(who) for who in PLAYERS}
 
-    def killed_by(self, who):
-        """The kill names the player. Both then stand where its soul reaches."""
+    def dies_by(self, who):
+        """The kill names the player. Both then stand where its soul reaches. False when it took off instead."""
         self.killer = player_on_host(self.ctx, who)
         self.ctx.script_call("host", "Actor", "Kill", [{"form": self.killer}], on=self.npc)
-        actor_dead(self.ctx, "host", self.npc, "the dragon dies", 10)
+
+        def fate():
+            row = self.ctx.actor_snapshot("host", self.npc)
+            return dict(dead=(row.get("state") or {}).get("dead"),
+                        state1=((row.get("mod") or {}).get("runtime") or {}).get("state1"))
+
+        end = until(self.ctx, "the dragon dies", fate,
+                    lambda row: [] if flying(row["state1"]) else expected(row["dead"], True, f"{self.npc:X} dead"), 10)
+        if end["dead"] is not True:
+            return False
         self.copy = self.ctx.copy_of("guest", self.session)
         self.ctx.place_before("host", self.npc, 400)
         self.ctx.place_before("guest", self.copy, 400)
+        return True
 
     def expect_soul_for_both(self):
         """The light streams to the players on both screens, and each gains one soul in the end."""
