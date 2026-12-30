@@ -148,6 +148,11 @@ def loose_object(ref):
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
+def swings(ref, again):
+    """Its own clip moves its bodies (a swinging trap), not the game's physics: one lay elsewhere in a later sample."""
+    return not simulated(ref) and any(collision_difference(ref.get("collision"), later.get("collision")) for later in again)
+
+
 def collision_difference(a, b, places=True, tolerance=BODY_TOLERANCE):
     """Two lists of physics bodies ({node, in_world, position}) that differ, in order. places False: only how many
     bodies and which are in the world. tolerance: how far apart a body may lie."""
@@ -221,7 +226,8 @@ def reference_differences(host, guest, host_again=(), guest_again=(), chests_ope
             # An explosion's debris bodies fly on each game's own physics, as its pose does.
             if kind == "EXPL":
                 continue
-            if text := collision_difference(a, b, places=not placeless,
+            own_clip = swings(host, host_again) or swings(guest, guest_again)
+            if text := collision_difference(a, b, places=not placeless and not own_clip,
                                             tolerance=LOOSE_APART if loose else BODY_TOLERANCE):
                 differences[field] = text + awake_states(host, guest)
             continue

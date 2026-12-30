@@ -294,6 +294,18 @@ class LooseClutter(unittest.TestCase):
         dropped = {**self.LADLE, "id": 0xFF000901}
         self.assertIn("position", reference_differences(dropped, {**dropped, "position": [2700.0, 1985.0, 7043.0]}))
 
+    def test_a_swinging_traps_body_is_each_games_own_until_it_stops(self):
+        def trap(y, motion=4, in_world=True):
+            return {**self.LADLE, "collision": [
+                {**self.LADLE["collision"][0], "motion": motion, "position": [-928.0, y, 298.0], "in_world": in_world}]}
+
+        apart = lambda host, guest, *again: reference_differences(host, guest, *again).keys()
+        self.assertEqual(apart(trap(-3008.0), trap(-3051.0), [trap(-3190.0)], [trap(-3051.0)]), set())
+        self.assertEqual(apart(trap(-3008.0), trap(-3051.0), [trap(-3008.0)], [trap(-3051.0)]), {"collision"})
+        self.assertEqual(apart(trap(-3008.0), trap(-3051.0, in_world=False), [trap(-3190.0)], []), {"collision"})
+        # The game's physics moves this one: it has to come to rest in the same place.
+        self.assertEqual(apart(trap(-3008.0, 2), trap(-3151.0, 2), [trap(-3190.0, 2)], []), {"collision"})
+
     def test_a_keyframed_objects_place_is_still_compared(self):
         door = {**self.LADLE, "collision": [{**self.LADLE["collision"][0], "motion": 4}]}
         self.assertIn("position", reference_differences(door, {**door, "position": [2625.0, 1985.0, 7043.0]}))
