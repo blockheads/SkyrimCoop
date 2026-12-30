@@ -1066,7 +1066,8 @@ def survey_ragdolls(ctx, report, victims):
 
 
 def walk_after_pair(ctx, report, attacker):
-    """The attacker is free: it walks off, along the first way with no wall in it."""
+    """The attacker is free: it walks off, along the first way with no wall in it. A few steps show it, as a body can lie
+    in the way."""
     before = ctx.player_snapshot(attacker)
     at, facing = position(before), heading(before.get("placement") or {})
     ways = {facing + 180: "back", facing - 90: "strafe_left", facing + 90: "strafe_right"}
@@ -1074,7 +1075,7 @@ def walk_after_pair(ctx, report, attacker):
         way = ways[ctx.clear_way(attacker, list(ways), 100)]
     with pressing(ctx, attacker, way):
         _, problems = observe_window(ctx, f"[{attacker or 'host'}] the attacker walks ({way})",
-                                     lambda: position(ctx.player_snapshot(attacker)), lambda now: combat.moved(now, at, 30), 3)
+                                     lambda: position(ctx.player_snapshot(attacker)), lambda now: combat.moved(now, at, 10), 3)
     report["problems"].extend(f"[{attacker or 'host'}] attacker after kill move: {p}" for p in problems)
 
 

@@ -533,9 +533,9 @@ class KillMoves(unittest.TestCase):
             self.assertEqual(problems, wrong)
 
     def test_the_attacker_presses_one_open_way_and_a_locked_one_fails(self):
-        for clear, button, travelled, said in ((180, "back", 40, 0), (270, "strafe_left", 40, 0), (180, "back", 20, 1)):
+        for clear, button, travelled, said in ((180, "back", 26, 0), (270, "strafe_left", 40, 0), (180, "back", 8, 1)):
             ctx, report = context(3), dict(problems=[])
-            places = iter([0, 0, 10, travelled])
+            places = iter([0, 0, 5, travelled])
             ctx.player_snapshot.side_effect = lambda who: dict(
                 placement=dict(position=[next(places), 0, 0], rotation=[0, 0, 0]))
             ctx.clear_way.side_effect = lambda who, ways, reach: next(w for w in ways if w % 360 == clear)
