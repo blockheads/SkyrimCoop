@@ -68,6 +68,10 @@
 - Radiant job history lacks a start id; an undetected bystander's Wait refusal opens the menu on a guest before failing.
 - Flyers over an unloaded host grid, joining between quest-item bind and pickup, and shrine recasts curing disease again
   remain open.
+- A guest's copy of a mounted NPC kept the cell it had left, about 200 units past an outdoor border, while its horse
+  changed cells (seen once, 2026-12-29). If it never catches up, the rider could go as that cell unloads. Cause unknown.
+- The host froze twice, seen once each: [walking an actor's state machines](re/crashes/2026-12-29-nested-machine-walk-hang.md)
+  and [saving a reference's extra data](re/crashes/2026-12-29-extra-data-walk-hang.md).
 
 ## Rewrite status, 2026-12-13
 

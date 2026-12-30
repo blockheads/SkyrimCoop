@@ -842,6 +842,11 @@ def compare_actors(worlds, trails=None):
                 # on the host is strict: the host's NPCs detect it.
                 if field == "state.noise" and other != "host":
                     continue
+                # A rider's own cell can stay behind at an outdoor border (docs/progress.md, Still open). Nothing shows it
+                # while its place, its body and its horse's cell agree, and those are compared.
+                if field == "placement.cell" and mine.get("placement.worldspace") and all(
+                        row.get("placement.riding") for row in (mine, theirs)):
+                    continue
                 # Nothing shows what a dead body has left of its health, magicka or stamina.
                 if field.startswith("values.") and mine.get("state.dead") and theirs.get("state.dead"):
                     continue

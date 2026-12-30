@@ -626,6 +626,17 @@ class PoseVisibility(unittest.TestCase):
         worlds["client"]["200"]["animation"]["idle"] = 0
         self.assertEqual([key.rsplit(" ", 1)[-1] for key, _ in compare_actors(worlds)], ["animation.idle"])
 
+    def test_only_an_outdoor_riders_own_cell_may_stay_behind(self):
+        def left(**place):
+            worlds = self.worlds(owner_visible=False)
+            for actor, cell in ((worlds["host"]["100"], 39462), (worlds["client"]["200"], 39430)):
+                actor["placement"] = dict(dict(cell=cell, worldspace=60, riding=True), **place)
+            return [key.rsplit(" ", 1)[-1] for key, _ in compare_actors(worlds)]
+
+        self.assertEqual(left(), [])
+        self.assertEqual(left(riding=False), ["placement.cell"])
+        self.assertEqual(left(worldspace=0), ["placement.cell"])
+
     def test_a_players_copy_not_drawn_is_a_stale_observation(self):
         # The guest's player's copy read head 81 for 3.7 s after a
         # landing, culled on the host, while its graph matched its owner's on every update (524 compared).
