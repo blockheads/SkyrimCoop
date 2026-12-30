@@ -168,16 +168,18 @@ class SessionCommands(unittest.TestCase):
 class RaceTab(unittest.TestCase):
     """clicks_race_tab against a fake race menu whose movie can miss the cursor's move: a press away from its pointer
     only brings the pointer (RaceSexMenu 52387, docs/re/systems/race-menu.md)."""
-    def click(self, pointer, takes=True, unread=0, follows=True):
+    def click(self, pointer, takes=True, unread=0, missed=0):
         from coop_harness.actions.join import JoinActions
         from coop_harness.common import BODY_TAB
-        menu = {"pointer": pointer, "arrow": "out", "events": [], "clicks": 0, "unread": unread}
+        menu = {"pointer": pointer, "arrow": "out", "events": [], "clicks": 0, "unread": unread, "missed": missed}
         def command(_, request):
             menu["events"].append("down" if request["down"] else "up")
             if request["down"]:
                 if menu["pointer"] == BODY_TAB and takes:
                     menu["arrow"] = "down"
-                if follows:
+                if menu["missed"]:
+                    menu["missed"] -= 1
+                else:
                     menu["pointer"] = BODY_TAB
             else:
                 menu["clicks"] += menu["arrow"] == "down"
@@ -214,10 +216,13 @@ class RaceTab(unittest.TestCase):
         with self.assertRaises(Failed):
             self.click((257, 36), takes=False)
 
+    def test_a_press_the_menu_missed_is_made_again(self):
+        self.assertEqual(self.click((0, 0), missed=1), (3, 1))
+
     def test_a_pointer_that_never_comes_lets_the_button_go(self):
         with self.assertRaises(TestFailure):
-            self.click((257, 36), follows=False)
-        self.assertEqual(self.events, ["down", "up"])
+            self.click((257, 36), missed=3)
+        self.assertEqual(self.events, ["down", "up"] * 3)
 
 
 class ProfileBudgetTests(unittest.TestCase):
