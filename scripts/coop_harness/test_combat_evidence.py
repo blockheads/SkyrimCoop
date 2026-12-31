@@ -862,7 +862,7 @@ class DraggedPlayer(unittest.TestCase):
         ctx.open_bearing.return_value = (90, 200)
         ctx.floor_beneath.side_effect = [0, 2, 40, 0, None]  # the far side is up on a stage
         tries = play.drag_attempts(ctx, "", lying[0], 0)
-        self.assertEqual([(bearing, low) for bearing, low, _ in tries], [(90, False), (90, True), (0, True)])
+        self.assertEqual([bearing for bearing, _ in tries], [90, 0])
         ctx.floor_beneath.side_effect = [None]
         with self.assertRaisesRegex(Inconclusive, "no spot"):
             play.drag_attempts(ctx, "", lying[0], 0)
@@ -872,16 +872,16 @@ class DraggedPlayer(unittest.TestCase):
         ctx.player_command.return_value = dict(state=0)
         parts = [dict(position=[0.0, float(10 * i), 0.0]) for i in range(16)]
         with patch.multiple(play, body_parts=Mock(return_value=parts), log=Mock(), picked_bone=Mock(side_effect=bones)):
-            return ctx, play.aim_at_trunk(ctx, "", 31, [0, 0, 0], 0, [(90, False, [70, 0, 2]), (90, True, [70, 0, 2])])
+            return ctx, play.aim_at_trunk(ctx, "", 31, [0, 0, 0], 0, [(90, [70, 0, 2]), (270, [-70, 0, 2])])
 
     def test_the_first_spine_bone_ends_the_aim_and_the_pelvis_is_the_last_resort(self):
         ctx, found = self.aim(14, play.TRUNK_BONES[0])
         self.assertEqual(found, (play.TRUNK_BONES[0], [14, play.TRUNK_BONES[0]]))
-        ctx.sneak.assert_called_once_with("", False)
+        ctx.place_before.assert_called_once()
         missed = [14] * (2 * 5 * len(play.TRUNK_BONES[:-1]))
         ctx, found = self.aim(*missed, 0)
         self.assertEqual(found, (0, missed))
-        self.assertEqual([c.args for c in ctx.sneak.call_args_list], [("", False), ("", True)])
+        self.assertEqual(ctx.place_before.call_count, 2)
 
     def test_a_body_is_let_go_and_a_button_released_after_a_failure(self):
         for hold, args, released in ((play.grabbing, ("client", 31), call.hold_key("client", "e", 0.1)),

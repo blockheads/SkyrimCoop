@@ -390,20 +390,16 @@ class CombatActions:
               lambda row: [] if row["picked"] in TRUNK_BONES else [f"last pick {row['picked']}, prior picks {row['attempts']}"],
               setup=True)
 
-        try:
-            with grabbing(ctx, dragger, copy):
-                stood = position(ctx.player_snapshot(dragger))
-                dragged_bodies = {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}}
-                with record_ragdolls(ctx, "drag-dead-player", dragged_bodies):
-                    ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
-                local = status(ctx, dragger)
-                walked = math.dist(stood, position((local.get("world") or {}).get("20", {})))
-                held = (local.get("player") or {}).get("grabbed") == copy
-                dragged = math.dist(held_from, pelvis(ctx, dragger, copy))
-                contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
-        finally:
-            with cleanup(ctx):
-                ctx.sneak(dragger, False)
+        with grabbing(ctx, dragger, copy):
+            stood = position(ctx.player_snapshot(dragger))
+            dragged_bodies = {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}}
+            with record_ragdolls(ctx, "drag-dead-player", dragged_bodies):
+                ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
+            local = status(ctx, dragger)
+            walked = math.dist(stood, position((local.get("world") or {}).get("20", {})))
+            held = (local.get("player") or {}).get("grabbed") == copy
+            dragged = math.dist(held_from, pelvis(ctx, dragger, copy))
+            contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
         check(ctx, f"[{dragger or 'host'}] the dragged copy moved",
               dict(dragged=dragged, walked=walked, held=held, picked=picked, contacts=contacts), combat.drag_started)
         ctx.ragdoll_lies_as_owner(owner=victim, actor=0x14, other=dragger, copy=copy)
@@ -1127,10 +1123,9 @@ def drag_attempts(ctx, game, at, along):
         raise Inconclusive(f"[{game or 'host'}] no spot beside the body's trunk on its floor (bearings "
                           f"{sides[0]:.0f}, {sides[1]:.0f})")
     ends = spots([along, (along + 180) % 360], 90)
-    # Try the more open side first. Crouching can reveal a spine hidden under an arm.
+    # The more open side first. Never crouched: hidden from the wolf, the fight ends and the dead player comes back.
     order = sorted(beside, key=lambda side: -ctx.open_bearing(game, at, bearings=[side])[1])
-    tries = [(side, low, beside[side]) for low in (False, True) for side in order]
-    return tries + [(end, True, spot) for end, spot in ends.items()]
+    return [(side, beside[side]) for side in order] + list(ends.items())
 
 
 def picked_bone(ctx, game, copy, wanted, seconds):
@@ -1151,9 +1146,8 @@ def aim_at_trunk(ctx, dragger, copy, held_from, along, tries):
     spine, picks = TRUNK_BONES[:-1], []
     # From the eyes: a third-person camera's crosshair ray starts behind the player (expect_crosshair).
     camera_state = lambda: ctx.player_command(dragger, {"cmd": "camera"}).get("state")
-    for bearing, crouched, spot in tries:
-        log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f}{' crouched' if crouched else ''}")
-        ctx.sneak(dragger, crouched)
+    for bearing, spot in tries:
+        log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f}")
         ctx.place_before(dragger, copy, math.dist(spot[:2], held_from[:2]), position=spot)
         if camera_state() in (8, 9):
             ctx.hold_key(dragger, "f", 0.1)
