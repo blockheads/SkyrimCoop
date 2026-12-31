@@ -19,6 +19,8 @@ class Progress
                                          ProgressBoundary aBoundary);
 
   private:
+    [[nodiscard]] ProgressResult SamplePractice(Game& aGame, ProgressPort& aPort, CharacterId aId, ActorLife aLocal,
+                                                ProgressStamp aRevision, uint64_t aNow);
     WorldId m_world{};
     std::optional<Character> m_last;
     // A bag checkpoint can lead the host. A newly bound quest can reach the host before the file.

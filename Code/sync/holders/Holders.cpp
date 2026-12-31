@@ -93,6 +93,17 @@ void Holders::CloseMenu()
     CloseShop();
 }
 
+void Holders::Forget(HolderId aId, std::optional<Reason> aRefusal)
+{
+    m_replicas.erase(aId);
+    std::erase_if(m_bindings, [aId](const auto& aRow) { return aRow.holder == aId; });
+    if (!m_open || m_open->id != aId)
+        return;
+    if (aRefusal)
+        m_refusal = aRefusal;
+    CloseMenu();
+}
+
 void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView)
 {
     if (const auto* offer = MessageAs<NotifyGiftMenu>(aNotice))
@@ -107,13 +118,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     if (const auto* refusal = MessageAs<NotifyUnavailable>(aNotice); refusal && FromHolderMenu(*refusal, m_open))
         RefuseList(refusal->reason);
     if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
-    {
-        const HolderId id{gone->actor, gone->life};
-        m_replicas.erase(id);
-        std::erase_if(m_bindings, [id](const auto& aRow) { return aRow.holder == id; });
-        if (m_open && m_open->id == id)
-            CloseMenu();
-    }
+        Forget({gone->actor, gone->life});
     if (const auto* object = MessageAs<NotifyObjectState>(aNotice); m_pPort && object && object->id.birth != ActionId{})
     {
         const bool gone = (object->fields & ObjectFlags) && object->state.flags.deleted;
@@ -121,16 +126,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
         if (aView.here == aView.host && (gone || (!object->snap && (object->fields & ObjectCreate))))
             m_births.insert(object->id);
         if (gone)
-        {
-            const HolderId id{SubjectId{object->id.form}, {}, object->id.birth};
-            m_replicas.erase(id);
-            std::erase_if(m_bindings, [id](const auto& aRow) { return aRow.holder == id; });
-            if (m_open && m_open->id == id)
-            {
-                m_refusal = Reason::Gone;
-                CloseMenu();
-            }
-        }
+            Forget({SubjectId{object->id.form}, {}, object->id.birth}, Reason::Gone);
     }
     ShopNotice(aNotice, aView);
     if (aView.here == aView.host || !m_pPort)

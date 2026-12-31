@@ -63,6 +63,7 @@ class Holders
                      std::shared_ptr<HolderList> aList, bool aBarter = false);
     void RefuseList(Reason aReason);
     void CloseMenu();
+    void Forget(HolderId aId, std::optional<Reason> aRefusal = {});
     std::optional<HolderTarget> m_open;
     std::optional<HolderTarget> m_took; // The chest this game last pressed on: its result may arrive after it closed.
     std::set<uint32_t> m_rolls;         // Host: placed containers its game rolled since the last frame.

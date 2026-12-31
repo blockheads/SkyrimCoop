@@ -101,9 +101,7 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
         break;
     case BodyChange::Rest:
         if (!ours || held || (!dead && !loose && sample.phase != BodyPhase::Down) ||
-            sample.tick < apTrack->latest.tick ||
-            sample.parts.size() != apTrack->latest.parts.size() || !Adjoins(apTrack->latest.root, sample.root, aFacts.indoors) ||
-            sample.phase != apTrack->latest.phase)
+            sample.tick < apTrack->latest.tick || sample.phase != apTrack->latest.phase)
             return {};
         // A living actor still owns the next wake and get-up even after a reliable rest.
         return SetDown(sample, sample.phase == BodyPhase::Down ? sender : aFacts.host);

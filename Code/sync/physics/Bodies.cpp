@@ -455,34 +455,29 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     }
 }
 
-void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
-                           const BodyRoot& aMotion, const std::map<SubjectId, LooseItem>& aItems,
-                           const std::map<SubjectId, Pose>& aShown, HostBodies* apHost, uint64_t aNow)
+// SetMotionType is a script command, not an update to repeat on the same 3D.
+void Bodies::ApplySettings()
 {
-    if (!m_pPort)
-        return;
-    if (!m_session.AcceptingInput())
-        return m_pPort->Present({});
-    std::vector<BodyId> ids, sleeping;
-    const bool poll = aNow >= m_poll;
-    if (!apHost && (poll || m_newSetting))
+    m_newSetting = false;
+    for (auto& [id, setting] : m_settings)
     {
-        // SetMotionType is a script command, not an update to repeat on the same 3D.
-        m_newSetting = false;
-        for (auto& [id, setting] : m_settings)
-        {
-            const auto model = m_pPort->ModelOf(id);
-            if (!model || (model != setting.model && m_pPort->SetMotion(setting.value)))
-                setting.model = model;
-            if (model && setting.model == model && setting.value.place &&
-                PlaceHere(setting.value, m_pPort->KeyframedPlace(id)))
-                m_pPort->PlaceKeyframed(id, {*setting.value.place, setting.value.parts});
-        }
+        const auto model = m_pPort->ModelOf(id);
+        if (!model || (model != setting.model && m_pPort->SetMotion(setting.value)))
+            setting.model = model;
+        if (model && setting.model == model && setting.value.place &&
+            PlaceHere(setting.value, m_pPort->KeyframedPlace(id)))
+            m_pPort->PlaceKeyframed(id, {*setting.value.place, setting.value.parts});
     }
+}
+
+BodyScene Bodies::ReadScene(const CopyView& aActors, std::span<const ActorSource> aSources,
+                            const std::map<SubjectId, Pose>& aShown, bool aPoll)
+{
+    std::vector<BodyId> ids, sleeping;
     for (const auto& [id, body] : m_bodies)
     {
         const auto stage = body.watch.stage;
-        if (poll || (stage != BodyStage::Settled && stage != BodyStage::Missing))
+        if (aPoll || (stage != BodyStage::Settled && stage != BodyStage::Missing))
             ids.push_back(id);
         else if (body.play && body.play->track.latest.phase == BodyPhase::Dead)
             sleeping.push_back(id);
@@ -494,21 +489,82 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     for (const auto& [id, pose] : aShown)
         if (!m_items.contains(id))
             ids.push_back({id});
-    auto scene = m_pPort->Read(aActors, aSources, ids, sleeping);
-    if (!scene.observed)
-        return m_pPort->Present({});
-    if (poll)
-        m_poll = aNow + 1000;
-    // The host tells each step like a script's SetMotionType.
-    for (const auto& [id, item] : scene.stranded)
+    return m_pPort->Read(aActors, aSources, ids, sleeping);
+}
+
+// The host tells each step like a script's SetMotionType.
+void Bodies::MoveStranded(BodyScene& aScene, bool aHosting)
+{
+    for (const auto& [id, item] : aScene.stranded)
     {
-        const auto* told = apHost ? nullptr : Find(m_settings, id);
+        const auto* told = aHosting ? nullptr : Find(m_settings, id);
         const auto step = NextStep(item, told && told->value.motion == 4);
         const BodySetting setting{id, step == StrandedStep::Free ? item.motion : 4, step == StrandedStep::Free};
         if (step == StrandedStep::Return ? m_pPort->PlaceKeyframed(id, {item.stood, {}})
                                          : step == StrandedStep::Free && m_pPort->SetMotion(setting))
-            scene.settings.push_back({setting, m_pPort->ModelOf(id)});
+            aScene.settings.push_back({setting, m_pPort->ModelOf(id)});
     }
+}
+
+// Forgets what no longer plays: a body that stood up, or one at rest that is gone or moves again.
+void Bodies::DropPlayed(const BodyScene& aScene, HostBodies* apHost, uint64_t aNow, bool aPoll)
+{
+    for (auto it = m_bodies.begin(); it != m_bodies.end();)
+    {
+        auto& [id, body] = *it++;
+        const auto* seen = Find(aScene.reads, id);
+        if (!body.play)
+        {
+            if (aPoll && !seen)
+                Forget(id);
+            continue;
+        }
+        const auto& track = body.play->track;
+        if (body.watch.stage != BodyStage::Settled)
+        {
+            if (aPoll && !seen && track.resting)
+            {
+                body.watch = {BodyStage::Missing};
+                body.play->reached = 0;
+            }
+            continue;
+        }
+        if (track.latest.phase == BodyPhase::Standing)
+            Forget(id);
+        else if (aPoll && (apHost ? apHost->DropRest(track, seen) : !seen && id.life == LifeId{}))
+        {
+            if (seen && seen->awake && id.life == LifeId{})
+            {
+                // No new activation is guaranteed while an island is awake.
+                body.anchor = track.latest;
+                body.anchor.tick = aNow;
+                body.play.reset();
+                body.watch = {};
+                m_clock.Retire(id.subject);
+            }
+            else
+                Forget(id);
+        }
+    }
+}
+
+void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
+                           const BodyRoot& aMotion, const std::map<SubjectId, LooseItem>& aItems,
+                           const std::map<SubjectId, Pose>& aShown, HostBodies* apHost, uint64_t aNow)
+{
+    if (!m_pPort)
+        return;
+    if (!m_session.AcceptingInput())
+        return m_pPort->Present({});
+    const bool poll = aNow >= m_poll;
+    if (!apHost && (poll || m_newSetting))
+        ApplySettings();
+    auto scene = ReadScene(aActors, aSources, aShown, poll);
+    if (!scene.observed)
+        return m_pPort->Present({});
+    if (poll)
+        m_poll = aNow + 1000;
+    MoveStranded(scene, apHost != nullptr);
     if (apHost && (poll || !scene.settings.empty()))
         apHost->Settings(scene.settings, aNow);
     if (apHost && poll)
@@ -537,43 +593,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             commands.push_back(std::move(command));
     }
     RestPiles(scene, aActors, aNow);
-    for (auto it = m_bodies.begin(); it != m_bodies.end();)
-    {
-        auto& [id, body] = *it++;
-        const auto* seen = Find(scene.reads, id);
-        if (!body.play)
-        {
-            if (poll && !seen)
-                Forget(id);
-            continue;
-        }
-        const auto& track = body.play->track;
-        if (body.watch.stage != BodyStage::Settled)
-        {
-            if (poll && !seen && track.resting)
-            {
-                body.watch = {BodyStage::Missing};
-                body.play->reached = 0;
-            }
-            continue;
-        }
-        if (track.latest.phase == BodyPhase::Standing)
-            Forget(id);
-        else if (poll && (apHost ? apHost->DropRest(track, seen) : !seen && id.life == LifeId{}))
-        {
-            if (seen && seen->awake && id.life == LifeId{})
-            {
-                // No new activation is guaranteed while an island is awake.
-                body.anchor = track.latest;
-                body.anchor.tick = aNow;
-                body.play.reset();
-                body.watch = {};
-                m_clock.Retire(id.subject);
-            }
-            else
-                Forget(id);
-        }
-    }
+    DropPlayed(scene, apHost, aNow, poll);
     m_pPort->Present(commands);
     m_previous = aNow;
 }

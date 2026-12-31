@@ -305,6 +305,41 @@ LifeStep DecideLife(const ActorRole* apRole, PlayerId aPlayer, ActorLife aBody, 
     return aAlive ? LifeStep::Reject : LifeStep::Die;
 }
 
+namespace
+{
+// What a report may contain, whoever sends it.
+bool ValidReport(const ActorReport& aReport)
+{
+    const auto& looks = aReport.looks;
+    const auto& state = aReport.state;
+    if (state.biped.layer && state.biped.layer != 8 && state.biped.layer != 33)
+        return false;
+    if (IsCreated(state.scene) || IsCreated(state.package) ||
+        (state.furniture != ObjectId{} && (!state.seated || !ValidObject(state.furniture))))
+        return false;
+    if (state.down && state.down != 7 && state.down != 8)
+        return false;
+    // SetAlpha (54746) stores an instant change as 2 + opacity. See actor-state.md.
+    constexpr float kInstantAlpha = 2.f;
+    if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||
+        !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
+        !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > kInstantAlpha + 1 ||
+        (state.alpha > 1 && state.alpha < kInstantAlpha) || state.level > UINT16_MAX ||
+        IsCreated(aReport.hands.voice) || !ValidLook(aReport.body, state.gaze))
+        return false;
+    if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
+        std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||
+        std::ranges::any_of(looks.tints, [](const Tints::Entry& aTint) {
+            return !std::isfinite(aTint.Alpha) || aTint.Alpha < 0 || aTint.Alpha > 1 || aTint.Name.size() > 512 ||
+                   aTint.Name.find("..") != std::string::npos || aTint.Name.find(':') != std::string::npos ||
+                   aTint.Name.find('\0') != std::string::npos;
+        }))
+        return false;
+    return std::ranges::none_of(aReport.inventory,
+                                [](const Garment& aItem) { return !aItem.count || aItem.item == ItemId{}; });
+}
+} // namespace
+
 std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, const ActorRole* apRole,
                                              const ActorReport& aReport, bool aRetired)
 {
@@ -317,39 +352,15 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
     else if (aSender != aHost || !CanRegister(apRole, aReport.body, aRetired))
         return {};
 
-    const auto& looks = aReport.looks;
     const auto& state = aReport.state;
-    if (state.raised && (state.dead || aSender != aHost || (apRole && apRole->player)))
+    const bool player = apRole && apRole->player;
+    if (state.raised && (state.dead || aSender != aHost || player))
         return {};
-    if (state.biped.layer && state.biped.layer != 8 && state.biped.layer != 33)
+    if (state.mountOwner && (aSender != aHost || player || IsCreated(*state.mountOwner)))
         return {};
-    if (IsCreated(state.scene) || IsCreated(state.package) ||
-        (state.furniture != ObjectId{} && (!state.seated || !ValidObject(state.furniture))))
+    if (!ValidReport(aReport))
         return {};
-    if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || IsCreated(*state.mountOwner)))
-        return {};
-    if (state.down && state.down != 7 && state.down != 8)
-        return {};
-    // SetAlpha (54746) stores an instant change as 2 + opacity. See actor-state.md.
-    constexpr float kInstantAlpha = 2.f;
-    if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||
-        !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
-        !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > kInstantAlpha + 1 ||
-        (state.alpha > 1 && state.alpha < kInstantAlpha) || state.level > UINT16_MAX ||
-        IsCreated(aReport.hands.voice) || !ValidLook(aReport.body, state.gaze))
-        return {};
-    if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
-        std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||
-        std::ranges::any_of(looks.tints, [](const Tints::Entry& aTint) {
-            return !std::isfinite(aTint.Alpha) || aTint.Alpha < 0 || aTint.Alpha > 1 || aTint.Name.size() > 512 ||
-                   aTint.Name.find("..") != std::string::npos || aTint.Name.find(':') != std::string::npos ||
-                   aTint.Name.find('\0') != std::string::npos;
-        }))
-        return {};
-    if (std::ranges::any_of(aReport.inventory,
-                            [](const Garment& aItem) { return !aItem.count || aItem.item == ItemId{}; }))
-        return {};
-    return ActorRecord{aSender, apRole && apRole->player, aReport};
+    return ActorRecord{aSender, player, aReport};
 }
 
 bool CanRetire(PlayerId aHost, PlayerId aSender, const ActorRole* apRole, ActorLife aBody)

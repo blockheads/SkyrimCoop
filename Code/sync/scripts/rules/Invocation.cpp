@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <party/rules/Payment.h>
 #include <party/rules/Rewards.h>
@@ -59,62 +60,49 @@ std::optional<uint32_t> PartyReceiver(const ScriptView& aView, const ScriptCause
     return kPlayerRef;
 }
 
+struct NamedTask
+{
+    std::string_view type, name;
+    NativeTask task;
+};
+
+constexpr std::array kTasks{
+    NamedTask{"Game", "GetPlayer", NativeTask::Player},
+    NamedTask{"Game", "ShowTrainingMenu", NativeTask::Training},
+    NamedTask{"Faction", "CanPayCrimeGold", NativeTask::FineCheck},
+    NamedTask{"Actor", "HasLOS", NativeTask::Sight},
+    NamedTask{"Actor", "ShowBarterMenu", NativeTask::Barter},
+    NamedTask{"Actor", "ShowGiftMenu", NativeTask::Gift},
+    NamedTask{"Actor", "OpenInventory", NativeTask::Inventory},
+    NamedTask{"Actor", "GetBribeAmount", NativeTask::Bribe},
+    NamedTask{"Actor", "GetGoldAmount", NativeTask::Count},
+    NamedTask{"ObjectReference", "AddItem", NativeTask::Add},
+    NamedTask{"ObjectReference", "GetDistance", NativeTask::Distance},
+    NamedTask{"ObjectReference", "IsInInterior", NativeTask::Interior},
+    NamedTask{"ObjectReference", "IsInLocation", NativeTask::Location},
+    NamedTask{"ObjectReference", "GetCurrentLocation", NativeTask::CurrentLocation},
+    NamedTask{"ObjectReference", "GetParentCell", NativeTask::ParentCell},
+    NamedTask{"ObjectReference", "GetWorldSpace", NativeTask::WorldSpace},
+    NamedTask{"ObjectReference", "RemoveItem", NativeTask::Remove},
+    NamedTask{"ObjectReference", "GetItemCount", NativeTask::Count},
+    NamedTask{"ObjectReference", "GetGoldAmount", NativeTask::Count},
+    NamedTask{"ObjectReference", "GetGold", NativeTask::Count},
+    NamedTask{"ReferenceAlias", "GetReference", NativeTask::Alias},
+    NamedTask{"ReferenceAlias", "GetActorReference", NativeTask::Alias},
+    NamedTask{"Quest", "SetStage", NativeTask::Story},
+    NamedTask{"Quest", "SetCurrentStageID", NativeTask::Story},
+    NamedTask{"Quest", "Start", NativeTask::Story},
+    NamedTask{"Scene", "Start", NativeTask::Story},
+    NamedTask{"Scene", "ForceStart", NativeTask::Story},
+    NamedTask{"Spell", "Cast", NativeTask::Cast},
+    NamedTask{"Spell", "RemoteCast", NativeTask::Cast},
+};
+
 NativeTask Task(std::string_view aType, std::string_view aName)
 {
-    if (Named(aType, "Game"))
-    {
-        if (Named(aName, "GetPlayer"))
-            return NativeTask::Player;
-        if (Named(aName, "ShowTrainingMenu"))
-            return NativeTask::Training;
-    }
-    if (Named(aType, "Faction") && Named(aName, "CanPayCrimeGold"))
-        return NativeTask::FineCheck;
-    if (Named(aType, "Actor"))
-    {
-        if (Named(aName, "HasLOS"))
-            return NativeTask::Sight;
-        if (Named(aName, "ShowBarterMenu"))
-            return NativeTask::Barter;
-        if (Named(aName, "ShowGiftMenu"))
-            return NativeTask::Gift;
-        if (Named(aName, "OpenInventory"))
-            return NativeTask::Inventory;
-        if (Named(aName, "GetBribeAmount"))
-            return NativeTask::Bribe;
-        if (Named(aName, "GetGoldAmount"))
-            return NativeTask::Count;
-    }
-    if (Named(aType, "ObjectReference"))
-    {
-        if (Named(aName, "AddItem"))
-            return NativeTask::Add;
-        if (Named(aName, "GetDistance"))
-            return NativeTask::Distance;
-        if (Named(aName, "IsInInterior"))
-            return NativeTask::Interior;
-        if (Named(aName, "IsInLocation"))
-            return NativeTask::Location;
-        if (Named(aName, "GetCurrentLocation"))
-            return NativeTask::CurrentLocation;
-        if (Named(aName, "GetParentCell"))
-            return NativeTask::ParentCell;
-        if (Named(aName, "GetWorldSpace"))
-            return NativeTask::WorldSpace;
-        if (Named(aName, "RemoveItem"))
-            return NativeTask::Remove;
-        if (Named(aName, "GetItemCount") || Named(aName, "GetGoldAmount") || Named(aName, "GetGold"))
-            return NativeTask::Count;
-    }
-    if (Named(aType, "ReferenceAlias") && (Named(aName, "GetReference") || Named(aName, "GetActorReference")))
-        return NativeTask::Alias;
-    if (Named(aType, "Quest") &&
-        (Named(aName, "SetStage") || Named(aName, "SetCurrentStageID") || Named(aName, "Start")))
-        return NativeTask::Story;
-    if (Named(aType, "Scene") && (Named(aName, "Start") || Named(aName, "ForceStart")))
-        return NativeTask::Story;
-    if (Named(aType, "Spell") && (Named(aName, "Cast") || Named(aName, "RemoteCast")))
-        return NativeTask::Cast;
+    for (const auto& row : kTasks)
+        if (Named(aType, row.type) && Named(aName, row.name))
+            return row.task;
     return NativeTask::Other;
 }
 } // namespace

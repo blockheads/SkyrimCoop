@@ -87,6 +87,7 @@ class HostObjects
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);
     void Variables(WorldPort& aPort);
     void Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);
+    void ReadAppeared(WorldPort& aPort);
     void Flush(WorldPort& aPort);
     [[nodiscard]] uint32_t ReferenceFields(ObjectId aId, uint32_t aFields) const;
     void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});

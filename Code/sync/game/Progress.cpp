@@ -14,6 +14,29 @@ void Progress::Start(WorldId aWorld, Character aSelected, ProgressStamp aRevisio
     m_last = std::move(aSelected);
 }
 
+// The skills alone, between full reads.
+ProgressResult Progress::SamplePractice(Game& aGame, ProgressPort& aPort, CharacterId aId, ActorLife aLocal,
+                                        ProgressStamp aRevision, uint64_t aNow)
+{
+    using enum ProgressResult;
+    const auto practice = aPort.ReadPractice();
+    if (!practice)
+    {
+        m_unavailable = aNow;
+        return Unavailable;
+    }
+    auto changes = ChangedSkills(m_practice, *practice);
+    if (!changes.empty() && ValidPractice(changes))
+    {
+        aGame.ReportPractice(aId, aLocal, std::move(changes));
+        m_practice = *practice;
+    }
+    m_unavailable.reset();
+    m_handled = aRevision;
+    m_lastSkillRead = aNow;
+    return Ready;
+}
+
 ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting, uint64_t aNow,
                                  ProgressBoundary aBoundary)
 {
@@ -86,24 +109,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     if (!full && work == ProgressWork::Fields)
         return m_file == ProgressFile::Failed ? WriteFailed : Ready;
     if (!full)
-    {
-        const auto practice = aPort.ReadPractice();
-        if (!practice)
-        {
-            m_unavailable = aNow;
-            return Unavailable;
-        }
-        auto changes = ChangedSkills(m_practice, *practice);
-        if (!changes.empty() && ValidPractice(changes))
-        {
-            aGame.ReportPractice(last.id, actors->local, std::move(changes));
-            m_practice = *practice;
-        }
-        m_unavailable.reset();
-        m_handled = revision;
-        m_lastSkillRead = aNow;
-        return Ready;
-    }
+        return SamplePractice(aGame, aPort, last.id, actors->local, revision, aNow);
 
     // The ordinary read backoff applies. A busy actor must not force full reads forever.
     if (trigger.repair && ++checkpoint->attempts >= 3)

@@ -65,6 +65,11 @@ class Bodies
               uint64_t aNow, const LooseItem* apItem, const Pose* apShown, ActionId aLast, BodyCommand& aCommand);
     void Record(LocalBody& aBody, const BodyPoint& aSample, ActorLife aPlayer);
     void RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_t aNow);
+    void ApplySettings();
+    [[nodiscard]] BodyScene ReadScene(const CopyView& aActors, std::span<const ActorSource> aSources,
+                                      const std::map<SubjectId, Pose>& aShown, bool aPoll);
+    void MoveStranded(BodyScene& aScene, bool aHosting);
+    void DropPlayed(const BodyScene& aScene, HostBodies* apHost, uint64_t aNow, bool aPoll);
     void Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow, bool aRepair = false);
     Session& m_session;
     PlaybackClock& m_clock;

@@ -268,99 +268,104 @@ void Copies::Discover(const Looks& aLooks, const SeatId& aId)
     }
 }
 
+// A new model waits for its first drawn frame.
+void Copies::Bind(Representation& aRow, const std::optional<ActorKey>& aBinding, bool aReady)
+{
+    if (aBinding && aBinding->model && (!aRow.binding || !aBinding->SameModel(*aRow.binding)))
+        RestartFirstFrame(m_unseen[aRow.record.actor.body.actor], m_now);
+    aRow.binding = aBinding;
+    aRow.ready = aReady;
+    m_dirty = true;
+}
+
+void Copies::Built(const Result& aResult)
+{
+    if (aResult.attempted == BuildStep::Retire && aResult.after && RemovalBlocked(aResult.body, aResult.after))
+    {
+        m_blockedRemoval[aResult.body.actor] = aResult.after->key;
+        return;
+    }
+    auto* row = Find(m_view.actors, aResult.body.actor);
+    if (!MatchesLife(row, aResult.body))
+        return;
+    const auto next = DecideBuild(m_view.world, aResult.body, &row->record.actor, row->binding, aResult.after,
+                                  StartingNpc(*row), KindOf(row->record));
+    if (next == BuildStep::Stale)
+    {
+        m_retries.erase(aResult.body.actor);
+        return;
+    }
+    // Try the local record first. A refused package readback gets one new ordered reply,
+    // even when the owner's observations have not changed since its original report.
+    if (aResult.after && aResult.after->state.package == row->record.actor.state.package)
+        row->askedPackage = false;
+    else if (aResult.attempted == BuildStep::State && aResult.after && m_session.AcceptingInput() &&
+             NeedsPackageRefresh(*row, *aResult.after))
+    {
+        row->askedPackage = true;
+        m_session.Send(MessageFrom<RequestNpcRefresh>(aResult.body));
+    }
+    // Real clothing or hands can apply enchantments after the owner's value arrived.
+    if (EquipmentInstalled(aResult.attempted, next))
+    {
+        if (row->record.player)
+            ++row->skillRevision;
+        if (auto* copy = Find(m_values, aResult.body.actor))
+            copy->installed.reset();
+    }
+    const auto binding = aResult.after ? std::optional{aResult.after->key} : std::nullopt;
+    const bool ready = CanRender(next);
+    if (ready && binding)
+        row->installed = binding->registration;
+    if (row->binding != binding || row->ready != ready)
+        Bind(*row, binding, ready);
+    const auto id = aResult.body.actor;
+    if (const auto retry = RetryBuild(aResult.attempted, next, row->record, aResult.after, Find(m_retries, id), m_now))
+        m_retries[id] = *retry;
+    else
+        m_retries.erase(id);
+    const auto work = AfterBuild(aResult.attempted, next, aResult.before, binding);
+    if (work == BuildWork::Apply)
+        m_pending[aResult.body.actor].reset();
+    else if (work == BuildWork::Observe)
+        m_pending.try_emplace(aResult.body.actor, next);
+}
+
+void Copies::Registered(const RegistrationChange& aChange)
+{
+    const auto& key = aChange.previous;
+    if (const auto* blocked = Find(m_blockedRemoval, key.body.actor); blocked && *blocked == key)
+    {
+        m_retiring.push_back({key.body, key, {}});
+        m_blockedRemoval.erase(key.body.actor);
+        if (m_view.actors.contains(key.body.actor))
+            m_pending[key.body.actor].reset();
+        return;
+    }
+    auto* row = Find(m_view.actors, key.body.actor);
+    if (AcceptChange(m_view.world, row, aChange) && PresentHere(m_view.here, row->record))
+    {
+        // An empty replacement from the native registry confirms loss of its handle.
+        if (row->binding != aChange.replacement)
+        {
+            m_retries.erase(key.body.actor);
+            row->askedPackage = false;
+            Bind(*row, aChange.replacement, false);
+        }
+        m_pending[key.body.actor].reset();
+    }
+}
+
 void Copies::Update(GameLoop, uint64_t aNow)
 {
     m_now = aNow;
     for (const auto& result : std::exchange(m_results, {}))
-    {
-        if (result.attempted == BuildStep::Retire && result.after && RemovalBlocked(result.body, result.after))
-        {
-            m_blockedRemoval[result.body.actor] = result.after->key;
-            continue;
-        }
-        auto* row = Find(m_view.actors, result.body.actor);
-        if (!MatchesLife(row, result.body))
-            continue;
-        const auto next = DecideBuild(m_view.world, result.body, &row->record.actor, row->binding, result.after,
-                                      StartingNpc(*row), KindOf(row->record));
-        if (next == BuildStep::Stale)
-        {
-            m_retries.erase(result.body.actor);
-            continue;
-        }
-        // Try the local record first. A refused package readback gets one new ordered reply,
-        // even when the owner's observations have not changed since its original report.
-        if (result.after && result.after->state.package == row->record.actor.state.package)
-            row->askedPackage = false;
-        else if (result.attempted == BuildStep::State && result.after && m_session.AcceptingInput() &&
-                 NeedsPackageRefresh(*row, *result.after))
-        {
-            row->askedPackage = true;
-            m_session.Send(MessageFrom<RequestNpcRefresh>(result.body));
-        }
-        // Real clothing or hands can apply enchantments after the owner's value arrived.
-        if (EquipmentInstalled(result.attempted, next))
-        {
-            if (row->record.player)
-                ++row->skillRevision;
-            if (auto* copy = Find(m_values, result.body.actor))
-                copy->installed.reset();
-        }
-        const auto binding = result.after ? std::optional{result.after->key} : std::nullopt;
-        const bool ready = CanRender(next);
-        if (ready && binding)
-            row->installed = binding->registration;
-        if (row->binding != binding || row->ready != ready)
-        {
-            if (binding && binding->model && (!row->binding || !binding->SameModel(*row->binding)))
-                RestartFirstFrame(m_unseen[result.body.actor], aNow);
-            row->binding = binding;
-            row->ready = ready;
-            m_dirty = true;
-        }
-        const auto id = result.body.actor;
-        if (const auto retry = RetryBuild(result.attempted, next, row->record, result.after, Find(m_retries, id), aNow))
-            m_retries[id] = *retry;
-        else
-            m_retries.erase(id);
-        const auto work = AfterBuild(result.attempted, next, result.before, binding);
-        if (work == BuildWork::Apply)
-            m_pending[result.body.actor].reset();
-        else if (work == BuildWork::Observe)
-            m_pending.try_emplace(result.body.actor, next);
-    }
+        Built(result);
     for (const auto& [id, retry] : m_retries)
         if (aNow >= retry.due)
             m_pending[id].reset();
     for (const auto& change : m_changes)
-    {
-        const auto& key = change.previous;
-        if (const auto* blocked = Find(m_blockedRemoval, key.body.actor); blocked && *blocked == key)
-        {
-            m_retiring.push_back({key.body, key, {}});
-            m_blockedRemoval.erase(key.body.actor);
-            if (m_view.actors.contains(key.body.actor))
-                m_pending[key.body.actor].reset();
-            continue;
-        }
-        auto* row = Find(m_view.actors, key.body.actor);
-        if (AcceptChange(m_view.world, row, change) && PresentHere(m_view.here, row->record))
-        {
-            // An empty replacement from the native registry confirms loss of its handle.
-            if (row->binding != change.replacement)
-            {
-                m_retries.erase(key.body.actor);
-                if (change.replacement && change.replacement->model &&
-                    (!row->binding || !change.replacement->SameModel(*row->binding)))
-                    RestartFirstFrame(m_unseen[key.body.actor], aNow);
-                row->askedPackage = false;
-                row->binding = change.replacement;
-                row->ready = false;
-                m_dirty = true;
-            }
-            m_pending[key.body.actor].reset();
-        }
-    }
+        Registered(change);
     m_changes.clear();
 }
 

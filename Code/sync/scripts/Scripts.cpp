@@ -33,6 +33,26 @@ bool SameTargets(const ScriptView& aPrevious, std::span<const ActorSource> aSour
         }
     return actors == aPrevious.targets.size();
 }
+
+std::shared_ptr<const ScriptBalances> CountBags(std::span<const ScriptProfile> aProfiles, uint64_t aVersion,
+                                                int64_t aGold)
+{
+    auto amounts = std::make_shared<ScriptBalances>();
+    amounts->version = aVersion;
+    amounts->gold = aGold;
+    for (const auto& player : aProfiles)
+    {
+        auto& bag = amounts->bags[player.player];
+        for (const auto& [key, count] : player.bag)
+            if (count > 0)
+            {
+                bag[key.base] += count;
+                if (!key.RequiresActorState())
+                    amounts->spendable[key.base] += count;
+            }
+    }
+    return amounts;
+}
 } // namespace
 
 Scripts::Scripts(Session& aSession, PlayerId aHost, ActorLife aLocal, ScriptPort* apPort)
@@ -41,6 +61,30 @@ Scripts::Scripts(Session& aSession, PlayerId aHost, ActorLife aLocal, ScriptPort
           ScriptView{aSession.World(), aSession.Local(), aHost, {{aSession.Local(), aLocal}}},
           apPort ? apPort->PersonalQuests(BodyRecord) : std::vector<uint32_t>{}))
 {
+}
+
+// The host engine already relays its own player's events. Compare net guest changes only after entry.
+void Scripts::HearChanges(const CopyView& aView, std::span<const ScriptProfile> aProfiles, const ScriptView& aBefore,
+                          const ScriptBalances& aAfter)
+{
+    for (const auto& profile : aProfiles)
+    {
+        const auto* previous = aBefore.Member(profile.player);
+        if (profile.player == aView.here || !previous || previous->body != profile.body)
+            continue;
+        const auto& before = aBefore.balances->bags.at(profile.player);
+        const auto& after = aAfter.bags.at(profile.player);
+        const ScriptCause cause{aView.world, {{}, {}, profile.player, profile.body}};
+        const auto hear = [&](ItemId aItem, int64_t aAmount) {
+            if (aAmount && aAmount <= INT32_MAX && aAmount >= -INT32_MAX)
+                m_port->Hear(cause, aItem, static_cast<int32_t>(aAmount));
+        };
+        for (const auto& [item, count] : after)
+            hear(item, count - (before.contains(item) ? before.at(item) : 0));
+        for (const auto& [item, count] : before)
+            if (!after.contains(item))
+                hear(item, -count);
+    }
 }
 
 void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
@@ -69,23 +113,7 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
     ScriptView next{aView.world, aView.here, aView.host};
     next.balances = old->balances;
     if (!next.balances || next.balances->version != aVersion)
-    {
-        auto amounts = std::make_shared<ScriptBalances>();
-        amounts->version = aVersion;
-        amounts->gold = aGold;
-        for (const auto& player : aProfiles)
-        {
-            auto& bag = amounts->bags[player.player];
-            for (const auto& [key, count] : player.bag)
-                if (count > 0)
-                {
-                    bag[key.base] += count;
-                    if (!key.RequiresActorState())
-                        amounts->spendable[key.base] += count;
-                }
-        }
-        next.balances = std::move(amounts);
-    }
+        next.balances = CountBags(aProfiles, aVersion, aGold);
     next.party.reserve(aProfiles.size());
     for (const auto& profile : aProfiles)
     {
@@ -108,28 +136,8 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
             next.targets.emplace(source.form, source.body);
     const auto balances = next.balances;
     m_input->Publish(std::move(next));
-    if (!m_port || !old->balances || balances == old->balances)
-        return;
-
-    // The host engine already relays its own player's events. Compare net guest changes only after entry.
-    for (const auto& profile : aProfiles)
-    {
-        const auto* previous = old->Member(profile.player);
-        if (profile.player == aView.here || !previous || previous->body != profile.body)
-            continue;
-        const auto& before = old->balances->bags.at(profile.player);
-        const auto& after = balances->bags.at(profile.player);
-        const ScriptCause cause{aView.world, {{}, {}, profile.player, profile.body}};
-        const auto hear = [&](ItemId aItem, int64_t aAmount) {
-            if (aAmount && aAmount <= INT32_MAX && aAmount >= -INT32_MAX)
-                m_port->Hear(cause, aItem, static_cast<int32_t>(aAmount));
-        };
-        for (const auto& [item, count] : after)
-            hear(item, count - (before.contains(item) ? before.at(item) : 0));
-        for (const auto& [item, count] : before)
-            if (!after.contains(item))
-                hear(item, -count);
-    }
+    if (m_port && old->balances && balances != old->balances)
+        HearChanges(aView, aProfiles, *old, *balances);
 }
 
 void Scripts::Submit(GameLoop)

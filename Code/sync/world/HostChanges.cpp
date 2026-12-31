@@ -182,7 +182,7 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, ObjectOrigin a
     m_out.Publish(MessageFrom<NotifyObjectState>(birth));
 }
 
-void HostObjects::Flush(WorldPort& aPort)
+void HostObjects::ReadAppeared(WorldPort& aPort)
 {
     // A 3D load can arrive in the same update. The creation has the actual cause and handle.
     if (!m_appeared.empty())
@@ -225,7 +225,11 @@ void HostObjects::Flush(WorldPort& aPort)
         if (const auto pose = object->recorded & (ObjectGraph | ObjectOpen))
             Capture(aPort, {form, pose});
     }
+}
 
+void HostObjects::Flush(WorldPort& aPort)
+{
+    ReadAppeared(aPort);
     // Multiple axes and change flags in a native operation need only one read. Do not fold across a clip.
     std::map<uint32_t, ObjectDirty> dirty;
     const auto flush = [&] {

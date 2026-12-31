@@ -61,6 +61,8 @@ class Scripts
         std::shared_ptr<StatCompletion> result;
         uint64_t started{};
     };
+    void HearChanges(const CopyView& aView, std::span<const ScriptProfile> aProfiles, const ScriptView& aBefore,
+                     const ScriptBalances& aAfter);
     void HostStats(uint64_t aNow);
     std::vector<GuestStat> m_stats;
     uint64_t m_lastStat{};

@@ -118,6 +118,9 @@ class Copies
         std::optional<NativeActor> after;
         std::optional<ActorKey> before;
     };
+    void Built(const Result& aResult);
+    void Registered(const RegistrationChange& aChange);
+    void Bind(Representation& aRow, const std::optional<ActorKey>& aBinding, bool aReady);
     Session& m_session;
     CopyPort* m_pPort;
     CopyView m_view;
