@@ -3,7 +3,13 @@
 ## Getting the duo suite green, started 2026-12-16
 
 **What it was.** Started 2026-12-16 on `agent/green-suite` from `97c452d5b`, where 26 of 158 duo scenarios passed
-(29 on a second pair). The pull request gives the final runs.
+(29 on a second pair). Closed 2026-12-31 without a pass that was green throughout. The last whole pass (`e60ea6528`) had
+151 of 155 green. Two failures were test mistakes, fixed since (`2c9607ac5`, `bbb2718dd`, `3f6f075f7`). In the other two
+both games stalled for up to 50 seconds and the guest lost its connection, most likely from a computer short of memory
+(not proven). All four passed when played again on `3f6f075f7`; the other 151 were not replayed there.
+
+**Reading a failure from here on.** Play it again. If it passes, note it; if it fails twice, or a game crashed or froze,
+treat it as a fault of the mod until shown otherwise.
 
 **Faults of the mod it found**
 
