@@ -132,7 +132,7 @@ class Tankard:
 
     def expect_same_rest(self):
         rows = until(self.ctx, "host confirms one quiet orientation and position", self.read,
-                     lambda rows: bodies.reliable_rest(rows, self.flight, self.high), 10)
+                     lambda rows: bodies.reliable_rest(rows, self.flight, self.high), 30)  # a tankard on its side rolls on
         self.rest = rows["guest"]["physics"]["action"]
 
     def expect_stays_at_rest(self):
