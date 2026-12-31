@@ -134,20 +134,22 @@ def wolf_beside_players(ctx):
 
 
 @contextmanager
-def safe_guest(ctx):
-    """The guest takes blows without dying."""
-    ctx.god_mode("client", True)
+def safe(ctx, *players):
+    """These players take blows without dying."""
     try:
+        for who in players:
+            ctx.god_mode(who, True)
         yield
     finally:
-        with cleanup(ctx):
-            ctx.god_mode("client", False)
+        for who in players:
+            with cleanup(ctx):
+                ctx.god_mode(who, False)
 
 
 @contextmanager
 def andurs_beside_guest(ctx):
     """Andurs within the guest's reach. The host stands well behind him."""
-    with safe_guest(ctx), foe(ctx, ANDURS) as andurs:
+    with safe(ctx, "guest"), foe(ctx, ANDURS) as andurs:
         andurs.stand("guest", 110, 0)
         andurs.stand("host", 700, 180)
         yield andurs
@@ -156,7 +158,7 @@ def andurs_beside_guest(ctx):
 @contextmanager
 def lydia_beside_guest(ctx):
     """Lydia within reach of the guest's bare hands. The host stands far from both."""
-    with safe_guest(ctx), foe(ctx, LYDIA) as lydia:
+    with safe(ctx, "guest"), foe(ctx, LYDIA) as lydia:
         lydia.stand("guest", 100)
         lydia.stand("host", 800)
         ctx.equip_weapon("client", 0)
@@ -165,8 +167,9 @@ def lydia_beside_guest(ctx):
 
 @contextmanager
 def solitude_execution(ctx):
-    """Roggvir's execution at the gate, with the guard who watches over the platform."""
-    with visiting(ctx, f"player.moveto {EXECUTION_MARKER:X}"), safe_guest(ctx):
+    """Roggvir's execution at the gate, with the guard who watches over the platform. The guards kill a host who stands
+    there while the guest walks off."""
+    with visiting(ctx, f"player.moveto {EXECUTION_MARKER:X}"), safe(ctx, "host", "guest"):
         yield Foe(ctx, PLATFORM_GUARD, PLATFORM_GUARD)
 
 
