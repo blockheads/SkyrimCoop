@@ -40,7 +40,7 @@ std::optional<LocatedRole> Quests::Locate(uint32_t aQuest, const QuestRole& aRol
     if (aRole.kind == RoleKind::Actor)
     {
         if (aRole.actor == aView.local)
-            local.form = 0x14;
+            local.form = kPlayerRef;
         else
         {
             const auto* actor = Find(aView.actors, aRole.actor.actor);

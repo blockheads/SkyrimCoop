@@ -24,6 +24,12 @@ void Game::Host::Retire(ActorLife aBody)
     objects.Retire(loop, aBody);
 }
 
+void Game::Host::StopPair(ActorLife aBody)
+{
+    if (const auto confirmed = pairs.Gone(aBody))
+        EndLife(*confirmed, nullptr);
+}
+
 void Game::Host::ReportFight(PlayerId aSender, const Fight& aFight)
 {
     std::vector<ActorFacts> enemies;
@@ -33,8 +39,13 @@ void Game::Host::ReportFight(PlayerId aSender, const Fight& aFight)
     combat.Report(aSender, aFight, Facts(aFight.body.actor), enemies);
 }
 
-void Game::Host::AfterActorReport(PlayerId aSender, const ActorReport& aReport)
+void Game::Host::ReportActor(PlayerId aSender, const ActorReport& aReport)
 {
+    // A paired death can finish the request before the actor record changes.
+    if (aReport.state.dead)
+        if (const auto actor = Facts(aReport.body.actor); actor.body == aReport.body && pairs.Confirm(aSender, actor))
+            return;
+    actors.Report(aSender, aReport);
     const auto* role = actors.Role(aReport.body.actor);
     if (!role)
         return;

@@ -80,7 +80,8 @@ class BorrowedArguments : public ScriptArguments
     }
 
     // A missing copy aborts an operation addressing the player. A world-only operation can still run.
-    bool Substitute(Actor* apActor, BSScript::IVirtualMachine* apVm, uint32_t aFrom = kPlayer, bool aSelfOnly = false)
+    bool Substitute(Actor* apActor, BSScript::IVirtualMachine* apVm, uint32_t aFrom = kPlayerRef,
+                    bool aSelfOnly = false)
     {
         const auto replace = [&](BSScript::Variable* apValue) {
             if (Form(apValue) != aFrom)
@@ -298,9 +299,9 @@ Result Dispatch::PapyrusCall::Run()
     if (kind.disable && plan.cause.personal && view.local != view.host && input->CanAct() &&
         calls->DisablePlaced(waiting, self))
         return Empty(stack);
-    if ((callback == kPlaceAtMe || callback == kPlaceActorAtMe) && view.local != view.host && self == kPlayer)
+    if ((callback == kPlaceAtMe || callback == kPlaceActorAtMe) && view.local != view.host && self == kPlayerRef)
         return Place();
-    if (callback == kMoveTo && self != kPlayer)
+    if (callback == kMoveTo && self != kPlayerRef)
         if (const auto result = MoveCopy())
             return *result;
     if (plan.task == NativeTask::Dress && plan.items)
@@ -447,7 +448,7 @@ void Dispatch::PapyrusCall::RecordPersonalCall() const
 {
     // Observe dispatch, including methods with their own relay. The worker can prove NPC registration
     // from the published copy list. Neither a temporary form ID nor an argument implies host ownership.
-    if (self && self != kPlayer && view.local != view.host && plan.cause.personal && !plan.remote &&
+    if (self && self != kPlayerRef && view.local != view.host && plan.cause.personal && !plan.remote &&
         plan.cause.line.player == view.local && input->CanAct())
     {
         const auto copy = dispatch.m_actors.GuestCopy(self, true);
@@ -458,7 +459,7 @@ void Dispatch::PapyrusCall::RecordPersonalCall() const
 
 Handled Dispatch::PapyrusCall::ChangeRace()
 {
-    if (self == kPlayer && plan.cause.personal && top.pPrevious && calls->BodyQuest(caller))
+    if (self == kPlayerRef && plan.cause.personal && top.pPrevious && calls->BodyQuest(caller))
     {
         auto* owner = top.pPrevious->self.GetObject();
         auto* player = PlayerCharacter::Get();
@@ -561,7 +562,7 @@ Handled Dispatch::PapyrusCall::StagePlayer()
         }
         return Empty(stack);
     }
-    if (target != kPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, target))
+    if (target != kPlayerRef && !args.Substitute(PlayerCharacter::Get(), original.vm, target))
         return Empty(stack);
     const auto result = original();
     if (part == PlayerPart::Party && result == Result::kCompleted && input->CanAct() &&
@@ -584,7 +585,7 @@ Result Dispatch::PapyrusCall::MovePlayer(PlayerPart aPart, uint32_t aTarget)
             return Empty(stack);
         return original(); // Keep the guest registration's strong handle through job construction.
     }
-    if (aTarget != kPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, aTarget, true))
+    if (aTarget != kPlayerRef && !args.Substitute(PlayerCharacter::Get(), original.vm, aTarget, true))
         return Empty(stack);
     return original();
 }
@@ -658,7 +659,7 @@ AwardPlan Dispatch::PapyrusCall::PrepareAward()
     AwardPlan award;
     if (plan.rankPlayer)
     {
-        if (plan.rankPlayer != kPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, plan.rankPlayer))
+        if (plan.rankPlayer != kPlayerRef && !args.Substitute(PlayerCharacter::Get(), original.vm, plan.rankPlayer))
             return {.runNative = false};
         if (kind.award == Award::Relationship)
         {
@@ -673,7 +674,7 @@ AwardPlan Dispatch::PapyrusCall::PrepareAward()
     }
     else if (!kind.relationship && kind.award != Award::None && view.host == view.local)
     {
-        auto source = SourceOf(*calls, top.pPrevious ? caller : 0, kind.method ? self : kPlayer);
+        auto source = SourceOf(*calls, top.pPrevious ? caller : 0, kind.method ? self : kPlayerRef);
         if (kind.award == Award::AdvanceSkill && top.pPrevious && top.pPrevious->pFunction)
         {
             auto& origin = *top.pPrevious->pFunction;
@@ -681,7 +682,7 @@ AwardPlan Dispatch::PapyrusCall::PrepareAward()
             source.function = Text(origin.GetName());
         }
         award = invocation.PlanAward(source, ReadAward(args, kind.award));
-        if (award.runNative && award.grant && kind.method && self != kPlayer &&
+        if (award.runNative && award.grant && kind.method && self != kPlayerRef &&
             !args.Substitute(PlayerCharacter::Get(), original.vm, self))
             return {.runNative = false};
     }
@@ -743,7 +744,7 @@ Result Dispatch::PapyrusCall::CallOriginal(Actor* apActor, std::optional<ScriptG
     if (callback == kPlaySubGraphAnimation && self)
     {
         const auto* name = args.Argument(0);
-        auto* target = self == kPlayer && plan.remote ? apActor : Cast<Actor>(TESForm::GetById(self));
+        auto* target = self == kPlayerRef && plan.remote ? apActor : Cast<Actor>(TESForm::GetById(self));
         if (target && name && name->type == BSScript::Variable::kString && name->data.s && *name->data.s &&
             std::string_view(name->data.s).size() <= kSubgraphLength)
         {
@@ -773,7 +774,7 @@ Result Dispatch::PapyrusCall::CallOriginal(Actor* apActor, std::optional<ScriptG
             input->PlayedSubgraph(graphTarget, std::move(subgraph), plan.cause);
         if (kind.timer.action != Registration::None)
             calls->Registered(handle, kind.timer, plan.cause);
-        if (plan.remote && plan.task == NativeTask::Alias && Form(&stack.returnValue) == kPlayer)
+        if (plan.remote && plan.task == NativeTask::Alias && Form(&stack.returnValue) == kPlayerRef)
         {
             if (!apActor)
                 return Empty(stack);

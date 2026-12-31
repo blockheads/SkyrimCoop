@@ -56,9 +56,12 @@ class HostBodies
           m_world(std::move(aWorld))
     {
     }
-    [[nodiscard]] bool OnRequest(PlayerId aSender, const RequestMessage& aRequest, uint64_t aNow);
+    void Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow);
+    void Sample(PlayerId aSender, const BodyPoint& aSample, uint64_t aNow);
+    void Answer(PlayerId aSender, BodyId aId, uint64_t aNow);
     [[nodiscard]] std::map<PlayerId, BodyTraffic> Traffic() const;
     [[nodiscard]] bool Dragging(PlayerId aPlayer) const;
+    // Once bones own a life, an older root-only packet cannot move it.
     [[nodiscard]] bool Tracking(ActorLife aActor) const;
     [[nodiscard]] ActionId LastRest(BodyId aId) const;
     [[nodiscard]] bool DropRest(const BodyTrack& aTrack, const BodyRead* apSeen);
@@ -75,8 +78,6 @@ class HostBodies
   private:
     [[nodiscard]] bool Available(BodyId aId) const;
     [[nodiscard]] bool Moving(PlayerId aSender, const BodyEdit& aEdit) const;
-    void Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow);
-    void Answer(PlayerId aSender, BodyId aId, uint64_t aNow);
     bool Tell(BodyId aId, uint64_t aNow);
     void Install(BodyTrack aTrack, uint64_t aNow);
     void Close(BodySample aSample);

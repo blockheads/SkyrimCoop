@@ -72,7 +72,7 @@ void ActorCopies::FollowDeparture(const Entry& aEntry, const NpcDeparture& aDepa
 {
     const auto ref = aEntry.Resolve();
     auto* actor = ref.Get();
-    if (!actor || actor->IsTemporary() || actor->formID == 0x14)
+    if (!actor || actor->IsTemporary() || actor->formID == kPlayerRef)
         return;
     if (aDeparture.disabled)
     {

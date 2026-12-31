@@ -43,7 +43,7 @@ std::vector<Character> CharacterMenu::LoadProfiles(uint64_t aAccount)
 PlayerCapture CharacterMenu::Capture(uint64_t aAccount, CharacterSourceRow aSource)
 {
     // Only a solo import has a previous save. The host assigns the playable actor life.
-    constexpr ActorLife local{SubjectId{0x14}, LifeId{1}};
+    constexpr ActorLife local{SubjectId{kPlayerRef}, LifeId{1}};
     const auto saved = aSource == CharacterSourceRow::Current ? Saves().Archive().Open() : std::nullopt;
     auto& profiles = m_session.Profiles();
     return {profiles.CurrentPlayer(aAccount, saved ? &*saved : nullptr, local), std::string(profiles.Problem())};

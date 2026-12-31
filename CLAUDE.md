@@ -210,7 +210,8 @@ folders. When porting a case, identify the native facts each decision needs and 
    `WriteValue`/`ReadValue` in `Wire/<Name>Codec.cpp`; quantized floats use `Wire/Quantize.h`. A new feature's header goes in `Wire/RequestMessageFactory.h` /
    `Wire/NotifyMessageFactory.h`
 2. Its name at the end of its list in `Code/encoding/Opcodes.h`: that makes its opcode and its factory entry
-3. Deliver the authenticated request to the host entry point. Add a `HostAuthorityTests` case for the rule.
+3. Give the request its handler in `Code/sync/game/Requests.cpp` (it does not build without one). Add a
+   `HostAuthorityTests` case for the rule.
 4. Handle accepted results on every game. Cover player-visible outcomes with `GameTests`.
 5. Its recorded bytes: `COOP_GOLDEN_OUT=<file> build/linux/x86_64/debug/TPTests "[encoding.fields]"`, its new line into
    `Code/tests/encoding_golden.h` (every opcode round trips there); a test in `encoding.cpp` only for behaviour beyond that

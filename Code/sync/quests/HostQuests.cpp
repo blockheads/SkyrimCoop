@@ -152,7 +152,7 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
         for (auto& role : next->roles)
         {
             const auto ref = role.target.form;
-            if (ref && ref != 0x14 && role.kind == RoleKind::Reference)
+            if (ref && ref != kPlayerRef && role.kind == RoleKind::Reference)
                 references.insert(ref);
             if (ref >= 0xff000000)
             {

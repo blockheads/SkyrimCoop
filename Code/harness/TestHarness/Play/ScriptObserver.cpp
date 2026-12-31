@@ -42,8 +42,7 @@ void ObserveCall(const Coop::ScriptView& aView, const Coop::NativePlan& aPlan, c
     if (aView.local != aView.host || aPlan.cause.personal || !aSelf || aKind.task != Coop::NativeTask::Other ||
         aKind.award != Coop::Award::None || aKind.relationship || aKind.timer.action != Coop::Registration::None)
         return;
-    constexpr uint32_t kPlayer = 0x14;
-    if (aSelf == kPlayer || std::ranges::any_of(aView.party, [aSelf](const auto& aPlayer) {
+    if (aSelf == Coop::kPlayerRef || std::ranges::any_of(aView.party, [aSelf](const auto& aPlayer) {
             return aPlayer.copy && aPlayer.copy->form == aSelf;
         }))
         RecordCall(aFunction);

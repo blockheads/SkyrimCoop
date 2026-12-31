@@ -67,13 +67,13 @@ TEST_CASE("A missing subject loses its resting pose and action even without a re
                        .fallWriter = [](ActorLife, PlayerId aOwner) { return aOwner; },
                        .follow = [](const BodyTrack&, bool) {}});
     const auto& corpse = native.Add(fallen, 20, BodyPhase::Dead).sample;
-    REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Wake, first, corpse}), 1));
+    bodies.Edit(ana, {BodyChange::Wake, first, corpse}, 1);
     const auto active = bodies.Snapshot();
     REQUIRE(active.size() == 1);
-    REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Rest, first, active.front()}), 1));
+    bodies.Edit(ana, {BodyChange::Rest, first, active.front()}, 1);
     REQUIRE(bodies.LastRest(fallen) != ActionId{});
     const auto& loose = native.Add(bucket, 30).sample;
-    REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Place, first, loose}), 1));
+    bodies.Edit(ana, {BodyChange::Place, first, loose}, 1);
     REQUIRE(bodies.Snapshot().size() == 2);
     REQUIRE(bodies.Tracking(guard));
     REQUIRE(bodies.LastRest(bucket) != ActionId{});
@@ -106,7 +106,7 @@ TEST_CASE("Landing closes the drag and rejects a fresh grab of the dead life bef
                        .follow = [](const BodyTrack&, bool) {}});
     const auto drag = [&] {
         const auto& sample = native.Add({player.body.actor, player.body.life}, 33, BodyPhase::Dead).sample;
-        REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodyEdit>({BodyChange::Drag, second, sample}), 101));
+        bodies.Edit(ben, {BodyChange::Drag, second, sample}, 101);
     };
     drag();
     REQUIRE(bodies.Dragging(ben));
@@ -170,7 +170,7 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
         auto& sample = native.Add({SubjectId{1000 + i}}, 5).sample;
         sample.parts.resize(255);
         sample.tick = 100;
-        REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Wake, first, sample}), 100));
+        bodies.Edit(ana, {BodyChange::Wake, first, sample}, 100);
     }
     const auto claims = session.Outgoing();
     REQUIRE(claims.size() == 6);
@@ -179,7 +179,7 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     {
         sample.tick = 150;
         sample.parts.front().position.x = 18;
-        REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), 150));
+        bodies.Sample(ana, Coop::BodyPoint{sample}, 150);
     }
     bodies.Tick(150);
     const auto firstBatch = session.Outgoing();
@@ -231,7 +231,7 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     {
         sample.tick = 410;
         sample.parts.front().position.x = 19.071f;
-        REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Rest, first, sample}), 410));
+        bodies.Edit(ana, {BodyChange::Rest, first, sample}, 410);
     }
     const auto rests = session.Outgoing();
     REQUIRE(rests.size() == 6);
@@ -260,7 +260,7 @@ TEST_CASE("Only the latest guest point competes for another viewer's budget and 
     bodies.WriteSnapshot(cy);
     auto sample = native.Add(bucket).sample;
     sample.tick = 100;
-    REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodyEdit>({BodyChange::Touch, second, sample}), 100));
+    bodies.Edit(ben, {BodyChange::Touch, second, sample}, 100);
     REQUIRE(session.Outgoing().size() == 2);
     const auto moving = bodies.Snapshot();
     REQUIRE(moving.size() == 1);
@@ -269,7 +269,7 @@ TEST_CASE("Only the latest guest point competes for another viewer's budget and 
     {
         sample.tick += 50;
         sample.parts.front().position.x = x;
-        REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), 200));
+        bodies.Sample(ben, Coop::BodyPoint{sample}, 200);
     }
     bodies.Tick(200);
     auto packets = session.Outgoing();
@@ -315,16 +315,16 @@ TEST_CASE("The host takes no body's step into another room", "[physics][cells][r
                        .follow = [](const BodyTrack&, bool) {}});
     auto corpse = native.Add(fallen, 4090, BodyPhase::Dead).sample;
     corpse.root.cell = room;
-    REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Wake, first, corpse}), 1));
+    bodies.Edit(ana, {BodyChange::Wake, first, corpse}, 1);
     auto step = bodies.Snapshot().front();
     step.tick += 16;
     step.root.cell = other;
     step.root.x = 4100;
     for (auto& part : step.parts)
         part.position.x = 4100;
-    static_cast<void>(bodies.OnRequest(ana, MessageFrom<RequestBodySample>(Coop::BodyPoint{step}), 17));
+    bodies.Sample(ana, Coop::BodyPoint{step}, 17);
     CHECK(bodies.Snapshot().front().root.cell == (inside ? room : other));
     ++step.tick;
-    static_cast<void>(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Rest, first, step}), 18));
+    bodies.Edit(ana, {BodyChange::Rest, first, step}, 18);
     CHECK((bodies.LastRest(fallen) == ActionId{}) == inside);
 }

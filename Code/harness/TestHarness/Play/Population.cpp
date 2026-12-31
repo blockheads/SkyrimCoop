@@ -233,7 +233,7 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
         const Coop::Native::Reference ref(handle);
         auto* actor = ref.Get();
         auto* npc = actor ? Cast<TESNPC>(actor->baseForm) : nullptr;
-        if (!npc || actor->formID == 0x14 || actor->IsDisabled())
+        if (!npc || actor->formID == Coop::kPlayerRef || actor->IsDisabled())
             continue;
         const auto mode = registry->Mode(actor);
         if (mode == Coop::ActorMode::Copy && actor->IsTemporary())

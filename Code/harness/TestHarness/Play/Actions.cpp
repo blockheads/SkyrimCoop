@@ -1,4 +1,5 @@
 #include <TestHarness/Play/Actions.h>
+#include <Values/Identity.h>
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -9,7 +10,6 @@ namespace TestHarness::Controls
 {
 namespace
 {
-constexpr uint32_t cPlayer = 0x14;
 constexpr size_t cSeriesLimit = 4000;
 
 double Since(std::chrono::steady_clock::time_point aStart) noexcept
@@ -36,7 +36,7 @@ std::string Round(const std::optional<Position>& acAt)
 bool Actions::ParsePoint(const nlohmann::json& acValue, Point& aPoint)
 {
     if (acValue.is_string() && acValue.get<std::string>() == "player")
-        aPoint.Ref = cPlayer;
+        aPoint.Ref = Coop::kPlayerRef;
     else if (acValue.is_number_unsigned() || acValue.is_number_integer())
         aPoint.Ref = acValue.get<uint32_t>();
     else if (acValue.is_array() && acValue.size() == 3)
@@ -206,7 +206,7 @@ std::optional<std::array<float, 2>> Actions::AimGoal() const
     std::optional<float> yaw = m_yaw, pitch = m_pitch;
     if (m_hasFace)
     {
-        const auto cMe = ReferencePlace(cPlayer);
+        const auto cMe = ReferencePlace(Coop::kPlayerRef);
         const auto cTarget = PlaceOf(m_face);
         if (!cMe || !cTarget)
             return std::nullopt;

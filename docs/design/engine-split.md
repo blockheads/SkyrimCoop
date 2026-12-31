@@ -464,7 +464,7 @@ splits those files.
 ### PR B (split and move): what landed
 
 Steps 6 and 8-12, on `agent/engine-split-b`: one edit commit (step 6), one for the build and scripts, three move
-commits made by `scripts/engine_split_move.py` (it reruns after a merge), then the rule and the docs.
+commits made by a script (deleted since), then the rule and the docs.
 
 - **Step 6:** 19 mixed files split in place, the struct's members in `Name.cpp`, our hooks and `*Calls` in
   `NameHooks.cpp`. Also: the natives table to `Misc/PapyrusNatives` (engine; the cog swap hand-off stays in

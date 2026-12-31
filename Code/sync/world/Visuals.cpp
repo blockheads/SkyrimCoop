@@ -42,7 +42,7 @@ void WorldObjects::Visuals(const CopyView& aView, uint64_t aNow)
         }
         if (visual.target.object.birth != ActionId{} && !Find(m_records, visual.target.object))
             gone = true;
-        if (m_appeared.contains(target.player ? 0x14 : target.form))
+        if (m_appeared.contains(target.player ? kPlayerRef : target.form))
         {
             showing.shown = false;
             showing.retry = 0;

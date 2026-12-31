@@ -31,7 +31,7 @@ bool HostBodies::Dragging(PlayerId aPlayer) const
 bool HostBodies::Tracking(ActorLife aActor) const
 {
     const BodyId id{aActor.actor, aActor.life};
-    return m_tracks.contains(id) || m_placed.contains(id) || m_returning.contains(id);
+    return m_pPort && (m_tracks.contains(id) || m_placed.contains(id) || m_returning.contains(id));
 }
 
 bool HostBodies::Available(BodyId aId) const
@@ -101,6 +101,8 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
 
 void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
 {
+    if (!m_pPort)
+        return;
     const auto id = aEdit.sample.id;
     const auto hand = m_world.hand(aSender);
     BodyFacts facts{m_host, aSender, hand.eligible, hand.occupied || Dragging(aSender),
@@ -155,6 +157,8 @@ bool HostBodies::Tell(BodyId aId, uint64_t aNow)
 
 void HostBodies::Answer(PlayerId aSender, BodyId aId, uint64_t aNow)
 {
+    if (!m_pPort)
+        return;
     // A guest's local blast can move something the host never disturbed.
     if (aId.life == LifeId{} && Available(aId))
     {
@@ -172,34 +176,16 @@ void HostBodies::AnswerLate(uint64_t aNow)
     std::erase_if(m_owed, [&](BodyId aId) { return !Available(aId) || m_tracks.contains(aId) || Tell(aId, aNow); });
 }
 
-bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uint64_t aNow)
+void HostBodies::Sample(PlayerId aSender, const BodyPoint& aSample, uint64_t aNow)
 {
-    if (!m_pPort)
-        return false;
-    // Once bones own a life, an older root-only packet cannot move it.
-    if (const auto* root = MessageAs<RequestMotionEdit>(aRequest))
-        return Tracking(root->sample.body);
-    if (const auto* point = MessageAs<RequestActorSample>(aRequest))
-        return Tracking(point->body);
-    if (const auto* edit = MessageAs<RequestBodyEdit>(aRequest))
-        Edit(aSender, *edit, aNow);
-    else if (const auto* query = MessageAs<RequestBodyRest>(aRequest))
-        Answer(aSender, *query, aNow);
-    else if (const auto* sample = MessageAs<RequestBodySample>(aRequest))
-    {
-        auto* track = Find(m_tracks, sample->id);
-        if (Available(sample->id) &&
-            AcceptBodySample(track, aSender, *sample,
-                             track && Indoors(m_cells, track->latest.root.cell, sample->root.cell)))
-        {
-            Relay(*track, *sample, aNow);
-            track->latest = *sample;
-            m_world.follow(*track, false);
-        }
-    }
-    else
-        return false;
-    return true;
+    auto* track = Find(m_tracks, aSample.id);
+    if (!Available(aSample.id) ||
+        !AcceptBodySample(track, aSender, aSample,
+                          track && Indoors(m_cells, track->latest.root.cell, aSample.root.cell)))
+        return;
+    Relay(*track, aSample, aNow);
+    track->latest = aSample;
+    m_world.follow(*track, false);
 }
 
 void HostBodies::Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t aNow)

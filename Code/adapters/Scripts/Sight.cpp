@@ -105,7 +105,7 @@ bool Dispatch::Check(Actor* apViewer, TESObjectREFR* apTarget, bool& aUsed, Engi
     const auto* viewer = SpatialQuestion::Player(*view, entry->viewer);
     if (!viewer)
     {
-        if (entry->target != 0x14)
+        if (entry->target != kPlayerRef)
             return apReal(apViewer, apTarget, aUsed);
         aUsed = false;
         return Measure(m_actors, *view, only, SpatialTest::Sight, [&](Actor* actor) {
@@ -120,7 +120,7 @@ bool Dispatch::Check(Actor* apViewer, TESObjectREFR* apTarget, bool& aUsed, Engi
         return apReal(apViewer, apTarget, aUsed);
 
     const SightQuestion question{SightQuestion::Target(*view, entry->target), only};
-    const auto* own = SpatialQuestion::Player(*view, 0x14);
+    const auto* own = SpatialQuestion::Player(*view, kPlayerRef);
     const LockOrder::ChangedCall mark;
     aUsed = false;
     const bool local = own && question.Asks(*own) && apReal(PlayerCharacter::Get(), apTarget, aUsed);

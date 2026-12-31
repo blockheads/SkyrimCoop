@@ -99,49 +99,52 @@ std::optional<ActorLife> HostActors::Leave(PlayerId aPlayer)
     return entry.mapped();
 }
 
-std::optional<ActorLife> HostActors::OnRequest(PlayerId aSender, const RequestMessage& aMessage)
+void HostActors::Refresh(PlayerId aSender, ActorLife aBody)
 {
-    if (const auto* ask = MessageAs<RequestNpcRefresh>(aMessage))
+    // The NPC owner is always this host, even while a guest drives its movement.
+    const auto* record = Record(aBody.actor);
+    if (CanRefreshNpc(record, aBody))
+        m_out.SendTo(aSender, MessageFrom<NotifyActorRecord>(*record));
+}
+
+void HostActors::Report(PlayerId aSender, const ActorReport& aReport)
+{
+    const auto body = aReport.body;
+    if (auto result = DecideActorReport(m_host, aSender, Role(body.actor), aReport, Retired(body)))
     {
-        // The NPC owner is always this host, even while a guest drives its movement.
-        const auto* record = Record(ask->actor);
-        if (CanRefreshNpc(record, *ask))
-            m_out.SendTo(aSender, MessageFrom<NotifyActorRecord>(*record));
-        return {};
+        m_roles[body.actor] = {body, result->owner, result->player, !result->actor.state.dead};
+        m_actors[body.actor] = *result;
+        m_out.Publish(MessageFrom<NotifyActorRecord>(*result));
     }
-    if (const auto* report = MessageAs<RequestActorReport>(aMessage))
-    {
-        const auto body = report->body;
-        if (auto result = DecideActorReport(m_host, aSender, Role(body.actor), *report, Retired(body)))
-        {
-            m_roles[body.actor] = {body, result->owner, result->player, !result->actor.state.dead};
-            m_actors[body.actor] = *result;
-            m_out.Publish(MessageFrom<NotifyActorRecord>(*result));
-        }
-    }
-    if (const auto* change = MessageAs<RequestAttributes>(aMessage);
-        change && Record(change->body.actor) && AcceptValues(aSender, Role(change->body.actor), *change))
-    {
-        MergeValues(m_values[change->body.actor], change->values);
-        m_out.Broadcast(MessageFrom<NotifyAttributes>(*change), aSender);
-    }
-    if (const auto* membership = MessageAs<RequestActorFactions>(aMessage);
-        membership && Record(membership->body.actor) && AcceptFactions(aSender, Role(membership->body.actor), *membership))
-    {
-        auto& current = m_factions[membership->body.actor];
-        if (current != *membership)
-        {
-            current = *membership;
-            m_out.Broadcast(MessageFrom<NotifyActorFactions>(current), aSender);
-        }
-    }
-    if (const auto* body = MessageAs<RequestRetireActor>(aMessage);
-        body && CanRetire(m_host, aSender, Role(body->actor), *body))
-    {
-        Retire(*body, LastKnownPlace(*body, body->departure));
-        return *body;
-    }
-    return {};
+}
+
+void HostActors::ReportValues(PlayerId aSender, const AttributeChanges& aChange)
+{
+    const auto id = aChange.body.actor;
+    if (!Record(id) || !AcceptValues(aSender, Role(id), aChange))
+        return;
+    MergeValues(m_values[id], aChange.values);
+    m_out.Broadcast(MessageFrom<NotifyAttributes>(aChange), aSender);
+}
+
+void HostActors::ReportFactions(PlayerId aSender, const ActorFactions& aRanks)
+{
+    const auto id = aRanks.body.actor;
+    if (!Record(id) || !AcceptFactions(aSender, Role(id), aRanks))
+        return;
+    auto& current = m_factions[id];
+    if (current == aRanks)
+        return;
+    current = aRanks;
+    m_out.Broadcast(MessageFrom<NotifyActorFactions>(current), aSender);
+}
+
+bool HostActors::Retire(PlayerId aSender, const ActorRetirement& aGone)
+{
+    if (!CanRetire(m_host, aSender, Role(aGone.actor), aGone))
+        return false;
+    Retire(aGone, LastKnownPlace(aGone, aGone.departure));
+    return true;
 }
 
 const ActorRecord* HostActors::Record(SubjectId aId) const

@@ -130,7 +130,7 @@ void ActorCopies::RecordRevival(Actor* apActor)
 {
     // 37321 leaves the killer of the last death recorded, and EndKillMove (38614) kills whoever has one.
     apActor->killerHandle = 0;
-    if (apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local)
+    if (apActor->formID != kPlayerRef && Mode(apActor) == ActorMode::Local)
     {
         const std::lock_guard guard(m_modelLock);
         m_revived[apActor->formID] = apActor;
@@ -139,7 +139,7 @@ void ActorCopies::RecordRevival(Actor* apActor)
 
 void ActorCopies::RecordDeath(const Actor* apActor)
 {
-    if (apActor && apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local && apActor->IsDead())
+    if (apActor && apActor->formID != kPlayerRef && Mode(apActor) == ActorMode::Local && apActor->IsDead())
     {
         const std::lock_guard guard(m_modelLock);
         m_deaths.insert(apActor->formID);
@@ -173,7 +173,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
     {
         const Reference ref(handle);
         auto* actor = ref.Get();
-        if (!actor || actor->formID == 0x14 || actor->IsDisabled() || Owns(actor))
+        if (!actor || actor->formID == kPlayerRef || actor->IsDisabled() || Owns(actor))
             continue;
         auto& row = result.emplace_back(NpcObservation{actor->formID, handle});
         const auto previous = revived.find(row.form);

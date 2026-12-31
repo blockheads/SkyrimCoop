@@ -8,7 +8,7 @@ bool MayMoveNpc(PlayerId aSender, const ActorFacts& aPlayer, const ActorFacts& a
 {
     if (aMove.target == ActorLife{})
     {
-        if (!aMove.marker || aMove.marker == 0x14 || aMove.marker >= 0xff000000)
+        if (!aMove.marker || aMove.marker == kPlayerRef || aMove.marker >= 0xff000000)
             return false;
     }
     else if (aMove.marker || aMove.target == aMove.actor || aMove.target.actor == SubjectId{} ||

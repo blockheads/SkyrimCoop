@@ -111,7 +111,7 @@ bool Dispatch::Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, 
         const SightQuestion sight{SightQuestion::Target(read->view, target->formID),
                                   subject ? read->only : viewer->body};
         double local{};
-        const auto* own = SpatialQuestion::Player(read->view, 0x14);
+        const auto* own = SpatialQuestion::Player(read->view, kPlayerRef);
         if (own && sight.Asks(*own))
         {
             const LockOrder::ChangedCall mark;

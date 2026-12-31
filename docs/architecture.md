@@ -15,10 +15,9 @@ Start in [Game.cpp](../Code/sync/game/Game.cpp). Two functions show when each fe
   to close a shop before a queued purchase goes through. Riders and paired actors are identified
   before a copy can be retired. Scripts run after the world changes and before save capture.
 
-Follow [the host's request order](../Code/sync/game/Requests.cpp) when connecting features.
-Physics gets the first chance to consume movement for a body it controls. A paired death can finish
-a request before the actor record changes. [Actor follow-up](../Code/sync/game/Actors.cpp) reads
-the role after the update. Inventory receives the remaining requests last.
+[Requests.cpp](../Code/sync/game/Requests.cpp) has one handler for every request. A request without one
+does not build. Movement is ignored for a body that physics controls. A paired death can finish an actor's
+report before its record changes. [Actor follow-up](../Code/sync/game/Actors.cpp) reads the role after the update.
 
 ## Follow a pickup
 

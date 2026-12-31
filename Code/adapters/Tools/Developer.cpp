@@ -91,7 +91,7 @@ void Developer::KillHostiles()
 uint32_t Developer::ReferenceId(const ActorKey* apCopy)
 {
     if (!apCopy)
-        return 0x14;
+        return kPlayerRef;
     const auto ref = m_copies.Resolve(*apCopy);
     return ref.Get() ? ref.Get()->formID : 0;
 }

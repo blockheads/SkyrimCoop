@@ -44,3 +44,13 @@ struct RequestMessageFactory
 #undef COOP_VISIT
     }
 };
+
+// Calls the handler that takes this request's own type. A request without one does not build.
+template <class T> void Dispatch(const RequestMessage& acRequest, const T& acHandlers)
+{
+#define COOP_DISPATCH(aName)                                                                                           \
+    if (const auto* request = MessageAs<aName>(acRequest))                                                             \
+        return acHandlers(*request);
+    COOP_REQUESTS(COOP_DISPATCH)
+#undef COOP_DISPATCH
+}

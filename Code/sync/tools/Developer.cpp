@@ -20,7 +20,7 @@ void Spawn(DeveloperPort& aPort, const Dev::Command& aCommand, const CopyView& a
     }
     if (Dev::IsPartyHorse(aCommand))
         return aPort.Horses(copy, {aCommand.form, Dev::kPlayerHorseFaction, Dev::kPlayerFaction, aCommand.count});
-    if (const auto name = Dev::ConsoleName(aPort.ReferenceId(copy), 0x14))
+    if (const auto name = Dev::ConsoleName(aPort.ReferenceId(copy), kPlayerRef))
         for (const auto& line : Dev::WorldLines(aCommand, *name))
             aPort.Console(line);
 }

@@ -144,7 +144,7 @@ ActorMode ActorCopies::Mode(const Actor* apActor) const
     if (!apActor)
         return ActorMode::Local;
     const auto* jobs = m_jobs.Published();
-    return m_chooseMode(jobs && jobs->guest, apActor->formID == 0x14, jobs && jobs->Find(apActor));
+    return m_chooseMode(jobs && jobs->guest, apActor->formID == kPlayerRef, jobs && jobs->Find(apActor));
 }
 
 std::optional<ActorKey> ActorCopies::GuestCopy(uint32_t aForm, bool aNpcOnly) const

@@ -31,7 +31,7 @@ void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue, SharedMask
             body->changed->store(true, std::memory_order_release);
         return;
     }
-    const bool player = apActor->formID == 0x14;
+    const bool player = apActor->formID == kPlayerRef;
     // Player skills have a separate owner report. On a copy the same signal repairs training.
     if (apActor == s_writing || !aShared(player).test(aValue) ||
         m_chooseMode(jobs && jobs->guest, player, body != nullptr) == ActorMode::Hidden)

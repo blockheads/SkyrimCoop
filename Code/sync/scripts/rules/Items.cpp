@@ -6,8 +6,6 @@ namespace Coop
 {
 namespace
 {
-constexpr uint32_t kPlayerRef = 0x14;
-
 ActorLife OtherEnd(const ScriptView& aView, const ScriptMember* apPlayer, uint32_t aForm)
 {
     if (apPlayer)

@@ -238,7 +238,7 @@ ActorCopies::Simulation ActorCopies::ReadSimulation(const Actor* apActor) const
     if (!jobs || !apActor)
         return {};
     const auto* body = jobs->Find(apActor);
-    const auto mode = m_chooseMode(jobs->guest, apActor->formID == 0x14, body != nullptr);
+    const auto mode = m_chooseMode(jobs->guest, apActor->formID == kPlayerRef, body != nullptr);
     return {mode, jobs->Driven(apActor) != nullptr, body ? std::optional{body->key} : std::nullopt};
 }
 

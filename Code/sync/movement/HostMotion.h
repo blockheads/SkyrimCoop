@@ -25,7 +25,7 @@ class HostMotion
     void Fall(ActorLife aBody, PlayerId aOwner);
     [[nodiscard]] PlayerId FallWriter(ActorLife aBody, PlayerId aOwner) const;
     void FollowBody(const BodyTrack& aTrack, bool aChange);
-    void WriterLeft(PlayerId aPlayer);
+    void Leave(PlayerId aPlayer);
     void StartDriving(const ActorRole* apHorse, const ActorRole* apDriver);
     void StopDriving(ActorLife aDriver, const std::optional<ActorSample>& aLast);
     void Restore(const ActorRole& aOwner, const MotionState& aSaved);

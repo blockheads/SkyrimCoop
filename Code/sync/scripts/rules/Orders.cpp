@@ -100,7 +100,7 @@ ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptActi
         if (aRequest.operation == ScriptOp::Add)
             return {.items = target == ActorLife{}};
         if (target.life == LifeId{})
-            return {.items = target.actor != SubjectId{} && target.actor != SubjectId{0x14} &&
+            return {.items = target.actor != SubjectId{} && target.actor != SubjectId{kPlayerRef} &&
                              target.actor < SubjectId{0xff000000} && aTarget.body == ActorLife{}};
         return {.items =
                     target == aTarget.body && target != aPlayer.body && (aTarget.player || aTarget.owner == aHost)};

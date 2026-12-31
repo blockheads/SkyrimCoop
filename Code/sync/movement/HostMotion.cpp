@@ -106,7 +106,7 @@ void HostMotion::FollowBody(const BodyTrack& aTrack, bool aChange)
         m_out.Broadcast(MessageFrom<NotifyMotionState>(track));
 }
 
-void HostMotion::WriterLeft(PlayerId aPlayer)
+void HostMotion::Leave(PlayerId aPlayer)
 {
     for (const auto& [id, body] : m_bodies)
         if (const auto* track = Find(m_tracks, id); track && track->writer == aPlayer && !track->resting)

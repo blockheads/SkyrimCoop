@@ -6,7 +6,7 @@ namespace Coop
 // Placed actors keep their form. Host-created actors have unrelated native numbers on the guests.
 [[nodiscard]] constexpr SubjectId NpcSubject(uint32_t aForm)
 {
-    if (!aForm || aForm == 0x14)
+    if (!aForm || aForm == kPlayerRef)
         return {};
     return aForm < 0xff000000 ? SubjectId{aForm} : SubjectId{(1ULL << 63) | aForm};
 }

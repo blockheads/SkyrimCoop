@@ -80,12 +80,12 @@ std::optional<BodyDrop> ScriptInvocation::CheckActor(uint32_t aActor)
     const auto* player = ScriptPlayer(*view, aActor);
     if (!player)
         return BodyDrop::Argument;
-    if (aActor != 0x14 && cause.line.player == PlayerId{} && !cause.departed && !cause.personal)
+    if (aActor != kPlayerRef && cause.line.player == PlayerId{} && !cause.departed && !cause.personal)
     {
         cause.line.player = player->player;
         cause.line.character = player->body;
     }
-    if (aActor != 0x14 && (cause.line.player != player->player || cause.line.character != player->body))
+    if (aActor != kPlayerRef && (cause.line.player != player->player || cause.line.character != player->body))
         return BodyDrop::Owner;
     return {};
 }

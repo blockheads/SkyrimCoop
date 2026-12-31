@@ -131,7 +131,7 @@ std::optional<BSScript::CallResult> Dispatch::Question(ScriptCallbacks& aCalls, 
     }
 
     const SightQuestion sight{SightQuestion::Target(aView, id), query.only};
-    const auto* own = SpatialQuestion::Player(aView, 0x14);
+    const auto* own = SpatialQuestion::Player(aView, kPlayerRef);
     auto* player = PlayerCharacter::Get();
     bool used{};
     const bool local = own && sight.Asks(*own) && player && player->HasLineOfSight(ref, used);

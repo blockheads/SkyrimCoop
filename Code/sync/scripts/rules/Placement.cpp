@@ -19,7 +19,7 @@ bool Valid(const ScriptPlacement& aWhat)
 
 std::optional<ScriptPlace> ScriptInvocation::Place(uint32_t aSelf, ScriptPlacement aWhat) const
 {
-    if (!view || view->local == view->host || aSelf != 0x14 || !cause.personal || cause.setup || cause.departed ||
+    if (!view || view->local == view->host || aSelf != kPlayerRef || !cause.personal || cause.setup || cause.departed ||
         cause.world != view->world || cause.line.player != view->local || !Valid(aWhat))
         return {};
     const auto* owner = ScriptPlayer(*view, aSelf);

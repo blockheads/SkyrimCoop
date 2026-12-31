@@ -7,11 +7,9 @@ namespace Coop
 {
 namespace
 {
-constexpr uint32_t kPlayer = 0x14;
-
 bool ValidEdit(const WorldCommand& aEdit)
 {
-    if (!IsFileForm(aEdit.form) || aEdit.form == kPlayer)
+    if (!IsFileForm(aEdit.form) || aEdit.form == kPlayerRef)
         return false;
     if (aEdit.op == WorldOp::Place)
         return aEdit.count > 0 && aEdit.count <= 8;
@@ -46,7 +44,7 @@ std::optional<WorldCommand> ConsoleEdit(std::string_view aFunction, std::string_
 {
     // 23329 already resolved the command name and the selected or prefixed reference.
     WorldCommand edit;
-    if (aFunction == "PlaceAtMe" && aTarget == kPlayer)
+    if (aFunction == "PlaceAtMe" && aTarget == kPlayerRef)
     {
         (void)Token(aLine);
         if (!Number(Token(aLine), edit.form, 16))

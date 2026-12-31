@@ -17,7 +17,7 @@ bool CanCheckSight(const SightCheck& aCheck, ActorLife aLocal)
         return false;
     const auto& target = aCheck.target;
     if (target.placed)
-        return target.placed < 0xff000000 && target.placed != 0x14 && target.body == ActorLife{};
+        return target.placed < 0xff000000 && target.placed != kPlayerRef && target.body == ActorLife{};
     return target.body.actor != SubjectId{} && target.body.life != LifeId{};
 }
 

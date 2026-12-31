@@ -23,7 +23,11 @@ class HostActors
     void Join(PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aHasImage = false);
     [[nodiscard]] std::optional<PlayerChange> SetPlayer(PlayerId aPlayer, ActorLife aBody, bool aAlive);
     [[nodiscard]] std::optional<ActorLife> Leave(PlayerId aPlayer);
-    [[nodiscard]] std::optional<ActorLife> OnRequest(PlayerId aSender, const RequestMessage& aMessage);
+    void Refresh(PlayerId aSender, ActorLife aBody);
+    void Report(PlayerId aSender, const ActorReport& aReport);
+    void ReportValues(PlayerId aSender, const AttributeChanges& aChange);
+    void ReportFactions(PlayerId aSender, const ActorFactions& aRanks);
+    [[nodiscard]] bool Retire(PlayerId aSender, const ActorRetirement& aGone);
     [[nodiscard]] const ActorRecord* Record(SubjectId aId) const;
     void Died(ActorLife aBody);
     [[nodiscard]] std::vector<ActorRecord> Snapshot() const;

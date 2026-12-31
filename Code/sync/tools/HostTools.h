@@ -33,7 +33,10 @@ class HostTools
     void Life(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive);
     void Sheet(GameLoop, PlayerId aPlayer, const CharacterSheet& aSheet, bool aAlive);
     void Observe(GameLoop, const ActorRecord& aActor);
-    [[nodiscard]] bool OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, uint64_t aNow);
+    void BugReport(GameLoop, PlayerId aSender, const std::string& aText, uint64_t aNow);
+    void DevCommand(GameLoop, PlayerId aSender, const std::string& aLine, ActorLife aBody);
+    void Say(GameLoop, PlayerId aSender, const std::string& aText);
+    void SetDifficulty(GameLoop, PlayerId aSender, uint32_t aDifficulty);
     void RestoreDifficulty(GameLoop, std::optional<uint32_t> aDifficulty);
     [[nodiscard]] std::optional<uint32_t> Difficulty() const
     {

@@ -75,7 +75,7 @@ QuestRole Role(TESQuest& aQuest, uint32_t aSlot)
         return role;
     }
     const auto* cell = ref->GetParentCellEx();
-    if (!cell || ref->IsTemporary() || ref->formID == 0x14)
+    if (!cell || ref->IsTemporary() || ref->formID == kPlayerRef)
         return role;
     int32_t x{}, y{};
     const bool exterior = cell->worldspace && cell->GetGrid(x, y);

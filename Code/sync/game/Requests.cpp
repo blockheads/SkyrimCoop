@@ -1,22 +1,5 @@
-#include <Messages/CharacterSheetMessages.h>
-#include <Messages/ConversationMessages.h>
-#include <Messages/CopyMessages.h>
-#include <Messages/DeathMessages.h>
-#include <Messages/FightMessages.h>
-#include <Messages/FollowerMessages.h>
-#include <Messages/HolderMessages.h>
-#include <Messages/InventoryMessages.h>
-#include <Messages/JusticeMessages.h>
-#include <Messages/MapMessages.h>
-#include <Messages/ObjectMessages.h>
-#include <Messages/PlaybackMessages.h>
-#include <Messages/RideMessages.h>
-#include <Messages/SceneMessages.h>
-#include <Messages/ScriptMessages.h>
-#include <Messages/SorceryMessages.h>
-#include <Messages/StealthMessages.h>
-#include <Messages/TimeMessages.h>
-#include <Messages/TravelMessages.h>
+#include <Overloaded.h>
+#include <Wire/RequestMessageFactory.h>
 #include <game/Game.h>
 
 namespace Coop
@@ -41,136 +24,186 @@ void Game::Host::ReportRest(RestRefusal aResult)
         tools.Refuse(loop, aResult.starter, aResult.reason);
 }
 
-void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow)
+// Every request the host answers, its own player's included, one handler each.
+void Game::RouteRequest(Host& aHost, PlayerId aSender, const RequestMessage& aRequest)
 {
-    if (const auto* practice = MessageAs<RequestSkillPractice>(aRequest))
-        return RecordPractice(aSender, practice->id, practice->body, practice->skills);
-    if (const auto* fields = MessageAs<RequestScriptFields>(aRequest))
-        return RecordFields(aSender, *fields, aNow);
-    if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
-        return RecordCharacter(aSender, update->id, update->body, update->sheet, update->through);
-    if (const auto* deed = MessageAs<StoryEventRequest>(aRequest))
-        return quests.Request(loop, aSender, Facts(deed->player.actor), *deed, aNow);
-    if (const auto* press = MessageAs<RequestFollowerPress>(aRequest))
-        return followers.Press({aSender, *press}, Facts(press->player.actor), Facts(press->target.actor));
-    if (const auto* answer = MessageAs<RequestScreenAnswer>(aRequest))
-        return scenes.Answer(loop, aSender, *answer);
-    if (const auto* vote = MessageAs<RequestDialogueVote>(aRequest))
-        return dialogue.Request(loop, aSender, *vote);
-    if (const auto* fall = MessageAs<RequestPlayerFall>(aRequest))
-        return Fall(aSender, *fall);
-    if (const auto* edit = MessageAs<RequestMapChange>(aRequest))
-        return maps.Request(loop, aSender, Facts(edit->player.actor), *edit);
-    if (const auto* trip = MessageAs<PartyTravelRequest>(aRequest))
-        return OnTravel(aSender, *trip, aNow);
-    if (const auto* wait = MessageAs<WaitRequest>(aRequest))
-        return ReportRest(time.RequestRest(loop, aSender, *wait, RestActors(wait->action == RestAction::Start)));
-    if (const auto* clock = MessageAs<TimeScaleRequest>(aRequest))
-    {
-        if (const auto* player = inventory.FindPlayer(aSender))
-            time.ReportClock(loop, aSender, player->body, clock->rate, clock->combat);
-        return;
-    }
-    if (const auto* region = MessageAs<WeatherRegionRequest>(aRequest))
-        return time.ReportRegion(loop, aSender, region->region);
-    if (const auto* set = MessageAs<SetTimeCommandRequest>(aRequest))
-    {
-        const auto command = time.Command(loop, aSender, set->minutes, set->weather);
-        if (!command.empty())
-            tools.Command(loop, aSender, command);
-        return;
-    }
-    if (const auto* use = MessageAs<RequestObjectUse>(aRequest))
-        return objects.Request(loop, aSender, Facts(use->player.actor), *use);
-    if (const auto* move = MessageAs<RequestNpcMove>(aRequest))
-        return objects.MoveNpc(loop, aSender, Facts(move->player.actor), Facts(move->actor.actor), *move);
-    if (const auto* command = MessageAs<RequestWorldCommand>(aRequest))
-        return objects.Command(loop, aSender, Facts(command->player.actor), *command);
-    if (const auto* points = MessageAs<RequestBeastPoints>(aRequest))
-        return objects.BeastPoints(loop, aSender, Facts(points->player.actor), *points);
-    if (const auto* touch = MessageAs<RequestTrapTouch>(aRequest))
-    {
-        // The horse's driver steps its controller. Its health stays with the host.
-        auto actor = Facts(touch->target.actor);
-        actor.owner = GraphRole(touch->target).owner;
-        return objects.Contact(loop, aSender, actor, *touch);
-    }
-    if (const auto* tap = MessageAs<RequestTake>(aRequest))
-        return static_cast<void>(OnTake(aSender, *tap, aLocal));
-    if (const auto* alarm = MessageAs<RequestOffence>(aRequest))
-    {
-        if (visits.Playing(aSender))
-            crime.Request(loop, aSender, *alarm, Facts(alarm->player.actor), Facts(alarm->victim.actor));
-        return;
-    }
-    if (const auto* holder = MessageAs<RequestHolder>(aRequest))
-    {
-        if (visits.Playing(aSender))
-            holders.Request(loop, aSender, *holder);
-        return;
-    }
-    // Physics can consume root movement while it owns the body.
-    if (tools.OnRequest(loop, aSender, aRequest, aNow) || physics.OnRequest(aSender, aRequest, aNow) ||
-        OnPair(aSender, aRequest))
-        return;
-    if (const auto* weather = MessageAs<RequestSpellWeather>(aRequest))
-        return time.CastWeather(loop, aSender, *weather, Facts(weather->caster.actor));
-    if (const auto* exposure = MessageAs<RequestExposure>(aRequest))
-        return stealth.ExposureOf(aSender, exposure->player, Facts(exposure->player.body.actor), exposure->tick);
-    if (const auto* cast = MessageAs<RequestHandCast>(aRequest))
-        return magic.Cast(aSender, *cast, Facts(cast->caster.actor), Facts(cast->target.actor));
-    if (const auto* shot = MessageAs<RequestSpellFlight>(aRequest))
-        return magic.Launch(aSender, *shot, Facts(shot->shooter.actor));
-    if (const auto* effect = MessageAs<RequestSpellLanding>(aRequest))
-        return magic.Land(aSender, *effect, Facts(effect->caster.actor), Facts(effect->target.actor),
-                          mounts.RideFor(effect->caster), mounts.RideFor(effect->target), aNow);
-    if (const auto* use = MessageAs<RequestHealUse>(aRequest))
-        return magic.Heal(aSender, *use, Facts(use->caster.actor), Facts(use->target.actor), aNow);
-    if (const auto* state = MessageAs<RequestAuraState>(aRequest))
-        return magic.Effects(aSender, *state, Facts(state->body.actor), Facts(state->commander.actor));
-    if (const auto* flash = MessageAs<RequestEffectBurst>(aRequest))
-        return magic.Flash(aSender, *flash, Facts(flash->body.actor));
-    if (const auto* hit = MessageAs<RequestStrike>(aRequest))
-        return combat.Hit(aSender, *hit, Facts(hit->attacker.actor), Facts(hit->victim.actor),
-                          mounts.RideFor(hit->attacker), mounts.RideFor(hit->victim));
-    if (const auto* fight = MessageAs<RequestFight>(aRequest))
-        return ReportFight(aSender, *fight);
-    if (const auto* horse = MessageAs<RequestHorseReport>(aRequest))
-        return ReportHorse(aSender, *horse);
-    if (const auto* press = MessageAs<RequestRide>(aRequest))
-        return mounts.Press(aSender, *press, Facts(press->horse.actor), Facts(press->rider.actor));
-    if (const auto* result = MessageAs<RequestBoardingResult>(aRequest))
-        return Drive(mounts.Result(aSender, *result, Facts(result->rider.actor)));
-    if (const auto* end = MessageAs<RequestRideEnd>(aRequest))
-        return Drive(mounts.End(aSender, *end));
-    if (const auto* sample = MessageAs<RequestActorSample>(aRequest))
-    {
-        if (motion.OnSample(aSender, actors.Role(sample->body.actor), *sample) && sample->light)
-            stealth.Light(aSender, sample->body, Facts(sample->body.actor), sample->tick, *sample->light);
-        return;
-    }
-    if (const auto* edit = MessageAs<RequestMotionEdit>(aRequest))
-        return motion.OnEdit(aSender, actors.Role(edit->sample.body.actor), *edit);
-    if (const auto* point = MessageAs<RequestGraphPoint>(aRequest))
-        return graphs.OnPoint(aSender, GraphRole(point->next.stream.body), *point);
-    if (const auto* run = MessageAs<RequestGraphRun>(aRequest))
-        return graphs.OnRun(aSender, GraphRole(run->first.stream.body), *run);
-    if (const auto* end = MessageAs<RequestGraphEnd>(aRequest))
-        return graphs.OnEnd(aSender, GraphRole(end->body), *end);
-    if (const auto* ask = MessageAs<RequestGraphRefresh>(aRequest))
-        return graphs.OnRefresh(aSender, *ask);
-    // A paired death can finish the request before the actor record changes.
-    const auto* report = MessageAs<RequestActorReport>(aRequest);
-    if (report && report->state.dead)
-    {
-        const auto actor = Facts(report->body.actor);
-        if (actor.body == report->body && pairs.Confirm(aSender, actor))
-            return;
-    }
-    if (const auto retired = actors.OnRequest(aSender, aRequest))
-        Retire(*retired);
-    if (report)
-        AfterActorReport(aSender, *report);
-    inventory.OnRequest(loop, aSender, aRequest, aLocal, physics.Dragging(aSender), aNow);
+    const auto facts = [&](ActorLife aBody) { return aHost.Facts(aBody.actor); };
+    const auto role = [&](ActorLife aBody) { return aHost.actors.Role(aBody.actor); };
+    const auto handlers = Overloaded{
+        // Arriving, and the record the host keeps of each player
+        [&](const RequestEntry& aReply) {
+            // An arriving player owes nothing for an earlier payment.
+            m_live->UpdateCrime(aHost);
+            aHost.Reply(aSender, aReply);
+        },
+        [&](const SaveHeldRequest& aOffer) { aHost.visits.Offer(aSender, aOffer); },
+        [&](const RequestSkillPractice& aUpdate) {
+            aHost.RecordPractice(aSender, aUpdate.id, aUpdate.body, aUpdate.skills);
+        },
+        [&](const RequestScriptFields& aUpdate) { aHost.RecordFields(aSender, aUpdate, m_now); },
+        [&](const RequestCharacterSheet& aUpdate) {
+            aHost.RecordCharacter(aSender, aUpdate.id, aUpdate.body, aUpdate.sheet, aUpdate.through);
+        },
+
+        // Chat, the console and the party's settings
+        [&](const RequestChatLine& aLine) { aHost.tools.Say(loop, aSender, aLine.text); },
+        [&](const RequestDifficulty& aSetting) { aHost.tools.SetDifficulty(loop, aSender, aSetting.value); },
+        [&](const BugReportRequest& aReport) { aHost.tools.BugReport(loop, aSender, aReport.text, m_now); },
+        [&](const DevCommandRequest& aCommand) { aHost.tools.DevCommand(loop, aSender, aCommand.line, aCommand.body); },
+
+        // Time, rest, weather and travel
+        [&](const WaitRequest& aRest) {
+            aHost.ReportRest(
+                aHost.time.RequestRest(loop, aSender, aRest, aHost.RestActors(aRest.action == RestAction::Start)));
+        },
+        [&](const TimeScaleRequest& aClock) {
+            if (const auto* player = aHost.inventory.FindPlayer(aSender))
+                aHost.time.ReportClock(loop, aSender, player->body, aClock.rate, aClock.combat);
+        },
+        [&](const SetTimeCommandRequest& aSet) {
+            const auto command = aHost.time.Command(loop, aSender, aSet.minutes, aSet.weather);
+            if (!command.empty())
+                aHost.tools.Command(loop, aSender, command);
+        },
+        [&](const WeatherRegionRequest& aHere) { aHost.time.ReportRegion(loop, aSender, aHere.region); },
+        [&](const RequestSpellWeather& aSpell) { aHost.time.CastWeather(loop, aSender, aSpell, facts(aSpell.caster)); },
+        [&](const PartyTravelRequest& aTrip) { aHost.OnTravel(aSender, aTrip, m_now); },
+        [&](const RequestMapChange& aEdit) { aHost.maps.Request(loop, aSender, facts(aEdit.player), aEdit); },
+
+        // Quests, dialogue and scripts
+        [&](const StoryEventRequest& aDeed) { aHost.quests.Request(loop, aSender, facts(aDeed.player), aDeed, m_now); },
+        [&](const RequestDialogueVote& aVote) { aHost.dialogue.Request(loop, aSender, aVote); },
+        [&](const RequestScreenAnswer& aAnswer) { aHost.scenes.Answer(loop, aSender, aAnswer); },
+        [&](const RequestFollowerPress& aPress) {
+            aHost.followers.Press({aSender, aPress}, facts(aPress.player), facts(aPress.target));
+        },
+        [&](const RequestScriptAction& aAction) { OrderScript(aHost, aSender, aAction); },
+        [&](const RequestScriptPlace& aPlace) { m_live->scripts.RequestPlacement(loop, aSender, aPlace, m_now); },
+        [&](const RequestReportSight& aReport) {
+            m_live->scripts.Input()->sight.Report(aSender, facts(aReport.check.viewer), aReport);
+        },
+        [&](const RequestStatResult& aStat) {
+            if (m_live->scripts.AnswerStat(loop, aSender, facts(aStat.body), aStat, m_now) == StatKind::Increment &&
+                !aHost.visits.records.MiscStats(aSender, aStat.stats))
+                m_live->scripts.Input()->Dropped(BodyDrop::Stat);
+        },
+
+        // Items and what holds them
+        [&](const RequestTake& aTap) { static_cast<void>(aHost.OnTake(aSender, aTap, m_live->inventory)); },
+        [&](const RequestGrab& aGrab) {
+            aHost.inventory.OnGrab(aSender, aGrab, m_live->inventory, aHost.physics.Dragging(aSender), m_now);
+        },
+        [&](const RequestScriptGrab& aGrab) { aHost.inventory.OnScriptGrab(aSender, aGrab); },
+        [&](const RequestRelease& aRelease) { aHost.inventory.OnRelease(aSender, aRelease); },
+        [&](const RequestPose& aPose) { aHost.inventory.OnPose(aSender, aPose, m_now); },
+        [&](const RequestAmount& aReport) { aHost.inventory.OnReport(aSender, aReport); },
+        [&](const RequestAliasEdit& aReport) { aHost.inventory.OnAliasEdit(aSender, aReport); },
+        [&](const RequestHolder& aMove) {
+            if (aHost.visits.Playing(aSender))
+                aHost.holders.Request(loop, aSender, aMove);
+        },
+        [&](const RequestOffence& aAlarm) {
+            if (aHost.visits.Playing(aSender))
+                aHost.crime.Request(loop, aSender, aAlarm, facts(aAlarm.player), facts(aAlarm.victim));
+        },
+
+        // Placed objects, traps and console edits of the world
+        [&](const RequestObjectUse& aUse) { aHost.objects.Request(loop, aSender, facts(aUse.player), aUse); },
+        [&](const RequestWorldCommand& aCommand) {
+            aHost.objects.Command(loop, aSender, facts(aCommand.player), aCommand);
+        },
+        [&](const RequestBeastPoints& aPoints) {
+            aHost.objects.BeastPoints(loop, aSender, facts(aPoints.player), aPoints);
+        },
+        [&](const RequestNpcMove& aMove) {
+            aHost.objects.MoveNpc(loop, aSender, facts(aMove.player), facts(aMove.actor), aMove);
+        },
+        [&](const RequestTrapTouch& aTouch) {
+            // The horse's driver steps its controller. Its health stays with the host.
+            auto actor = facts(aTouch.target);
+            actor.owner = aHost.GraphRole(aTouch.target).owner;
+            aHost.objects.Contact(loop, aSender, actor, aTouch);
+        },
+
+        // What each game reports of the actors it runs
+        [&](const RequestActorReport& aReport) { aHost.ReportActor(aSender, aReport); },
+        [&](const RequestNpcRefresh& aBody) { aHost.actors.Refresh(aSender, aBody); },
+        [&](const RequestAttributes& aChange) { aHost.actors.ReportValues(aSender, aChange); },
+        [&](const RequestActorFactions& aRanks) { aHost.actors.ReportFactions(aSender, aRanks); },
+        [&](const RequestRetireActor& aGone) {
+            if (aHost.actors.Retire(aSender, aGone))
+                aHost.Retire(aGone);
+        },
+        [&](const RequestPlayerFall& aFall) { aHost.Fall(aSender, aFall); },
+
+        // Movement, bodies and animation
+        [&](const RequestActorSample& aSample) {
+            if (!aHost.physics.Tracking(aSample.body) && aHost.motion.OnSample(aSender, role(aSample.body), aSample) &&
+                aSample.light)
+                aHost.stealth.Light(aSender, aSample.body, facts(aSample.body), aSample.tick, *aSample.light);
+        },
+        [&](const RequestMotionEdit& aEdit) {
+            if (!aHost.physics.Tracking(aEdit.sample.body))
+                aHost.motion.OnEdit(aSender, role(aEdit.sample.body), aEdit);
+        },
+        [&](const RequestBodyEdit& aEdit) { aHost.physics.Edit(aSender, aEdit, m_now); },
+        [&](const RequestBodySample& aSample) { aHost.physics.Sample(aSender, aSample, m_now); },
+        [&](const RequestBodyRest& aBody) { aHost.physics.Answer(aSender, aBody, m_now); },
+        [&](const RequestGraphPoint& aPoint) {
+            aHost.graphs.OnPoint(aSender, aHost.GraphRole(aPoint.next.stream.body), aPoint);
+        },
+        [&](const RequestGraphRun& aRun) {
+            aHost.graphs.OnRun(aSender, aHost.GraphRole(aRun.first.stream.body), aRun);
+        },
+        [&](const RequestGraphEnd& aStream) { aHost.graphs.OnEnd(aSender, aHost.GraphRole(aStream.body), aStream); },
+        [&](const RequestGraphRefresh& aStream) { aHost.graphs.OnRefresh(aSender, aStream); },
+
+        // Riding
+        [&](const RequestHorseReport& aHorse) { aHost.ReportHorse(aSender, aHorse); },
+        [&](const RequestRide& aPress) {
+            aHost.mounts.Press(aSender, aPress, facts(aPress.horse), facts(aPress.rider));
+        },
+        [&](const RequestBoardingResult& aResult) {
+            aHost.Drive(aHost.mounts.Result(aSender, aResult, facts(aResult.rider)));
+        },
+        [&](const RequestRideEnd& aEnd) { aHost.Drive(aHost.mounts.End(aSender, aEnd)); },
+
+        // Fighting, kill moves, magic and being seen
+        [&](const RequestFight& aFight) { aHost.ReportFight(aSender, aFight); },
+        [&](const RequestStrike& aHit) {
+            aHost.combat.Hit(aSender, aHit, facts(aHit.attacker), facts(aHit.victim),
+                             aHost.mounts.RideFor(aHit.attacker), aHost.mounts.RideFor(aHit.victim));
+        },
+        [&](const RequestPair& aAttack) {
+            aHost.pairs.Select(aSender, aAttack, facts(aAttack.attacker), facts(aAttack.victim));
+        },
+        [&](const RequestPairStep& aStep) {
+            if (const auto dead = aHost.pairs.Step(aSender, aStep, facts(aStep.attacker), facts(aStep.victim)))
+                aHost.EndLife(*dead, nullptr);
+        },
+        [&](const RequestBlow& aBlow) {
+            if (const auto fatal = aHost.pairs.Finish(aSender, aBlow, facts(aBlow.attacker), facts(aBlow.victim)))
+                aHost.EndLife(fatal->blow.victim, &*fatal);
+        },
+        [&](const RequestHandCast& aCast) {
+            aHost.magic.Cast(aSender, aCast, facts(aCast.caster), facts(aCast.target));
+        },
+        [&](const RequestSpellFlight& aShot) { aHost.magic.Launch(aSender, aShot, facts(aShot.shooter)); },
+        [&](const RequestSpellLanding& aEffect) {
+            aHost.magic.Land(aSender, aEffect, facts(aEffect.caster), facts(aEffect.target),
+                             aHost.mounts.RideFor(aEffect.caster), aHost.mounts.RideFor(aEffect.target), m_now);
+        },
+        [&](const RequestHealUse& aUse) {
+            aHost.magic.Heal(aSender, aUse, facts(aUse.caster), facts(aUse.target), m_now);
+        },
+        [&](const RequestAuraState& aState) {
+            aHost.magic.Effects(aSender, aState, facts(aState.body), facts(aState.commander));
+        },
+        [&](const RequestEffectBurst& aFlash) { aHost.magic.Flash(aSender, aFlash, facts(aFlash.body)); },
+        [&](const RequestExposure& aSeen) {
+            aHost.stealth.ExposureOf(aSender, aSeen.player, facts(aSeen.player.body), aSeen.tick);
+        },
+    };
+    Dispatch(aRequest, handlers);
 }
 } // namespace Coop

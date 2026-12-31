@@ -41,7 +41,7 @@ struct RaceChanges final : BSTEventSink<TESSwitchRaceCompleteEvent>
     BSTEventResult OnEvent(const TESSwitchRaceCompleteEvent* apEvent,
                            const EventDispatcher<TESSwitchRaceCompleteEvent>*) override
     {
-        if (apEvent && apEvent->subject && apEvent->subject->formID == 0x14)
+        if (apEvent && apEvent->subject && apEvent->subject->formID == kPlayerRef)
             SignalProgress();
         return BSTEventResult::kOk;
     }
@@ -62,7 +62,7 @@ struct MagicChanges final : BSTEventSink<TESEquipEvent>
 {
     BSTEventResult OnEvent(const TESEquipEvent* apEvent, const EventDispatcher<TESEquipEvent>*) override
     {
-        if (!apEvent || !apEvent->actor || apEvent->actor->formID != 0x14)
+        if (!apEvent || !apEvent->actor || apEvent->actor->formID != kPlayerRef)
             return BSTEventResult::kOk;
         const auto* form = TESForm::GetById(apEvent->baseObject);
         if (form && (form->formType == FormType::Spell || form->formType == FormType::Shout))

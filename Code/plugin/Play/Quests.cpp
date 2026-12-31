@@ -133,7 +133,7 @@ uint64_t Visit(void* apManager, const BGSStoryEvent* apEvent, void* apTimer, boo
 
 void QuestMoved(uint32_t aForm)
 {
-    if (aForm && aForm != 0x14)
+    if (aForm && aForm != kPlayerRef)
         if (const auto input = HostInput())
             input->Moved(aForm);
 }

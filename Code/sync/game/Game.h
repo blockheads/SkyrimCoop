@@ -366,10 +366,9 @@ class Game
         void Fall(PlayerId aSender, const PlayerFall& aReport);
         void EndLife(ActorLife aBody, const Fatality* apCredit, ActorLife aKiller = {});
         void StopPair(ActorLife aBody);
-        [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
         [[nodiscard]] ActorFacts Facts(SubjectId aId) const;
         void ReportFight(PlayerId aSender, const Fight& aFight);
-        void AfterActorReport(PlayerId aSender, const ActorReport& aReport);
+        void ReportActor(PlayerId aSender, const ActorReport& aReport);
         void Retire(ActorLife aBody);
         [[nodiscard]] ActorRole GraphRole(ActorLife aBody) const;
         void ReportHorse(PlayerId aSender, const HorseReport& aReport);
@@ -390,7 +389,6 @@ class Game
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void RememberStory(const Capture& aSave, const std::vector<uint32_t>& aImages, uint32_t aControls);
         void Present(PlayerId aPlayer, const Visitor* apVisit);
-        void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow);
         [[nodiscard]] std::vector<RestActor> RestActors(bool aNeeded) const;
         void ReportRest(RestRefusal aResult);
         [[nodiscard]] bool Fighting(const Taker& aPlayer) const

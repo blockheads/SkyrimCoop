@@ -348,7 +348,7 @@ bool Dispatch::Equal(BSScript::CodeTasklet* apTask, BSScript::Variable* apLeft, 
         return false;
     const auto left = Form(apLeft);
     const auto right = Form(apRight);
-    if (left == right || (left != kPlayer && right != kPlayer))
+    if (left == right || (left != kPlayerRef && right != kPlayerRef))
         return false;
     const auto calls = Active();
     return calls && calls->SamePlayer(Key(apTask->pStack), left, right);
@@ -476,7 +476,7 @@ bool RunHere(ScriptCallbacks& aCalls, BSScript::IFunction& aFunction, BSScript::
     if (problem)
         return true;
     for (uint32_t i = 0; i < count; ++i)
-        if (method.arguments[i].kind == ArgumentKind::Player && Form(args.Argument(i)) != kPlayer)
+        if (method.arguments[i].kind == ArgumentKind::Player && Form(args.Argument(i)) != kPlayerRef)
         {
             if (!PlayerCharacter::Get())
                 return false;
@@ -528,7 +528,7 @@ std::optional<BSScript::Variable*> Dispatch::Move(GuestScripts::DelayFunctor* ap
         return std::nullopt;
 
     const auto view = calls->View();
-    const auto part = SceneSource{tag->cause}.Part(*view, kPlayer, true);
+    const auto part = SceneSource{tag->cause}.Part(*view, kPlayerRef, true);
     if (!input->CanAct() || part == PlayerPart::Ignore || part == PlayerPart::Original)
         return new (apResult) BSScript::Variable();
     const auto& job = *reinterpret_cast<const ScriptMoveFunctor*>(apJob);

@@ -422,7 +422,7 @@ bool OnlyPlayer(TESQuest& aQuest)
     };
     static_assert(offsetof(ForcedAlias, handle) == 0x28);
     const auto handle = reinterpret_cast<const ForcedAlias*>(alias)->handle;
-    return handle && TESObjectREFR::FormIdByHandle(handle) == 0x14;
+    return handle && TESObjectREFR::FormIdByHandle(handle) == kPlayerRef;
 }
 } // namespace
 

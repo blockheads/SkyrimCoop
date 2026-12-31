@@ -22,6 +22,7 @@ enum class ItemId : uint64_t
 {
 };
 inline constexpr ItemId kGold{0xF};
+inline constexpr uint32_t kPlayerRef = 0x14; // each game's own player
 
 // An item dropped or placed while the party plays: the FF byte, bit 55 clear, then the action that named it.
 // Placed ids have no high word. Alias ids have a plugin quest in that word, never FF.

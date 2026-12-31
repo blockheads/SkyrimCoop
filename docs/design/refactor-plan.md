@@ -71,8 +71,8 @@ what is next, what was dropped and why. Details live in the documents it points 
   dead flags and hand-set leftovers, two cheap lint rules. Not urgent.
 
 - **Encoding layout PR 1** (#269): `Structs/` is `Messages/` (19) and `Values/` (26); ten headers no message
-  names in `sync/<feature>/` with their six test cases. Pure moves by `scripts/encoding_layout_move.py`, which a
-  branch on the old paths reruns after merging. The recorded bytes have no diff.
+  names in `sync/<feature>/` with their six test cases. Pure moves, by a script (deleted since).
+  The recorded bytes have no diff.
 - **Encoding layout PR 2** (#270): one `Payloads` block per messages file (90 to 19), 16 wedged types to four new
   `Values/` headers, two port types to sync, `MetaMessage.h` deleted, about 160 unused include lines gone, three
   encoding rules in `check_layout.py` at 0 (+729 / -984). The recorded bytes have no diff.

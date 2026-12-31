@@ -91,7 +91,7 @@ Json StaminaRegen(Actor& aActor)
     if (!process)
         return nullptr;
     ENGINE_FUNCTION(rate, 38460);
-    const auto* camera = aActor.formID == 0x14 ? PlayerCamera::Get() : nullptr;
+    const auto* camera = aActor.formID == Coop::kPlayerRef ? PlayerCamera::Get() : nullptr;
     return {{"delay", process->highProcess ? process->highProcess->staminaRegenDelay : 0.f},
             {"damaged", process->cachedValues && (process->cachedValues->flags & CachedValues::kStaminaDamaged)},
             {"rate", rate(&aActor, 26)},
@@ -304,7 +304,7 @@ Json Observe(Actor& aActor, const Frame& aFrame)
     const auto it = aFrame.index.find(aActor.formID);
     const auto link = it == aFrame.index.end() ? ActorLink{} : it->second;
     Json row{{"role", link.copy ? "copy" : "own"},
-             {"player", link.player || aActor.formID == 0x14},
+             {"player", link.player || aActor.formID == Coop::kPlayerRef},
              {"identity", Identity(aActor)},
              {"placement", Placement(aActor)},
              {"state", Condition(aActor)},

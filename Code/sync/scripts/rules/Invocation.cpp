@@ -17,7 +17,6 @@ bool Named(std::string_view aName, std::string_view aExpected)
 
 namespace
 {
-constexpr uint32_t kLocalPlayer = 0x14;
 
 bool CharacterHandle(uint64_t aHandle)
 {
@@ -57,7 +56,7 @@ std::optional<uint32_t> PartyReceiver(const ScriptView& aView, const ScriptCause
         return aSelf;
     if (aCause.world != aView.world || aView.targets.contains(aSelf) || ScriptPlayer(aView, aSelf))
         return {};
-    return kLocalPlayer;
+    return kPlayerRef;
 }
 
 NativeTask Task(std::string_view aType, std::string_view aName)
@@ -128,7 +127,7 @@ const ScriptMember* ScriptView::Member(PlayerId aPlayer) const
 
 const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm)
 {
-    if (aForm == kLocalPlayer)
+    if (aForm == kPlayerRef)
         return aView.Member(aView.local);
     for (const auto& row : aView.party)
         if (row.copy && row.copy->form == aForm && aForm)
@@ -249,7 +248,7 @@ TimerChange RegistrationFor(std::string_view aName)
 
 bool ScriptEvent::PersonalFrame() const
 {
-    return (CharacterHandle(handle) && static_cast<uint32_t>(handle) == kLocalPlayer) ||
+    return (CharacterHandle(handle) && static_cast<uint32_t>(handle) == kPlayerRef) ||
            Named(name, "OnPlayerLoadGame");
 }
 
@@ -279,7 +278,7 @@ std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aE
     if (aEvent.fromPlugin && aParent)
         return aParent;
     if (owner || aEvent.fromPlugin || Named(aEvent.name, "OnPlayerLoadGame"))
-        return For(aView, ScriptPlayer(aView, kLocalPlayer), true);
+        return For(aView, ScriptPlayer(aView, kPlayerRef), true);
     if (aView.local != aView.host)
         return {};
     auto cause = aParent.value_or(ScriptCause{aView.world});
@@ -398,7 +397,7 @@ AwardPlan ScriptInvocation::PlanAward(RewardSource aSource, StoryReward aReward)
             return {.runNative = false};
         const auto* picker = Addressed(*view, cause);
         if (!picker || picker->player == view->local || picker->player != cause.line.player ||
-            (aSource.self != kLocalPlayer && picker != target))
+            (aSource.self != kPlayerRef && picker != target))
             return {};
         return {.runNative = false, .grant = ScriptGrant{std::move(aReward), picker->player, picker->body}};
     }
@@ -412,10 +411,10 @@ std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_
     if (!view || view->host == view->local || aCopy.world != view->world || !cause.personal || cause.setup ||
         cause.world != view->world || cause.line.player != view->local || !aMarker)
         return {};
-    const auto* owner = ScriptPlayer(*view, kLocalPlayer);
+    const auto* owner = ScriptPlayer(*view, kPlayerRef);
     if (!owner || owner->body != cause.line.character || aCopy.body == owner->body)
         return {};
-    if (aMarker == kLocalPlayer)
+    if (aMarker == kPlayerRef)
         return NpcMove{owner->body, aCopy.body, 0, aOffset, aRotate, owner->body};
     if (aTarget)
     {
@@ -456,7 +455,7 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall, std::span<const Scrip
     }
     plan.targetPlayer =
         plan.task == NativeTask::Cast &&
-        (aCall.target == kLocalPlayer || (aCall.target && actor && actor->copy && actor->copy->form == aCall.target));
+        (aCall.target == kPlayerRef || (aCall.target && actor && actor->copy && actor->copy->form == aCall.target));
     if (aCall.kind.weather && party.local != party.host)
     {
         // The host owns the sky. A guest may forward only a native reached by its own live effect.

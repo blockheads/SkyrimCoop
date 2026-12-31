@@ -23,7 +23,6 @@ namespace Coop::Runtime
 namespace
 {
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
-constexpr uint32_t kPlayer = 0x14;
 const Native::ActorCopies* s_lootActors{};
 Native::Containers* s_lootHolders{};
 std::shared_ptr<GameInput> (*s_itemInput)(){};
@@ -176,15 +175,15 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
     const auto input = ActionInput();
     if (!input)
         return;
-    if (aFrom == kPlayer || aTo == kPlayer)
+    if (aFrom == kPlayerRef || aTo == kPlayerRef)
     {
         // The last created potion may have been released by the time this reaches the serial loop.
         input->changed.Post(aBase >= 0xff000000 ? kBrewed : ItemId{aBase});
         Native::SignalProgress();
     }
-    if (aFrom && aFrom != kPlayer)
+    if (aFrom && aFrom != kPlayerRef)
         input->holderChanges.Post(aFrom);
-    if (aTo && aTo != kPlayer && aTo != aFrom)
+    if (aTo && aTo != kPlayerRef && aTo != aFrom)
         input->holderChanges.Post(aTo);
 }
 
@@ -196,14 +195,14 @@ void Removed(uint32_t aOwner, uint32_t aBase)
 void Transferred(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 {
     // Re-equipping the saved outfit also calls Changed, but never moves a list between containers.
-    if (aFrom == kPlayer || aTo == kPlayer)
+    if (aFrom == kPlayerRef || aTo == kPlayerRef)
         LoadingPlayerTransfer();
     Moved(aFrom, aTo, aBase);
 }
 
 void Changed(const TESObjectREFR* apActor, uint32_t aBase)
 {
-    if (apActor->formType == FormType::Character && apActor->formID != kPlayer)
+    if (apActor->formType == FormType::Character && apActor->formID != kPlayerRef)
         if (const auto signal = CopySignal(static_cast<const Actor*>(apActor)))
             signal->store(true, std::memory_order_release);
     Moved(0, apActor->formID, aBase);

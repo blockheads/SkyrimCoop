@@ -55,7 +55,7 @@ std::optional<LootOwner> LootSource(const TESObjectREFR* apOwner, const ActorCop
     // The spawn job can run before a new copy has a handle. The published registry already has its identity.
     if (aActors.Owns(static_cast<const Actor*>(apOwner)))
         return LootOwner::Copy;
-    return apOwner->formID == 0x14 ? LootOwner::Player : LootOwner::Npc;
+    return apOwner->formID == kPlayerRef ? LootOwner::Player : LootOwner::Npc;
 }
 
 uint64_t ReadLootMismatches()

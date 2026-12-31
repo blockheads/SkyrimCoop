@@ -18,7 +18,7 @@ PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal)
 
 PlayerPart SceneSource::Part(const ScriptView& aView, uint32_t aForm, bool aMove) const
 {
-    if (!aForm || (aForm != 0x14 && std::ranges::none_of(aView.party, [aForm](const ScriptMember& member) {
+    if (!aForm || (aForm != kPlayerRef && std::ranges::none_of(aView.party, [aForm](const ScriptMember& member) {
                        return member.copy && member.copy->form == aForm;
                    })))
         return PlayerPart::Original;
@@ -77,7 +77,7 @@ MessageRoute SceneSource::Message(const ScriptView& aView) const
 std::optional<ScreenEffect> SceneSource::Follow(const ScriptView& aView, uint32_t aForm) const
 {
     // SetCameraTarget(Game.GetPlayer()) gives the view back to each participating character.
-    if (!aForm || aForm == 0x14)
+    if (!aForm || aForm == kPlayerRef)
         return ScreenEffect{.op = ScreenOp::Camera, .release = true};
     for (const auto& member : aView.party)
         if (member.copy && member.copy->form == aForm)

@@ -14,7 +14,7 @@ bool Fits(StoryField aField, StoryMember aMember)
         return !aMember.value;
     if (aMember.kind == StoryKind::Player)
         return aField == StoryField::Handle && !aMember.value;
-    if (!aMember.value || aMember.value >= 0xff000000 || aMember.value == 0x14)
+    if (!aMember.value || aMember.value >= 0xff000000 || aMember.value == kPlayerRef)
         return false;
     return aField == StoryField::Handle ? aMember.kind == StoryKind::Reference : aMember.kind == StoryKind::Form;
 }
@@ -66,7 +66,7 @@ std::optional<StoryDeed> DescribeStory(const ObservedStory& aEvent, ActorLife aL
         else if (value && aEvent.schema.fields[i] == StoryField::Handle)
         {
             const auto ref = aReferences[i];
-            if (ref.form == 0x14)
+            if (ref.form == kPlayerRef)
                 member.kind = StoryKind::Player;
             else if (!ref.form || ref.actor)
                 return {}; // Unresolved handle, or another actor's game already owns the event.

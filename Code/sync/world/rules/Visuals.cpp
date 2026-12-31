@@ -12,7 +12,7 @@ bool ValidTarget(VisualTarget aTarget)
     if (aTarget.viewer)
         return aTarget.body == ActorLife{} && aTarget.object == ObjectId{};
     if (aTarget.object != ObjectId{})
-        return aTarget.body == ActorLife{} && aTarget.object.form != 0x14 && ValidObject(aTarget.object);
+        return aTarget.body == ActorLife{} && aTarget.object.form != kPlayerRef && ValidObject(aTarget.object);
     return aTarget.body.actor != SubjectId{} && aTarget.body.life != LifeId{};
 }
 } // namespace
@@ -45,7 +45,7 @@ VisualTarget NameVisual(VisualAnchor aAnchor, uint32_t aHandle, ActorLife aLocal
         return {};
     if (!aAnchor.character)
         return {{}, aObject};
-    if (aAnchor.form == 0x14)
+    if (aAnchor.form == kPlayerRef)
         return {aLocal};
     if (aAnchor.copy != ActorLife{})
         return {aAnchor.copy};

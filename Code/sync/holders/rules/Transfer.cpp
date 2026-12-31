@@ -88,7 +88,7 @@ bool ValidMenuAction(HolderAction aAction)
 
 bool ValidHolder(HolderId aId)
 {
-    if (aId.object == SubjectId{} || aId.object == SubjectId{0x14})
+    if (aId.object == SubjectId{} || aId.object == SubjectId{kPlayerRef})
         return false;
     if (aId.life != LifeId{})
         return aId.birth == ActionId{};

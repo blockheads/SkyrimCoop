@@ -8,8 +8,6 @@ struct ScreenCapture;
 
 namespace Papyrus
 {
-constexpr uint32_t kPlayer = 0x14;
-
 // The engine can enqueue a delayed job inside the native. Only the synchronous call borrows the plan.
 struct Invocation
 {

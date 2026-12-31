@@ -118,61 +118,53 @@ void HostTools::RestoreDifficulty(GameLoop, std::optional<uint32_t> aDifficulty)
     m_difficulty = aDifficulty;
 }
 
-bool HostTools::OnRequest(GameLoop aLoop, PlayerId aSender, const RequestMessage& aMessage, uint64_t aNow)
+void HostTools::BugReport(GameLoop aLoop, PlayerId aSender, const std::string& aText, uint64_t aNow)
 {
-    if (const auto* report = MessageAs<BugReportRequest>(aMessage))
+    const auto* member = Find(m_members, aSender);
+    if (!member || m_entering.contains(aSender) || !ValidReport(aText))
+        return;
+    // A shared request can copy a whole save. Coalesce bursts before they reach disk.
+    if (aNow < m_nextReport)
+        return Refuse(aLoop, aSender, "A party report just started. Try again in a moment.");
+    m_nextReport = aNow + 5000;
+    m_out.Broadcast(MessageFrom<NotifyBugReport>({m_out.NewAction(), member->name, aText, aNow}));
+}
+
+void HostTools::DevCommand(GameLoop aLoop, PlayerId aSender, const std::string& aLine, ActorLife aBody)
+{
+    const auto* member = Find(m_members, aSender);
+    if (!member || !member->alive || member->body != aBody || m_entering.contains(aSender))
+        return;
+    const auto parsed = Dev::Parse(aLine);
+    if (!parsed.run || ChatText(aLine) != aLine)
+        return;
+    Command(aLoop, aSender, aLine);
+    const auto notice = MessageFrom<NotifyDevCommand>({aLine, aBody});
+    if (Dev::IsWorld(parsed.run->kind))
+        m_out.SendTo(m_host, notice);
+    else
+        m_out.Broadcast(notice);
+}
+
+void HostTools::Say(GameLoop, PlayerId aSender, const std::string& aText)
+{
+    if (const auto speech = DecideSpeech(aSender, m_members.contains(aSender), aText))
+        m_out.Announce(MessageFrom<NotifyChatLine>(*speech));
+}
+
+void HostTools::SetDifficulty(GameLoop, PlayerId aSender, uint32_t aDifficulty)
+{
+    switch (DecideDifficulty(m_host, aSender, aDifficulty, m_difficulty))
     {
-        const auto* member = Find(m_members, aSender);
-        if (!member || m_entering.contains(aSender) || !ValidReport(report->text))
-            return true;
-        // A shared request can copy a whole save. Coalesce bursts before they reach disk.
-        if (aNow < m_nextReport)
-            Refuse(aLoop, aSender, "A party report just started. Try again in a moment.");
-        else
-        {
-            m_nextReport = aNow + 5000;
-            m_out.Broadcast(MessageFrom<NotifyBugReport>({m_out.NewAction(), member->name, report->text, aNow}));
-        }
-        return true;
+    case DifficultyStep::Ignore:
+        break;
+    case DifficultyStep::Refuse:
+        m_out.SendTo(aSender, MessageFrom<NotifyChatLine>({{}, std::string(kHostDifficultyOnly)}));
+        break;
+    case DifficultyStep::Publish:
+        m_difficulty = aDifficulty;
+        m_out.Broadcast(MessageFrom<NotifyDifficulty>({aDifficulty}));
+        break;
     }
-    if (const auto* request = MessageAs<DevCommandRequest>(aMessage))
-    {
-        const auto* member = Find(m_members, aSender);
-        if (!member || !member->alive || member->body != request->body || m_entering.contains(aSender))
-            return true;
-        const auto parsed = Dev::Parse(request->line);
-        if (!parsed.run || ChatText(request->line) != request->line)
-            return true;
-        Command(aLoop, aSender, request->line);
-        const auto notice = MessageFrom<NotifyDevCommand>(*request);
-        if (Dev::IsWorld(parsed.run->kind))
-            m_out.SendTo(m_host, notice);
-        else
-            m_out.Broadcast(notice);
-        return true;
-    }
-    if (const auto* line = MessageAs<RequestChatLine>(aMessage))
-    {
-        if (const auto speech = DecideSpeech(aSender, m_members.contains(aSender), line->text))
-            m_out.Announce(MessageFrom<NotifyChatLine>(*speech));
-        return true;
-    }
-    if (const auto* setting = MessageAs<RequestDifficulty>(aMessage))
-    {
-        switch (DecideDifficulty(m_host, aSender, setting->value, m_difficulty))
-        {
-        case DifficultyStep::Ignore:
-            break;
-        case DifficultyStep::Refuse:
-            m_out.SendTo(aSender, MessageFrom<NotifyChatLine>({{}, std::string(kHostDifficultyOnly)}));
-            break;
-        case DifficultyStep::Publish:
-            m_difficulty = setting->value;
-            m_out.Broadcast(MessageFrom<NotifyDifficulty>(*setting));
-            break;
-        }
-        return true;
-    }
-    return false;
 }
 } // namespace Coop

@@ -66,7 +66,7 @@ bool ReadDeparture(const ActorSource& aSource, bool aReplaced)
 
 NpcDeparture LastKnownPlace(ActorLife aBody, const NpcDeparture& aDeparture)
 {
-    if (aBody.actor >= SubjectId{0xff000000} || aBody.actor == SubjectId{0x14})
+    if (aBody.actor >= SubjectId{0xff000000} || aBody.actor == SubjectId{kPlayerRef})
         return {};
     if (aDeparture.disabled)
         return {.disabled = true};

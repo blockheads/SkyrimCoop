@@ -578,7 +578,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     m_previous = aNow;
 }
 
-void Bodies::Clear(bool aReplaced)
+void Bodies::Shutdown(bool aReplaced)
 {
     if (m_pPort)
         m_pPort->Clear(aReplaced);

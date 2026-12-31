@@ -52,12 +52,12 @@ TEST_CASE("A package refresh addresses one current NPC and only the requesting g
     }
     auto report = Dressed(guard);
     report.state.package = 0x5c84b;
-    CHECK_FALSE(actors.OnRequest(ana, MessageFrom<RequestActorReport>(report)));
-    CHECK_FALSE(actors.OnRequest(ana, MessageFrom<RequestActorReport>(Dressed(first))));
+    actors.Report(ana, report);
+    actors.Report(ana, Dressed(first));
     static_cast<void>(session.Outgoing());
-    CHECK_FALSE(actors.OnRequest(ben, MessageFrom<RequestNpcRefresh>(first)));
-    CHECK_FALSE(actors.OnRequest(ben, MessageFrom<RequestNpcRefresh>({guard.actor, LifeId{1}})));
-    CHECK_FALSE(actors.OnRequest(ben, MessageFrom<RequestNpcRefresh>(guard)));
+    actors.Refresh(ben, first);
+    actors.Refresh(ben, {guard.actor, LifeId{1}});
+    actors.Refresh(ben, guard);
     const auto packets = session.Outgoing();
     REQUIRE(packets.size() == 1);
     CHECK(packets.front().destination == ben);
@@ -65,9 +65,9 @@ TEST_CASE("A package refresh addresses one current NPC and only the requesting g
     const auto* current = MessageAs<NotifyActorRecord>(*message);
     REQUIRE(current);
     CHECK(current->actor == report);
-    REQUIRE(actors.OnRequest(ana, MessageFrom<RequestRetireActor>({guard})) == guard);
+    REQUIRE(actors.Retire(ana, {guard}));
     static_cast<void>(session.Outgoing());
-    CHECK_FALSE(actors.OnRequest(ben, MessageFrom<RequestNpcRefresh>(guard)));
+    actors.Refresh(ben, guard);
     CHECK(session.Outgoing().empty());
 }
 

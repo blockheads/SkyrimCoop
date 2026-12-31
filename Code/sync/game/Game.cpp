@@ -51,7 +51,7 @@ void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
         host->followers.Shutdown(loop, aReplaced);
     maps.Shutdown(loop);
     travel.Shutdown(loop, aReplaced);
-    physics.Clear(aReplaced);
+    physics.Shutdown(aReplaced);
     crime.Shutdown(loop);
     tracking.Shutdown(loop);
     stealth.Shutdown(loop);
@@ -211,7 +211,7 @@ void Game::Leave(PlayerId aPlayer)
     host.time.Leave(loop, aPlayer);
     host.travel.Leave(loop, aPlayer);
     host.physics.Leave(aPlayer);
-    host.motion.WriterLeft(aPlayer);
+    host.motion.Leave(aPlayer);
     host.crime.Leave(loop, aPlayer);
     host.holders.Leave(loop, aPlayer);
     m_live->scripts.Leave(loop, aPlayer);
@@ -283,33 +283,6 @@ void Game::SubmitInputs()
     live.scripts.Submit(loop);
     live.scenes.Submit(loop, live.host ? &live.host->scenes : nullptr,
                        live.host ? live.host->inventory.JoinOrder() : std::span<const PlayerId>{});
-}
-
-void Game::RouteRequest(Host& aHost, PlayerId aSender, const RequestMessage& aRequest)
-{
-    if (const auto* reply = MessageAs<RequestEntry>(aRequest))
-    {
-        // An arriving player owes nothing for an earlier payment.
-        m_live->UpdateCrime(aHost);
-        return aHost.Reply(aSender, *reply);
-    }
-    if (const auto* offer = MessageAs<SaveHeldRequest>(aRequest))
-        return aHost.visits.Offer(aSender, *offer);
-    if (const auto* order = MessageAs<RequestScriptAction>(aRequest))
-        return OrderScript(aHost, aSender, *order);
-    if (const auto* place = MessageAs<RequestScriptPlace>(aRequest))
-        return m_live->scripts.RequestPlacement(loop, aSender, *place, m_now);
-    if (const auto* stat = MessageAs<RequestStatResult>(aRequest))
-    {
-        const auto player = aHost.Facts(stat->body.actor);
-        if (m_live->scripts.AnswerStat(loop, aSender, player, *stat, m_now) == StatKind::Increment &&
-            !aHost.visits.records.MiscStats(aSender, stat->stats))
-            m_live->scripts.Input()->Dropped(BodyDrop::Stat);
-        return;
-    }
-    if (const auto* report = MessageAs<RequestReportSight>(aRequest))
-        return m_live->scripts.Input()->sight.Report(aSender, aHost.Facts(report->check.viewer.actor), *report);
-    aHost.OnRequest(aSender, aRequest, m_live->inventory, m_now);
 }
 
 void Game::FinishRequests(Host& aHost)

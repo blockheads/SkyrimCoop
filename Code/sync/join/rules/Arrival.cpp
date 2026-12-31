@@ -186,7 +186,7 @@ bool ValidSave(const WorldSave& aSave)
         return false;
     // Claims are optional. Restore ignores a character no longer present in the party.
     const auto valid = [](const SavedCompanion& aEntry) {
-        return aEntry.form && aEntry.form != 0x14 && aEntry.base && aEntry.character != CharacterId{};
+        return aEntry.form && aEntry.form != kPlayerRef && aEntry.base && aEntry.character != CharacterId{};
     };
     std::set<uint32_t> followers;
     for (const auto& follower : aSave.followers)

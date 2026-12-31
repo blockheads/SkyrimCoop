@@ -6,7 +6,7 @@ namespace
 {
 std::optional<HolderTarget> Placed(HolderId aId)
 {
-    if (!aId.Placed() || aId.object == SubjectId{} || aId.object == SubjectId{0x14} ||
+    if (!aId.Placed() || aId.object == SubjectId{} || aId.object == SubjectId{kPlayerRef} ||
         aId.object >= SubjectId{0xff000000})
         return {};
     return HolderTarget{aId, static_cast<uint32_t>(aId.object)};
@@ -15,7 +15,7 @@ std::optional<HolderTarget> Placed(HolderId aId)
 std::optional<HolderTarget> SourceTarget(ActorLife aBody, std::span<const ActorSource> aSources)
 {
     for (const auto& source : aSources)
-        if (source.body == aBody && source.form && source.form != 0x14 && source.handle)
+        if (source.body == aBody && source.form && source.form != kPlayerRef && source.handle)
             return HolderTarget{{aBody.actor, aBody.life}, source.form, source.handle};
     return {};
 }
@@ -44,7 +44,7 @@ std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView)
         return Placed(aId);
     const auto& actor = it->second;
     const auto& key = actor.binding;
-    if (actor.record.player || !actor.ready || !key || !key->form || key->form == 0x14 || !key->registration ||
+    if (actor.record.player || !actor.ready || !key || !key->form || key->form == kPlayerRef || !key->registration ||
         key->world != aView.world || key->body != ActorLife{aId.object, aId.life} ||
         key->body != actor.record.actor.body)
         return {};
@@ -82,7 +82,7 @@ std::optional<HolderTarget> GiftTarget(const GiftOffer& aOffer, const CopyView& 
 std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,
                                               std::span<const ActorSource> aSources)
 {
-    if (!aMenu.handle || !aMenu.form || aMenu.form == 0x14)
+    if (!aMenu.handle || !aMenu.form || aMenu.form == kPlayerRef)
         return {};
     if (!aMenu.actor)
     {

@@ -62,7 +62,7 @@ void HostFollowers::Restore(const WorldSave& aRecords)
 
 void HostFollowers::Changed(FollowerEvent aEvent)
 {
-    if (m_port && (aEvent.world == WorldId{} || aEvent.world == m_world) && aEvent.form && aEvent.form != 0x14 &&
+    if (m_port && (aEvent.world == WorldId{} || aEvent.world == m_world) && aEvent.form && aEvent.form != kPlayerRef &&
         aEvent.handle)
         m_events.push_back(aEvent);
 }

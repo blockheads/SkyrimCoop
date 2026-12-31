@@ -196,32 +196,20 @@ void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
     }
 }
 
-void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
-                              bool aDragging, uint64_t aNow)
+void HostInventory::OnScriptGrab(PlayerId aSender, const ScriptGrab& aGrab)
 {
-    if (const auto* edit = MessageAs<RequestAliasEdit>(aMessage))
-        return OnAliasEdit(aSender, *edit);
-    if (const auto* report = MessageAs<RequestAmount>(aMessage))
-        return OnReport(aSender, *report);
-    if (const auto* grab = MessageAs<RequestGrab>(aMessage))
-        return OnGrab(aSender, *grab, aLocal, aDragging, aNow);
-    if (const auto* grab = MessageAs<RequestScriptGrab>(aMessage))
-    {
-        if (TellGrab(aSender == m_host, FindPlayer(aSender), Find(m_objects, grab->object), *grab))
-            m_grabbed.push_back(grab->object);
+    if (TellGrab(aSender == m_host, FindPlayer(aSender), Find(m_objects, aGrab.object), aGrab))
+        m_grabbed.push_back(aGrab.object);
+}
+
+void HostInventory::OnPose(PlayerId aSender, const Pose& aPose, uint64_t aNow)
+{
+    auto* item = Find(m_objects, aPose.object);
+    if (!AcceptPose(item, aSender, aPose))
         return;
-    }
-    if (const auto* release = MessageAs<RequestRelease>(aMessage))
-        return OnRelease(aSender, *release);
-    if (const auto* pose = MessageAs<RequestPose>(aMessage))
-    {
-        auto* item = Find(m_objects, pose->object);
-        if (!AcceptPose(item, aSender, *pose))
-            return;
-        item->pose = *pose;
-        m_hands.at(aSender).heard = aNow;
-        m_out.RelayPose(MessageFrom<NotifyPose>(*pose));
-    }
+    item->pose = aPose;
+    m_hands.at(aSender).heard = aNow;
+    m_out.RelayPose(MessageFrom<NotifyPose>(aPose));
 }
 
 void HostInventory::WriteSnapshot(PlayerId aRecipient)

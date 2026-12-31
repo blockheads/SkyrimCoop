@@ -88,8 +88,12 @@ class HostInventory
                                                    bool aBought = false);
     // What a shop could hand over now, without its owner. Nothing that is held, bound or already being taken.
     [[nodiscard]] std::optional<Quantity> ForSale(GameLoop, SubjectId aObject, Inventory& aLocal) const;
-    void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
-                   bool aDragging = false, uint64_t aNow = 0);
+    void OnAliasEdit(PlayerId aSender, const ObservedAlias& aReport);
+    void OnReport(PlayerId aSender, const Report& aReport);
+    void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow);
+    void OnScriptGrab(PlayerId aSender, const ScriptGrab& aGrab);
+    void OnRelease(PlayerId aSender, const Release& aRelease);
+    void OnPose(PlayerId aSender, const Pose& aPose, uint64_t aNow);
     void ExpireHands(uint64_t aNow);
     void Moving(SubjectId aId, ActionId aAction);
     void Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal, PlayerId aOther);
@@ -144,8 +148,6 @@ class HostInventory
     void PublishRoll(const PlacedRoll& aRoll);
     void WriteSnapshot(PlayerId aRecipient);
     [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
-    void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow);
-    void OnRelease(PlayerId aSender, const Release& aRelease);
     void Drop(PlayerId aPlayer, bool aReleased = false);
     void ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted);
     void PublishDrops(Inventory& aLocal);
@@ -161,8 +163,6 @@ class HostInventory
     [[nodiscard]] std::optional<LooseItem> Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const;
     void Change(PlayerId aPlayer, const Amount& aAmount);
 
-    void OnAliasEdit(PlayerId aSender, const ObservedAlias& aReport);
-    void OnReport(PlayerId aSender, const Report& aReport);
     std::vector<PlayerId> m_order;
     std::map<PlayerId, uint64_t> m_reports;
     struct Transfer

@@ -20,7 +20,7 @@ using ActorIndex = std::map<uint32_t, ActorLink>;
     ActorIndex result;
     if (!apView)
         return result;
-    result.emplace(0x14, ActorLink{apView->local, false, true});
+    result.emplace(Coop::kPlayerRef, ActorLink{apView->local, false, true});
     for (const auto& [id, row] : apView->actors)
     {
         const auto body = row.record.actor.body;

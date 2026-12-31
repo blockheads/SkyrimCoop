@@ -32,7 +32,7 @@ class Bodies
     void BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
                        const BodyRoot& aMotion, const std::map<SubjectId, LooseItem>& aItems,
                        const std::map<SubjectId, Pose>& aShown, HostBodies* apHost, uint64_t aNow);
-    void Clear(bool aReplaced);
+    void Shutdown(bool aReplaced);
 
   private:
     struct Playback

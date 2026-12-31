@@ -6,8 +6,8 @@ namespace Coop
 {
 bool IsFollower(const Companion& aActor)
 {
-    return aActor.ref.form && aActor.ref.form != 0x14 && aActor.ref.base && aActor.ref.handle && aActor.teammate &&
-           !aActor.dead && !aActor.mount && !aActor.commanded;
+    return aActor.ref.form && aActor.ref.form != kPlayerRef && aActor.ref.base && aActor.ref.handle &&
+           aActor.teammate && !aActor.dead && !aActor.mount && !aActor.commanded;
 }
 
 const Leader* FollowWhom(std::span<const Leader> aParty, CharacterId aPreferred, PlayerId aHost,

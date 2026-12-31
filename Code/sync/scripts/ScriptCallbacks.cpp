@@ -74,7 +74,7 @@ void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent
     if (!aParent)
         aParent = TakeTimer(aSelf, UpdateFor(aName));
     const bool local = BodyQuest(aSelf) || Named(aName, "OnPlayerLoadGame") ||
-                       (ScriptMethod{{}, aName}.Equipment() && !aArguments.empty() && aArguments.front() == 0x14);
+                       (ScriptMethod{{}, aName}.Equipment() && !aArguments.empty() && aArguments.front() == kPlayerRef);
     const auto cause = local ? LocalScript(*view, aName)
                              : MarkSetup(Invocation(*view, aParent, aSelf, actor, aName), aName);
     std::lock_guard lock(m_lock);
@@ -187,13 +187,12 @@ std::optional<ScriptCause> ScriptCallbacks::Stack(uintptr_t aStack) const
 
 bool ScriptCallbacks::SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRight) const
 {
-    constexpr uint32_t playerRef = 0x14;
-    if (aLeft != playerRef && aRight != playerRef)
+    if (aLeft != kPlayerRef && aRight != kPlayerRef)
         return false;
     const auto cause = Stack(aStack);
     const auto view = View();
     const auto* actor = cause ? Addressed(*view, *cause) : nullptr;
-    return actor && actor->copy && actor->copy->form == (aLeft == playerRef ? aRight : aLeft);
+    return actor && actor->copy && actor->copy->form == (aLeft == kPlayerRef ? aRight : aLeft);
 }
 
 ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller, uint32_t aQuest) const
