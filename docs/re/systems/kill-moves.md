@@ -291,7 +291,7 @@ NonMountedCombatRight (children in order)
 ```
 
 - Siblings carry `GetRandomPercent`: a row's swing picks one of its kill moves at random, so `kill-moves-every` swings a
-  row until each played (six tries per kill move), the rows with perks last: half of their swings pick a decapitation.
+  row until each played (twelve tries per kill move), the rows with perks last: half of their swings pick a decapitation.
   A group whose children all fail is taken to pass on to its next sibling: inferred from the tree's shape, the pick
   (37147) not read for it.
 - The decapitations need `SavageStrike` (1H) or `DevastatingBlow` (2H): the rows with perks add them.
