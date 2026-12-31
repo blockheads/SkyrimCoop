@@ -634,10 +634,12 @@ TEST_CASE("A copy still getting up is not placed until it stands, so its body ne
     auto walk = owner.game.Movement().Current(second.actor)->latest;
     walk.tick = games.now;
     walk.place = {hall, 101};
+    walk.place.yaw = 2;
     owner.game.Movement().Change({MotionChange::Teleport, walk});
     games.Frame(6);
     CHECK(viewer.playback.carried[second.actor] == 0);
     CHECK(place.z == 65);
+    CHECK(place.yaw == 2); // Its owner has turned already (ragdoll-lies-as-host: the copy did 5 s later).
     // Its pose stands on its reference from then on (5 of 6 recorded get-ups): a frame later it would stand in the air.
     viewer.playback.knock[second.actor] = 0;
     games.Frame();

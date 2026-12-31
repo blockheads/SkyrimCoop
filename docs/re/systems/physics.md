@@ -1510,8 +1510,13 @@ in all 23 recorded get-ups. A copy within 16 units of its owner's spot is now pl
 later was too late: its pose stood on the raised reference, 64 units up, for that frame. One whose owner is elsewhere is
 placed at once.
 
+Until then it is driven like a standing copy, so it turns with its owner. It was held still at first: a copy whose get-up
+ran longer than its owner's kept its old facing for up to 6 s (2026-12-31, Lydia turned 90 times, 10 of them wrong for
+5 s).
+
 Tests: GameTests "A thrown actor's copy gets up where its owner does, never back where the fall began" and "A copy still
-getting up is not placed until it stands, so its body never sinks".
+getting up is not placed until it stands, so its body never sinks". UnitTests "A copy still getting up where its owner
+stands turns with it and is not placed".
 
 ## A graph whose holder is not an actor (2026-12-11, IDA 1.7.104, read)
 
