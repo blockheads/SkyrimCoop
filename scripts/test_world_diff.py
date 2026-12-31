@@ -764,6 +764,7 @@ class NarrowAmbientFilters(unittest.TestCase):
     FURN_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "FURN")
     ACTI_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "ACTI")
 
+    LIGH_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "LIGH")
     TREE_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "TREE")
 
     def frozen_apart(self, ref, node, other_rotate):
@@ -799,6 +800,15 @@ class NarrowAmbientFilters(unittest.TestCase):
         self.assertIn("flags", only_pair(tree, disabled))
         fallen = {**swayed, "collision": [{**body, "in_world": False}]}
         self.assertIn("collision", only_pair(tree, fallen))
+
+    def test_a_flickering_lights_node_is_not_state_but_its_place_and_flags_are(self):
+        fire = {"id": 0xAF8BB, "base": 0xAF8BA, "type": self.LIGH_TYPE, "cell": 0x9732, "flags": 0, "changes": 1,
+                "position": [19459.0, -47258.0, -97.0], "rotation": [0.0, 0.0, 0.0],
+                "pose": {"ptlight": {"position": [19456.0, -47259.0, -107.0], "rotate": [1.0] + [0.0] * 8}}}
+        flickered = {**fire, "pose": {"ptlight": {"position": [19461.0, -47255.0, -107.0], "rotate": [1.0] + [0.0] * 8}}}
+        self.assertEqual(world_differences({fire["id"]: fire}, {flickered["id"]: flickered}), {})
+        self.assertIn("position", only_pair(fire, {**flickered, "position": [19659.0, -47258.0, -97.0]}))
+        self.assertIn("flags", only_pair(fire, {**flickered, "flags": 0x800}))
 
     def test_the_sawmills_moving_parts_are_a_lag_apart_but_its_place_and_flags_are_compared(self):
         body = {"node": "MillLogRight", "in_world": True, "motion": 4, "position": [19851.0, -43894.0, 119.0], "rotation": [0.0, 0.0, 0.0, 1.0]}

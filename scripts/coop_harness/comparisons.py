@@ -212,11 +212,11 @@ def reference_differences(host, guest, host_again=(), guest_again=(), chests_ope
         if placeless and field in PLACE_FIELDS or base == SAWMILL_BASE and field in ("pose", "graph", "collision"):
             continue
         if field == "pose":
-            # Each game's own: a plant's sway, a tree's in the wind, a cairn banner's and a cobweb's
-            # (docs/re/systems/scenery-animation.md), an explosion's debris, and the model's own loops of a reference
-            # untouched in both games and without a graph. Their places, flags and bodies are compared. A loose thing's
-            # nodes follow its body.
-            if loose or kind in ("FLOR", "TREE", "EXPL") or base in SWAYING_BASES \
+            # Each game's own: a plant's sway, a tree's in the wind, a cairn banner's, a cobweb's and a flickering
+            # light's (docs/re/systems/scenery-animation.md), an explosion's debris, and the model's own loops of a
+            # reference untouched in both games and without a graph. Their places, flags and bodies are compared.
+            # A loose thing's nodes follow its body.
+            if loose or kind in ("FLOR", "TREE", "LIGH", "EXPL") or base in SWAYING_BASES \
                     or not any(ref.get(k) for ref in (host, guest) for k in ("changes", "graph")):
                 continue
             if text := pose_difference(a, b, *again):
