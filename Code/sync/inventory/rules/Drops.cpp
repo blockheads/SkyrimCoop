@@ -81,6 +81,6 @@ bool DropGone(const LooseItem& aItem, bool aRemoved, bool aPendingPickup)
 bool ReusedDropImage(SubjectId aExisting, const LooseItem& aItem, uint32_t aBoundForm, SubjectId aIncoming,
                      uint32_t aForm)
 {
-    return aExisting != aIncoming && aForm >= 0xff000000 && DropImage(aItem, aBoundForm) == aForm;
+    return aExisting != aIncoming && IsCreated(aForm) && DropImage(aItem, aBoundForm) == aForm;
 }
 } // namespace Coop

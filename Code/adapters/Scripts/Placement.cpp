@@ -48,7 +48,7 @@ CreatedReference Dispatch::PlaceAtPlayer(const ActorKey& aPlayer, const ScriptPl
 void Dispatch::DiscardPlacement(const CreatedReference& aCreated)
 {
     const auto [form, handle] = aCreated.address;
-    if (!handle || form < 0xff000000)
+    if (!handle || !IsCreated(form))
         return;
     if (aCreated.actor)
     {

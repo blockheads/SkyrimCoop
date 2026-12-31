@@ -113,15 +113,16 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
             if (!effect)
                 continue;
             const auto* setting = Setting(*effect);
-            if (!setting || Personal(setting) || setting->formID >= 0xff000000 || !setting->formID)
+            if (!setting || Personal(setting) || !IsFileForm(setting->formID))
                 continue;
             const auto id = effect->pSpell ? effect->pSpell->formID : 0;
-            state.held.push_back({id < 0xff000000 ? id : 0, setting->formID, (effect->uiFlags & ActiveEffect::kDispelled) != 0});
+            state.held.push_back(
+                {IsCreated(id) ? 0 : id, setting->formID, (effect->uiFlags & ActiveEffect::kDispelled) != 0});
             if (state.held.size() == 256)
                 break;
         }
     state.drawn = lists->GetDrawnEffectIds(actor->GetHandle().handle.iBits);
-    std::erase_if(state.drawn, [](uint32_t aId) { return aId >= 0xff000000; });
+    std::erase_if(state.drawn, IsCreated<uint32_t>);
     if (state.drawn.size() > 128)
         state.drawn.resize(128);
     return state;

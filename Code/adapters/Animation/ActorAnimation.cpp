@@ -72,7 +72,7 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
                                                                 uint64_t aNow, const RegisteredActor* apCopy)
 {
     const auto body = aSource.body;
-    if (body.actor == SubjectId{} || body.life == LifeId{})
+    if (!body.WellFormed())
         return {};
     const Reference ref(aSource);
     auto* actor = ref.Get();

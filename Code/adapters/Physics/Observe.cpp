@@ -31,7 +31,7 @@ TESObjectREFR* Loose(SubjectId aObject)
 {
     if (static_cast<uint64_t>(aObject) >> 32)
         return ResolvePlacedItem(aObject);
-    auto* form = aObject < SubjectId{0xFF000000} ? TESForm::GetById(static_cast<uint32_t>(aObject)) : nullptr;
+    auto* form = IsCreated(aObject) ? nullptr : TESForm::GetById(static_cast<uint32_t>(aObject));
     return form && form->formType == FormType::Reference ? static_cast<TESObjectREFR*>(form) : nullptr;
 }
 
@@ -280,7 +280,7 @@ void Simulation::ReadStranded(BodyScene& aScene)
         const auto& [form, item] = aRow;
         auto* found = TESForm::GetById(form);
         auto* object = found && found->formType == FormType::Reference ? static_cast<TESObjectREFR*>(found) : nullptr;
-        const auto id = !object ? std::nullopt : form < 0xFF000000 ? std::optional{SubjectId{form}} : PlacedId(object);
+        const auto id = !object ? std::nullopt : IsCreated(form) ? PlacedId(object) : std::optional{SubjectId{form}};
         if (!id || KeyframedItem(*id) != object)
             return false;
         const auto* cell = object->GetParentCellEx();
@@ -341,7 +341,7 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     }
     std::set<BodyId> watch(aWatch.begin(), aWatch.end());
     const auto add = [&](uint32_t aForm) {
-        if (aForm < 0xFF000000)
+        if (!IsCreated(aForm))
             watch.insert({SubjectId{aForm}});
         else if (auto* form = TESForm::GetById(aForm); form && form->formType == FormType::Reference)
             if (const auto alias = PlacedId(static_cast<TESObjectREFR*>(form)))

@@ -64,7 +64,7 @@ struct Reader
     std::optional<uint32_t> Id()
     {
         const auto id = Number(4);
-        if (!id || *id >= 0xff000000)
+        if (!id || IsCreated(*id))
             return {};
         return id;
     }

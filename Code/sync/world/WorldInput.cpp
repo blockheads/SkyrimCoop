@@ -84,13 +84,13 @@ void WorldInput::Visual(VisualCue aCue)
 
 void WorldInput::Wrote(GlobalWrite aWrite)
 {
-    if (aWrite.form && aWrite.form < 0xff000000)
+    if (IsFileForm(aWrite.form))
         m_events.Post(aWrite);
 }
 
 void WorldInput::Created(ObjectAddress aObject, ObjectOrigin aOrigin)
 {
-    if (aObject.form >= 0xff000000 && aObject.handle)
+    if (IsCreated(aObject.form) && aObject.handle)
         m_events.Post(ObjectBirth{aObject, aOrigin});
 }
 

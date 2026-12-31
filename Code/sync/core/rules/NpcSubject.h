@@ -8,6 +8,6 @@ namespace Coop
 {
     if (!aForm || aForm == kPlayerRef)
         return {};
-    return aForm < 0xff000000 ? SubjectId{aForm} : SubjectId{(1ULL << 63) | aForm};
+    return IsCreated(aForm) ? SubjectId{(1ULL << 63) | aForm} : SubjectId{aForm};
 }
 } // namespace Coop

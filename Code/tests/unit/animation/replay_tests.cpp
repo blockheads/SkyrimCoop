@@ -84,10 +84,10 @@ TEST_CASE("Only the writer for the current actor life owns the graph", "[animati
     constexpr ActorLife body{SubjectId{21}, LifeId{7}};
     constexpr PlayerId writer{3};
     const ActorRole role{body, writer};
-    CHECK(OwnsGraph(role, writer, body));
-    CHECK_FALSE(OwnsGraph({}, writer, body));
-    CHECK_FALSE(OwnsGraph(role, PlayerId{2}, body));
-    CHECK_FALSE(OwnsGraph(role, writer, {body.actor, LifeId{8}}));
+    CHECK(role.OwnedBy(writer, body));
+    CHECK_FALSE(ActorRole{}.OwnedBy(writer, body));
+    CHECK_FALSE(role.OwnedBy(PlayerId{2}, body));
+    CHECK_FALSE(role.OwnedBy(writer, {body.actor, LifeId{8}}));
 }
 
 TEST_CASE("A graph point accepts only one set of each native clip kind", "[animation][clip-lifetime]")

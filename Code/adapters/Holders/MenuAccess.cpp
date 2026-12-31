@@ -39,7 +39,7 @@ bool NativeGiftWaiting()
 
 BGSListForm* GiftFilter(uint32_t aForm)
 {
-    auto* form = aForm && aForm < 0xff000000 ? TESForm::GetById(aForm) : nullptr;
+    auto* form = IsFileForm(aForm) ? TESForm::GetById(aForm) : nullptr;
     return form && form->formType == FormType::FormList ? static_cast<BGSListForm*>(form) : nullptr;
 }
 } // namespace

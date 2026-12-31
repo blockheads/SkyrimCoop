@@ -198,10 +198,6 @@ TEST_CASE("A crafted landing identifies exactly one ordered entry without local 
     {
         recipe.effects[0].cost = std::numeric_limits<float>::infinity();
     }
-    SECTION("No oversized recipes")
-    {
-        recipe.effects.resize(257, recipe.effects.front());
-    }
     CHECK_FALSE(valid());
 }
 

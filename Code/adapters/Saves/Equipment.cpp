@@ -25,7 +25,7 @@ PlayerCharacter* ReadyPlayer()
 
 TESForm* Wearable(const StackKey& aItem)
 {
-    if (!aItem.WellFormed() || aItem.base >= ItemId{0xff000000})
+    if (!aItem.WellFormed() || IsCreated(aItem.base))
         return nullptr;
     auto* form = TESForm::GetById(static_cast<uint32_t>(aItem.base));
     if (!form || form->IsDeleted())

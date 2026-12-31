@@ -146,7 +146,7 @@ bool RemoteOwner(const ScriptView& aView, PlayerId aPlayer, ActorLife aBody)
 bool GiftParticipants(const ScriptView& aView, PlayerId aPlayer, const GiftOffer& aOffer, uint32_t aForm)
 {
     if (aView.local != aView.host || aPlayer == PlayerId{} || aOffer.picker == ActorLife{} ||
-        aOffer.filter >= 0xff000000 || aOffer.cancelled)
+        IsCreated(aOffer.filter) || aOffer.cancelled)
         return false;
     const auto it = aView.targets.find(aForm);
     if (it == aView.targets.end() || it->second == ActorLife{} || it->second != aOffer.provider)
@@ -422,7 +422,7 @@ std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_
             return {};
         return NpcMove{owner->body, aCopy.body, 0, aOffset, aRotate, aTarget->body};
     }
-    if (aMarker >= 0xff000000)
+    if (IsCreated(aMarker))
         return {};
     return NpcMove{owner->body, aCopy.body, aMarker, aOffset, aRotate};
 }

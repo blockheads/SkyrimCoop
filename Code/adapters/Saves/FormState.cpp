@@ -76,7 +76,7 @@ bool WriteId(BGSSaveFormBuffer* apBuffer, uint64_t aId, const TESForm* apForm)
         return false;
     const uint32_t id = apForm ? apForm->formID : static_cast<uint32_t>(aId);
     const auto position = apBuffer->position;
-    if (id >= 0xff000000 || position > kLimit - kIdSize || position > apBuffer->capacity)
+    if (IsCreated(id) || position > kLimit - kIdSize || position > apBuffer->capacity)
     {
         s_operation->valid = false;
         return true;
@@ -104,7 +104,7 @@ std::optional<bool> ReadId(BGSLoadFormBuffer* apBuffer, uint32_t& aId)
     {
         std::memcpy(&aId, apBuffer->buffer + apBuffer->position, kIdSize);
         apBuffer->position += kIdSize;
-        if (aId < 0xff000000)
+        if (!IsCreated(aId))
             return false; // Null is a valid reference. True means a reference was lost.
     }
     aId = 0;

@@ -47,7 +47,7 @@ nlohmann::json QuestStatus(const nlohmann::json& aRequest)
         if (input)
             if (const auto visible = input->Role(form, role.slot))
                 ref = location ? visible->location : TESObjectREFR::FormIdByHandle(visible->handle);
-        if (ref && ref < 0xff000000)
+        if (Coop::IsFileForm(ref))
             roles.push_back({role.slot, location, ref});
     }
     const auto snapshot = Coop::LocalPlay::ReadQuestSnapshot();

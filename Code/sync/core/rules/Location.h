@@ -1,10 +1,17 @@
 #pragma once
 #include <Values/ActorMotion.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <span>
 
 namespace Coop
 {
+[[nodiscard]] inline bool Finite(std::span<const float> aNumbers)
+{
+    return std::ranges::all_of(aNumbers, [](float aNumber) { return std::isfinite(aNumber); });
+}
+
 [[nodiscard]] inline bool ValidLocation(const Location& aPlace)
 {
     return aPlace.cell != SubjectId{} && std::isfinite(aPlace.x) && std::isfinite(aPlace.y) &&

@@ -74,7 +74,6 @@ bool NativePlacement(bool aHost, bool aLeveledNpc)
 
 bool MayEdit(PlayerId aSender, const ActorFacts& aPlayer, const WorldCommand& aCommand)
 {
-    return aPlayer.player && aPlayer.owner == aSender && aPlayer.alive && aPlayer.body == aCommand.player &&
-           ValidEdit(aCommand);
+    return aPlayer.PlayedBy(aSender, aCommand.player) && ValidEdit(aCommand);
 }
 } // namespace Coop

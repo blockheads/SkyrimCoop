@@ -395,9 +395,8 @@ std::vector<BodyCall> ScriptCallbacks::DrainBodies()
 void ScriptCallbacks::RequestStage(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aQuest, uint32_t aStage)
 {
     const auto view = View();
-    if (!aOrigin || !aQuest || aQuest >= 0xff000000 || aStage >= UINT16_MAX || !aCause.personal ||
-        aCause.setup || aCause.departed || view->host == view->local || aCause.line.player != view->local ||
-        !Addressed(*view, aCause))
+    if (!aOrigin || !IsFileForm(aQuest) || aStage >= UINT16_MAX || !aCause.personal || aCause.setup ||
+        aCause.departed || view->host == view->local || aCause.line.player != view->local || !Addressed(*view, aCause))
         return;
     ScriptAction order{ScriptOp::Stage, view->local, aCause.line.character};
     order.stage = {aOrigin, aQuest, static_cast<uint16_t>(aStage)};

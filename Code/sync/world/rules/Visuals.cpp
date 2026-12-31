@@ -13,7 +13,7 @@ bool ValidTarget(VisualTarget aTarget)
         return aTarget.body == ActorLife{} && aTarget.object == ObjectId{};
     if (aTarget.object != ObjectId{})
         return aTarget.body == ActorLife{} && aTarget.object.form != kPlayerRef && ValidObject(aTarget.object);
-    return aTarget.body.actor != SubjectId{} && aTarget.body.life != LifeId{};
+    return aTarget.body.WellFormed();
 }
 } // namespace
 
@@ -31,9 +31,9 @@ bool ValidVisual(const WorldVisual& aVisual)
                ValidTarget(aVisual.target) && aVisual.target.object == ObjectId{} && aVisual.facing == VisualTarget{} &&
                !aVisual.form && aVisual.seconds == 0.f && aVisual.flash && !aVisual.stop && !aVisual.snapshot &&
                !aVisual.camera && !aVisual.rotate;
-    return aVisual.form && aVisual.form < 0xff000000 && std::isfinite(aVisual.seconds) &&
-           ValidTarget(aVisual.target) && (aVisual.facing == VisualTarget{} || ValidTarget(aVisual.facing)) &&
-           !(aVisual.stop && aVisual.flash) && !(aVisual.snapshot && (aVisual.flash || aVisual.stop)) &&
+    return IsFileForm(aVisual.form) && std::isfinite(aVisual.seconds) && ValidTarget(aVisual.target) &&
+           (aVisual.facing == VisualTarget{} || ValidTarget(aVisual.facing)) && !(aVisual.stop && aVisual.flash) &&
+           !(aVisual.snapshot && (aVisual.flash || aVisual.stop)) &&
            (aVisual.seconds >= 0.f || aVisual.seconds == -1.f) &&
            (aVisual.seconds != 0.f || aVisual.flash || aVisual.stop);
 }

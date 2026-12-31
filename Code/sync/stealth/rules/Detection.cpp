@@ -12,8 +12,7 @@ bool ChangedExposure(const Exposure& aPrevious, const Exposure& aNow)
 
 bool AcceptExposure(PlayerId aFrom, const Exposure& aReport, const ActorFacts& aActor)
 {
-    return aActor.player && aActor.alive && aActor.owner == aFrom && aActor.body == aReport.body &&
-           aReport.noise >= 0 && std::isfinite(aReport.movementNoise);
+    return aActor.PlayedBy(aFrom, aReport.body) && aReport.noise >= 0 && std::isfinite(aReport.movementNoise);
 }
 
 EyeReading ReadEye(ActorLife aBody, const Detection& aDetection)

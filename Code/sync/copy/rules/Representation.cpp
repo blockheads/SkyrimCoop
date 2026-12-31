@@ -148,12 +148,12 @@ bool StartingNpc(const Representation& aRow)
 
 bool AcceptFactions(PlayerId aSender, const ActorRole* apRole, const ActorFactions& aChange)
 {
-    if (!apRole || apRole->body != aChange.body || apRole->owner != aSender || aChange.ranks.size() > 1024)
+    if (!apRole || !apRole->OwnedBy(aSender, aChange.body))
         return false;
     uint32_t previous{};
     for (const auto& [id, rank] : aChange.ranks)
     {
-        if (id <= previous || id >= 0xff000000 || rank < 0)
+        if (id <= previous || IsCreated(id) || rank < 0)
             return false;
         previous = id;
     }
@@ -290,7 +290,7 @@ bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t>
 
 bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired)
 {
-    return !apCurrent && !aRetired && aBody.actor != SubjectId{} && aBody.life != LifeId{};
+    return !apCurrent && !aRetired && aBody.WellFormed();
 }
 
 LifeStep DecideLife(const ActorRole* apRole, PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aRetired)
@@ -310,7 +310,7 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
 {
     if (apRole)
     {
-        if (apRole->body != aReport.body || apRole->owner != aSender || (!apRole->player && aSender != aHost) ||
+        if (!apRole->OwnedBy(aSender, aReport.body) || (!apRole->player && aSender != aHost) ||
             (!apRole->alive && !aReport.state.dead) || (apRole->player && apRole->alive && aReport.state.dead))
             return {};
     }
@@ -323,10 +323,10 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         return {};
     if (state.biped.layer && state.biped.layer != 8 && state.biped.layer != 33)
         return {};
-    if (state.scene >= 0xff000000 || state.package >= 0xff000000 ||
+    if (IsCreated(state.scene) || IsCreated(state.package) ||
         (state.furniture != ObjectId{} && (!state.seated || !ValidObject(state.furniture))))
         return {};
-    if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || *state.mountOwner >= 0xff000000))
+    if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || IsCreated(*state.mountOwner)))
         return {};
     if (state.down && state.down != 7 && state.down != 8)
         return {};
@@ -336,7 +336,7 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
         !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > kInstantAlpha + 1 ||
         (state.alpha > 1 && state.alpha < kInstantAlpha) || state.level > UINT16_MAX ||
-        aReport.hands.voice >= 0xff000000 || !ValidLook(aReport.body, state.gaze))
+        IsCreated(aReport.hands.voice) || !ValidLook(aReport.body, state.gaze))
         return {};
     if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
         std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||
@@ -359,9 +359,8 @@ bool CanRetire(PlayerId aHost, PlayerId aSender, const ActorRole* apRole, ActorL
 
 bool ValidLook(ActorLife aBody, const Gaze& aLook)
 {
-    return aLook.slot < 6 && aLook.marker < 0xff000000 && !(aLook.aiming && (aLook.marker || aLook.target)) &&
-           (!aLook.target || (!aLook.marker && *aLook.target != aBody && aLook.target->actor != SubjectId{} &&
-                              aLook.target->life != LifeId{}));
+    return aLook.slot < 6 && !IsCreated(aLook.marker) && !(aLook.aiming && (aLook.marker || aLook.target)) &&
+           (!aLook.target || (!aLook.marker && *aLook.target != aBody && aLook.target->WellFormed()));
 }
 
 std::optional<BuildRetry> RetryBuild(BuildStep aAttempted, BuildStep aNext, const ActorRecord& aRecord,
@@ -479,9 +478,9 @@ bool SameDisplayName(std::string_view aLeft, std::string_view aRight)
 NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget)
 {
     NpcChoice result;
-    if (!aTarget.base || aTarget.base >= 0xff000000)
+    if (!IsFileForm(aTarget.base))
         return result;
-    if (aSeen.npcBase >= 0xff000000 && aSeen.looks.base != aTarget.base)
+    if (IsCreated(aSeen.npcBase) && aSeen.looks.base != aTarget.base)
         result.pick = aTarget.base;
     if (!aTarget.name.empty() && (result.pick || !SameDisplayName(aSeen.looks.name, aTarget.name)))
         result.name = aTarget.name;

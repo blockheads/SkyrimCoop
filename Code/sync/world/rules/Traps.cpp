@@ -1,18 +1,10 @@
-#include <algorithm>
 #include <cmath>
+#include <core/rules/Location.h>
 #include <world/rules/Activation.h>
 #include <world/rules/Traps.h>
 
 namespace Coop
 {
-namespace
-{
-bool Finite(const std::array<float, 3>& aVector)
-{
-    return std::ranges::all_of(aVector, [](float v) { return std::isfinite(v); });
-}
-} // namespace
-
 TrapStep ContactStep(bool aHost, bool aOwn, bool aRelayed)
 {
     if (aHost && aRelayed)
@@ -37,7 +29,7 @@ bool HasTrapVectors(TrapTouch::Kind aKind)
 
 bool AcceptTouch(PlayerId aSender, const ActorFacts& aActor, const TrapTouch& aTouch)
 {
-    return aActor.owner == aSender && aActor.alive && aActor.body == aTouch.target && ValidObject(aTouch.trap) &&
+    return aActor.alive && aActor.OwnedBy(aSender, aTouch.target) && ValidObject(aTouch.trap) &&
            aTouch.kind <= TrapTouch::Hit && Finite(aTouch.velocity) && Finite(aTouch.position);
 }
 
@@ -49,7 +41,7 @@ bool AcceptBlow(const TrapBlow& aHit)
 
 bool AcceptBlast(const ScriptBlast& aBlast)
 {
-    return aBlast.base != 0 && aBlast.base < 0xff000000 && aBlast.site.WellFormed();
+    return IsFileForm(aBlast.base) && aBlast.site.WellFormed();
 }
 
 bool BlastFresh(uint64_t aReceived, uint64_t aNow)

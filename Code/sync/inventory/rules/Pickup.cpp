@@ -6,7 +6,7 @@ namespace Coop
 {
 bool CanSeed(const Taker& aTaker, const Bag& aBag)
 {
-    return aTaker.body.actor != SubjectId{} && aTaker.body.life != LifeId{} &&
+    return aTaker.body.WellFormed() &&
            std::ranges::all_of(aBag, [](const auto& aRow) { return aRow.first.WellFormed() && aRow.second >= 0; });
 }
 

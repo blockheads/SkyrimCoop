@@ -71,12 +71,12 @@ TESObjectREFR* ResolvePlacedItem(SubjectId aId)
     const auto local = static_cast<uint32_t>(aId);
     if (!questId)
     {
-        if (!local || local >= 0xff000000)
+        if (!IsFileForm(local))
             return nullptr;
         auto* object = Cast<TESObjectREFR>(TESForm::GetById(local));
         return PlacedId(object) == aId ? object : nullptr;
     }
-    if (questId >= 0xff000000)
+    if (IsCreated(questId))
         return ResolveDrop(aId);
     auto* quest = Cast<TESQuest>(TESForm::GetById(questId));
     if (!quest || quest->IsDeleted() || !quest->GetRefAlias(local))
@@ -291,8 +291,7 @@ LocalObject InspectPlaced(SubjectId aObject)
 bool PlacedItems::Dress(const Quantity& aCarried)
 {
     const auto item = aCarried.item.base;
-    const auto* form = item != ItemId{} && item < ItemId{0xff000000} ? TESForm::GetById(static_cast<uint32_t>(item))
-                                                                     : nullptr;
+    const auto* form = IsFileForm(item) ? TESForm::GetById(static_cast<uint32_t>(item)) : nullptr;
     if (!form || form->formType != FormType::Armor || form->IsDeleted() || aCarried.item.RequiresActorState())
         return true;
     Quantity worn{aCarried.item, 1};
@@ -303,7 +302,7 @@ bool PlacedItems::Dress(const Quantity& aCarried)
 
 ItemInfo ReadItem(ItemId aBase, ItemNames aNames)
 {
-    if (aBase == ItemId{} || aBase >= ItemId{0xff000000})
+    if (!IsFileForm(aBase))
         return {};
     const auto* form = TESForm::GetById(static_cast<uint32_t>(aBase));
     if (!form)
@@ -337,7 +336,7 @@ bool PlacedItems::LeveledPlacement(const TESForm* apForm)
 
 void PlacedItems::MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase)
 {
-    if (aBase == ItemId{} || aBase >= ItemId{0xff000000} || Held() == aObject)
+    if (!IsFileForm(aBase) || Held() == aObject)
         return;
     auto* base = TESForm::GetById(static_cast<uint32_t>(aBase));
     auto* object = ResolvePlacedItem(aObject);

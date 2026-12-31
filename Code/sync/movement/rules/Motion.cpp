@@ -37,7 +37,7 @@ bool SameFloor(float aX, float aY, float aZ, const Location& aGoal)
 
 SubjectId NameCell(const CellName& aCell)
 {
-    if (aCell.form < 0xff000000)
+    if (!IsCreated(aCell.form))
         return SubjectId{aCell.form};
     return aCell.grid ? GeneratedCell(aCell.world, aCell.grid->x, aCell.grid->y) : SubjectId{};
 }

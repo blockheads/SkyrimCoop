@@ -178,7 +178,7 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
     if (aFrom == kPlayerRef || aTo == kPlayerRef)
     {
         // The last created potion may have been released by the time this reaches the serial loop.
-        input->changed.Post(aBase >= 0xff000000 ? kBrewed : ItemId{aBase});
+        input->changed.Post(IsCreated(aBase) ? kBrewed : ItemId{aBase});
         Native::SignalProgress();
     }
     if (aFrom && aFrom != kPlayerRef)

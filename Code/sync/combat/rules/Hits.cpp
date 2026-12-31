@@ -47,12 +47,12 @@ HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether, bool
 bool AcceptStrike(PlayerId aSender, const Strike& aHit, uint64_t aLast, const ActorFacts& aAttacker,
                   const ActorFacts& aVictim, ActionId aRide, ActionId aOtherRide)
 {
-    return aAttacker.player && aAttacker.alive && aAttacker.owner == aSender && aAttacker.body == aHit.attacker &&
-           aVictim.alive && aVictim.body == aHit.victim && aVictim.owner != aSender &&
-           (!aVictim.use || aVictim.use->role != Role::Victim) && (aRide == ActionId{} || aRide != aOtherRide) &&
-           aHit.sequence > aLast && std::isfinite(aHit.damage) && aHit.damage >= 0 && std::isfinite(aHit.stagger) &&
-           aHit.stagger >= 0 && (aHit.damage > 0 || aHit.stagger > 0 || aHit.contact) &&
-           (!aHit.contact || (aHit.contact->flags <= 15 && aHit.contact->weapon < 0xff000000));
+    return aAttacker.PlayedBy(aSender, aHit.attacker) && aVictim.alive && aVictim.body == aHit.victim &&
+           aVictim.owner != aSender && (!aVictim.use || aVictim.use->role != Role::Victim) &&
+           (aRide == ActionId{} || aRide != aOtherRide) && aHit.sequence > aLast && std::isfinite(aHit.damage) &&
+           aHit.damage >= 0 && std::isfinite(aHit.stagger) && aHit.stagger >= 0 &&
+           (aHit.damage > 0 || aHit.stagger > 0 || aHit.contact) &&
+           (!aHit.contact || (aHit.contact->flags <= 15 && !IsCreated(aHit.contact->weapon)));
 }
 
 bool ShowsHealth(bool aAsked, float aBefore, float aNow)

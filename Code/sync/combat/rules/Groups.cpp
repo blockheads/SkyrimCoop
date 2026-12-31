@@ -47,8 +47,8 @@ Fight CopyFight(const CopyView& aView, const Fights& aFights, const ActorRecord&
 
 bool AcceptFight(PlayerId aSender, const Fight& aFight, const ActorFacts& aActor)
 {
-    if (!aActor.alive || aActor.owner != aSender || aFight.body != aActor.body || aFight.state > 2 ||
-        aFight.enemies.size() > 128 || (!aFight.group && (!aFight.enemies.empty() || aFight.target != ActorLife{})))
+    if (!aActor.alive || !aActor.OwnedBy(aSender, aFight.body) || aFight.state > 2 ||
+        (!aFight.group && (!aFight.enemies.empty() || aFight.target != ActorLife{})))
         return false;
     return aFight.target == ActorLife{} || std::ranges::find(aFight.enemies, aFight.target) != aFight.enemies.end();
 }

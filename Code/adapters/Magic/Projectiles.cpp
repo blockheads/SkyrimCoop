@@ -22,7 +22,7 @@ namespace
 thread_local Projectile::LaunchData* s_replay{};
 uint32_t Id(const TESForm* apForm)
 {
-    return apForm && apForm->formID < 0xff000000 ? apForm->formID : 0;
+    return apForm && !IsCreated(apForm->formID) ? apForm->formID : 0;
 }
 uint32_t Blame(const Projectile::LaunchData& d)
 {

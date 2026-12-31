@@ -43,7 +43,7 @@ uint32_t PluginId(const TESForm* apForm)
 
 TESForm* Resolve(uint32_t aId)
 {
-    if (!aId || aId >= 0xff000000)
+    if (!IsFileForm(aId))
         return nullptr;
     auto* form = TESForm::GetById(aId);
     return PluginId(form) == aId && !form->IsStillLoading() ? form : nullptr;

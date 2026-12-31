@@ -17,7 +17,7 @@ constexpr uint16_t kEffects = 0xf;
 
 template <class T> T* Lookup(uint32_t aId)
 {
-    auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
+    auto* form = IsFileForm(aId) ? TESForm::GetById(aId) : nullptr;
     return form ? Cast<T>(form) : nullptr;
 }
 
@@ -30,7 +30,7 @@ bool SkillBook(const TESObjectBOOK& aBook)
 
 TESObjectBOOK* Book(uint32_t aId, BookKnowledge aKnown)
 {
-    auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
+    auto* form = IsFileForm(aId) ? TESForm::GetById(aId) : nullptr;
     if (!form || form->formType != FormType::Book || form->IsDeleted() || form->IsStillLoading())
         return nullptr;
     auto* book = static_cast<TESObjectBOOK*>(form);

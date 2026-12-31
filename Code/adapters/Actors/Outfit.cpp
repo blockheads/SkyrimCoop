@@ -412,7 +412,7 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
     {
         if (!aState.dead && actor->IsDead())
             return;
-        if (entry->kind != CopyKind::Player && actor->IsMount() && aState.mountOwner && *aState.mountOwner < 0xff000000)
+        if (entry->kind != CopyKind::Player && actor->IsMount() && aState.mountOwner && !IsCreated(*aState.mountOwner))
         {
             const auto id = *aState.mountOwner;
             auto* owner = id ? TESForm::GetById(id) : nullptr;

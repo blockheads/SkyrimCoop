@@ -24,7 +24,7 @@ TESObjectCELL* LastCell(const Location& aPlace)
     const auto space = static_cast<uint32_t>(static_cast<uint64_t>(aPlace.cell) >> 32);
     if (!space)
     {
-        if (aPlace.cell == SubjectId{} || aPlace.cell >= SubjectId{0xff000000})
+        if (!IsFileForm(aPlace.cell))
             return nullptr;
         auto* cell = Cast<TESObjectCELL>(TESForm::GetById(static_cast<uint32_t>(aPlace.cell)));
         return cell && !cell->IsDeleted() ? cell : nullptr;

@@ -7,7 +7,7 @@ namespace Coop
 void Game::Host::Fall(PlayerId aSender, const PlayerFall& aReport)
 {
     const auto victim = Facts(aReport.body.actor);
-    if (!AcceptFall(aSender, victim, aReport.body) || pairs.Confirm(aSender, victim))
+    if (!victim.PlayedBy(aSender, aReport.body) || pairs.Confirm(aSender, victim))
         return;
     const auto killer = Facts(aReport.killer.actor);
     EndLife(victim.body, nullptr, PlayerKiller(killer, aReport.killer));

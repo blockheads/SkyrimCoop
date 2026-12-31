@@ -14,7 +14,7 @@ namespace
 {
 TESForm* Resolve(ItemId aId)
 {
-    return aId != ItemId{} && aId < ItemId{0xff000000} ? TESForm::GetById(static_cast<uint32_t>(aId)) : nullptr;
+    return IsFileForm(aId) ? TESForm::GetById(static_cast<uint32_t>(aId)) : nullptr;
 }
 
 class Effects

@@ -17,13 +17,13 @@ bool CanCheckSight(const SightCheck& aCheck, ActorLife aLocal)
         return false;
     const auto& target = aCheck.target;
     if (target.placed)
-        return target.placed < 0xff000000 && target.placed != kPlayerRef && target.body == ActorLife{};
-    return target.body.actor != SubjectId{} && target.body.life != LifeId{};
+        return !IsCreated(target.placed) && target.placed != kPlayerRef && target.body == ActorLife{};
+    return target.body.WellFormed();
 }
 
 bool AcceptSight(PlayerId aSender, const ActorFacts& aPlayer, const SightCheck& aPending, const SightReport& aReply)
 {
-    return aPlayer.player && aPlayer.alive && aPlayer.owner == aSender && CanCheckSight(aPending, aPlayer.body) &&
+    return aPlayer.PlayedBy(aSender, aPending.viewer) && CanCheckSight(aPending, aPlayer.body) &&
            aPending == aReply.check && (aReply.ready || !aReply.sees);
 }
 

@@ -16,6 +16,11 @@ struct ActorRole
     PlayerId owner{};
     bool player{};
     bool alive{true};
+    // This player's game runs the actor, in the life named.
+    [[nodiscard]] bool OwnedBy(PlayerId aPlayer, ActorLife aBody) const
+    {
+        return owner == aPlayer && body == aBody;
+    }
 };
 
 enum class ActorMode : uint8_t

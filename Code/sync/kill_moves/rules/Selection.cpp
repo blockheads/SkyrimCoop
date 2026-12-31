@@ -66,7 +66,7 @@ bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aStat
 bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
               const ActorFacts& aVictim)
 {
-    return aSender == aAttacker.owner && aAttack.attacker == aAttacker.body && aAttack.victim == aVictim.body &&
+    return aAttacker.OwnedBy(aSender, aAttack.attacker) && aAttack.victim == aVictim.body &&
            aAttack.swing > aPrevious && DeferPair(aAttack) && CanStartTogether(aAttacker, aVictim);
 }
 

@@ -65,7 +65,7 @@ namespace
 {
 TESObjectCELL* CopyDestination(SubjectId aTarget)
 {
-    if (aTarget < SubjectId{0xff000000})
+    if (!IsCreated(aTarget))
     {
         auto* cell = TESForm::GetById(static_cast<uint32_t>(aTarget));
         return cell && !cell->IsDeleted() && cell->formType == FormType::Cell ? static_cast<TESObjectCELL*>(cell)

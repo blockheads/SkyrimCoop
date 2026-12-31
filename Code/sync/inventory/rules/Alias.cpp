@@ -26,8 +26,8 @@ namespace
 // Only the actual improve operations change the shared list. Wearing, charging or poisoning is local.
 bool Improved(const StackKey& aBefore, const StackKey& aAfter)
 {
-    if (!aAfter.WellFormed() || aAfter.health < aBefore.health || aAfter.enchantment >= ItemId{0xff000000} ||
-        std::ranges::any_of(aAfter.effects, [](const auto& effect) { return effect.effect >= ItemId{0xff000000}; }))
+    if (!aAfter.WellFormed() || aAfter.health < aBefore.health || IsCreated(aAfter.enchantment) ||
+        std::ranges::any_of(aAfter.effects, [](const auto& effect) { return IsCreated(effect.effect); }))
         return false;
     auto expected = aBefore;
     expected.health = aAfter.health;
@@ -52,7 +52,7 @@ bool Improved(const StackKey& aBefore, const StackKey& aAfter)
 
 std::optional<AliasEdit> ChangedAlias(const InventoryView& aView, const StackKey& aBefore, const Bag& aNow)
 {
-    if (aBefore.alias == SubjectId{} || aBefore.base >= ItemId{0xff000000} || !aBefore.WellFormed() ||
+    if (aBefore.alias == SubjectId{} || IsCreated(aBefore.base) || !aBefore.WellFormed() ||
         aView.CountStack(aBefore) != 1)
         return {};
     const StackKey* current{};
@@ -79,8 +79,8 @@ std::optional<AliasEdit> ChangedAlias(const InventoryView& aView, const StackKey
 std::optional<AliasEdit> MatchAliasEdit(const Bag& aBag, const AliasEdit& aEdit)
 {
     const auto& from = aEdit.before;
-    if (!from.WellFormed() || from.alias == SubjectId{} || from.base >= ItemId{0xff000000} ||
-        BoundCount(aBag, from) != 1 || (aEdit.after && !Improved(from, *aEdit.after)))
+    if (!from.WellFormed() || from.alias == SubjectId{} || IsCreated(from.base) || BoundCount(aBag, from) != 1 ||
+        (aEdit.after && !Improved(from, *aEdit.after)))
         return {};
     for (const auto& [item, count] : aBag)
         if (count == 1 && item.base == from.base && item.alias == from.alias)

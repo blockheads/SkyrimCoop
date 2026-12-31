@@ -10,17 +10,11 @@ namespace Coop::Personal
 {
 namespace
 {
-bool PluginForm(uint32_t aForm)
-{
-    return aForm && aForm < 0xff000000;
-}
-
 bool Portable(const StackKey& aStack)
 {
-    constexpr ItemId limit{0xff000000};
-    return aStack.WellFormed() && (aStack.base < limit || aStack.base == kBrewed) && aStack.owner < limit &&
-           aStack.enchantment < limit && (aStack.poison < limit || aStack.poison == kBrewed) &&
-           std::ranges::all_of(aStack.effects, [](const StackEffect& aEffect) { return aEffect.effect < limit; });
+    return aStack.WellFormed() && (!IsCreated(aStack.base) || aStack.base == kBrewed) && !IsCreated(aStack.owner) &&
+           !IsCreated(aStack.enchantment) && (!IsCreated(aStack.poison) || aStack.poison == kBrewed) &&
+           std::ranges::none_of(aStack.effects, IsCreated<ItemId>, &StackEffect::effect);
 }
 
 bool PortableFavorite(const Favorite& aItem)
@@ -30,12 +24,12 @@ bool PortableFavorite(const Favorite& aItem)
 
 bool PortableEffect(const TimedEffect& aEffect)
 {
-    return PluginForm(aEffect.spell) && aEffect.index != UINT8_MAX && Running(aEffect.elapsed, aEffect.duration, false);
+    return IsFileForm(aEffect.spell) && aEffect.index != UINT8_MAX && Running(aEffect.elapsed, aEffect.duration, false);
 }
 
 bool PortableCooldown(const std::pair<const uint32_t, float>& aPower)
 {
-    return PluginForm(aPower.first) && std::isfinite(aPower.second) && aPower.second >= 0;
+    return IsFileForm(aPower.first) && std::isfinite(aPower.second) && aPower.second >= 0;
 }
 
 bool ValidField(const ScriptField& aField)
@@ -51,7 +45,7 @@ bool ValidField(const ScriptField& aField)
     case FieldKind::Integer: return true;
     case FieldKind::Float:
     case FieldKind::ElapsedDays: return std::isfinite(std::bit_cast<float>(aField.bits));
-    case FieldKind::Race: return aField.bits < 0xff000000;
+    case FieldKind::Race: return !IsCreated(aField.bits);
     default: return false;
     }
 }
@@ -64,10 +58,9 @@ bool SameSlot(const ScriptField& aLeft, const ScriptField& aRight)
 bool ValidQuest(const std::pair<const uint32_t, PersonalQuest>& aQuest)
 {
     const auto& [id, quest] = aQuest;
-    if (!PluginForm(id) || quest.fields.size() > kMaxScriptFields ||
-        (!quest.clocksKnown && (quest.real.ticks || quest.game.ticks)) ||
-        (quest.real.once && !quest.real.ticks) || (quest.game.once && !quest.game.ticks) ||
-        quest.real.ticks > 86400000 || quest.game.ticks > INT32_MAX)
+    if (!IsFileForm(id) || quest.fields.size() > kMaxScriptFields ||
+        (!quest.clocksKnown && (quest.real.ticks || quest.game.ticks)) || (quest.real.once && !quest.real.ticks) ||
+        (quest.game.once && !quest.game.ticks) || quest.real.ticks > 86400000 || quest.game.ticks > INT32_MAX)
         return false;
     for (auto it = quest.fields.begin(); it != quest.fields.end(); ++it)
         if (!ValidField(*it) || std::any_of(quest.fields.begin(), it, [&](const auto& field) {
@@ -140,7 +133,7 @@ FieldResult ApplyScriptFields(QuestStates* apStates, const ScriptUpdates& aUpdat
         return Invalid;
     for (auto it = aUpdates.begin(); it != aUpdates.end(); ++it)
     {
-        if (!PluginForm(it->quest) || it->fields.empty() || it->fields.size() > kMaxScriptFields ||
+        if (!IsFileForm(it->quest) || it->fields.empty() || it->fields.size() > kMaxScriptFields ||
             std::any_of(aUpdates.begin(), it, [&](const auto& old) { return old.quest == it->quest; }))
             return Invalid;
         for (auto row = it->fields.begin(); row != it->fields.end(); ++row)
@@ -222,7 +215,7 @@ bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery, int32
 
 bool FinishCast(uint32_t aCast, uint32_t aCurrent)
 {
-    return PluginForm(aCast) && aCurrent == aCast;
+    return IsFileForm(aCast) && aCurrent == aCast;
 }
 
 std::optional<PersonalState> Capture(PersonalState aSeen)
@@ -234,7 +227,7 @@ std::optional<PersonalState> Capture(PersonalState aSeen)
     std::erase_if(aSeen.effects, std::not_fn(PortableEffect));
     std::erase_if(aSeen.cooldowns, std::not_fn(PortableCooldown));
     for (auto* slot : {&aSeen.leftSpell, &aSeen.rightSpell, &aSeen.voice})
-        if (!PluginForm(*slot))
+        if (!IsFileForm(*slot))
             *slot = 0;
     if (!Valid(aSeen))
         return {};
@@ -251,13 +244,13 @@ bool Valid(const PersonalState& aState)
         !std::ranges::all_of(aState.cooldowns, PortableCooldown))
         return false;
     for (const auto form : {aState.leftSpell, aState.rightSpell, aState.voice})
-        if (form && !PluginForm(form))
+        if (IsCreated(form))
             return false;
     if (aState.scripts.size() > kMaxPersonalQuests || !std::ranges::all_of(aState.scripts, ValidQuest) ||
         aState.counters.size() > kMaxPersonalCounters)
         return false;
     for (const auto& [id, value] : aState.counters)
-        if (!PluginForm(id) || (id >= 0x35 && id <= 0x3a) || !std::isfinite(value))
+        if (!IsFileForm(id) || (id >= 0x35 && id <= 0x3a) || !std::isfinite(value))
             return false;
     for (const auto& [type, bytes] : aState.globals)
     {

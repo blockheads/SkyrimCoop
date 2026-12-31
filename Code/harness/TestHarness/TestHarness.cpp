@@ -334,7 +334,7 @@ Json HolderStatus(uint32_t aForm, uint64_t aBase)
     const auto ports = Coop::Runtime::Ports();
     if (!view || !ports.holders)
         return Error("no session");
-    if (aForm >= 0xff000000 || !aBase || aBase >= 0xff000000)
+    if (Coop::IsCreated(aForm) || !Coop::IsFileForm(aBase))
         return Error("expected a placed container and item base");
     const auto holder = ports.holders->Read({{Coop::SubjectId{aForm}}, aForm});
     if (holder && !holder->handle)

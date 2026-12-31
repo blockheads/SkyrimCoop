@@ -32,7 +32,7 @@ const AttributeMask& SharedValues(bool aPlayer)
 
 bool AcceptValues(PlayerId aSender, const ActorRole* apRole, const AttributeChanges& aChange)
 {
-    if (!apRole || apRole->body != aChange.body || apRole->owner != aSender || aChange.values.empty())
+    if (!apRole || !apRole->OwnedBy(aSender, aChange.body) || aChange.values.empty())
         return false;
     const auto& mask = SharedValues(apRole->player);
     return std::ranges::all_of(aChange.values, [&](const auto& entry) {

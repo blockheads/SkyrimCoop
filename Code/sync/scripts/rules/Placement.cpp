@@ -8,7 +8,7 @@ namespace
 {
 bool Valid(const ScriptPlacement& aWhat)
 {
-    if (!aWhat.base || aWhat.base == 7 || aWhat.base >= 0xff000000)
+    if (!IsFileForm(aWhat.base) || aWhat.base == 7)
         return false;
     if (aWhat.actor)
         return aWhat.level <= 4 && aWhat.count == 1 && !aWhat.persistent && !aWhat.disabled;
@@ -66,7 +66,7 @@ std::optional<LocalPlacement> PlacedCopy(const CopyView& aView, const ScriptPlac
     {
         const auto id = aAnswer.actor.actor;
         const auto form = static_cast<uint32_t>(id);
-        if (form < 0xff000000 || id != NpcSubject(form) || aAnswer.actor.life == LifeId{} ||
+        if (!IsCreated(form) || id != NpcSubject(form) || aAnswer.actor.life == LifeId{} ||
             aAnswer.object != ObjectId{} || aView.retired.contains({id, aAnswer.actor.life}))
             return LocalPlacement{};
         const auto it = aView.actors.find(id);
@@ -80,7 +80,7 @@ std::optional<LocalPlacement> PlacedCopy(const CopyView& aView, const ScriptPlac
             return {};
         return LocalPlacement{row.binding};
     }
-    if (aAnswer.object.form < 0xff000000 || aAnswer.object.birth == ActionId{})
+    if (!IsCreated(aAnswer.object.form) || aAnswer.object.birth == ActionId{})
         return LocalPlacement{};
     if (!aObject || !aObject->form || !aObject->handle)
         return {};

@@ -4,7 +4,6 @@
 
 namespace Coop
 {
-[[nodiscard]] bool PluginLine(uint32_t aForm);
 [[nodiscard]] bool ValidSpeech(const NpcSpeech& aSpeech);
 [[nodiscard]] std::vector<JudgedRow> MergeLines(std::span<const Talker> aParty, std::span<const LineForPlayer> aLines);
 [[nodiscard]] uint32_t KeepHighlight(const Conversation& aOld, std::span<const JudgedRow> aRows);

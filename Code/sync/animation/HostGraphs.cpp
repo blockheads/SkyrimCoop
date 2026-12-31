@@ -9,7 +9,7 @@ void HostGraphs::OnPoint(PlayerId aSender, const ActorRole& aActor, const GraphP
 {
     const auto body = aPoint.next.stream.body;
     const auto* previous = Find(m_streams, body.actor);
-    if (!OwnsGraph(aActor, aSender, body))
+    if (!aActor.OwnedBy(aSender, body))
         return;
     if (!AcceptPoint(previous ? &previous->position : nullptr, aPoint))
     {
@@ -29,7 +29,7 @@ void HostGraphs::OnPoint(PlayerId aSender, const ActorRole& aActor, const GraphP
 void HostGraphs::OnRun(PlayerId aSender, const ActorRole& aActor, const GraphRun& aRun)
 {
     const auto body = aRun.first.stream.body;
-    if (!OwnsGraph(aActor, aSender, body))
+    if (!aActor.OwnedBy(aSender, body))
         return;
     const auto* old = Find(m_streams, body.actor);
     const auto answer = DecideRun(old ? &old->position : nullptr, aRun);
@@ -52,7 +52,7 @@ void HostGraphs::OnRun(PlayerId aSender, const ActorRole& aActor, const GraphRun
 void HostGraphs::OnEnd(PlayerId aSender, const ActorRole& aActor, GraphStreamId aStream)
 {
     auto* current = Find(m_streams, aStream.body.actor);
-    if (!current || !OwnsGraph(aActor, aSender, aStream.body) || !CanEndGraph(current->position, aStream))
+    if (!current || !aActor.OwnedBy(aSender, aStream.body) || !CanEndGraph(current->position, aStream))
         return;
     current->position.state = GraphPhase::Ended;
     current->current.reset();

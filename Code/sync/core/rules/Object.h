@@ -5,6 +5,6 @@ namespace Coop
 {
 [[nodiscard]] inline bool ValidObject(ObjectId aId)
 {
-    return aId.form && (aId.form >= 0xff000000) == (aId.birth != ActionId{});
+    return aId.form && IsCreated(aId.form) == (aId.birth != ActionId{});
 }
 } // namespace Coop

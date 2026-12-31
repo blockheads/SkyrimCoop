@@ -100,8 +100,7 @@ bool AdvanceTrip(PlayerId aHost, PlayerId aLeader, uint64_t aPrevious, uint64_t 
 
 bool AcceptWeatherSpell(PlayerId aSender, PlayerId aHost, const WeatherSpell& aSpell, const ActorFacts& aCaster)
 {
-    if (aSender == aHost || !aCaster.player || !aCaster.alive || aCaster.owner != aSender ||
-        aCaster.body != aSpell.caster || aSpell.caster.actor == SubjectId{} || aSpell.caster.life == LifeId{})
+    if (aSender == aHost || !aCaster.PlayedBy(aSender, aSpell.caster))
         return false;
     switch (aSpell.action)
     {
@@ -130,7 +129,7 @@ std::string DescribeTimeCommand(uint32_t aMinutes, uint32_t aWeather)
 
 bool StaticWeatherForm(uint32_t aForm)
 {
-    return aForm && aForm < 0xff000000 && aForm != 0xa6858; // the world map's private weather
+    return IsFileForm(aForm) && aForm != 0xa6858; // the world map's private weather
 }
 
 uint32_t RegionalSky(uint32_t aRegional, uint32_t aShown)

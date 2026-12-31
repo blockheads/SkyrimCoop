@@ -90,9 +90,9 @@ Bag ShopItems(const HolderRead& aRead)
 bool ValidShop(const ShopStock& aStock)
 {
     return aStock.merchant.object != SubjectId{} && aStock.merchant.life != LifeId{} &&
-           aStock.merchant.birth == ActionId{} && aStock.revision != ActionId{} &&
-           aStock.chest != kPlayerRef && aStock.chest < 0xff000000 && (aStock.chest || aStock.stored.empty()) &&
-           ValidStock(aStock.carried) && ValidStock(aStock.stored);
+           aStock.merchant.birth == ActionId{} && aStock.revision != ActionId{} && aStock.chest != kPlayerRef &&
+           !IsCreated(aStock.chest) && (aStock.chest || aStock.stored.empty()) && ValidStock(aStock.carried) &&
+           ValidStock(aStock.stored);
 }
 
 std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPrice, const HolderMove& aSelection,

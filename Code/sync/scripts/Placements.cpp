@@ -83,7 +83,7 @@ std::optional<ScriptPlaced> Scripts::TryPlacement(HostPlacement& aEntry, const C
             return {};
         aEntry.made = m_port->PlaceAtPlayer(*owner->copy, call.what);
         // Creation is never retried. The census and 13723 observation can arrive in later frames.
-        if (!aEntry.made->address.handle || aEntry.made->address.form < 0xff000000)
+        if (!aEntry.made->address.handle || !IsCreated(aEntry.made->address.form))
             return reply;
         return {};
     }

@@ -274,7 +274,7 @@ std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const 
     uint32_t handle = aTarget.handle;
     if (!handle)
     {
-        if (aTarget.id.life != LifeId{} || aTarget.form >= 0xff000000)
+        if (aTarget.id.life != LifeId{} || IsCreated(aTarget.form))
             return HolderRead{};
         auto* placed = Cast<TESObjectREFR>(TESForm::GetById(aTarget.form));
         if (!placed || placed->formType != FormType::Reference || placed->IsDeleted())
@@ -303,7 +303,7 @@ std::optional<HolderRead> Containers::Change(const HolderTarget& aTarget, const 
 void Containers::RecordLoadRoll(uint32_t aForm)
 {
     const auto* game = BGSSaveLoadGame::Get();
-    if (!aForm || aForm >= 0xff000000 || !game || !game->IsSavingOrLoading())
+    if (!IsFileForm(aForm) || !game || !game->IsSavingOrLoading())
         return;
     std::scoped_lock lock(m_loadRollsMutex);
     m_loadRolls.insert(aForm);

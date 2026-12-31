@@ -87,15 +87,14 @@ struct StackKey
     {
         if ((base == kBrewed || poison == kBrewed) != mixture.has_value())
             return false;
-        if (mixture && ((base == kBrewed && poison != ItemId{}) ||
-                        (poison == kBrewed && (!mixture->poison || !poisonCount)) ||
-                        mixture->effects.empty() || mixture->effects.size() > 256 ||
-                        !std::ranges::all_of(mixture->effects, [](const StackEffect& aEffect) {
-                            return aEffect.effect != ItemId{} && aEffect.effect < ItemId{0xff000000};
-                        })))
+        if (mixture &&
+            ((base == kBrewed && poison != ItemId{}) || (poison == kBrewed && (!mixture->poison || !poisonCount)) ||
+             mixture->effects.empty() || mixture->effects.size() > 256 ||
+             !std::ranges::all_of(mixture->effects,
+                                  [](const StackEffect& aEffect) { return IsFileForm(aEffect.effect); })))
             return false;
         const auto aliasQuest = static_cast<uint64_t>(alias) >> 32;
-        if (alias != SubjectId{} && (!aliasQuest || aliasQuest >= 0xff000000))
+        if (alias != SubjectId{} && !IsFileForm(aliasQuest))
             return false;
         return base != ItemId{} && Finite() && health >= 0 && (!charge || *charge >= 0) && soul >= 0 && soul <= 5 &&
                name.size() <= UINT16_MAX && name.find('\0') == std::string::npos && effects.size() <= 256 &&

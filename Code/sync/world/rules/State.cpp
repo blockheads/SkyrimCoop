@@ -1,5 +1,5 @@
-#include <algorithm>
 #include <cmath>
+#include <core/rules/Location.h>
 #include <world/rules/Activation.h>
 #include <world/rules/State.h>
 
@@ -68,7 +68,7 @@ uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
         allowed |= ObjectHarvest;
     if (aObject.state.health >= 0.f)
         allowed |= ObjectHealth;
-    if (aObject.state.owner >= 0xff000000)
+    if (IsCreated(aObject.state.owner))
         allowed &= ~ObjectOwner;
     if (!aObject.state.pose.cell)
         allowed &= ~ObjectMove;
@@ -153,19 +153,17 @@ bool ValidReport(const ObjectReport& aReport)
 {
     const auto fields = aReport.fields;
     const auto& state = aReport.state;
-    const auto finite = [](float f) { return std::isfinite(f); };
-    if (!ValidObject(aReport.id) || aReport.base >= 0xff000000 || (fields & ~(CellAccess * 2u - 1u)))
+    if (!ValidObject(aReport.id) || IsCreated(aReport.base) || (fields & ~(CellAccess * 2u - 1u)))
         return false;
-    if ((fields & ObjectMove) && (!state.pose.cell || !std::ranges::all_of(state.pose.position, finite) ||
-                                  !std::ranges::all_of(state.pose.rotation, finite)))
+    if ((fields & ObjectMove) && (!state.pose.cell || !Finite(state.pose.position) || !Finite(state.pose.rotation)))
         return false;
     if ((fields & ObjectCreate) && (aReport.id.birth == ActionId{} || !aReport.base || !(fields & ObjectMove)))
         return false;
-    if ((fields & ObjectHealth) && (!finite(state.health) || state.health < 0))
+    if ((fields & ObjectHealth) && (!std::isfinite(state.health) || state.health < 0))
         return false;
     if ((fields & ObjectScale) && (state.scale < 1 || state.scale > 1000))
         return false;
-    if ((fields & ObjectOwner) && state.owner >= 0xff000000)
+    if ((fields & ObjectOwner) && IsCreated(state.owner))
         return false;
     if ((fields & ObjectGraph) && (aReport.graph.empty() || aReport.graph.size() > 65535))
         return false;

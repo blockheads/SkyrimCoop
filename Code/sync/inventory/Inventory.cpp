@@ -67,7 +67,7 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     }
     if (const auto* dress = MessageAs<NotifyDress>(aNotice))
     {
-        if (dress->item != ItemId{} && dress->item < ItemId{0xff000000})
+        if (IsFileForm(dress->item))
             m_clothes.push_back(dress->item);
     }
     else if (const auto* edit = MessageAs<NotifyAliasEdit>(aNotice))

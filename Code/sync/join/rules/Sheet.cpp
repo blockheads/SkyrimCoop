@@ -7,11 +7,6 @@ namespace Coop
 {
 namespace
 {
-bool PluginForm(uint32_t aId)
-{
-    return aId && (aId >> 24) != 0xff;
-}
-
 bool Nonnegative(float aNumber)
 {
     return std::isfinite(aNumber) && aNumber >= 0;
@@ -38,17 +33,18 @@ bool ValidSheet(const CharacterSheet& aSheet)
         if (!((id >= 24 && id <= 26) || id == 32) || !std::isfinite(amount))
             return false;
     for (const auto& [form, rank] : aSheet.perks)
-        if (!PluginForm(form))
+        if (!IsFileForm(form))
             return false;
     if (aSheet.books.size() > UINT16_MAX)
         return false;
     for (const auto& [form, book] : aSheet.books)
-        if (!PluginForm(form) || (!book.read && !book.teachesSkill))
+        if (!IsFileForm(form) || (!book.read && !book.teachesSkill))
             return false;
     for (const auto& [form, knowledge] : aSheet.ingredients)
-        if (!PluginForm(form))
+        if (!IsFileForm(form))
             return false;
-    return std::ranges::all_of(aSheet.spells, PluginForm) && std::ranges::all_of(aSheet.words, PluginForm) &&
-           std::ranges::all_of(aSheet.enchantments, PluginForm) && Personal::Valid(aSheet.personal);
+    return std::ranges::all_of(aSheet.spells, IsFileForm<uint32_t>) &&
+           std::ranges::all_of(aSheet.words, IsFileForm<uint32_t>) &&
+           std::ranges::all_of(aSheet.enchantments, IsFileForm<uint32_t>) && Personal::Valid(aSheet.personal);
 }
 } // namespace Coop

@@ -155,7 +155,7 @@ SightTarget SightQuestion::Target(const ScriptView& aView, uint32_t aForm)
         return {player->body};
     if (const auto it = aView.targets.find(aForm); it != aView.targets.end())
         return {it->second};
-    return aForm < 0xff000000 && aForm != kPlayerRef ? SightTarget{{}, aForm} : SightTarget{};
+    return !IsCreated(aForm) && aForm != kPlayerRef ? SightTarget{{}, aForm} : SightTarget{};
 }
 
 bool SightQuestion::Current(const ScriptView& aView) const

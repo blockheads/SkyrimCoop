@@ -6,8 +6,7 @@ namespace
 {
 std::optional<HolderTarget> Placed(HolderId aId)
 {
-    if (!aId.Placed() || aId.object == SubjectId{} || aId.object == SubjectId{kPlayerRef} ||
-        aId.object >= SubjectId{0xff000000})
+    if (!aId.Placed() || aId.object == SubjectId{} || aId.object == SubjectId{kPlayerRef} || IsCreated(aId.object))
         return {};
     return HolderTarget{aId, static_cast<uint32_t>(aId.object)};
 }
@@ -23,7 +22,7 @@ std::optional<HolderTarget> SourceTarget(ActorLife aBody, std::span<const ActorS
 
 std::optional<HolderTarget> CreatedTarget(ObjectId aId, std::optional<ObjectAddress> aHere)
 {
-    if (!aHere || aHere->form < 0xff000000 || !aHere->handle || aId.form < 0xff000000 || aId.birth == ActionId{})
+    if (!aHere || !IsCreated(aHere->form) || !aHere->handle || !IsCreated(aId.form) || aId.birth == ActionId{})
         return {};
     return HolderTarget{{SubjectId{aId.form}, {}, aId.birth}, aHere->form, aHere->handle};
 }
@@ -113,7 +112,7 @@ bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const 
                   const std::optional<HolderTarget>& aTook)
 {
     if (aId.birth != ActionId{})
-        return aId.life == LifeId{} && aId.object >= SubjectId{0xff000000} && aId.object <= SubjectId{UINT32_MAX};
+        return aId.life == LifeId{} && IsCreated(aId.object) && aId.object <= SubjectId{UINT32_MAX};
     if (aId.life == LifeId{})
         return (aOpen && aOpen->id == aId) || (aTook && aTook->id == aId);
     // A body may still be waiting for its model. Its life must already be known.

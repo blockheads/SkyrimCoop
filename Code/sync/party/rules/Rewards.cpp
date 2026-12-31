@@ -31,7 +31,7 @@ bool ValidAward(const StoryReward& aReward)
 {
     using enum Award;
     const auto& [kind, form, count, amount, name, verbose] = aReward;
-    if (form >= 0xff000000 || !std::isfinite(amount) || name.size() > 128 || name.find('\0') != std::string::npos ||
+    if (IsCreated(form) || !std::isfinite(amount) || name.size() > 128 || name.find('\0') != std::string::npos ||
         (verbose && kind != AddSpell))
         return false;
     switch (kind)
@@ -128,7 +128,7 @@ std::optional<int32_t> RewardCount(int64_t aBefore, const Gift& aGift)
 {
     if (aGift.change || aBefore < 0 || aBefore > INT32_MAX || aGift.item == ItemId{} || aGift.count <= 0)
         return {};
-    if (aGift.dress && (aGift.key || aGift.count != 1 || aGift.item == kGold || aGift.item >= ItemId{0xff000000}))
+    if (aGift.dress && (aGift.key || aGift.count != 1 || aGift.item == kGold || IsCreated(aGift.item)))
         return {};
     if (aGift.key || aGift.dress)
         return std::max(static_cast<int32_t>(aBefore), 1);

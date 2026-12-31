@@ -36,7 +36,7 @@ void CounterIds::Seed(std::span<const uint32_t> aDefaults, const std::map<uint32
 
 bool GlobalReading::Mutable() const
 {
-    return form && form < 0xff000000 && !constant && !calendar;
+    return IsFileForm(form) && !constant && !calendar;
 }
 
 bool GlobalReading::Shared() const

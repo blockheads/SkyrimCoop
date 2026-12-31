@@ -66,7 +66,7 @@ struct Contacts final : BSTEventSink<TESHitEvent>
         if (apEvent && s_impact && s_impact->route == HitRoute::Relay && !s_impact->hit.contact &&
             apEvent->hit == s_impact->victim && apEvent->hitter == s_impact->hitter && !apEvent->projectile)
         {
-            const auto source = apEvent->source < 0xff000000 ? apEvent->source : 0u;
+            const auto source = IsCreated(apEvent->source) ? 0u : apEvent->source;
             s_impact->hit.contact = WeaponContact{source, static_cast<uint8_t>(apEvent->flags & 15)};
         }
         return BSTEventResult::kOk;

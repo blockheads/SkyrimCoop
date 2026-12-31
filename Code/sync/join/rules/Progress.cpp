@@ -223,7 +223,7 @@ std::optional<ProgressPlan> DecideProgress(const Character& aLast, const Charact
                                            const Character& aSeen, bool aHosting, ProgressFile aFile,
                                            ProgressBoundary aBoundary, ProgressReports aReports)
 {
-    if (!aSeen.sheet || aSeen.body.actor == SubjectId{} || aSeen.body.life == LifeId{})
+    if (!aSeen.sheet || !aSeen.body.WellFormed())
         return {};
     // A report queued for a retired life can be refused even when the sheet still matches.
     const bool playing = aBoundary == ProgressBoundary::Playing;

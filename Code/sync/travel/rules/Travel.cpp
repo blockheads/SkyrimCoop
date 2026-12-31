@@ -17,18 +17,18 @@ bool ValidDestination(const Destination& aTarget)
     auto point = aTarget.place;
     if (aTarget.space)
     {
-        if (aTarget.space >= 0xff000000 || !GridCell(point))
+        if (IsCreated(aTarget.space) || !GridCell(point))
             return false;
         point.cell = SubjectId{aTarget.space};
     }
-    return ValidLocation(point) && point.cell < SubjectId{0xff000000};
+    return ValidLocation(point) && !IsCreated(point.cell);
 }
 
 bool ValidArrival(const Destination& aTarget)
 {
     if (!ValidDestination(aTarget) || aTarget.place.cell == SubjectId{})
         return false;
-    if (aTarget.place.cell < SubjectId{0xff000000})
+    if (!IsCreated(aTarget.place.cell))
         return true;
     const auto grid = GridCell(aTarget.place);
     return grid && aTarget.place.cell == GeneratedCell(aTarget.space, grid->x, grid->y);

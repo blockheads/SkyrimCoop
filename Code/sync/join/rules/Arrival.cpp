@@ -16,9 +16,9 @@ bool ValidCharacter(const Character& aCharacter)
     return (!aCharacter.position || ValidLocation(*aCharacter.position)) &&
            aCharacter.sheet.has_value() == (aCharacter.account != 0) &&
            (!aCharacter.sheet || ValidSheet(*aCharacter.sheet)) && aCharacter.id != CharacterId{} &&
-           aCharacter.body.actor != SubjectId{} && aCharacter.body.life != LifeId{} &&
-           std::ranges::all_of(aCharacter.bag,
-                               [](const auto& aRow) { return aRow.first.WellFormed() && aRow.second >= 0; });
+           aCharacter.body.WellFormed() && std::ranges::all_of(aCharacter.bag, [](const auto& aRow) {
+               return aRow.first.WellFormed() && aRow.second >= 0;
+           });
 }
 
 std::optional<Character> ResolveCharacter(const Character& aCurrent, const Character* apSaved, StoryId aWorld,
@@ -139,9 +139,9 @@ bool ValidInventory(const SavedInventory& aInventory)
         {
             const auto& drop = *item.drop;
             if (!drop.site.WellFormed() || item.object < SubjectId{0xff00000000000000ULL} ||
-                !Quantity{item.item, item.count}.ValidDrop() || (item.present && item.item.HasBinding() && !drop.image) ||
-                drop.player != PlayerId{} || drop.change ||
-                (drop.image && (!item.present || drop.image < 0xff000000 || !images.insert(drop.image).second)))
+                !Quantity{item.item, item.count}.ValidDrop() ||
+                (item.present && item.item.HasBinding() && !drop.image) || drop.player != PlayerId{} || drop.change ||
+                (drop.image && (!item.present || !IsCreated(drop.image) || !images.insert(drop.image).second)))
                 return false;
         }
     }

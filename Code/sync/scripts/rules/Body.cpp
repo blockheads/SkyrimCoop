@@ -44,7 +44,7 @@ bool ValidMethod(const BodyMethod& aMethod)
         });
     };
     const std::string_view name = aMethod.name;
-    if (!aMethod.quest || aMethod.quest >= 0xff000000 || !identifier(aMethod.script) || !identifier(name) ||
+    if (!IsFileForm(aMethod.quest) || !identifier(aMethod.script) || !identifier(name) ||
         !ScriptMethod{aMethod.script, name}.Helper() || Named(name.substr(0, 2), "On") ||
         Named(name.substr(0, 9), "Fragment_") || aMethod.arguments.size() > kBodyArguments)
         return false;
@@ -92,7 +92,7 @@ std::optional<BodyDrop> ScriptInvocation::CheckActor(uint32_t aActor)
 
 uint32_t ShapeChange::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested)
 {
-    if (!aBeast || aBeast >= 0xff000000 || !aCurrent || aCurrent >= 0xff000000)
+    if (!IsFileForm(aBeast) || !IsFileForm(aCurrent))
         return aRequested;
     if (aRequested == aBeast && aCurrent != aBeast)
         *this = {aOwner, aBeast, aCurrent};

@@ -62,14 +62,14 @@ ObjectiveStep StepObjective(const QuestRecord& aRecord, uint16_t aIndex, uint8_t
 
 QuestText ShareText(QuestText aText)
 {
-    std::erase_if(aText.names, [](const QuestName& aName) { return !aName.form || aName.form >= 0xff000000; });
-    std::erase_if(aText.counts, [](const QuestCount& aCount) { return !aCount.global || aCount.global >= 0xff000000; });
+    std::erase_if(aText.names, [](const QuestName& aName) { return !IsFileForm(aName.form); });
+    std::erase_if(aText.counts, [](const QuestCount& aCount) { return !IsFileForm(aCount.global); });
     return aText;
 }
 
 QuestRole NameRole(QuestRole aRole, ActorLife aActor, ObjectId aObject)
 {
-    if (aRole.target.form < 0xff000000)
+    if (!IsCreated(aRole.target.form))
         return aRole;
     if (aRole.kind == RoleKind::Reference)
     {
@@ -100,11 +100,10 @@ bool ValidText(const QuestText& aText)
         return false;
     std::set<uint32_t> slots, globals;
     for (const auto& name : aText.names)
-        if (!name.form || name.form >= 0xff000000 || !slots.insert(name.slot).second)
+        if (!IsFileForm(name.form) || !slots.insert(name.slot).second)
             return false;
     for (const auto& count : aText.counts)
-        if (!count.global || count.global >= 0xff000000 || !std::isfinite(count.value) ||
-            !globals.insert(count.global).second)
+        if (!IsFileForm(count.global) || !std::isfinite(count.value) || !globals.insert(count.global).second)
             return false;
     return true;
 }
@@ -114,9 +113,8 @@ bool ValidQuest(const QuestRecord& aRecord)
 {
     if (!ValidText(aRecord.text))
         return false;
-    if (!aRecord.form || aRecord.form >= 0xff000000 || (aRecord.flags & ~kStoryFlags) ||
-        aRecord.done.size() > 4096 || aRecord.objectives.size() > 4096 || aRecord.roles.size() > 4096 ||
-        !std::ranges::is_sorted(aRecord.done) ||
+    if (!IsFileForm(aRecord.form) || (aRecord.flags & ~kStoryFlags) || aRecord.done.size() > 4096 ||
+        aRecord.objectives.size() > 4096 || aRecord.roles.size() > 4096 || !std::ranges::is_sorted(aRecord.done) ||
         std::ranges::adjacent_find(aRecord.done) != aRecord.done.end() ||
         (!(aRecord.flags & kQuestStarted) && !aRecord.roles.empty()))
         return false;
@@ -127,11 +125,11 @@ bool ValidQuest(const QuestRecord& aRecord)
     std::set<uint32_t> slots;
     for (const auto& role : aRecord.roles)
     {
-        if (!slots.insert(role.slot).second || role.kind > RoleKind::Unshared || role.cell >= 0xff000000)
+        if (!slots.insert(role.slot).second || role.kind > RoleKind::Unshared || IsCreated(role.cell))
             return false;
         if (role.kind == RoleKind::Actor)
         {
-            if (role.actor.actor == SubjectId{} || role.actor.life == LifeId{})
+            if (!role.actor.WellFormed())
                 return false;
         }
         else if (role.actor != ActorLife{})
@@ -170,7 +168,7 @@ bool ValidJournal(const JournalPage& aPage)
     if (aPage.snapshot ? !aPage.notices.empty() : !aPage.history.empty())
         return false;
     for (const auto& entry : aPage.history)
-        if (!entry.quest || entry.quest >= 0xff000000 || entry.objective)
+        if (!IsFileForm(entry.quest) || entry.objective)
             return false;
     std::set<uint32_t> quests;
     for (const auto& record : aPage.records)

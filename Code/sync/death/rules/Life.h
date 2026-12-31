@@ -5,11 +5,6 @@
 
 namespace Coop
 {
-[[nodiscard]] inline bool AcceptFall(PlayerId aSender, const ActorFacts& aActor, ActorLife aBody)
-{
-    return aActor.player && aActor.owner == aSender && aActor.body == aBody && aActor.alive;
-}
-
 [[nodiscard]] inline ActorLife PlayerKiller(const ActorFacts& aActor, ActorLife aSeen)
 {
     return aActor.player && aActor.body == aSeen ? aSeen : ActorLife{};

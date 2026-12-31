@@ -4,7 +4,7 @@ namespace Coop
 {
 SubjectId AliasId(uint32_t aQuest, uint32_t aSlot)
 {
-    if (!aQuest || aQuest >= 0xff000000)
+    if (!IsFileForm(aQuest))
         return {};
     return SubjectId{(uint64_t{aQuest} << 32) | aSlot};
 }

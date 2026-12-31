@@ -191,7 +191,7 @@ AliasAccess PlacedItems::EditAlias(const AliasEdit& aEdit)
         return AliasAccess::ReadersBusy;
     const auto& old = aEdit.before;
     auto* player = PlayerCharacter::Get();
-    if (!InWorld() || !player || !player->currentProcess || old.base >= ItemId{0xff000000} || !old.WellFormed())
+    if (!InWorld() || !player || !player->currentProcess || IsCreated(old.base) || !old.WellFormed())
         return AliasAccess::Cancelled;
     auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(old.base)));
     if (!base || base->IsDeleted() || base->IsStillLoading())

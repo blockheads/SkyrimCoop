@@ -10,7 +10,7 @@ namespace Coop
 // local number on each game. Their location key has the worldspace in the upper half.
 [[nodiscard]] constexpr SubjectId GeneratedCell(uint32_t aWorld, int32_t aX, int32_t aY)
 {
-    if (!aWorld || aWorld >= 0xff000000 || aX < INT16_MIN || aX > INT16_MAX || aY < INT16_MIN || aY > INT16_MAX)
+    if (!IsFileForm(aWorld) || aX < INT16_MIN || aX > INT16_MAX || aY < INT16_MIN || aY > INT16_MAX)
         return {};
     return SubjectId{(uint64_t{aWorld} << 32) | (uint64_t{static_cast<uint16_t>(aX)} << 16) |
                      static_cast<uint16_t>(aY)};

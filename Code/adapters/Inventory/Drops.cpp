@@ -139,7 +139,7 @@ std::optional<NativeDrop> CaptureDrop(uint32_t aHandle)
     if (!aHandle || s_droppingAlias)
         return {};
     const NativeDrop key{TESObjectREFR::FormIdByHandle(aHandle), aHandle};
-    if (key.form < 0xff000000)
+    if (!IsCreated(key.form))
         return {};
     const std::lock_guard lock(s_lock);
     if (!s_names.Capture(key))
@@ -194,7 +194,7 @@ size_t NameImageReferences()
         const BSReadLockGuard guard(lock);
         if (const auto* table = FormTable::Get())
             for (const auto& entry : *table)
-                if (entry.key >= 0xff000000 && entry.value && entry.value->formType == FormType::Reference)
+                if (IsCreated(entry.key) && entry.value && entry.value->formType == FormType::Reference)
                     created.push_back(entry.key);
     }
     // Handles are made outside the table's lock: each id is looked up again, as any later reader would.
@@ -276,7 +276,7 @@ DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop
         local = *aOriginal;
     else
     {
-        auto* object = image >= 0xff000000 ? Cast<TESObjectREFR>(TESForm::GetById(image)) : nullptr;
+        auto* object = IsCreated(image) ? Cast<TESObjectREFR>(TESForm::GetById(image)) : nullptr;
         if (!object || object->IsStillLoading())
             return {DropState::Unloaded};
         local = {image, object->GetHandle().handle.iBits};

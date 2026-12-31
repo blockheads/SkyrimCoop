@@ -62,7 +62,7 @@ void EachMatch(uint32_t aQuest, TESForm* apItem, const auto& aMatched)
 WatchedItem PlayerFilter(uint32_t aQuest, TESForm* apItem)
 {
     WatchedItem watch;
-    if (aQuest && aQuest < 0xff000000 && apItem && apItem->formID != static_cast<uint32_t>(kGold))
+    if (IsFileForm(aQuest) && apItem && apItem->formID != static_cast<uint32_t>(kGold))
         EachMatch(aQuest, apItem, [&](const BGSBaseAlias& aAlias, uint64_t, BSScript::IVirtualMachine&) {
             watch = {aQuest, aAlias.aliasId};
         });
@@ -71,7 +71,7 @@ WatchedItem PlayerFilter(uint32_t aQuest, TESForm* apItem)
 
 void NotifyPlayerAliases(ItemId aItem, int32_t aChange)
 {
-    if (aItem == ItemId{} || aItem >= ItemId{0xff000000} || !aChange || aChange == INT32_MIN)
+    if (!IsFileForm(aItem) || !aChange || aChange == INT32_MIN)
         return;
     auto* item = TESForm::GetById(static_cast<uint32_t>(aItem));
     EachMatch(0, item, [&](const BGSBaseAlias&, uint64_t aHandle, BSScript::IVirtualMachine& aVm) {

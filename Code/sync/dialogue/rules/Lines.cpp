@@ -3,11 +3,6 @@
 
 namespace Coop
 {
-bool PluginLine(uint32_t aForm)
-{
-    return aForm != 0 && aForm < 0xFF000000;
-}
-
 bool ValidSpeech(const NpcSpeech& aSpeech)
 {
     const auto& text = aSpeech.text;
@@ -39,7 +34,7 @@ std::vector<JudgedRow> MergeLines(std::span<const Talker> aParty, std::span<cons
     std::vector<JudgedRow> rows;
     for (const auto& [player, line] : aLines)
     {
-        if (!PluginLine(line.topic) || !PluginLine(line.info) || (line.quest && !PluginLine(line.quest)) ||
+        if (!IsFileForm(line.topic) || !IsFileForm(line.info) || IsCreated(line.quest) ||
             line.text.size() > kDialogueText || line.text.contains('\0') ||
             std::ranges::find(aParty, player, &Talker::player) == aParty.end())
             continue;

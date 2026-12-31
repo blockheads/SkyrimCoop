@@ -10,7 +10,7 @@ void Game::MoveGuest(const GuestMove& aMove)
         return;
     auto& host = *m_live->host;
     const auto* role = host.actors.Role(aMove.body.actor);
-    if (role && role->player && role->owner == aMove.player && role->body == aMove.body)
+    if (role && role->player && role->OwnedBy(aMove.player, aMove.body))
     {
         host.travel.Observe(loop, aMove.player, role->body, role->alive, host.motion.Position(role->body));
         host.travel.MoveGuest(loop, aMove);
@@ -20,7 +20,7 @@ void Game::MoveGuest(const GuestMove& aMove)
 void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow)
 {
     const auto* actor = actors.Role(aRequest.body.actor);
-    if (!actor || !actor->player || actor->owner != aSender || actor->body != aRequest.body)
+    if (!actor || !actor->player || !actor->OwnedBy(aSender, aRequest.body))
         return travel.Decline(loop, aSender, aRequest);
     travel.Observe(loop, aSender, actor->body, actor->alive, motion.Position(actor->body));
     std::vector<PlayerId> fighting;

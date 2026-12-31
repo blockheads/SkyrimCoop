@@ -68,7 +68,7 @@ uint32_t Handle(VisualAddress aAddress)
 {
     if (aAddress.handle)
         return aAddress.handle;
-    auto* form = aAddress.form && aAddress.form < 0xff000000 ? TESForm::GetById(aAddress.form) : nullptr;
+    auto* form = IsFileForm(aAddress.form) ? TESForm::GetById(aAddress.form) : nullptr;
     if (!form || form->formType != FormType::Reference || form->IsDeleted())
         return 0;
     return static_cast<TESObjectREFR*>(form)->GetHandle().handle.iBits;

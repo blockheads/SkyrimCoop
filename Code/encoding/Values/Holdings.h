@@ -69,7 +69,7 @@ struct DropSite
     [[nodiscard]] bool WellFormed() const
     {
         const auto finite = [](float aValue) { return std::isfinite(aValue) && std::abs(aValue) <= 1.0e7f; };
-        return (cell != 0) != (world != 0) && cell < 0xff000000 && world < 0xff000000 &&
+        return (cell != 0) != (world != 0) && !IsCreated(cell) && !IsCreated(world) &&
                std::ranges::all_of(position, finite) && std::ranges::all_of(rotation, finite);
     }
     template <class T> void Fields(T& a) noexcept
@@ -128,7 +128,7 @@ struct Quantity
             count <= 0 || count > INT16_MAX)
             return false;
         // A bound drop must resolve to one existing list on a persistent base.
-        return !item.HasBinding() || (count == 1 && item.base < ItemId{0xff000000} && item.base != kGold);
+        return !item.HasBinding() || (count == 1 && !IsCreated(item.base) && item.base != kGold);
     }
     bool operator==(const Quantity&) const = default;
 };

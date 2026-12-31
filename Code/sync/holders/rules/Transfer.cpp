@@ -92,7 +92,7 @@ bool ValidHolder(HolderId aId)
         return false;
     if (aId.life != LifeId{})
         return aId.birth == ActionId{};
-    return aId.object <= SubjectId{UINT32_MAX} && (aId.object >= SubjectId{0xff000000}) == (aId.birth != ActionId{});
+    return aId.object <= SubjectId{UINT32_MAX} && IsCreated(aId.object) == (aId.birth != ActionId{});
 }
 
 bool Movable(const StackKey& aItem, bool aProcess)
@@ -117,7 +117,7 @@ HolderEdit BindingEdit(const HolderMove& aMove, const std::optional<GiftOffer>& 
 bool MovableBinding(const Quantity& aStack)
 {
     const auto& item = aStack.item;
-    return item.alias != SubjectId{} && item.base != kGold && item.base < ItemId{0xff000000} && item.WellFormed() &&
+    return item.alias != SubjectId{} && item.base != kGold && !IsCreated(item.base) && item.WellFormed() &&
            !item.worn && !item.wornLeft && !item.cannotWear && aStack.count > 0 && aStack.count <= INT16_MAX;
 }
 
@@ -255,7 +255,7 @@ HolderTransfer AdvanceTransfer(HolderTransfer aTransfer, const HolderRead& aBefo
 
 std::vector<Amount> PlanScriptStacks(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther)
 {
-    if (!aMove.count || aMove.count > INT32_MAX || aMove.item == ItemId{} || aMove.item >= ItemId{0xff000000})
+    if (!aMove.count || aMove.count > INT32_MAX || !IsFileForm(aMove.item))
         return {};
     const auto count = static_cast<int32_t>(aMove.count);
     if (aMove.operation == ScriptOp::Add)

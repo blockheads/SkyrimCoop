@@ -39,13 +39,13 @@ bool PluginForm(const TESForm* apForm)
 
 TESForm* Form(uint32_t aId, FormType aType)
 {
-    auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
+    auto* form = IsFileForm(aId) ? TESForm::GetById(aId) : nullptr;
     return form && form->formType == aType && !form->IsDeleted() && !form->IsStillLoading() ? form : nullptr;
 }
 
 BGSPerk* Perk(uint32_t aId)
 {
-    auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
+    auto* form = IsFileForm(aId) ? TESForm::GetById(aId) : nullptr;
     return form && !form->IsDeleted() && !form->IsStillLoading() ? Cast<BGSPerk>(form) : nullptr;
 }
 

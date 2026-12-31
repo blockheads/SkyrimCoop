@@ -13,7 +13,7 @@ ActorLife OtherEnd(const ScriptView& aView, const ScriptMember* apPlayer, uint32
     if (const auto it = aView.targets.find(aForm); it != aView.targets.end())
         return it->second;
     // A placed container has a stable form but no actor life. Only the holder port can confirm it.
-    if (aForm != kPlayerRef && aForm < 0xff000000)
+    if (aForm != kPlayerRef && !IsCreated(aForm))
         return {SubjectId{aForm}};
     return {};
 }
@@ -26,7 +26,7 @@ NativePlan PlanTransfer(const ScriptView& aView, const NativeCall& aCall, const 
     const auto player = [&](uint32_t aForm) { return aForm == kPlayerRef ? apDoer : ScriptPlayer(aView, aForm); };
     const auto* self = player(aCall.self);
     const bool dress = aPlan.task == NativeTask::Dress;
-    if (self && (dress || aPlan.task == NativeTask::Add) && aCall.form && aCall.form < 0xff000000)
+    if (self && (dress || aPlan.task == NativeTask::Add) && IsFileForm(aCall.form))
     {
         const ItemId item{aCall.form};
         const auto recipient = aCall.self == kPlayerRef ? aPlan.cause.departed.value_or(self->player) : self->player;
@@ -65,7 +65,7 @@ NativePlan PlanTransfer(const ScriptView& aView, const NativeCall& aCall, const 
 
     // A reference, list or game-local base cannot be exchanged as a plain item.
     // Sending it to an outfit copy would still remove it from its actual owner.
-    if (!aCall.form || aCall.form >= 0xff000000)
+    if (!IsFileForm(aCall.form))
     {
         aPlan.suppress = true;
         return aPlan;

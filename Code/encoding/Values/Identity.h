@@ -24,6 +24,18 @@ enum class ItemId : uint64_t
 inline constexpr ItemId kGold{0xF};
 inline constexpr uint32_t kPlayerRef = 0x14; // each game's own player
 
+// A form made while playing has FF as its top byte. Its number means nothing in another game.
+template <class T> [[nodiscard]] constexpr bool IsCreated(T aForm)
+{
+    return aForm >= T{0xff000000};
+}
+
+// A form defined by a loaded plugin has a stable id across games with the same load order.
+template <class T> [[nodiscard]] constexpr bool IsFileForm(T aForm)
+{
+    return aForm != T{} && !IsCreated(aForm);
+}
+
 // An item dropped or placed while the party plays: the FF byte, bit 55 clear, then the action that named it.
 // Placed ids have no high word. Alias ids have a plugin quest in that word, never FF.
 [[nodiscard]] constexpr SubjectId DropId(ActionId aAction)
@@ -47,6 +59,10 @@ struct ActorLife
 {
     SubjectId actor{};
     LifeId life{};
+    [[nodiscard]] constexpr bool WellFormed() const
+    {
+        return actor != SubjectId{} && life != LifeId{};
+    }
     template <class T> void Fields(T& a) noexcept
     {
         a(actor, life);

@@ -6,11 +6,10 @@ namespace Coop
 bool ValidAlarm(PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer, const ActorFacts& aVictim,
                 uint64_t aLast)
 {
-    if (!aPlayer.player || !aPlayer.alive || aPlayer.owner != aSender || aPlayer.body != aAlarm.player ||
-        aAlarm.sequence <= aLast)
+    if (!aPlayer.PlayedBy(aSender, aAlarm.player) || aAlarm.sequence <= aLast)
         return false;
     if (aAlarm.lock)
-        return aAlarm.opening && aAlarm.lock < 0xff000000 && aAlarm.victim == ActorLife{};
+        return aAlarm.opening && !IsCreated(aAlarm.lock) && aAlarm.victim == ActorLife{};
     return !aAlarm.opening && aAlarm.victim.actor != SubjectId{} && !aVictim.player && aVictim.alive &&
            aVictim.body == aAlarm.victim;
 }

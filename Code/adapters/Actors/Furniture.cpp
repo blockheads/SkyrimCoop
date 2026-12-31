@@ -29,7 +29,7 @@ GraphReference<BSAnimationGraphManager> Graphs(TESObjectREFR* apRef)
 
 ObjectAddress Address(ObjectAddress aObject)
 {
-    if (aObject.form && !aObject.handle && aObject.form < 0xff000000)
+    if (IsFileForm(aObject.form) && !aObject.handle)
     {
         auto* form = TESForm::GetById(aObject.form);
         if (form && form->formType == FormType::Reference && !form->IsDeleted())

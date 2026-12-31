@@ -43,11 +43,6 @@ int32_t NodeChoice(const std::vector<NodePick>& aPicks, uint16_t aNode, int32_t 
     return aFallback;
 }
 
-bool OwnsGraph(const ActorRole& aActor, PlayerId aSender, ActorLife aBody)
-{
-    return aActor.owner == aSender && aActor.body == aBody;
-}
-
 std::optional<uint64_t> RetryPoint(uint64_t aNow, uint64_t aRetryAfter)
 {
     constexpr uint64_t kRetryMs = 2000;
@@ -79,9 +74,8 @@ ClipHolder HolderOf(const ClipSet& aClip)
 
 bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, GraphStreamId aStream)
 {
-    return aKey.body.actor != SubjectId{} && aKey.body.life != LifeId{} && aKey.world == aWorld &&
-           aKey.body == aStream.body && aKey.registration && aKey.model && aKey.graph && aGraph &&
-           aGraph->key == aKey && aGraph->project;
+    return aKey.body.WellFormed() && aKey.world == aWorld && aKey.body == aStream.body && aKey.registration &&
+           aKey.model && aKey.graph && aGraph && aGraph->key == aKey && aGraph->project;
 }
 
 bool CanEndGraph(const StreamPosition& aCurrent, GraphStreamId aStream)

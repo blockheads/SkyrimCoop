@@ -11,7 +11,7 @@ namespace Coop
 void HostCombat::Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAttacker, const ActorFacts& aVictim,
                      ActionId aRide, ActionId aOtherRide)
 {
-    if (!aAttacker.player || aAttacker.owner != aSender || aAttacker.body != aHit.attacker)
+    if (!aAttacker.player || !aAttacker.OwnedBy(aSender, aHit.attacker))
         return;
     auto& last = m_last[{aHit.attacker.actor, aHit.attacker.life}];
     if (aHit.sequence <= last)

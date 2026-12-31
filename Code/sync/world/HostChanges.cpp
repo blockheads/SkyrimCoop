@@ -192,11 +192,11 @@ void HostObjects::Flush(WorldPort& aPort)
     for (const auto form : m_appeared)
     {
         // An attachment can pose a model or unblock pending work. Ordinary saved edits are already in the file.
-        if (form < 0xff000000 && !m_records.contains(form) && !m_cuts.contains(form) &&
+        if (!IsCreated(form) && !m_records.contains(form) && !m_cuts.contains(form) &&
             !aPort.NeedsInspection(form, ObjectScan::Poses))
             continue;
         // The host can start from a save which already contains this reference.
-        if (form >= 0xff000000 && !m_records.contains(form))
+        if (IsCreated(form) && !m_records.contains(form))
             if (const auto saved = aPort.Inspect(form))
                 Create(aPort, saved->address, ObjectOrigin::Attached);
         const auto object = Read(aPort, Id(form));
@@ -231,9 +231,9 @@ void HostObjects::Flush(WorldPort& aPort)
     const auto flush = [&] {
         for (const auto& [form, change] : dirty)
         {
-            if (form >= 0xff000000 && !m_records.contains(form))
+            if (IsCreated(form) && !m_records.contains(form))
                 m_transient.CheckOne(aPort, form);
-            else if (form >= 0xff000000 && !Read(aPort, Id(form)))
+            else if (IsCreated(form) && !Read(aPort, Id(form)))
                 Gone(form);
             else
                 Capture(aPort, change);

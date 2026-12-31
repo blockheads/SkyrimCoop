@@ -19,7 +19,7 @@ std::vector<uint32_t> Difference(std::span<const uint32_t> aLeft, std::span<cons
 
 std::optional<CharacterSheet> CaptureTalents(CharacterSheet aSheet)
 {
-    const auto local = [](uint32_t id) { return !id || id >= 0xff000000; };
+    const auto local = [](uint32_t id) { return !IsFileForm(id); };
     std::erase_if(aSheet.perks, [&](const auto& row) { return local(row.first); });
     std::erase_if(aSheet.spells, local);
     std::erase_if(aSheet.words, local);

@@ -28,8 +28,7 @@ void Send(const std::map<uint32_t, float>& aValues, const auto& aSend)
 
 void HostObjects::BeastPoints(GameLoop, PlayerId aSender, const ActorFacts& aActor, BeastPointChange aChange)
 {
-    if (aActor.player && aActor.alive && aActor.owner == aSender && aActor.body == aChange.player &&
-        aChange.form && aChange.form < 0xff000000)
+    if (aActor.PlayedBy(aSender, aChange.player) && IsFileForm(aChange.form))
         m_beastPoints.push_back(aChange);
 }
 

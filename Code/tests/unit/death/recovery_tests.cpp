@@ -19,14 +19,14 @@ constexpr Destination byDoor{0, {SubjectId{5}, 0, -3, 0}};
 TEST_CASE("Only this life and its owner can report a fall", "[death][req:general/once:R3]")
 {
     ActorFacts actor{down, guest, true, true};
-    CHECK(AcceptFall(guest, actor, down));
-    CHECK_FALSE(AcceptFall(host, actor, down));
-    CHECK_FALSE(AcceptFall(guest, actor, {down.actor, LifeId{2}}));
+    CHECK(actor.PlayedBy(guest, down));
+    CHECK_FALSE(actor.PlayedBy(host, down));
+    CHECK_FALSE(actor.PlayedBy(guest, {down.actor, LifeId{2}}));
     actor.player = false;
-    CHECK_FALSE(AcceptFall(guest, actor, down));
+    CHECK_FALSE(actor.PlayedBy(guest, down));
     actor.player = true;
     actor.alive = false;
-    CHECK_FALSE(AcceptFall(guest, actor, down));
+    CHECK_FALSE(actor.PlayedBy(guest, down));
 }
 
 TEST_CASE("Ten played seconds start again when a fight ends", "[death][req:features/respawn:R1]")

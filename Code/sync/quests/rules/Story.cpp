@@ -14,7 +14,7 @@ bool Fits(StoryField aField, StoryMember aMember)
         return !aMember.value;
     if (aMember.kind == StoryKind::Player)
         return aField == StoryField::Handle && !aMember.value;
-    if (!aMember.value || aMember.value >= 0xff000000 || aMember.value == kPlayerRef)
+    if (!IsFileForm(aMember.value) || aMember.value == kPlayerRef)
         return false;
     return aField == StoryField::Handle ? aMember.kind == StoryKind::Reference : aMember.kind == StoryKind::Form;
 }
@@ -22,8 +22,7 @@ bool Fits(StoryField aField, StoryMember aMember)
 
 bool OwnsDeed(PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed)
 {
-    return aPlayer.player && aPlayer.alive && aPlayer.owner == aSender && aPlayer.body == aDeed.player &&
-           aDeed.type && aDeed.members.size() <= 6;
+    return aPlayer.PlayedBy(aSender, aDeed.player) && aDeed.type;
 }
 
 DeedStep DecideDeed(const StoryDeed& aDeed, const ScriptMember* apMember, const Representation* apActor,
@@ -70,10 +69,10 @@ std::optional<StoryDeed> DescribeStory(const ObservedStory& aEvent, ActorLife aL
                 member.kind = StoryKind::Player;
             else if (!ref.form || ref.actor)
                 return {}; // Unresolved handle, or another actor's game already owns the event.
-            else if (ref.form < 0xff000000)
+            else if (!IsCreated(ref.form))
                 member = {StoryKind::Reference, ref.form};
         }
-        else if (value && value < 0xff000000)
+        else if (IsFileForm(value))
             member = {StoryKind::Form, value};
     }
     if (!FitsStory(aEvent.schema, deed))

@@ -147,7 +147,7 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
     {
         // A model can become dynamic after an ordinary move was queued for it.
         const auto id = track->latest.id;
-        if (id.life == LifeId{} && id.subject < SubjectId{0xff000000})
+        if (id.life == LifeId{} && !IsCreated(id.subject))
             if (auto* record = Find(m_records, ObjectId{static_cast<uint32_t>(id.subject)}))
             {
                 record->waiting &= ~ObjectMove;

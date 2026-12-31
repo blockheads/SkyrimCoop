@@ -38,7 +38,7 @@ HorseUpdate DecideHorseReport(PlayerId aHost, PlayerId aSender, const Horse* apC
     }
     if (!aReport.npc)
         return {HorseStep::Replace};
-    if (aNpcRetired || aReport.npc->actor == SubjectId{} || aReport.npc->life == LifeId{})
+    if (aNpcRetired || !aReport.npc->WellFormed())
         return {};
 
     // The host can see an NPC riding before it sends that actor's appearance.
@@ -55,8 +55,8 @@ std::variant<Board, RideRefusal> DecideBoard(const Horse* apHorse, const ActorFa
     if (apHorse && apHorse->ride != aPress.rideSeen)
         return RideRefusal{aPress, RideReason::Changed};
     const RideRefusal unavailable{aPress, RideReason::Unavailable};
-    if (!apHorse || apHorse->body != aPress.horse || aMount.body != aPress.horse || aRider.body != aPress.rider ||
-        !aRider.player || aRider.owner != aSender || !aMount.alive || !aRider.alive)
+    if (!apHorse || apHorse->body != aPress.horse || aMount.body != aPress.horse || !aMount.alive ||
+        !aRider.PlayedBy(aSender, aPress.rider))
         return unavailable;
     if (std::holds_alternative<Free>(apHorse->state))
     {
@@ -82,7 +82,7 @@ Resolution ResolveBoarding(PlayerId aSender, const Boarding& aOffer, const Horse
     if (aOffer.player != aSender || aResult.id != aOffer.id || aResult.horse != aOffer.horse ||
         aResult.rider != aOffer.rider || aRider.use != Claim{Role::Boarding, aOffer.id})
         return Resolution::Ignore;
-    if (aRider.body != aOffer.rider || !aRider.alive || aRider.owner != aSender || aHorse.body != aOffer.horse ||
+    if (!aRider.alive || !aRider.OwnedBy(aSender, aOffer.rider) || aHorse.body != aOffer.horse ||
         aHorse.ride != aOffer.ride || !std::holds_alternative<Driven>(aHorse.state) ||
         aResult.outcome != SeatOutcome::Seated)
         return Resolution::Cancel;

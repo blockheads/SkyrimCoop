@@ -288,7 +288,7 @@ bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole*
 
 void HostHolders::Rolled(GameLoop, uint32_t aForm)
 {
-    if (!m_pPort || !aForm || aForm >= 0xff000000)
+    if (!m_pPort || !IsFileForm(aForm))
         return;
     const HolderId id{SubjectId{aForm}};
     auto& row = m_watched[id];

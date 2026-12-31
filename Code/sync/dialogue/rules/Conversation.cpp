@@ -34,7 +34,7 @@ VoteDecision DecideVote(const Conversation& aCurrent, std::span<const JudgedRow>
     if (vote.action == DialogueAction::Force)
     {
         if (sender != aHost || !aSpeakerAlive || aParty.empty() || (same && aCurrent.forced) ||
-            (vote.greeting && !PluginLine(vote.greeting)))
+            IsCreated(vote.greeting))
             return {};
         return {VoteResult::Force};
     }

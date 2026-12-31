@@ -154,7 +154,7 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             const auto ref = role.target.form;
             if (ref && ref != kPlayerRef && role.kind == RoleKind::Reference)
                 references.insert(ref);
-            if (ref >= 0xff000000)
+            if (IsCreated(ref))
             {
                 m_dynamic.insert(form);
                 role = NameRole(role, ActorFor(aView, ref), aObjects(ref));

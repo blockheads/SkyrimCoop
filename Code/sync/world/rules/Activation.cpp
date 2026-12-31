@@ -21,7 +21,7 @@ PressStep DecidePress(const Activation& aPress, bool aHost)
 
 bool MayUse(PlayerId aSender, const ActorFacts& aPlayer, const ObjectUse& aUse)
 {
-    if (aPlayer.owner != aSender || !aPlayer.player || aPlayer.body != aUse.player || !ValidObject(aUse.id))
+    if (!aPlayer.player || !aPlayer.OwnedBy(aSender, aUse.player) || !ValidObject(aUse.id))
         return false;
     return aPlayer.alive || aUse.verb == ObjectVerb::Refresh || aUse.verb == ObjectVerb::Harvested ||
            aUse.verb == ObjectVerb::Refused;

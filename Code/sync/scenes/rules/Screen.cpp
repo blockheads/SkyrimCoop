@@ -154,7 +154,7 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
                            *aEffect.resume < 0))
         return false;
     if (!Text(aEffect.text, kScreenText) || !std::isfinite(aEffect.strength) || !std::isfinite(aEffect.second) ||
-        !std::isfinite(aEffect.duration) || aEffect.form >= 0xff000000)
+        !std::isfinite(aEffect.duration) || IsCreated(aEffect.form))
         return false;
     switch (aEffect.op)
     {
@@ -163,7 +163,7 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
     case ScreenOp::Controls:
         return aEffect.flags && !(aEffect.flags & ~Control::all);
     case ScreenOp::Camera:
-        return aEffect.release || (aEffect.target.actor != SubjectId{} && aEffect.target.life != LifeId{});
+        return aEffect.release || aEffect.target.WellFormed();
     case ScreenOp::Perspective:
     case ScreenOp::Fade:
         return aEffect.flags <= 1;

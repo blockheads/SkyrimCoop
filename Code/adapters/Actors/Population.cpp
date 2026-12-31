@@ -192,7 +192,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
             face = std::move(found->second);
         else
             face = {npc, model, NpcLooks(*npc)};
-        if (!face.looks.base || face.looks.base >= 0xff000000 || !face.looks.race)
+        if (!IsFileForm(face.looks.base) || !face.looks.race)
         {
             faces.erase(handle);
             continue;

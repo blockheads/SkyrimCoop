@@ -6,6 +6,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <Messages/StealthMessages.h>
 #include <Messages/WorldMessages.h>
+#include <Values/Sorcery.h>
 #include <Values/StackKey.h>
 #include <Wire/NotifyMessageFactory.h>
 #include <Wire/RequestMessageFactory.h>
@@ -488,6 +489,15 @@ TEST_CASE("Created enchantments keep their ordered effect values and distinguish
     guest = host;
     guest.enchantment = Coop::ItemId{0x45c2a};
     CHECK_FALSE(guest == host);
+}
+
+TEST_CASE("No oversized recipes", "[encoding.items]")
+{
+    Coop::SpellRecipe sent, read;
+    sent.effects.resize(256, {Coop::ItemId{456}});
+    CHECK(Wire::FromBytes(Wire::ToBytes(sent), read));
+    sent.effects.push_back(sent.effects.front());
+    CHECK_FALSE(Wire::FromBytes(Wire::ToBytes(sent), read));
 }
 
 TEST_CASE("A graph restore preserves its binary state beyond 64 KB and rejects incomplete state",

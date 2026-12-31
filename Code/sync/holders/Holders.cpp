@@ -173,7 +173,7 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
     {
         const auto& input = m_inputs.front();
         auto target = ResolveMenuHolder(input.menu, aView, aSources);
-        if (!input.menu.actor && input.menu.form >= 0xff000000)
+        if (!input.menu.actor && IsCreated(input.menu.form))
         {
             const auto id = aCreated.shared(input.menu.form);
             target = CreatedTarget(id, aCreated.here(id));

@@ -12,8 +12,7 @@ bool PlacedBody(SubjectId aObject)
     // the loaded image (ImageId) and a dropped one by its drop (DropId).
     const auto quest = static_cast<uint64_t>(aObject) >> 32;
     return aObject != SubjectId{} &&
-           (ImageSubject(aObject) || SessionDrop(aObject) ||
-            (quest ? quest < 0xFF000000 : aObject < SubjectId{0xFF000000}));
+           (ImageSubject(aObject) || SessionDrop(aObject) || (quest ? !IsCreated(quest) : !IsCreated(aObject)));
 }
 
 float Dot(BodyRotation aLeft, BodyRotation aRight)
@@ -42,9 +41,7 @@ bool ValidPart(const RigidPose& aPose)
 bool ValidSetting(const BodySetting& aSetting)
 {
     const auto type = aSetting.motion;
-    const auto finite = [](float a) { return std::isfinite(a); };
-    if (aSetting.place && (type != 4 || !std::ranges::all_of(aSetting.place->position, finite) ||
-                           !std::ranges::all_of(aSetting.place->rotation, finite)))
+    if (aSetting.place && (type != 4 || !Finite(aSetting.place->position) || !Finite(aSetting.place->rotation)))
         return false;
     if (!aSetting.parts.empty() && (!aSetting.place || aSetting.parts.size() > 255 ||
                                     !std::ranges::all_of(aSetting.parts, [](const PartPlace& aPart) {

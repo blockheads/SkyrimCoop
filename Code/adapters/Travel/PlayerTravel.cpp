@@ -80,7 +80,7 @@ TESObjectCELL* Resolve(const Destination& aTarget, TravelCell aGrid)
             return cell;
         return nullptr;
     }
-    if (aTarget.place.cell >= SubjectId{0xff000000})
+    if (IsCreated(aTarget.place.cell))
         return nullptr;
     auto* form = TESForm::GetById(static_cast<uint32_t>(aTarget.place.cell));
     if (!form || form->formType != FormType::Cell || form->IsDeleted())

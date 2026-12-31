@@ -106,7 +106,7 @@ void Justice::Steal(const Theft& aDeed)
         // ContainerAlarm already fell back to the container for an unowned list.
         // Its explicit owner takes precedence over the holder's.
         const auto id = aDeed.stack.item.owner;
-        auto* owner = id < ItemId{0xff000000} ? TESForm::GetById(static_cast<uint32_t>(id)) : nullptr;
+        auto* owner = IsCreated(id) ? nullptr : TESForm::GetById(static_cast<uint32_t>(id));
         if (total && owner)
             steal(player, target, nullptr, 0, total, owner, true);
         return;

@@ -73,7 +73,7 @@ std::optional<Character> Travelers::CapturePlayer(uint64_t aAccount, CharacterId
 {
     if (!Bind(aAccount))
         return {};
-    if (aId == CharacterId{} || aBody.actor == SubjectId{} || aBody.life == LifeId{})
+    if (aId == CharacterId{} || !aBody.WellFormed())
         return Failed("The player has no character or actor identity.");
     if (Native::ReadingItems())
         return Failed("Close the inventory menu before bringing this character.");

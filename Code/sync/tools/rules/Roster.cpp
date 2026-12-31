@@ -51,8 +51,7 @@ bool CanShowMember(const PartyProfile* apPrevious, const MemberChange& aChange)
     const auto& next = *aChange.profile;
     if (apPrevious && !apPrevious->alive && apPrevious->body == next.body && next.alive)
         return false;
-    return next.body.actor != SubjectId{} && next.body.life != LifeId{} &&
-           PartyName(next.name, aChange.player) == next.name &&
+    return next.body.WellFormed() && PartyName(next.name, aChange.player) == next.name &&
            (next.alive ? next.health == -1.f || (next.health >= 0 && next.health <= 1) : next.health == 0);
 }
 

@@ -62,7 +62,7 @@ uint32_t HostBodies::Space(SubjectId aCell) const
     // GeneratedCell already carries the worldspace. Never look it up as a local form number.
     const auto world = static_cast<uint32_t>(static_cast<uint64_t>(aCell) >> 32);
     if (world)
-        return world < 0xff000000 ? world : 0;
+        return IsCreated(world) ? 0 : world;
     return m_cells ? m_cells->Space(aCell).value_or(0) : 0;
 }
 

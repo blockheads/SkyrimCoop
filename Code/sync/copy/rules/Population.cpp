@@ -30,7 +30,7 @@ CopyKind KindOf(const ActorRecord& aRecord)
 {
     if (aRecord.player)
         return CopyKind::Player;
-    return aRecord.actor.body.actor < SubjectId{0xff000000} ? CopyKind::Placed : CopyKind::Created;
+    return IsCreated(aRecord.actor.body.actor) ? CopyKind::Created : CopyKind::Placed;
 }
 
 ActorMode DecideActorMode(bool aGuest, bool aPlayer, bool aRegistered)
@@ -60,13 +60,12 @@ bool TakesPackage(ActorStep aChoose, bool aEmptySlot, bool aIdle)
 
 bool ReadDeparture(const ActorSource& aSource, bool aReplaced)
 {
-    return !aReplaced && aSource.handle && aSource.form && aSource.form < 0xff000000 &&
-           NpcSubject(aSource.form) == aSource.body.actor;
+    return !aReplaced && aSource.handle && IsFileForm(aSource.form) && NpcSubject(aSource.form) == aSource.body.actor;
 }
 
 NpcDeparture LastKnownPlace(ActorLife aBody, const NpcDeparture& aDeparture)
 {
-    if (aBody.actor >= SubjectId{0xff000000} || aBody.actor == SubjectId{kPlayerRef})
+    if (IsCreated(aBody.actor) || aBody.actor == SubjectId{kPlayerRef})
         return {};
     if (aDeparture.disabled)
         return {.disabled = true};
