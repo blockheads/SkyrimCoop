@@ -133,8 +133,8 @@ def scenery(ref):
 
 def drawn_apart(fields, host, guest):
     """A placed, animated object that differs only in where its parts are drawn. Out of a player's sight Skyrim runs its
-    clip on and leaves the drawn place behind (docs/re/systems/traps.md)."""
-    return (bool(host and guest) and fields.keys() <= {"pose", "collision"} and host["id"] < CREATED_ID
+    clip on and leaves the drawn place behind (docs/re/systems/traps.md), or leaves a door mid-swing (activation.md)."""
+    return (bool(host and guest) and fields.keys() <= {"pose", "collision", "open_state"} and host["id"] < CREATED_ID
             and not simulated(host) and not simulated(guest))
 
 

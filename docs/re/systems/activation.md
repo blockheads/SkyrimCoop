@@ -112,6 +112,10 @@ had played their own close. In the party (`213428`), the guest still had the ope
 change and the first pose after the host's close. Both games read closed. No NPC
 activation should run on the copy to repair this difference.
 
+Far from its player a door can stand mid-swing. In `faendal-letter` (2026-12-31, 2 of 4 runs) a farmhouse's door 4,700
+units from the guest read closing (4) there for 15 s, and closed on the host. The world comparison brings the far player
+to such a door (`look_again`), where both must read alike: it was mid-swing in 5 of 6 further runs and closed each time.
+
 ## A player's load door, shut while it opens (2026-12-30)
 
 The player's press plays the door's opening first. Its end fades the screen and starts the trip (17924). Meanwhile the
