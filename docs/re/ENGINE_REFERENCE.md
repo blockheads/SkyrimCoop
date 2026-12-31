@@ -8,8 +8,8 @@ available; powerof3's fork, else alandtse's NG), **SKSE** = SKSE source, **PL** 
 SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 AddressLibraryDatabase name only,
 **IDA** = our own IDA work (`docs/re/ida_notes.tsv`).
 
-- **1034** distinct engine addresses used; **291** have code in CommonLib or SKSE; **154** have no community name at all.
-- **354** hooks (these replace engine code, so check them first when the game crashes).
+- **1035** distinct engine addresses used; **291** have code in CommonLib or SKSE; **155** have no community name at all.
+- **355** hooks (these replace engine code, so check them first when the game crashes).
 
 ## Hooks
 
@@ -40,7 +40,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19786 | `0x2f0c30` | `TESObjectREFR::SetAngle` | CL meh | hook → `SetAngle` | `Real (Detour)` | [References.cpp:109](../../Code/hooks/Intercepts/References.cpp#L109) |  |
 | 19790 | `0x2f0ef0` | `TESObjectREFR::SetPosition` | IDA CL meh | hook → `WritePosition` | `Real (Detour)` | [Actors.cpp:84](../../Code/hooks/Intercepts/Actors.cpp#L84) |  |
 | 19826 | `0x2f4360` | `TESObjectREFR__UpdateFromCollisionNode` | IDA | hook → `FollowNode` | `Real (Detour)` | [References.cpp:121](../../Code/hooks/Intercepts/References.cpp#L121) |  |
-| 20122 | `0x2fdd30` | `TESObjectREFR::sub_20122` | meh | hook → `UpdateReplayDelays` | `Real (Detour)` | [FrameGuards.cpp:45](../../Code/hooks/Intercepts/FrameGuards.cpp#L45) |  |
+| 20122 | `0x2fdd30` | `TESObjectREFR::sub_20122` | meh | hook → `UpdateReplayDelays` | `Real (Detour)` | [FrameGuards.cpp:47](../../Code/hooks/Intercepts/FrameGuards.cpp#L47) |  |
 | 20318 | `0x305230` | `TESObjectREFRSync__REFRSyncController::Update` | IDA meh | hook → `ControllerUpdate` | `Real (Detour)` | [Mounts.cpp:147](../../Code/hooks/Intercepts/Mounts.cpp#L147) |  |
 | 20319 | `0x305550` | `REFRSyncController_Attach` | IDA | hook → `AttachController` | `Real (Detour)` | [Mounts.cpp:98](../../Code/hooks/Intercepts/Mounts.cpp#L98) |  |
 | 21402 | `0x330060` | `GameFunc::native::GetInZone` | meh | hook → `Command` | `Real (Detour)` | [Spatial.cpp:93](../../Code/hooks/Intercepts/Spatial.cpp#L93) |  |
@@ -134,7 +134,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 36047 | `0x639a80` | `BGSSaveGameBuffer::sub_36047` | meh | hook → `WriteId` | `Real (Detour)` | [FormIds.cpp:12](../../Code/hooks/Intercepts/FormIds.cpp#L12) |  |
 | 36048 | `0x639b00` | `BGSSaveGameBuffer::WriteFormID` | meh | hook → `WriteForm` | `Real (Detour)` | [FormIds.cpp:22](../../Code/hooks/Intercepts/FormIds.cpp#L22) |  |
 | 36291 | `0x645d60` | `Calendar::Update` | IDA | hook → `Calendar` | `Real (Detour)` | [Time.cpp:15](../../Code/hooks/Intercepts/Time.cpp#L15) |  |
-| 36559 | `0x656e60` | `Main::Draw` | meh | hook → `Draw` | `Real (Detour)` | [FrameGuards.cpp:34](../../Code/hooks/Intercepts/FrameGuards.cpp#L34) |  |
+| 36559 | `0x656e60` | `Main::Draw` | meh | hook → `Draw` | `Real (Detour)` | [FrameGuards.cpp:36](../../Code/hooks/Intercepts/FrameGuards.cpp#L36) |  |
 | 36564 | `0x658870` | `ProcessEvents_Enter` | SKSE PL meh | hook → `MainLoop` | `Real (Detour)` | [Frames.cpp:46](../../Code/hooks/Intercepts/Frames.cpp#L46) |  |
 | 36581 | `0x659ea0` | `Main::sub_36581` | meh | hook → `UpdatePlayer` | `Real (Detour)` | [LiveMenus.cpp:53](../../Code/hooks/Intercepts/LiveMenus.cpp#L53) |  |
 | 36649 | `0x65f270` | `WindowProc` | meh | hook → `WindowProc` | `Real (Detour)` | [Ui.cpp:25](../../Code/hooks/Intercepts/Ui.cpp#L25) |  |
@@ -252,9 +252,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 42704 | `0x7c3fc0` | `ActorKnowledge__SetDetectionState` | IDA meh | hook → `InstallState` | `Real (Detour)` | [Stealth.cpp:20](../../Code/hooks/Intercepts/Stealth.cpp#L20) |  |
 | 42705 | `0x7c4030` | `ActorKnowledge__SetDetectionStateKeepQueued` | IDA meh | hook → `KeepQueued` | `Real (Detour)` | [Stealth.cpp:31](../../Code/hooks/Intercepts/Stealth.cpp#L31) |  |
 | 42828 | `0x7cccc0` | `HitFrameHandler::Handle` | IDA meh | hook → `HitFrame` | `Real (Detour)` | [Pairs.cpp:45](../../Code/hooks/Intercepts/Pairs.cpp#L45) |  |
-| 43621 | `0x7da170` | `?` | - | hook → `LoadEventClips` | `Real (Detour)` | [Graphs.cpp:105](../../Code/hooks/Intercepts/Graphs.cpp#L105) | **undocumented** |
-| 43622 | `0x7da2b0` | `coop_LoadEventClipsQueued` | IDA | hook → `LoadEventClipsQueued` | `Real (Detour)` | [Graphs.cpp:116](../../Code/hooks/Intercepts/Graphs.cpp#L116) |  |
-| 43624 | `0x7da500` | `coop_LoadEventClipsForManager` | IDA | hook → `LoadManagerClips` | `Real (Detour)` | [Graphs.cpp:126](../../Code/hooks/Intercepts/Graphs.cpp#L126) |  |
+| 43621 | `0x7da170` | `?` | - | hook → `LoadEventClips` | `Real (Detour)` | [Graphs.cpp:107](../../Code/hooks/Intercepts/Graphs.cpp#L107) | **undocumented** |
+| 43622 | `0x7da2b0` | `coop_LoadEventClipsQueued` | IDA | hook → `LoadEventClipsQueued` | `Real (Detour)` | [Graphs.cpp:118](../../Code/hooks/Intercepts/Graphs.cpp#L118) |  |
+| 43624 | `0x7da500` | `coop_LoadEventClipsForManager` | IDA | hook → `LoadManagerClips` | `Real (Detour)` | [Graphs.cpp:128](../../Code/hooks/Intercepts/Graphs.cpp#L128) |  |
 | 43690 | `0x7dd0f0` | `?` | IDA PL | hook → `PlaceFeet` | `Real (Detour)` | [Actors.cpp:96](../../Code/hooks/Intercepts/Actors.cpp#L96) |  |
 | 44108 | `0x7f9300` | `Projectile::Launch` | CL meh | hook → `Launch` | `Real (Detour)` | [Magic.cpp:212](../../Code/hooks/Intercepts/Magic.cpp#L212) |  |
 | 44204 | `0x8009c0` | `Projectile::Func190_44204` | IDA meh | hook → `Impact` | `Real (Detour)` | [Combat.cpp:128](../../Code/hooks/Intercepts/Combat.cpp#L128) |  |
@@ -315,24 +315,24 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 56626 | `0xa5d370` | `TESObjectREFR::MoveTo_Impl` | IDA CL SKSE meh | hook → `Moved` | `Real (Detour)` | [References.cpp:88](../../Code/hooks/Intercepts/References.cpp#L88) |  |
 | 58291 | `0xac6fb0` | `hkbRagdollDriver::driveToPose` | IDA meh | hook → `Drive` | `Real (Detour)` | [Physics.cpp:77](../../Code/hooks/Intercepts/Physics.cpp#L77) |  |
 | 58292 | `0xac8590` | `hkbRagdollDriver::sub_58292` | meh | hook → `Drive` | `Real (Detour)` | [Physics.cpp:78](../../Code/hooks/Intercepts/Physics.cpp#L78) |  |
-| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `BehaviourUpdate` | `Real (Detour)` | [Graphs.cpp:28](../../Code/hooks/Intercepts/Graphs.cpp#L28) |  |
-| 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `CollectLeafFirst` | `Real (Detour)` | [Graphs.cpp:148](../../Code/hooks/Intercepts/Graphs.cpp#L148) |  |
-| 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `MatchRagdollPose` | `Real (Detour)` | [Graphs.cpp:52](../../Code/hooks/Intercepts/Graphs.cpp#L52) |  |
-| 59686 | `0xb08130` | `hkbEvaluateExpressionModifier::Update` | IDA meh | hook → `ExpressionUpdate` | `Real (Detour)` | [Graphs.cpp:39](../../Code/hooks/Intercepts/Graphs.cpp#L39) |  |
-| 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `CopyForClone` | `Real (Detour)` | [Graphs.cpp:162](../../Code/hooks/Intercepts/Graphs.cpp#L162) |  |
+| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `BehaviourUpdate` | `Real (Detour)` | [Graphs.cpp:30](../../Code/hooks/Intercepts/Graphs.cpp#L30) |  |
+| 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `CollectLeafFirst` | `Real (Detour)` | [Graphs.cpp:150](../../Code/hooks/Intercepts/Graphs.cpp#L150) |  |
+| 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `MatchRagdollPose` | `Real (Detour)` | [Graphs.cpp:54](../../Code/hooks/Intercepts/Graphs.cpp#L54) |  |
+| 59686 | `0xb08130` | `hkbEvaluateExpressionModifier::Update` | IDA meh | hook → `ExpressionUpdate` | `Real (Detour)` | [Graphs.cpp:41](../../Code/hooks/Intercepts/Graphs.cpp#L41) |  |
+| 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `CopyForClone` | `Real (Detour)` | [Graphs.cpp:164](../../Code/hooks/Intercepts/Graphs.cpp#L164) |  |
 | 60849 | `0xb4aff0` | `hkpEntity::Activate` | IDA CL PL meh | hook → `ActivateBody` | `Real (Detour)` | [TraceDetours.h:27](../../Code/hooks/Intercepts/TraceDetours.h#L27) |  |
 | 61525 | `0xb61ea0` | `hkpWorldOperationUtil::markIslandActive` | IDA meh | hook → `ActivateIsland` | `Real (Detour)` | [TraceDetours.h:35](../../Code/hooks/Intercepts/TraceDetours.h#L35) |  |
-| 63050 | `0xbb0c80` | `BSSynchronizedClipGenerator::Update` | IDA PL meh | hook → `SynchronizedClip` | `Real (Detour)` | [Graphs.cpp:62](../../Code/hooks/Intercepts/Graphs.cpp#L62) |  |
+| 63050 | `0xbb0c80` | `BSSynchronizedClipGenerator::Update` | IDA PL meh | hook → `SynchronizedClip` | `Real (Detour)` | [Graphs.cpp:64](../../Code/hooks/Intercepts/Graphs.cpp#L64) |  |
 | 63092 | `0xbb2470` | `BSRagdollContactListenerModifier::contactPointCallback` | IDA meh | hook → `ContactPoint` | `Real (Detour)` | [Pairs.cpp:119](../../Code/hooks/Intercepts/Pairs.cpp#L119) |  |
-| 63355 | `0xbc0280` | `BSAnimationGraphManager::Destruct` | IDA meh | hook → `DestructManager` | `Real (Detour)` | [Graphs.cpp:138](../../Code/hooks/Intercepts/Graphs.cpp#L138) |  |
+| 63355 | `0xbc0280` | `BSAnimationGraphManager::Destruct` | IDA meh | hook → `DestructManager` | `Real (Detour)` | [Graphs.cpp:140](../../Code/hooks/Intercepts/Graphs.cpp#L140) |  |
 | 63358 | `0xbc0680` | `BSAnimationGraphManager::Update` | IDA PL meh | hook → `ManagerUpdate` | `Real (Detour)` | [Mounts.cpp:134](../../Code/hooks/Intercepts/Mounts.cpp#L134) |  |
 | 63365 | `0xbc0e70` | `BSAnimationGraphManager__AttachSyncedManager` | IDA meh | hook → `AttachManager` | `Real (Detour)` | [Mounts.cpp:110](../../Code/hooks/Intercepts/Mounts.cpp#L110) |  |
 | 63367 | `0xbc0fc0` | `BSAnimationGraphManager__DetachSyncedManager` | IDA meh | hook → `DetachManager` | `Real (Detour)` | [Mounts.cpp:122](../../Code/hooks/Intercepts/Mounts.cpp#L122) |  |
-| 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `GraphGenerate` | `Real (Detour)` | [Graphs.cpp:72](../../Code/hooks/Intercepts/Graphs.cpp#L72) |  |
-| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `GraphUpdate` | `Real (Detour)` | [Graphs.cpp:16](../../Code/hooks/Intercepts/Graphs.cpp#L16) |  |
-| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `GraphSendEvent` | `Real (Detour)` | [Graphs.cpp:86](../../Code/hooks/Intercepts/Graphs.cpp#L86) |  |
+| 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `GraphGenerate` | `Real (Detour)` | [Graphs.cpp:74](../../Code/hooks/Intercepts/Graphs.cpp#L74) |  |
+| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `GraphUpdate` | `Real (Detour)` | [Graphs.cpp:18](../../Code/hooks/Intercepts/Graphs.cpp#L18) |  |
+| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `GraphSendEvent` | `Real (Detour)` | [Graphs.cpp:88](../../Code/hooks/Intercepts/Graphs.cpp#L88) |  |
 | 63980 | `0xbe8460` | `AnimationFileManagerSingleton__Update` | IDA meh | hook → `ClipJob` | `Real (Detour)` | [TraceDetours.h:44](../../Code/hooks/Intercepts/TraceDetours.h#L44) |  |
-| 68007 | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | IDA meh | hook → `SetEmitterPosition` | `Real (Detour)` | [FrameGuards.cpp:12](../../Code/hooks/Intercepts/FrameGuards.cpp#L12) |  |
+| 68007 | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | IDA meh | hook → `SetEmitterPosition` | `Real (Detour)` | [FrameGuards.cpp:14](../../Code/hooks/Intercepts/FrameGuards.cpp#L14) |  |
 | 68115 | `0xcde250` | `MemoryManager::Allocate` | CL SKSE PL meh | hook → `FormAllocate` | `Real (Detour)` | [Memory.cpp:13](../../Code/hooks/Intercepts/Memory.cpp#L13) |  |
 | 68116 | `0xcde4a0` | `MemoryManager::Reallocate` | CL PL meh | hook → `FormReallocate` | `Real (Detour)` | [Memory.cpp:33](../../Code/hooks/Intercepts/Memory.cpp#L33) |  |
 | 68117 | `0xcde6a0` | `MemoryManager::Deallocate` | CL SKSE PL meh | hook → `FormFree` | `Real (Detour)` | [Memory.cpp:23](../../Code/hooks/Intercepts/Memory.cpp#L23) |  |
@@ -346,7 +346,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | hook → `SendInputChain` | `Real (Detour)` | [Ui.cpp:103](../../Code/hooks/Intercepts/Ui.cpp#L103) |  |
 | 75940 | `0xfd0c20` | `INISettingCollection::WriteSetting` | meh | hook → `WriteSetting` | `Real (Detour)` | [Difficulty.cpp:28](../../Code/hooks/Intercepts/Difficulty.cpp#L28) |  |
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `InitRenderer` | `Real (Detour)` | [Ui.cpp:36](../../Code/hooks/Intercepts/Ui.cpp#L36) |  |
-| 77850 | `0x104ab70` | `?` | IDA | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:23](../../Code/hooks/Intercepts/FrameGuards.cpp#L23) |  |
+| 77322 | `0x100f190` | `?` | - | hook → `ReleaseTexture` | `Real (Detour)` | [FrameGuards.cpp:59](../../Code/hooks/Intercepts/FrameGuards.cpp#L59) | **undocumented** |
+| 77850 | `0x104ab70` | `?` | IDA | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:25](../../Code/hooks/Intercepts/FrameGuards.cpp#L25) |  |
 | 77851 | `0x104ac30` | `bhkWorld::Step` | IDA PL meh | hook → `HavokStep` | `Real (Detour)` | [Frames.cpp:77](../../Code/hooks/Intercepts/Frames.cpp#L77) |  |
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [Pairs.cpp:88](../../Code/hooks/Intercepts/Pairs.cpp#L88) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [Actors.cpp:109](../../Code/hooks/Intercepts/Actors.cpp#L109) |  |
@@ -1969,17 +1970,18 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 76207 | `0xfddac0` | `NiAVObject::GetBoneFromName` | PL meh | signature | `NiAVObject*(BSFaceGenNiNode*, const char**, char)` | [Graphics.h:39](../../Code/engine/Functions/Graphics.h#L39) |  |
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | signature | `void(BSGraphics::Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*)` | [Graphics.h:40](../../Code/engine/Functions/Graphics.h#L40) |  |
 | 77299 | `0x100d990` | `Renderer::CreateRenderTexture` | CL SKSE | signature | `Ni2DBuffer*(BSGraphics::Renderer*, uint32_t, uint32_t)` | [Graphics.h:41](../../Code/engine/Functions/Graphics.h#L41) |  |
+| 77322 | `0x100f190` | `?` | - | signature | `void(BSGraphics::Renderer*, Ni2DBuffer*)` | [Graphics.h:42](../../Code/engine/Functions/Graphics.h#L42) | **undocumented** |
 | 77794 | `0x1047ba0` | `bhkWorldObject::UpdateCollisionFilter` | IDA meh | signature | `void(bhkWorldObject*)` | [Havok.h:73](../../Code/engine/Functions/Havok.h#L73) |  |
 | 77850 | `0x104ab70` | `?` | IDA | signature | `void(float aSeconds, bool aComplex, bool aVats)` | [Core.h:201](../../Code/engine/Functions/Core.h#L201) |  |
 | 77851 | `0x104ac30` | `bhkWorld::Step` | IDA PL meh | signature | `bool(bhkWorld*, bool)` | [Havok.h:74](../../Code/engine/Functions/Havok.h#L74) |  |
-| 77866 | `0x104cb90` | `NiAVObject::SetMotionType` | CL meh | signature | `bool(NiAVObject*, uint32_t, bool aRecurse, bool aForce, bool aAllowActivate)` | [Graphics.h:42](../../Code/engine/Functions/Graphics.h#L42) |  |
+| 77866 | `0x104cb90` | `NiAVObject::SetMotionType` | CL meh | signature | `bool(NiAVObject*, uint32_t, bool aRecurse, bool aForce, bool aAllowActivate)` | [Graphics.h:43](../../Code/engine/Functions/Graphics.h#L43) |  |
 | 77924 | `0x104fa60` | `bhkWorldM::AddStepListener_77924` | IDA meh | signature | `int64_t(bhkWorldM*, void* apListener)` | [Havok.h:75](../../Code/engine/Functions/Havok.h#L75) |  |
 | 78077 | `0x10586b0` | `bhkRigidBody::SetMotionType` | IDA PL meh | signature | `bool(bhkWorldObject*, uint32_t)` | [Havok.h:76](../../Code/engine/Functions/Havok.h#L76) |  |
 | 78082 | `0x1058a40` | `bhkRigidBody::SetPositionAndRotation` | IDA meh | signature | `void(bhkWorldObject*, const HavokVector*, const HavokVector*)` | [Havok.h:77](../../Code/engine/Functions/Havok.h#L77) |  |
 | 78089 | `0x1058d70` | `bhkRigidBody::SetLinearVelocity` | IDA CL meh | signature | `void(bhkWorldObject*, const HavokVector*)` | [Havok.h:78](../../Code/engine/Functions/Havok.h#L78) |  |
 | 78090 | `0x1058e40` | `bhkRigidBody::SetAngularVelocity` | CL meh | signature | `void(bhkWorldObject*, const HavokVector*)` | [Havok.h:79](../../Code/engine/Functions/Havok.h#L79) |  |
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | signature | `bool(bhkCharacterController*, const void* apPosition, void* apArgument, bool aIgnoreDepth)` | [Havok.h:80](../../Code/engine/Functions/Havok.h#L80) |  |
-| 78383 | `0x106b550` | `BSFadeNode::UpdateCollisionObject` | IDA meh | signature | `void(NiAVObject*, bool)` | [Graphics.h:43](../../Code/engine/Functions/Graphics.h#L43) |  |
+| 78383 | `0x106b550` | `BSFadeNode::UpdateCollisionObject` | IDA meh | signature | `void(NiAVObject*, bool)` | [Graphics.h:44](../../Code/engine/Functions/Graphics.h#L44) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | signature | `bool(void*, uint32_t aFilterA, uint32_t aFilterB)` | [Havok.h:81](../../Code/engine/Functions/Havok.h#L81) |  |
 | 79133 | `0x1098180` | `bhkCharProxyController::objectInteractionCallback` | IDA meh | signature | `void(void*, void*, const InteractionEvent*, InteractionResult*)` | [Havok.h:82](../../Code/engine/Functions/Havok.h#L82) |  |
 | 82074 | `0x1169530` | `Unknown3::IsMenuOpen` | SKSE | signature | `bool(const UI*, const BSFixedString&)` | [Interface.h:59](../../Code/engine/Functions/Interface.h#L59) |  |
@@ -2335,7 +2337,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `activate` | [Objects.cpp:63](../../Code/hooks/Intercepts/Objects.cpp#L63) |  |
 | 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `activate` | [Objects.cpp:213](../../Code/hooks/Intercepts/Objects.cpp#L213) |  |
 | 19826 | `0x2f4360` | `TESObjectREFR__UpdateFromCollisionNode` | IDA | hook → `FollowNode` | `Real (Detour)` | [References.cpp:121](../../Code/hooks/Intercepts/References.cpp#L121) |  |
-| 20122 | `0x2fdd30` | `TESObjectREFR::sub_20122` | meh | hook → `UpdateReplayDelays` | `Real (Detour)` | [FrameGuards.cpp:45](../../Code/hooks/Intercepts/FrameGuards.cpp#L45) |  |
+| 20122 | `0x2fdd30` | `TESObjectREFR::sub_20122` | meh | hook → `UpdateReplayDelays` | `Real (Detour)` | [FrameGuards.cpp:47](../../Code/hooks/Intercepts/FrameGuards.cpp#L47) |  |
 | 20318 | `0x305230` | `TESObjectREFRSync__REFRSyncController::Update` | IDA meh | hook → `ControllerUpdate` | `Real (Detour)` | [Mounts.cpp:147](../../Code/hooks/Intercepts/Mounts.cpp#L147) |  |
 | 20319 | `0x305550` | `REFRSyncController_Attach` | IDA | hook → `AttachController` | `Real (Detour)` | [Mounts.cpp:98](../../Code/hooks/Intercepts/Mounts.cpp#L98) |  |
 | 21402 | `0x330060` | `GameFunc::native::GetInZone` | meh | hook → `Command` | `Real (Detour)` | [Spatial.cpp:93](../../Code/hooks/Intercepts/Spatial.cpp#L93) |  |
@@ -2438,7 +2440,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 36047 | `0x639a80` | `BGSSaveGameBuffer::sub_36047` | meh | hook → `WriteId` | `Real (Detour)` | [FormIds.cpp:12](../../Code/hooks/Intercepts/FormIds.cpp#L12) |  |
 | 36048 | `0x639b00` | `BGSSaveGameBuffer::WriteFormID` | meh | hook → `WriteForm` | `Real (Detour)` | [FormIds.cpp:22](../../Code/hooks/Intercepts/FormIds.cpp#L22) |  |
 | 36291 | `0x645d60` | `Calendar::Update` | IDA | hook → `Calendar` | `Real (Detour)` | [Time.cpp:15](../../Code/hooks/Intercepts/Time.cpp#L15) |  |
-| 36559 | `0x656e60` | `Main::Draw` | meh | hook → `Draw` | `Real (Detour)` | [FrameGuards.cpp:34](../../Code/hooks/Intercepts/FrameGuards.cpp#L34) |  |
+| 36559 | `0x656e60` | `Main::Draw` | meh | hook → `Draw` | `Real (Detour)` | [FrameGuards.cpp:36](../../Code/hooks/Intercepts/FrameGuards.cpp#L36) |  |
 | 36564 | `0x658870` | `ProcessEvents_Enter` | SKSE PL meh | hook → `MainLoop` | `Real (Detour)` | [Frames.cpp:46](../../Code/hooks/Intercepts/Frames.cpp#L46) |  |
 | 36581 | `0x659ea0` | `Main::sub_36581` | meh | hook → `UpdatePlayer` | `Real (Detour)` | [LiveMenus.cpp:53](../../Code/hooks/Intercepts/LiveMenus.cpp#L53) |  |
 | 36581 | `0x659ea0` | `Main::sub_36581` | meh | data | `player` | [LiveMenus.cpp:97](../../Code/hooks/Intercepts/LiveMenus.cpp#L97) |  |
@@ -2582,9 +2584,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 42705 | `0x7c4030` | `ActorKnowledge__SetDetectionStateKeepQueued` | IDA meh | hook → `KeepQueued` | `Real (Detour)` | [Stealth.cpp:31](../../Code/hooks/Intercepts/Stealth.cpp#L31) |  |
 | 42828 | `0x7cccc0` | `HitFrameHandler::Handle` | IDA meh | hook → `HitFrame` | `Real (Detour)` | [Pairs.cpp:45](../../Code/hooks/Intercepts/Pairs.cpp#L45) |  |
 | 42838 | `0x7cd430` | `KillActorHandler::Handle` | IDA meh | data | `CallReturn` | [Pairs.cpp:268](../../Code/hooks/Intercepts/Pairs.cpp#L268) |  |
-| 43621 | `0x7da170` | `?` | - | hook → `LoadEventClips` | `Real (Detour)` | [Graphs.cpp:105](../../Code/hooks/Intercepts/Graphs.cpp#L105) | **undocumented** |
-| 43622 | `0x7da2b0` | `coop_LoadEventClipsQueued` | IDA | hook → `LoadEventClipsQueued` | `Real (Detour)` | [Graphs.cpp:116](../../Code/hooks/Intercepts/Graphs.cpp#L116) |  |
-| 43624 | `0x7da500` | `coop_LoadEventClipsForManager` | IDA | hook → `LoadManagerClips` | `Real (Detour)` | [Graphs.cpp:126](../../Code/hooks/Intercepts/Graphs.cpp#L126) |  |
+| 43621 | `0x7da170` | `?` | - | hook → `LoadEventClips` | `Real (Detour)` | [Graphs.cpp:107](../../Code/hooks/Intercepts/Graphs.cpp#L107) | **undocumented** |
+| 43622 | `0x7da2b0` | `coop_LoadEventClipsQueued` | IDA | hook → `LoadEventClipsQueued` | `Real (Detour)` | [Graphs.cpp:118](../../Code/hooks/Intercepts/Graphs.cpp#L118) |  |
+| 43624 | `0x7da500` | `coop_LoadEventClipsForManager` | IDA | hook → `LoadManagerClips` | `Real (Detour)` | [Graphs.cpp:128](../../Code/hooks/Intercepts/Graphs.cpp#L128) |  |
 | 43690 | `0x7dd0f0` | `?` | IDA PL | hook → `PlaceFeet` | `Real (Detour)` | [Actors.cpp:96](../../Code/hooks/Intercepts/Actors.cpp#L96) |  |
 | 43830 | `0x7e45b0` | `Explosion::Func162_43830` | meh | data | `CallReturn` | [References.cpp:163](../../Code/hooks/Intercepts/References.cpp#L163) |  |
 | 44016 | `0x7f17c0` | `?` | - | data | `strike` | [Stealth.cpp:192](../../Code/hooks/Intercepts/Stealth.cpp#L192) | **undocumented** |
@@ -2650,24 +2652,24 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 56626 | `0xa5d370` | `TESObjectREFR::MoveTo_Impl` | IDA CL SKSE meh | hook → `Moved` | `Real (Detour)` | [References.cpp:88](../../Code/hooks/Intercepts/References.cpp#L88) |  |
 | 58291 | `0xac6fb0` | `hkbRagdollDriver::driveToPose` | IDA meh | hook → `Drive` | `Real (Detour)` | [Physics.cpp:77](../../Code/hooks/Intercepts/Physics.cpp#L77) |  |
 | 58292 | `0xac8590` | `hkbRagdollDriver::sub_58292` | meh | hook → `Drive` | `Real (Detour)` | [Physics.cpp:78](../../Code/hooks/Intercepts/Physics.cpp#L78) |  |
-| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `BehaviourUpdate` | `Real (Detour)` | [Graphs.cpp:28](../../Code/hooks/Intercepts/Graphs.cpp#L28) |  |
-| 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `CollectLeafFirst` | `Real (Detour)` | [Graphs.cpp:148](../../Code/hooks/Intercepts/Graphs.cpp#L148) |  |
-| 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `MatchRagdollPose` | `Real (Detour)` | [Graphs.cpp:52](../../Code/hooks/Intercepts/Graphs.cpp#L52) |  |
-| 59686 | `0xb08130` | `hkbEvaluateExpressionModifier::Update` | IDA meh | hook → `ExpressionUpdate` | `Real (Detour)` | [Graphs.cpp:39](../../Code/hooks/Intercepts/Graphs.cpp#L39) |  |
-| 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `CopyForClone` | `Real (Detour)` | [Graphs.cpp:162](../../Code/hooks/Intercepts/Graphs.cpp#L162) |  |
+| 58329 | `0xacbc60` | `hkbBehaviorGraph::sub_58329` | IDA meh | hook → `BehaviourUpdate` | `Real (Detour)` | [Graphs.cpp:30](../../Code/hooks/Intercepts/Graphs.cpp#L30) |  |
+| 59319 | `0xaef940` | `coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst` | IDA meh | hook → `CollectLeafFirst` | `Real (Detour)` | [Graphs.cpp:150](../../Code/hooks/Intercepts/Graphs.cpp#L150) |  |
+| 59583 | `0xb04d20` | `hkbPoseMatchingGenerator::MatchRagdollPose_59583` | IDA meh | hook → `MatchRagdollPose` | `Real (Detour)` | [Graphs.cpp:54](../../Code/hooks/Intercepts/Graphs.cpp#L54) |  |
+| 59686 | `0xb08130` | `hkbEvaluateExpressionModifier::Update` | IDA meh | hook → `ExpressionUpdate` | `Real (Detour)` | [Graphs.cpp:41](../../Code/hooks/Intercepts/Graphs.cpp#L41) |  |
+| 59723 | `0xb09fc0` | `coop_hkbEventsFromRangeModifier_CopyForClone` | IDA | hook → `CopyForClone` | `Real (Detour)` | [Graphs.cpp:164](../../Code/hooks/Intercepts/Graphs.cpp#L164) |  |
 | 60849 | `0xb4aff0` | `hkpEntity::Activate` | IDA CL PL meh | hook → `ActivateBody` | `Real (Detour)` | [TraceDetours.h:27](../../Code/hooks/Intercepts/TraceDetours.h#L27) |  |
 | 61525 | `0xb61ea0` | `hkpWorldOperationUtil::markIslandActive` | IDA meh | hook → `ActivateIsland` | `Real (Detour)` | [TraceDetours.h:35](../../Code/hooks/Intercepts/TraceDetours.h#L35) |  |
-| 63050 | `0xbb0c80` | `BSSynchronizedClipGenerator::Update` | IDA PL meh | hook → `SynchronizedClip` | `Real (Detour)` | [Graphs.cpp:62](../../Code/hooks/Intercepts/Graphs.cpp#L62) |  |
+| 63050 | `0xbb0c80` | `BSSynchronizedClipGenerator::Update` | IDA PL meh | hook → `SynchronizedClip` | `Real (Detour)` | [Graphs.cpp:64](../../Code/hooks/Intercepts/Graphs.cpp#L64) |  |
 | 63092 | `0xbb2470` | `BSRagdollContactListenerModifier::contactPointCallback` | IDA meh | hook → `ContactPoint` | `Real (Detour)` | [Pairs.cpp:119](../../Code/hooks/Intercepts/Pairs.cpp#L119) |  |
-| 63355 | `0xbc0280` | `BSAnimationGraphManager::Destruct` | IDA meh | hook → `DestructManager` | `Real (Detour)` | [Graphs.cpp:138](../../Code/hooks/Intercepts/Graphs.cpp#L138) |  |
+| 63355 | `0xbc0280` | `BSAnimationGraphManager::Destruct` | IDA meh | hook → `DestructManager` | `Real (Detour)` | [Graphs.cpp:140](../../Code/hooks/Intercepts/Graphs.cpp#L140) |  |
 | 63358 | `0xbc0680` | `BSAnimationGraphManager::Update` | IDA PL meh | hook → `ManagerUpdate` | `Real (Detour)` | [Mounts.cpp:134](../../Code/hooks/Intercepts/Mounts.cpp#L134) |  |
 | 63365 | `0xbc0e70` | `BSAnimationGraphManager__AttachSyncedManager` | IDA meh | hook → `AttachManager` | `Real (Detour)` | [Mounts.cpp:110](../../Code/hooks/Intercepts/Mounts.cpp#L110) |  |
 | 63367 | `0xbc0fc0` | `BSAnimationGraphManager__DetachSyncedManager` | IDA meh | hook → `DetachManager` | `Real (Detour)` | [Mounts.cpp:122](../../Code/hooks/Intercepts/Mounts.cpp#L122) |  |
-| 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `GraphGenerate` | `Real (Detour)` | [Graphs.cpp:72](../../Code/hooks/Intercepts/Graphs.cpp#L72) |  |
-| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `GraphUpdate` | `Real (Detour)` | [Graphs.cpp:16](../../Code/hooks/Intercepts/Graphs.cpp#L16) |  |
-| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `GraphSendEvent` | `Real (Detour)` | [Graphs.cpp:86](../../Code/hooks/Intercepts/Graphs.cpp#L86) |  |
+| 63568 | `0xbcb290` | `coop_BShkbAnimationGraph_Generate` | IDA meh | hook → `GraphGenerate` | `Real (Detour)` | [Graphs.cpp:74](../../Code/hooks/Intercepts/Graphs.cpp#L74) |  |
+| 63587 | `0xbcedb0` | `coop_BShkbAnimationGraph_UpdateInterpolated` | IDA PL meh | hook → `GraphUpdate` | `Real (Detour)` | [Graphs.cpp:18](../../Code/hooks/Intercepts/Graphs.cpp#L18) |  |
+| 63591 | `0xbcf690` | `BShkbAnimationGraph::SendEvent` | IDA meh | hook → `GraphSendEvent` | `Real (Detour)` | [Graphs.cpp:88](../../Code/hooks/Intercepts/Graphs.cpp#L88) |  |
 | 63980 | `0xbe8460` | `AnimationFileManagerSingleton__Update` | IDA meh | hook → `ClipJob` | `Real (Detour)` | [TraceDetours.h:44](../../Code/hooks/Intercepts/TraceDetours.h#L44) |  |
-| 68007 | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | IDA meh | hook → `SetEmitterPosition` | `Real (Detour)` | [FrameGuards.cpp:12](../../Code/hooks/Intercepts/FrameGuards.cpp#L12) |  |
+| 68007 | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | IDA meh | hook → `SetEmitterPosition` | `Real (Detour)` | [FrameGuards.cpp:14](../../Code/hooks/Intercepts/FrameGuards.cpp#L14) |  |
 | 68115 | `0xcde250` | `MemoryManager::Allocate` | CL SKSE PL meh | hook → `FormAllocate` | `Real (Detour)` | [Memory.cpp:13](../../Code/hooks/Intercepts/Memory.cpp#L13) |  |
 | 68116 | `0xcde4a0` | `MemoryManager::Reallocate` | CL PL meh | hook → `FormReallocate` | `Real (Detour)` | [Memory.cpp:33](../../Code/hooks/Intercepts/Memory.cpp#L33) |  |
 | 68117 | `0xcde6a0` | `MemoryManager::Deallocate` | CL SKSE PL meh | hook → `FormFree` | `Real (Detour)` | [Memory.cpp:23](../../Code/hooks/Intercepts/Memory.cpp#L23) |  |
@@ -2680,7 +2682,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `InitRenderer` | `Real (Detour)` | [Ui.cpp:36](../../Code/hooks/Intercepts/Ui.cpp#L36) |  |
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | data | `initWindow` | [Ui.cpp:125](../../Code/hooks/Intercepts/Ui.cpp#L125) |  |
 | 77246 | `0x1009f70` | `?` | IDA CL PL | data | `end` | [Ui.cpp:143](../../Code/hooks/Intercepts/Ui.cpp#L143) |  |
-| 77850 | `0x104ab70` | `?` | IDA | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:23](../../Code/hooks/Intercepts/FrameGuards.cpp#L23) |  |
+| 77322 | `0x100f190` | `?` | - | hook → `ReleaseTexture` | `Real (Detour)` | [FrameGuards.cpp:59](../../Code/hooks/Intercepts/FrameGuards.cpp#L59) | **undocumented** |
+| 77850 | `0x104ab70` | `?` | IDA | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:25](../../Code/hooks/Intercepts/FrameGuards.cpp#L25) |  |
 | 77851 | `0x104ac30` | `bhkWorld::Step` | IDA PL meh | hook → `HavokStep` | `Real (Detour)` | [Frames.cpp:77](../../Code/hooks/Intercepts/Frames.cpp#L77) |  |
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [Pairs.cpp:88](../../Code/hooks/Intercepts/Pairs.cpp#L88) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [Actors.cpp:109](../../Code/hooks/Intercepts/Actors.cpp#L109) |  |

@@ -129,10 +129,15 @@ The return address `SkyrimSE.exe+100F20A` identifies the call. See the
    routine after 70717. The mask job (27040) holds a reference to the source texture.
    The plugin assigns its painted texture to the material after submitting the job.
 
-This trace locates the release. It does not identify which texture was being retired,
-who last owned the view or why it was stale. No failed hook appears on the destruction
-stack. A swap with the same mask counts passed in `20261212-204041-duo`. A later
-[physics and reload check](../../design/testing.md#session-checks-at-final-integration)
-passed with every required hook. For another occurrence, correlate texture creation,
-material replacement, queue completion and final resource release by address. Avoid
-changing reference counts on the strength of a single stack.
+The same crash came back on 2026-12-31 (`1f29570de`, run `20261231-070023-party-panel`): the
+host's worker freed a head with a painted face, and the second release of the +10h field jumped to address 2.
+
+**Cause (read and measured, 1.7.104).** Every maker gives each part one reference: 77299, and the paint job 27041, which
+drops the texture it is given and puts in one from 77318. 77322 then releases each part twice. The second release reads
+an object already freed. It does nothing while the memory is untouched, and calls through whatever another thread has
+put there otherwise. Measured with two references added to each part before the call: 300 of 300 parts had one left
+of three. All textures freed through the renderer's slot +E0 (108533) come here, not only painted faces.
+
+**Fix.** `ReleaseTexture` (`Code/hooks/Intercepts/FrameGuards.cpp`) counts the wrapper down itself. For the last holder
+it adds the reference that 77322 takes too many, then calls it. The fake engine has no Direct3D objects, so no offline
+test covers this.
