@@ -740,6 +740,11 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   - lying (1, 3): counts the timer down; gets up (5 queued, 6 getting up, 0) once the ragdoll is still (37689: its
     root's and torso's squared speeds under 0.025) or the timer runs out. It stays down while `IsDead(false)`
     (37483), which counts essential down (life state 7), and state 3 also stays while essential down.
+- **A warp ends a knockdown** (2026-12-31). `EndKnockState` (39897) takes the ragdoll out of the world and sets state 0. It
+  runs as task 14 after `GetUpEnd`, and first of all in `Actor::WarpTo` (37313). `MoveToMiddleHigh` (37624) and 39433 call
+  it too. A knock and a warp in the same frame leave the actor standing at state 0 with its graph in the ragdoll state.
+  Skyrim's AI warps an actor on a job thread (`Actor::UpdateMovement` 37350, `MovementControllerNPC` 41717, then
+  `Actor::WarpToPathingLocation` 37877). A Lydia moved onto the stage got one such warp, 0.2 to 0.9 s after a move (5 of 5).
 - **A copy's knock update is skipped from its owner's knock until its owner rises** (2026-12-18, seen in 16 probed
   `shout-disintegrates-lying-host` runs, 4 failed). A ragdoll that has just gone limp passes 37689, so the second update
   after the knock raises it: 3 and 28 ms after ours, on an animation worker, before any body frame had read the copy as

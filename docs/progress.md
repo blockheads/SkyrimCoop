@@ -98,6 +98,13 @@ differently, so the other one refused to play the move. Both name it by worldspa
 
 **Seen in the suite:** `npc-counter-copy-falls-back-in` is inconclusive after `cutscene-controls-reach-party` in the same
 games. It knows the visitor by level and gold, and the guest that rejoined there left a second record with the same ones.
+`ragdoll-lies-as-host` was inconclusive once and failed once, and passed both parts when played again:
+
+- Its hillside part could not save its baseline. The host refuses to save for two frames while a script hands out a
+  reward, so that no save misses it. This story save's own scripts start doing that 31 to 35 s in, on dev too, and a slow
+  start put the save right there.
+- One of its pushes left Lydia standing on the host. Skyrim's AI warped her in the same frame, and a warp ends a
+  knockdown ([Knockdown](re/systems/physics.md#knockdown)). One push in 96 did it. The scenario could wait for that warp.
 
 ## Rewrite status, 2026-12-13
 
