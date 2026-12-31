@@ -12,14 +12,10 @@ void Copies::SyncFactions(std::span<const ActorLife> aPaired)
     const auto changed = m_pPort->ChangedFactions();
     for (const auto& source : m_sources)
     {
-        if (!source.handle && source.body != m_view.local)
-            continue;
         const auto id = source.body.actor;
         const auto* last = Find(m_sentFactions, id);
-        if (last && last->body == source.body && !changed.contains(source.handle ? source.form : 0x14u))
-            continue;
-        const auto* row = Find(m_view.actors, id);
-        if (!MatchesLife(row, source.body) || row->record.owner != m_view.here)
+        const bool told = last && last->body == source.body;
+        if ((told && !changed.contains(source.handle ? source.form : kPlayerRef)) || !Owned(source))
             continue;
         auto ranks = m_pPort->ReadFactions(source);
         if (!ranks)
@@ -27,7 +23,7 @@ void Copies::SyncFactions(std::span<const ActorLife> aPaired)
             m_sentFactions.erase(id); // Retry on a resolved source.
             continue;
         }
-        if (!last || last->body != source.body || last->ranks != *ranks)
+        if (!told || last->ranks != *ranks)
         {
             auto& report = m_sentFactions[id];
             report = {source.body, std::move(*ranks)};

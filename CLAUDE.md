@@ -207,8 +207,7 @@ folders. When porting a case, identify the native facts each decision needs and 
    block (its data, its fields listed once in wire order in `Fields` (`Wire/Archive.h`), `operator==` defaulted; no
    logic, no .cpp), then one line a message after the block: `struct NotifyX final : MessageOf<Payloads::X, kNotifyX> {};`
    (a request and its notification can share the struct). A type its fields are made of goes in `Values/`. A value the fields cannot say (a variant, a difference) gets
-   `WriteValue`/`ReadValue` in `Wire/<Name>Codec.cpp`; quantized floats use `Wire/Quantize.h`. A new feature's header goes in `Wire/RequestMessageFactory.h` /
-   `Wire/NotifyMessageFactory.h`
+   `WriteValue`/`ReadValue` in `Wire/<Name>Codec.cpp`; quantized floats use `Wire/Quantize.h`. A new feature's header goes in `Wire/MessageFactory.h`
 2. Its name at the end of its list in `Code/encoding/Opcodes.h`: that makes its opcode and its factory entry
 3. Give the request its handler in `Code/sync/game/Requests.cpp` (it does not build without one). Add a
    `HostAuthorityTests` case for the rule.

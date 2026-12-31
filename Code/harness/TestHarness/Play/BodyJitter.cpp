@@ -62,7 +62,7 @@ struct Watched
         ++frames;
         const float before = place.path;
         const auto turns = place.reversals;
-        const auto at = Coordinates(aActor.position);
+        const auto at = aActor.position.Values();
         const float moved = place.Add(at);
         if (place.reversals != turns)
             window.Add(aFrame, place.lastBack);
@@ -83,7 +83,7 @@ struct Watched
         if (after < 24)
         {
             Step step{aFrame, place.last, drawn ? distance : moved, !drawn};
-            step.root = Coordinates(aRoot.world.translate);
+            step.root = aRoot.world.translate.Values();
             if (aCamera)
                 step.camera = std::hypot(step.root[0] - (*aCamera)[0], step.root[1] - (*aCamera)[1],
                                          step.root[2] - (*aCamera)[2]);
@@ -97,7 +97,7 @@ struct Watched
             else if (race.size() > 8)
                 race.pop_front();
         }
-        root.Add(Coordinates(aRoot.world.translate));
+        root.Add(aRoot.world.translate.Values());
         static const BSFixedString name("NPC Pelvis [Pelv]");
         if (const auto* node = aRoot.GetByName(name))
         {
@@ -185,11 +185,11 @@ void PollJitter(const Coop::Motion* apMotion)
             ++s_watch.weatherChanges;
         s_watch.weather = weather;
     }
-    s_watch.player.Add(Coordinates(PlayerCharacter::Get()->position));
+    s_watch.player.Add(PlayerCharacter::Get()->position.Values());
     std::optional<Point> eye;
     if (const auto* camera = NiCamera::WorldRoot())
     {
-        eye = Coordinates(camera->world.translate);
+        eye = camera->world.translate.Values();
         s_watch.camera.Add(*eye);
     }
 

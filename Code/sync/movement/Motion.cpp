@@ -29,6 +29,20 @@ std::optional<FallenActor> Fallen(const MovementPort& aPort, const CopyView& aAc
         return seen->key;
     return {};
 }
+
+// How its engine takes a copy there.
+DriveTarget DriveTo(const Controller& aSeen, const Location& aPrior, const Location& aTarget, bool aRidden,
+                    bool aSlides)
+{
+    DriveTarget drive{aSeen.key, aTarget, DriveKind::Walk};
+    if (aRidden)
+        drive.kind = StoppedRide(aPrior, aTarget) ? DriveKind::StoppedRide : DriveKind::Ride;
+    else if (aSlides)
+        drive.kind = DriveKind::Slide;
+    else if (!aSeen.ragdolled)
+        drive.advance = OwnersAdvance(aPrior, aSeen.place, aTarget);
+    return drive;
+}
 } // namespace
 
 std::optional<Location> Motion::Displayed(GameLoop, ActorLife aBody) const
@@ -352,59 +366,50 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                     track.jump = !m_pPort->PlaceFallen(*actor, latest.place);
             continue;
         }
-        const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
-        if (seen && seen->key.model && track.state.writer != aActors.here && !track.landed.SameModel(seen->key))
-        {
-            // A rebuild starts at the live path, never at a guess made for its old controller.
-            track.jump = true;
-            track.correction = {};
-        }
-        const auto target = track.Target(m_clock.Tick());
-        const bool border = seen && m_pPort->Borders(seen->place.cell, target.cell);
-        const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump, border);
-        if (!seen)
-            continue;
-        const auto placed = PlaceFor(target, *seen);
-        switch (step)
-        {
-        case TravelStep::Hold:
-            break;
-        case TravelStep::AirborneRide:
-            // Skyrim's own step still takes the horse off the ground, turns it to the slope below and lands it.
-            targets.push_back({seen->key, target, DriveKind::Ride});
-            [[fallthrough]];
-        case TravelStep::Place:
-            // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
-            m_pPort->Place(seen->key, placed, CallFor(seen->place, target, border, seen->key.model),
-                           (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
-            break;
-        case TravelStep::Drive:
-        {
-            const bool ridden = track.state.driver != ActorLife{};
-            std::optional<LocalStep> advance;
-            if (!ridden && !slides && !seen->ragdolled)
-                advance = OwnersAdvance(prior, seen->place, target);
-            track.goal = target;
-            auto kind = DriveKind::Walk;
-            if (ridden)
-                kind = StoppedRide(prior, target) ? DriveKind::StoppedRide : DriveKind::Ride;
-            else if (slides)
-                kind = DriveKind::Slide;
-            targets.push_back({seen->key, target, kind, advance});
-            break;
-        }
-        }
-        if (track.jump && (step == TravelStep::Place || step == TravelStep::AirborneRide))
-        {
-            const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
-            // A move into another cell lands later in the frame (37618 on entering high process). Read it next frame.
-            if (after && after->key == seen->key && seen->place.cell == target.cell && Reached(after->place, placed))
-            {
-                track.landed = after->key;
-                track.jump = false;
-            }
-        }
+        if (const auto drive = Follow(aActors, track, row, prior, slides))
+            targets.push_back(*drive);
     }
     m_pPort->SetDriveTargets(targets);
+}
+
+std::optional<DriveTarget> Motion::Follow(const CopyView& aActors, Track& aTrack, const Representation* apRow,
+                                          const Location& aPrior, bool aSlides)
+{
+    const auto& latest = aTrack.state.latest;
+    const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
+    if (seen && seen->key.model && aTrack.state.writer != aActors.here && !aTrack.landed.SameModel(seen->key))
+    {
+        // A rebuild starts at the live path, never at a guess made for its old controller.
+        aTrack.jump = true;
+        aTrack.correction = {};
+    }
+    const auto target = aTrack.Target(m_clock.Tick());
+    const bool border = seen && m_pPort->Borders(seen->place.cell, target.cell);
+    const auto step = DecideStep(aActors.world, aActors.here, aTrack.state, apRow, seen, target, aTrack.jump, border);
+    if (!seen || step == TravelStep::Hold)
+        return {};
+    if (step == TravelStep::Drive)
+    {
+        aTrack.goal = target;
+        return DriveTo(*seen, aPrior, target, aTrack.state.driver != ActorLife{}, aSlides);
+    }
+    // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
+    const auto placed = PlaceFor(target, *seen);
+    m_pPort->Place(seen->key, placed, CallFor(seen->place, target, border, seen->key.model),
+                   (aTrack.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
+    if (aTrack.jump)
+    {
+        const auto after = m_pPort->ObserveController(aActors.world, latest.body);
+        // A move into another cell lands later in the frame (37618 on entering high process). Read it next frame.
+        if (after && after->key == seen->key && seen->place.cell == target.cell && Reached(after->place, placed))
+        {
+            aTrack.landed = after->key;
+            aTrack.jump = false;
+        }
+    }
+    // Skyrim's own step still takes the horse off the ground, turns it to the slope below and lands it.
+    if (step == TravelStep::AirborneRide)
+        return DriveTarget{seen->key, target, DriveKind::Ride};
+    return {};
 }
 } // namespace Coop

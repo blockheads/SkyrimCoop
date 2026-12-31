@@ -224,9 +224,9 @@ bool Load(BSAnimationGraphManager* apManager, const std::string& acState) noexce
         ++loaded;
     }
     // As the manager's own load does once its graphs are in.
-    for (uint32_t i = 0; i < apManager->boundChannels.length; ++i)
-        if (apManager->boundChannels.data[i])
-            apManager->boundChannels.data[i]->sub_2();
+    for (auto* pChannel : apManager->boundChannels)
+        if (pChannel)
+            pChannel->sub_2();
     return ok && loaded > 0;
 }
 } // namespace AnimationGraphState

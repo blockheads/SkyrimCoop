@@ -25,11 +25,7 @@ std::optional<VisualCue> ReadVisual(BSTempEffect* apEffect, bool aSubmitting)
     const auto* effect = apEffect ? Cast<ReferenceEffect>(apEffect) : nullptr;
     if (!effect || !effect->ownController)
         return {};
-    const TESForm* form{};
-    if (const auto* shader = Cast<ShaderReferenceEffect>(apEffect))
-        form = shader->pEffectShader;
-    else if (const auto* model = Cast<ModelReferenceEffect>(apEffect))
-        form = model->pArtObject;
+    const auto* form = effect->Shown();
     if (!form)
         return {};
     VisualCue cue{effect->hTarget, effect->hAimTarget, form->formID, effect->lifetime, effect->age, false, effect->bFinished};
@@ -116,16 +112,14 @@ std::vector<VisualCue> WorldRefs::Playing() const
     // A running effect's controller can go at any time. Its art names the visual effect that plays it.
     std::map<uint32_t, const BGSReferenceEffect*> camera;
     if (const auto* data = ModManager::Get())
-        for (uint32_t i = 0; data->visualEffects.data && i < data->visualEffects.length; ++i)
-            if (const auto* effect = data->visualEffects.data[i];
-                effect && effect->artObject && (effect->flags & BGSReferenceEffect::kAttachToCamera))
+        for (const auto* effect : data->visualEffects)
+            if (effect && effect->artObject && (effect->flags & BGSReferenceEffect::kAttachToCamera))
                 camera.emplace(effect->artObject->formID, effect);
     if (auto* lists = ProcessLists::Get())
     {
         const BSScopedLock<BSRecursiveLock> lock(lists->magicEffectsLock);
-        const auto& effects = lists->magicEffects;
-        for (uint32_t i = 0; effects.data && i < effects.length; ++i)
-            if (auto cue = ReadVisual(effects.data[i], false))
+        for (auto* effect : lists->magicEffects)
+            if (auto cue = ReadVisual(effect, false))
             {
                 if (const auto it = camera.find(cue->form); it != camera.end())
                 {

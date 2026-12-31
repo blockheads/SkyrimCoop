@@ -69,8 +69,6 @@ Json Conditions(const TESTopicInfo& aInfo, Actor& aSpeaker, Actor& aCharacter)
     Json rows = Json::array();
     for (const auto* test = aInfo.objConditions.pHead; test; test = test->next)
     {
-        const auto& rhs = test->comparison;
-        const float value = !test->flags.global ? rhs.value : rhs.global ? rhs.global->f : 0.f;
         ConditionCheckParams params{&aSpeaker, &aCharacter, aInfo.parentTopic->ownerQuest};
         // Which parameter is the player or the judged character (pointers compared, never read).
         Json refs = Json::array();
@@ -78,10 +76,15 @@ Json Conditions(const TESTopicInfo& aInfo, Actor& aSpeaker, Actor& aCharacter)
             refs.push_back(param == PlayerCharacter::Get() ? "player" : param == &aCharacter ? "character"
                               : param == &aSpeaker                ? "speaker"
                                                                   : (param ? "other" : "none"));
-        rows.push_back({{"function", test->function}, {"op", static_cast<uint8_t>(test->flags.opCode)},
-                        {"or", test->flags.isOr != 0}, {"run_on", static_cast<uint8_t>(test->runOn)},
-                        {"aliases", test->flags.usesAliases != 0}, {"swap", test->flags.swapTarget != 0},
-                        {"params", std::move(refs)}, {"comparison", value}, {"true", test->IsTrue(params)}});
+        rows.push_back({{"function", test->function},
+                        {"op", static_cast<uint8_t>(test->flags.opCode)},
+                        {"or", test->flags.isOr != 0},
+                        {"run_on", static_cast<uint8_t>(test->runOn)},
+                        {"aliases", test->flags.usesAliases != 0},
+                        {"swap", test->flags.swapTarget != 0},
+                        {"params", std::move(refs)},
+                        {"comparison", test->Operand()},
+                        {"true", test->IsTrue(params)}});
     }
     return {{"ok", true}, {"conditions", std::move(rows)}};
 }

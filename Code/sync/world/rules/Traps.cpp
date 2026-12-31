@@ -1,5 +1,5 @@
 #include <cmath>
-#include <core/rules/Location.h>
+#include <core/rules/Number.h>
 #include <world/rules/Activation.h>
 #include <world/rules/Traps.h>
 

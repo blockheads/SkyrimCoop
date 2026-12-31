@@ -29,27 +29,69 @@ bool Pending(CreationStep aStep, const CreationFacts& aFacts) noexcept
         return false;
     }
 }
+
+bool TimedOut(CreationStep aStep, const CreationFacts& aFacts) noexcept
+{
+    using enum CreationStep;
+    switch (aStep)
+    {
+    case Customize:
+    case Settle:
+        return false;
+    // A load can block the frame loop until the requested menu or room is already there.
+    case ReturnToMenu:
+    case EnterRoom:
+    case OpenMenu:
+        return aFacts.expired && Pending(aStep, aFacts);
+    default:
+        return aFacts.expired;
+    }
+}
+
+// In the game with no menu open.
+CreationStep Next(CreationStep aStep, const CreationFacts& aFacts) noexcept
+{
+    using enum CreationStep;
+    const bool done = aFacts.inRoom && !Pending(aStep, aFacts);
+    switch (aStep)
+    {
+    case EnterRoom:
+        return done ? Dress : EnterRoom;
+    case Dress:
+        return done ? OpenMenu : Dress;
+    case OpenMenu:
+        return OpenMenu;
+    case Customize:
+        // Give Skyrim a frame after closing the menu to finish changing the player.
+        return aFacts.named ? Finalize : Failed;
+    case Finalize:
+        return done ? AddRaceSpells : Finalize;
+    case AddRaceSpells:
+        return done ? Settle : AddRaceSpells;
+    case Settle:
+        if (!aFacts.inRoom)
+            return aFacts.expired ? Failed : Settle;
+        return aFacts.quietMs >= kQuietMs || aFacts.settlingMs >= kMaxSettleMs ? Complete : Settle;
+    default:
+        return Failed;
+    }
+}
 } // namespace
 
 CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts) noexcept
 {
     using enum CreationStep;
     const auto& menus = aFacts.menus;
+    const bool choosing = menus.raceMenu || menus.naming;
     if (aStep == Complete || aStep == Failed || menus.loading)
         return aStep;
-
-    // A load can block the frame loop until the requested menu or room is already there.
-    const bool arrived = (aStep == ReturnToMenu && menus.mainMenu) || (aStep == EnterRoom && aFacts.inRoom);
-    const bool choosing = aStep == Customize || (aStep == OpenMenu && menus.raceMenu);
-    const bool timedOut = aFacts.expired && !arrived && !choosing && aStep != Settle;
-    if (aStep == Closing || aFacts.cancelled || timedOut)
+    if (aStep == Closing || aFacts.cancelled || TimedOut(aStep, aFacts))
     {
         if (!aFacts.expired && Pending(aStep, aFacts))
             return aStep;
-        return menus.raceMenu || menus.naming ? Closing : Failed;
+        return choosing ? Closing : Failed;
     }
-
-    if (menus.raceMenu || menus.naming)
+    if (choosing)
         return aStep == OpenMenu && menus.raceMenu ? Customize : aStep;
     if (aStep == Begin || aStep == ReturnToMenu)
     {
@@ -60,28 +102,6 @@ CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts) noe
     }
     if (menus.mainMenu)
         return aStep == EnterRoom ? EnterRoom : Failed;
-
-    switch (aStep)
-    {
-    case EnterRoom:
-        return aFacts.inRoom ? Dress : EnterRoom;
-    case Dress:
-        return aFacts.inRoom && aFacts.dressed ? OpenMenu : Dress;
-    case OpenMenu:
-        return OpenMenu;
-    case Customize:
-        // Give Skyrim a frame after closing the menu to finish changing the player.
-        return aFacts.named ? Finalize : Failed;
-    case Finalize:
-        return aFacts.inRoom ? AddRaceSpells : Finalize;
-    case AddRaceSpells:
-        return aFacts.inRoom && aFacts.spellsGiven ? Settle : AddRaceSpells;
-    case Settle:
-        if (!aFacts.inRoom)
-            return aFacts.expired ? Failed : Settle;
-        return aFacts.quietMs >= kQuietMs || aFacts.settlingMs >= kMaxSettleMs ? Complete : Settle;
-    default:
-        return Failed;
-    }
+    return Next(aStep, aFacts);
 }
 } // namespace Coop

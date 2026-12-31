@@ -22,70 +22,100 @@ BodyTrack SetDown(BodySample aSample, PlayerId aHost)
     return {std::move(aSample), aHost, true};
 }
 
-std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* apTrack, const BodyEdit& aEdit)
+namespace
+{
+// The body is as the sender describes it: an ungripped item of these parts, or an actor in this state.
+bool Matches(const BodyFacts& aFacts, const BodySample& aSample)
+{
+    if (aSample.phase != BodyPhase::Loose)
+        return !aFacts.returning && aFacts.dead == (aSample.phase == BodyPhase::Dead) && aFacts.owner != PlayerId{};
+    return aFacts.parts == aSample.parts.size() &&
+           (!aFacts.item || (aFacts.item->present && !aFacts.item->grip && aSample.action >= aFacts.item->pose.action));
+}
+
+// The sender acts on the last thing that happened to the body, or has a reason not to know it.
+bool UpToDate(const BodyFacts& aFacts, const BodyTrack* apTrack, const BodyEdit& aEdit)
 {
     const auto& sample = aEdit.sample;
-    const auto sender = aFacts.sender;
     const bool loose = sample.phase == BodyPhase::Loose;
-    const bool dead = sample.phase == BodyPhase::Dead;
-    if (!ValidBody(sample) || sender == PlayerId{} || (apTrack && apTrack->latest.id != sample.id))
-        return {};
-    if (loose)
-    {
-        if (aFacts.parts != sample.parts.size() ||
-            (aFacts.item && (!aFacts.item->present || aFacts.item->grip || sample.action < aFacts.item->pose.action)))
-            return {};
-    }
-    else if (aFacts.returning || aFacts.dead != dead || aFacts.owner == PlayerId{})
-        return {};
-
     const auto initial = aFacts.item ? aFacts.item->pose.action : ActionId{};
     const auto seen = apTrack ? apTrack->latest.action : std::max(initial, aFacts.barrier);
     // A joiner's native save can contain the pose with no corresponding body action.
-    const bool fromSave = aFacts.joinedAt >= aFacts.barrier && sample.action == initial;
+    const bool fromSave = !apTrack && aFacts.joinedAt >= aFacts.barrier && sample.action == initial;
     // Reliable rests arrive in order. A loose object at rest can cite the latest
     // such receipt, even after the host has discarded its per-object action.
     // In flight, only a touch made after seeing this exact grant can replace it.
     const bool receipt = loose && (!apTrack || apTrack->resting) && sample.action <= aFacts.latestRest &&
                          (sample.action >= seen || (!apTrack && aFacts.joinedAt >= seen));
     // A real host placement can cross the grant or rest it supersedes in the local inbox.
-    const bool placement = sender == aFacts.host && loose && aEdit.change == BodyChange::Place;
-    if (sample.action != seen && !(fromSave && !apTrack) && !receipt && !placement)
-        return {};
-    if (apTrack && sample.phase != BodyPhase::Standing && aEdit.change != BodyChange::Place &&
-        (!Adjoins(apTrack->latest.root, sample.root, aFacts.indoors) || sample.parts.size() != apTrack->latest.parts.size()))
-        return {};
+    const bool placement = loose && aFacts.sender == aFacts.host && aEdit.change == BodyChange::Place;
+    return sample.action == seen || fromSave || receipt || placement;
+}
+
+// Only a placement or getting up moves a body away from its track, or changes its parts.
+bool Continues(const BodyTrack& aTrack, const BodyEdit& aEdit, bool aIndoors)
+{
+    const auto& sample = aEdit.sample;
+    return sample.phase == BodyPhase::Standing || aEdit.change == BodyChange::Place ||
+           (Adjoins(aTrack.latest.root, sample.root, aIndoors) && sample.parts.size() == aTrack.latest.parts.size());
+}
+
+// Whether this change is the sender's to make now.
+bool Allows(const BodyFacts& aFacts, const BodyTrack* apTrack, const BodyEdit& aEdit)
+{
+    const auto phase = aEdit.sample.phase;
+    const auto sender = aFacts.sender;
+    const bool loose = phase == BodyPhase::Loose, dead = phase == BodyPhase::Dead;
     const bool active = apTrack && !apTrack->resting;
     const bool ours = active && apTrack->writer == sender;
     const bool held = active && apTrack->dragger != ActorLife{};
-    BodyTrack next{sample, sender};
+    const auto last = apTrack ? apTrack->latest.phase : BodyPhase{};
     switch (aEdit.change)
     {
     case BodyChange::Touch:
-        if (!loose || !aFacts.eligible)
-            return {};
-        break;
+        return loose && aFacts.eligible;
     case BodyChange::Spread:
-        if (!loose || active || !aFacts.sourceMoving || sample.id == aEdit.source)
-            return {};
-        break;
+        return loose && !active && aFacts.sourceMoving && aEdit.sample.id != aEdit.source;
     case BodyChange::Wake:
         if (loose)
-        {
-            if (sender != aFacts.host || active)
-                return {};
-        }
-        else if (sender != aFacts.owner || held || sample.phase == BodyPhase::Standing ||
-                 (active && (apTrack->latest.phase == sample.phase || apTrack->latest.phase == BodyPhase::Dead)))
-            return {};
-        break;
+            return sender == aFacts.host && !active;
+        return sender == aFacts.owner && !held && phase != BodyPhase::Standing &&
+               (!active || (last != phase && last != BodyPhase::Dead));
     case BodyChange::Place:
-        if (sender != aFacts.host || !loose)
-            return {};
-        return SetDown(sample, aFacts.host);
+        return loose && sender == aFacts.host;
     case BodyChange::Drag:
-        if (!dead || !aFacts.eligible || aFacts.handBusy || held)
-            return {};
+        return dead && aFacts.eligible && !aFacts.handBusy && !held;
+    case BodyChange::Release:
+        return dead && ours && held && apTrack->dragger == aEdit.player;
+    case BodyChange::Rest:
+        return ours && !held && (dead || loose || phase == BodyPhase::Down) && last == phase &&
+               aEdit.sample.tick >= apTrack->latest.tick;
+    case BodyChange::Stand:
+        return apTrack && apTrack->writer == sender && sender == aFacts.owner && phase == BodyPhase::Standing &&
+               (last == BodyPhase::Down || last == BodyPhase::Rising);
+    default:
+        return false;
+    }
+}
+} // namespace
+
+std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* apTrack, const BodyEdit& aEdit)
+{
+    const auto& sample = aEdit.sample;
+    const auto sender = aFacts.sender;
+    if (!ValidBody(sample) || sender == PlayerId{} || !Matches(aFacts, sample) ||
+        (apTrack && (apTrack->latest.id != sample.id || !Continues(*apTrack, aEdit, aFacts.indoors))) ||
+        !UpToDate(aFacts, apTrack, aEdit) || !Allows(aFacts, apTrack, aEdit))
+        return {};
+    BodyTrack next{sample, sender};
+    switch (aEdit.change)
+    {
+    case BodyChange::Place:
+        return SetDown(sample, aFacts.host);
+    case BodyChange::Rest:
+        // A living actor still owns the next wake and get-up even after a reliable rest.
+        return SetDown(sample, sample.phase == BodyPhase::Down ? sender : aFacts.host);
+    case BodyChange::Drag:
         if (apTrack)
         {
             // Preserve the accepted bones across the change of writer. The new
@@ -95,24 +125,11 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
         }
         next.dragger = aEdit.player;
         break;
-    case BodyChange::Release:
-        if (!ours || !held || apTrack->dragger != aEdit.player || !dead)
-            return {};
-        break;
-    case BodyChange::Rest:
-        if (!ours || held || (!dead && !loose && sample.phase != BodyPhase::Down) ||
-            sample.tick < apTrack->latest.tick || sample.phase != apTrack->latest.phase)
-            return {};
-        // A living actor still owns the next wake and get-up even after a reliable rest.
-        return SetDown(sample, sample.phase == BodyPhase::Down ? sender : aFacts.host);
     case BodyChange::Stand:
-        if (!apTrack || apTrack->writer != sender || sample.phase != BodyPhase::Standing || sender != aFacts.owner ||
-            (apTrack->latest.phase != BodyPhase::Down && apTrack->latest.phase != BodyPhase::Rising))
-            return {};
         next.resting = true;
         break;
     default:
-        return {};
+        break;
     }
     return next;
 }

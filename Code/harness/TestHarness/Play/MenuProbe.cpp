@@ -130,17 +130,10 @@ bool Occupied(const PlayerCharacter& aPlayer, const MagicFavorites& aMagic, cons
         if (const auto* form = aMagic.hotkeys[i];
             form && (form == &aForm || (aKey >= 0 && i == static_cast<uint32_t>(aKey))))
             return true;
-    const auto* changes = aPlayer.FindContainerChanges();
-    if (!changes || !changes->entries)
-        return false;
-    for (const auto* entry : *changes->entries)
-    {
-        if (!entry || !entry->dataList)
-            continue;
-        for (const auto* list : *entry->dataList)
+    for (const auto* entry : aPlayer.ChangedItems())
+        for (const auto* list : entry->Lists())
             if (const auto key = Hotkey(list); key && (entry->form == &aForm || (aKey >= 0 && *key == aKey)))
                 return true;
-    }
     return false;
 }
 
@@ -170,11 +163,9 @@ ExtraDataList* FavoriteList(const PlayerCharacter& aPlayer, const TESForm& aForm
 {
     if (PlayerCharacter::Get() != &aPlayer || Native::ReadingItems() || Native::ReadingMenu())
         return nullptr;
-    const auto* changes = aPlayer.FindContainerChanges();
-    if (changes && changes->entries)
-        for (auto* entry : *changes->entries)
-            if (entry && entry->form == &aForm)
-                return entry->GetFavoriteList();
+    for (auto* entry : aPlayer.ChangedItems())
+        if (entry->form == &aForm)
+            return entry->GetFavoriteList();
     return nullptr;
 }
 

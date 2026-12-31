@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
-#include <cmath>
+#include <core/rules/Number.h>
+#include <core/rules/Text.h>
 #include <party/rules/Payment.h>
 #include <party/rules/Rewards.h>
 #include <scripts/rules/Invocation.h>
@@ -9,16 +10,8 @@
 
 namespace Coop
 {
-// Papyrus pools names with the spelling it encountered first.
-bool Named(std::string_view aName, std::string_view aExpected)
-{
-    constexpr auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : static_cast<int>(c); };
-    return std::ranges::equal(aName, aExpected, {}, lower, lower);
-}
-
 namespace
 {
-
 bool CharacterHandle(uint64_t aHandle)
 {
     // An alias names its quest. Only forms and active effects name their owner in the low word.
@@ -194,7 +187,7 @@ const ScriptMember* ScriptView::Directed(const ScriptCause& aCause, std::span<co
             continue;
         if (!best || (!nearest && member.player == host))
             best = &member;
-        if (it->squared && std::isfinite(*it->squared) && *it->squared >= 0 && (!nearest || *it->squared < *nearest))
+        if (it->squared && Nonnegative(*it->squared) && (!nearest || *it->squared < *nearest))
         {
             best = &member;
             nearest = it->squared;
@@ -415,34 +408,76 @@ std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_
     return NpcMove{owner->body, aCopy.body, aMarker, aOffset, aRotate};
 }
 
+namespace
+{
+// 54759 keys both directions by NPC base. A copy has a temporary base.
+bool RanksPlayer(const ScriptView& aView, const NativeCall& aCall, NativePlan& aPlan)
+{
+    if (!aCall.kind.relationship || !aCall.self || !aCall.form || aView.local != aView.host)
+        return false;
+    const bool first = ScriptPlayer(aView, aCall.self) != nullptr;
+    if (first == (ScriptPlayer(aView, aCall.form) != nullptr))
+        return false;
+    aPlan.rankPlayer = first ? aCall.self : aCall.form;
+    aPlan.rankOther = first ? aCall.form : aCall.self;
+    return true;
+}
+
+// The items are the named player's, even after that player left.
+NativePlan PlanItems(const ScriptView& aView, const ScriptCause& aCause, NativeCall aCall, const ScriptMember* apDoer,
+                     NativePlan aPlan, PlayerId aSeller)
+{
+    const auto named = aCall.self;
+    const auto receiver = PartyReceiver(aView, aCause, named);
+    if (!receiver)
+    {
+        aPlan.suppress = true;
+        return aPlan;
+    }
+    aCall.self = *receiver;
+    aPlan = PlanScriptItems(aView, aCall, apDoer, aPlan, aSeller);
+    if (*receiver != named && (aPlan.debit || (aPlan.task == NativeTask::Add && aPlan.items)))
+        aPlan.itemPlayer = named;
+    return aPlan;
+}
+
+// Only the host's script can offer an NPC's inventory. Both pickers return the
+// value actually transferred, never GiftMenu's speculative selection total.
+NativePlan PlanGift(const ScriptView& aView, const ScriptCause& aCause, const ScriptMember* apDoer,
+                    std::span<const ScriptRange> aPlayers, NativePlan aPlan)
+{
+    const bool owned = aCause.line.player != PlayerId{};
+    const auto* picker = owned ? apDoer : aView.Directed(aCause, aPlayers);
+    if (aView.local != aView.host || aCause.departed || !picker || !picker->alive || picker->travelling ||
+        (owned && picker->player != aCause.line.player))
+        aPlan.suppress = true;
+    else if (!owned)
+    {
+        aPlan.cause.line.player = picker->player;
+        aPlan.cause.line.character = picker->body;
+        aPlan.remote = picker->player != aView.local;
+    }
+    return aPlan;
+}
+} // namespace
+
 NativePlan ScriptInvocation::Plan(const NativeCall& aCall, std::span<const ScriptRange> aPlayers) const
 {
+    using enum NativeTask;
     const auto& party = *view;
     NativePlan plan{aCall.kind.task, cause};
-    if (plan.task == NativeTask::Story && cause.personal && aCall.bodyQuest)
-        plan.task = NativeTask::Other;
-    if (plan.task == NativeTask::Story)
+    if (plan.task == Story && cause.personal && aCall.bodyQuest)
+        plan.task = Other;
+    if (plan.task == Story)
     {
         plan.cause.personal = false;
         plan.cause.story = true;
         plan.cause.setup = false;
     }
     const auto* actor = Addressed(party, cause);
-    plan.remote = !actor || actor->player != party.local;
-    // 54759 keys both directions by NPC base. A copy has a temporary base.
-    if (aCall.kind.relationship && aCall.self && aCall.form && party.local == party.host)
-    {
-        const bool first = ScriptPlayer(party, aCall.self) != nullptr;
-        const bool second = ScriptPlayer(party, aCall.form) != nullptr;
-        if (first != second)
-        {
-            plan.rankPlayer = first ? aCall.self : aCall.form;
-            plan.rankOther = first ? aCall.form : aCall.self;
-            plan.remote = false;
-        }
-    }
+    plan.remote = !RanksPlayer(party, aCall, plan) && (!actor || actor->player != party.local);
     plan.targetPlayer =
-        plan.task == NativeTask::Cast &&
+        plan.task == Cast &&
         (aCall.target == kPlayerRef || (aCall.target && actor && actor->copy && actor->copy->form == aCall.target));
     if (aCall.kind.weather && party.local != party.host)
     {
@@ -456,44 +491,11 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall, std::span<const Scrip
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
     plan.suppress =
         (party.local != party.host && !plan.cause.personal && !aCall.kind.utility) || (cause.personal && !actor);
-    const bool menu =
-        plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory || plan.task == NativeTask::Training;
-    if (plan.task == NativeTask::Add || plan.task == NativeTask::Dress || plan.task == NativeTask::Count ||
-        plan.task == NativeTask::Remove)
-    {
-        const auto receiver = PartyReceiver(party, cause, aCall.self);
-        if (!receiver)
-        {
-            plan.suppress = true;
-            return plan;
-        }
-        if (*receiver == aCall.self)
-            return PlanScriptItems(party, aCall, actor, plan, seller);
-
-        auto restored = aCall;
-        restored.self = *receiver;
-        plan = PlanScriptItems(party, restored, actor, plan, seller);
-        if (plan.debit || (plan.task == NativeTask::Add && plan.items))
-            plan.itemPlayer = aCall.self;
-        return plan;
-    }
-    // Only the host's script can offer an NPC's inventory. Both pickers return the
-    // value actually transferred, never GiftMenu's speculative selection total.
-    if (plan.task == NativeTask::Gift)
-    {
-        const bool owned = cause.line.player != PlayerId{};
-        const auto* picker = owned ? actor : party.Directed(cause, aPlayers);
-        if (party.local != party.host || cause.departed || !picker || !picker->alive || picker->travelling ||
-            (owned && picker->player != cause.line.player))
-            plan.suppress = true;
-        else if (!owned)
-        {
-            plan.cause.line.player = picker->player;
-            plan.cause.line.character = picker->body;
-            plan.remote = picker->player != party.local;
-        }
-        return plan;
-    }
+    if (plan.task == Add || plan.task == Dress || plan.task == Count || plan.task == Remove)
+        return PlanItems(party, cause, aCall, actor, plan, seller);
+    if (plan.task == Gift)
+        return PlanGift(party, cause, actor, aPlayers, plan);
+    const bool menu = plan.task == Barter || plan.task == Inventory || plan.task == Training;
     if (cause.departed && (menu || aCall.kind.stat != StatKind::None))
     {
         plan.suppress = true;
@@ -507,7 +509,7 @@ NativePlan ScriptInvocation::Plan(const NativeCall& aCall, std::span<const Scrip
         return plan;
     }
     // The remote picker opens the container directly. The host must first apply OpenInventory's gate.
-    if (plan.remote && plan.task == NativeTask::Inventory && !aCall.teammate && !aCall.forceInventory)
+    if (plan.remote && plan.task == Inventory && !aCall.teammate && !aCall.forceInventory)
         plan.suppress = true;
     plan.open = menu && plan.remote && !plan.suppress;
     return plan;

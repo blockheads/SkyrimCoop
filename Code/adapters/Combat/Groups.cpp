@@ -79,6 +79,66 @@ void StopCopy(Actor* apActor)
     ENGINE_FUNCTION(stop, 38566);
     stop(apActor);
 }
+
+// Whom to start the fight with.
+ActorLife FirstEnemy(const Fighting::View& aView, const Fight& aFight)
+{
+    const auto target = aView.Resolve(aFight.target);
+    if (target.Get())
+        return aFight.target;
+    for (const auto body : aFight.enemies)
+    {
+        const auto enemy = aView.Resolve(body);
+        if (enemy.Get())
+            return body;
+    }
+    return {};
+}
+
+CombatController* EnterGroup(GroupStep aStep, CombatManager* apManager, Actor* apActor, Actor* apEnemy,
+                             CombatGroup* apShared)
+{
+    ENGINE_FUNCTION(start, 46873);
+    ENGINE_FUNCTION(join, 46874);
+    ENGINE_FUNCTION(empty, 46899);
+    switch (aStep)
+    {
+    case GroupStep::Start:
+        return start(apManager, apActor, apEnemy);
+    case GroupStep::Join:
+        return join(apManager, apActor, apShared);
+    case GroupStep::Empty:
+        if (auto* group = empty(apManager))
+            return join(apManager, apActor, group);
+        return nullptr;
+    default:
+        return nullptr;
+    }
+}
+
+// The copy's group fights whom its owner's does.
+void WriteEnemies(const Fighting::View& aView, const Fight& aFight, CombatManager* apManager, Actor* apActor,
+                  CombatGroup* apGroup)
+{
+    ENGINE_FUNCTION(start, 46873);
+    ENGINE_FUNCTION(remove, 44705);
+    std::vector<uint32_t> previous;
+    for (const auto& entry : apGroup->targets)
+        previous.push_back(entry.targetHandle);
+    for (const auto body : aFight.enemies)
+    {
+        const auto enemy = aView.Resolve(body);
+        if (enemy.Get() && !std::erase(previous, enemy.Get()->GetHandle().handle.iBits))
+            start(apManager, apActor, enemy.Get());
+    }
+    for (const auto handle : previous)
+    {
+        const Reference enemy(handle);
+        if (enemy.Get())
+            remove(apGroup, enemy.Get());
+    }
+    apGroup->searchState = aFight.state == 2 ? 1 : 0;
+}
 } // namespace
 
 void Fighting::Stop(Actor* apActor, Engine::SignatureOf<38566>* apReal) const
@@ -181,6 +241,18 @@ std::optional<Fight> Fighting::Observe(ActorLife aActor) const
     return fight;
 }
 
+ActorLife Fighting::Comrade(const View& aView, SubjectId aActor, uint64_t aGroup) const
+{
+    for (const auto& [other, holder] : m_held)
+        if (aActor != other && aGroup == holder.group)
+        {
+            const auto ref = aView.Resolve(holder.life);
+            if (ref.Get() && Group(*ref.Get()))
+                return holder.life;
+        }
+    return {};
+}
+
 bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
 {
     const auto view = Read();
@@ -191,48 +263,24 @@ bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
     if (!actor || !actor->parentCell || m_copies.Mode(actor) != ActorMode::Copy)
         return false;
     const auto id = aFight.body.actor;
-    const auto it = m_held.find(id);
     if (!aFight.group && !actor->pCombatController)
     {
         m_held.erase(id);
         return true;
     }
-    auto* service = CombatManager::Get();
-    if (!service)
+    auto* manager = CombatManager::Get();
+    if (!manager)
         return false;
     const auto key = aFight.group ? (static_cast<uint64_t>(aOwner) << 32) | *aFight.group : 0;
+    const auto it = m_held.find(id);
     const auto held = it == m_held.end() ? 0 : it->second.group;
-    const auto target = view->Resolve(aFight.target);
-    const auto first = [&] -> Reference {
-        if (target.Get())
-            return view->Resolve(aFight.target);
-        for (const auto body : aFight.enemies)
-        {
-            const auto ref = view->Resolve(body);
-            if (ref.Get())
-                return view->Resolve(body);
-        }
-        return {};
-    }();
-    const auto member = [&] -> Reference {
-        for (const auto& [other, holder] : m_held)
-            if (id != other && key == holder.group)
-            {
-                const auto ref = view->Resolve(holder.life);
-                if (ref.Get() && Group(*ref.Get()))
-                    return view->Resolve(holder.life);
-            }
-        return {};
-    }();
-    ENGINE_FUNCTION(start, 46873);
-    ENGINE_FUNCTION(join, 46874);
-    ENGINE_FUNCTION(empty, 46899);
-    ENGINE_FUNCTION(remove, 44705);
-    const auto step = [&](uint64_t aPrevious) {
-        return CombatCallbacks::Group(key, aPrevious, actor->pCombatController != nullptr,
+    const auto first = view->Resolve(FirstEnemy(*view, aFight));
+    const auto member = view->Resolve(Comrade(*view, id, key));
+    const auto step = [&] {
+        return CombatCallbacks::Group(key, held, actor->pCombatController != nullptr,
                                       member.Get() && Group(*member.Get()), first.Get() != nullptr, aFight.state != 0);
     };
-    if (step(held) == GroupStep::Stop)
+    if (step() == GroupStep::Stop)
     {
         StopCopy(actor);
         m_held.erase(id);
@@ -244,7 +292,7 @@ bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
         if (!startLock.lock)
             return false;
         const ScopedSet holding(s_holding, true);
-        const auto action = step(held);
+        const auto action = step();
         if (action == GroupStep::Stop)
             return false;
         auto* shared = member.Get() ? Group(*member.Get()) : nullptr;
@@ -252,16 +300,7 @@ bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
         GroupWrite write;
         if (existing && !write.Acquire(existing))
             return false;
-        CombatController* controller{};
-        if (action == GroupStep::Start)
-            controller = start(service, actor, first.Get());
-        else if (action == GroupStep::Join)
-            controller = join(service, actor, shared);
-        else if (action == GroupStep::Empty)
-        {
-            if (auto* group = empty(service))
-                controller = join(service, actor, group);
-        }
+        auto* controller = EnterGroup(action, manager, actor, first.Get(), shared);
         if (controller && !actor->pCombatController)
             actor->pCombatController = controller;
         auto* group = Group(*actor);
@@ -272,25 +311,11 @@ bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
         m_held[id] = {aFight.body, actor->GetHandle().handle.iBits, key};
         if (existing ? existing != group : !write.Acquire(group))
             return false;
-        std::vector<uint32_t> previous;
-        for (const auto& entry : group->targets)
-            previous.push_back(entry.targetHandle);
-        for (const auto body : aFight.enemies)
-        {
-            const auto enemy = view->Resolve(body);
-            if (enemy.Get() && !std::erase(previous, enemy.Get()->GetHandle().handle.iBits))
-                start(service, actor, enemy.Get());
-        }
-        for (const auto handle : previous)
-        {
-            const Reference enemy(handle);
-            if (enemy.Get())
-                remove(group, enemy.Get());
-        }
-        group->searchState = aFight.state == 2 ? 1 : 0;
+        WriteEnemies(*view, aFight, manager, actor, group);
     }
     if (auto* controller = actor->pCombatController)
     {
+        const auto target = view->Resolve(aFight.target);
         controller->inactive = !aFight.state;
         if (controller->targetHandle != (target.Get() ? target.Get()->GetHandle().handle.iBits : 0))
             controller->SetTarget(target.Get());

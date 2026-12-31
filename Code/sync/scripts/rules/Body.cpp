@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <core/rules/Text.h>
 #include <scripts/rules/Body.h>
 #include <scripts/rules/Invocation.h>
 

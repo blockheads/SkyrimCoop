@@ -61,6 +61,8 @@ class Bodies
     [[nodiscard]] bool Owner(const CopyView& aActors, const BodyRoot& aMotion, const BodySample& aSample) const;
     [[nodiscard]] std::optional<Grip> Moving(BodyId aId) const;
     [[nodiscard]] BodyContact Source(const BodyScene& aScene, const BodyRead& aRead, BodyWatch aWatch) const;
+    [[nodiscard]] bool FollowHold(const LooseItem& aItem, PlayerId aHere, const BodyRead& aRead, const Pose* apShown,
+                                  BodyCommand& aCommand);
     void Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
               uint64_t aNow, const LooseItem* apItem, const Pose* apShown, ActionId aLast, BodyCommand& aCommand);
     void Record(LocalBody& aBody, const BodyPoint& aSample, ActorLife aPlayer);
@@ -71,6 +73,10 @@ class Bodies
     void MoveStranded(BodyScene& aScene, bool aHosting);
     void DropPlayed(const BodyScene& aScene, HostBodies* apHost, uint64_t aNow, bool aPoll);
     void Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow, bool aRepair = false);
+    static void PlacedAsleep(Playback& aPlay, const BodySample& aSeen, const BodySample& aGoal, uint64_t aNow,
+                             bool aRepair);
+    void Drive(Playback& aPlay, const BodyRead& aRead, const BodySample& aGoal, bool aFirst, uint64_t aNow,
+               BodyCommand& aCommand) const;
     Session& m_session;
     PlaybackClock& m_clock;
     BodyPort* m_pPort;

@@ -101,11 +101,6 @@ bool StillRegistered(uint32_t aForm, uint32_t aOriginal = 0)
     return form->IsDeleted() || static_cast<Actor*>(form)->GetHandle().handle.iBits == aOriginal;
 }
 
-Json Position(const NiPoint3& aPoint)
-{
-    return {aPoint.x, aPoint.y, aPoint.z};
-}
-
 const char* ModeName(Coop::ActorMode aMode)
 {
     switch (aMode)
@@ -264,10 +259,10 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
                  {"base", base},
                  {"before_base", original != s_originals.end() ? original->second.base : 0},
                  {"mode", ModeName(mode)},
-                 {"position", Position(actor->position)},
+                 {"position", actor->position.Values()},
                  {"yaw", actor->rotation.z},
                  {"model", model != nullptr},
-                 {"root", model ? Position(model->world.translate) : Json(nullptr)},
+                 {"root", model ? Json(model->world.translate.Values()) : Json(nullptr)},
                  {"dead", actor->IsDead()},
                  {"combat", CombatStatus(*actor)},
                  {"sit", actor->actorState.GetSitSleepState()},

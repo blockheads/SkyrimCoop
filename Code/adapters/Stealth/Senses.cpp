@@ -65,9 +65,9 @@ std::optional<Detection> Senses::Inspect(ActorLife aTarget) const
     ENGINE_FUNCTION(fresh, 37758);
     const auto& handles = lists->highActorHandleArray;
     reading.witnesses.reserve(handles.length);
-    for (uint32_t i = 0; i < handles.length; ++i)
+    for (const auto handle : handles)
     {
-        const Reference other(handles[i]);
+        const Reference other(handle);
         auto* actor = other.Get();
         if (!actor || actor == target || !actor->currentProcess || actor->IsDead() || actor->IsStillLoading() ||
             (actor->flags1 & (Actor::kProcessMe | Actor::kSkipDetectionMeter)) != Actor::kProcessMe)

@@ -3,7 +3,7 @@
 #include <Memory.h>
 #include <BSIntrusiveRefCounted.h>
 #include <NoCopyMove.h>
-#include <iterator>
+#include <array>
 #include <cstddef>
 #include <vector>
 #include <Interface/IMenu.h>
@@ -22,56 +22,11 @@ template <class T> struct GameArray
 
     void Resize(size_t aLength) noexcept;
 
-    // Range for loop compatibility
-    struct Iterator
-    {
-        using iterator_category = std::forward_iterator_tag;
-        using value_type = T;
-        using difference_type = std::ptrdiff_t;
-        using pointer = T*;
-        using reference = const T&;
-
-        explicit Iterator(T* apEntry)
-            : m_pEntry(apEntry)
-        {
-        }
-        Iterator operator++()
-        {
-            ++m_pEntry;
-            return *this;
-        }
-        bool operator==(const Iterator& acRhs) const { return m_pEntry == acRhs.m_pEntry; }
-        bool operator!=(const Iterator& acRhs) const { return m_pEntry != acRhs.m_pEntry; }
-        const T& operator*() const { return *m_pEntry; }
-
-    private:
-        T* m_pEntry;
-    };
-
-    Iterator begin() { return Iterator(&data[0]); }
-
-    Iterator end() { return Iterator(&data[length]); }
-
-    struct ConstIterator
-    {
-        explicit ConstIterator(const T* apEntry)
-            : m_pEntry(apEntry)
-        {}
-        ConstIterator operator++()
-        {
-            ++m_pEntry;
-            return *this;
-        }
-        bool operator!=(const ConstIterator& acRhs) const { return m_pEntry != acRhs.m_pEntry; }
-        const T& operator*() const { return *m_pEntry; }
-        
-    private:
-        const T* m_pEntry;
-    };
-
-    [[nodiscard]] ConstIterator begin() const { return ConstIterator(&data[0]); }
-
-    [[nodiscard]] ConstIterator end() const { return ConstIterator(&data[length]); }
+    // Range for and the standard algorithms.
+    T* begin() { return data; }
+    T* end() { return data ? data + length : nullptr; }
+    [[nodiscard]] const T* begin() const { return data; }
+    [[nodiscard]] const T* end() const { return data ? data + length : nullptr; }
 
     [[nodiscard]] bool Empty() const noexcept { return length == 0; }
 };
@@ -154,32 +109,42 @@ template <class T> struct GameList
         return size;
     }
 
-    // Range for loop compatibility
+    // Range for, past the empty entries.
     struct Iterator
     {
-        explicit Iterator(Entry* apEntry)
+        explicit Iterator(const Entry* apEntry)
             : m_pEntry(apEntry)
         {
+            Skip();
         }
-        Iterator operator++()
+        Iterator& operator++()
         {
             m_pEntry = m_pEntry->next;
+            Skip();
             return *this;
         }
-        bool operator!=(const Iterator& acRhs) const { return m_pEntry != acRhs.m_pEntry; }
+        bool operator==(const Iterator&) const = default;
         T* operator*() const { return m_pEntry->data; }
 
     private:
-        Entry* m_pEntry;
+        void Skip()
+        {
+            while (m_pEntry && !m_pEntry->data)
+                m_pEntry = m_pEntry->next;
+        }
+        const Entry* m_pEntry;
     };
 
-    Iterator begin() { return Iterator(&entry); }
-
-    Iterator end() { return Iterator(nullptr); }
+    [[nodiscard]] Iterator begin() const { return Iterator(&entry); }
+    [[nodiscard]] Iterator end() const { return Iterator(nullptr); }
 };
 
-static_assert(offsetof(GameArray<int>, length) == 0x10);
-static_assert(sizeof(GameArray<int>) == 0x18);
+// A list that may be missing, as an empty one.
+template <class T> [[nodiscard]] const GameList<T>& OrEmpty(const GameList<T>* apList) noexcept
+{
+    static constexpr GameList<T> s_none{};
+    return apList ? *apList : s_none;
+}
 
 struct NiRefObject
 {
@@ -216,8 +181,17 @@ struct NiPoint3 : glm::vec3
         : glm::vec3(acRhs)
     {
     }
+    NiPoint3(float aX, float aY, float aZ)
+        : glm::vec3(aX, aY, aZ)
+    {
+    }
+    explicit NiPoint3(const std::array<float, 3>& acValues)
+        : glm::vec3(acValues[0], acValues[1], acValues[2])
+    {
+    }
 
     float* AsArray() { return &x; }
+    [[nodiscard]] std::array<float, 3> Values() const { return {x, y, z}; }
 };
 
 static_assert(sizeof(NiPoint3) == 12);

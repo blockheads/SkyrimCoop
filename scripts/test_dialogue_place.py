@@ -30,7 +30,7 @@ class DialoguePlacement(unittest.TestCase):
             "sync/game/Game.h": "HostDialogue dialogue;",
             "plugin/Play/Runtime.cpp": "Native::Conversations s_dialogue;",
             "encoding/Messages/ConversationMessages.h": "struct RequestDialogueVote;",
-            "encoding/Wire/NotifyMessageFactory.h": "#include <Messages/ConversationMessages.h>",
+            "encoding/Wire/MessageFactory.h": "#include <Messages/ConversationMessages.h>",
             "encoding/Opcodes.h": "X(NotifyConversation)",
             "sync/followers/a_tests.cpp": "NotifyConversation message;",
             "harness/TestHarness/Play/Inspect.cpp": 'Watch("Dialogue Menu");',

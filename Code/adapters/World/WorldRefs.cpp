@@ -278,9 +278,7 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
     facts.base = ref->baseForm->formID;
     facts.model = ref->GetNiNode() != nullptr;
     state.flags = {ref->IsDisabled(), ref->IsDeleted(), (ref->formFlags & 0x800000) != 0};
-    state.pose = {Number(ref->GetParentCellEx()),
-                  {ref->position.x, ref->position.y, ref->position.z},
-                  {ref->rotation.x, ref->rotation.y, ref->rotation.z}};
+    state.pose = {Number(ref->GetParentCellEx()), ref->position.Values(), ref->rotation.Values()};
     if (hazard)
     {
         facts.kind = ObjectKind::Hazard;

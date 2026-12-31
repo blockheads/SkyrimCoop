@@ -72,10 +72,7 @@ void Developer::KillHostiles()
         return;
     // A death can invalidate the whole list. Pin a live actor again for each call.
     const auto& high = lists->highActorHandleArray;
-    std::vector<uint32_t> handles;
-    handles.reserve(high.length);
-    for (uint32_t i = 0; i < high.length; ++i)
-        handles.push_back(high[i]);
+    const std::vector<uint32_t> handles(high.begin(), high.end());
     for (const auto handle : handles)
     {
         const Reference ref(handle, nullptr, 0);

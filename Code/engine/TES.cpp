@@ -42,48 +42,51 @@ TESQueuedHandles* TESQueuedHandles::Get() noexcept
     return *queuedHandles.Get();
 }
 
-std::vector<uint32_t> ProcessLists::GetPlayingVisualFormIds(uint32_t aRefHandle) noexcept
+const TESForm* BSTempEffect::Shown() const noexcept
 {
-    std::vector<uint32_t> result;
-    {
-        const BSScopedLock<BSRecursiveLock> _(magicEffectsLock);
-        for (uint32_t i = 0; magicEffects.data && i < magicEffects.length; ++i)
-        {
-            const auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
-            if (!pEffect || pEffect->hTarget != aRefHandle || pEffect->bFinished)
-                continue;
-            const TESForm* pForm = nullptr;
-            if (const auto* pShader = Cast<ShaderReferenceEffect>(magicEffects[i]))
-                pForm = pShader->pEffectShader;
-            else if (const auto* pModel = Cast<ModelReferenceEffect>(magicEffects[i]))
-                pForm = pModel->pArtObject;
-            if (pForm)
-                result.push_back(pForm->formID);
-        }
-    }
-    std::sort(result.begin(), result.end());
-    result.erase(std::unique(result.begin(), result.end()), result.end());
-    return result;
+    if (const auto* pShader = Cast<ShaderReferenceEffect>(this))
+        return pShader->pEffectShader;
+    const auto* pModel = Cast<ModelReferenceEffect>(this);
+    return pModel ? pModel->pArtObject : nullptr;
 }
 
-std::vector<uint32_t> ProcessLists::GetDrawnEffectIds(uint32_t aRefHandle) noexcept
+namespace
+{
+// The forms aRead names for the effects still playing on a reference: sorted, unique, without its zeros.
+template <class F> std::vector<uint32_t> PlayingOn(ProcessLists& aLists, uint32_t aRefHandle, F aRead)
 {
     std::vector<uint32_t> result;
     {
-        const BSScopedLock<BSRecursiveLock> _(magicEffectsLock);
-        for (uint32_t i = 0; magicEffects.data && i < magicEffects.length; ++i)
+        const BSScopedLock<BSRecursiveLock> _(aLists.magicEffectsLock);
+        for (const auto* pEntry : aLists.magicEffects)
         {
-            const auto* pEffect = Cast<ReferenceEffect>(magicEffects[i]);
+            const auto* pEffect = Cast<ReferenceEffect>(pEntry);
             if (!pEffect || pEffect->hTarget != aRefHandle || pEffect->bFinished)
                 continue;
-            // The controller only as a key: its effect may be stopping on a job thread (DrawnEffects.h).
-            if (const uint32_t cId = pEffect->pController ? DrawnEffects::Find(pEffect->pController) : 0)
+            if (const uint32_t cId = aRead(*pEffect))
                 result.push_back(cId);
         }
     }
     std::sort(result.begin(), result.end());
     result.erase(std::unique(result.begin(), result.end()), result.end());
     return result;
+}
+} // namespace
+
+std::vector<uint32_t> ProcessLists::GetPlayingVisualFormIds(uint32_t aRefHandle) noexcept
+{
+    return PlayingOn(*this, aRefHandle, [](const ReferenceEffect& aEffect) {
+        const auto* pForm = aEffect.Shown();
+        return pForm ? pForm->formID : 0;
+    });
+}
+
+std::vector<uint32_t> ProcessLists::GetDrawnEffectIds(uint32_t aRefHandle) noexcept
+{
+    // The controller only as a key: its effect may be stopping on a job thread (DrawnEffects.h).
+    return PlayingOn(*this, aRefHandle, [](const ReferenceEffect& aEffect) {
+        return aEffect.pController ? DrawnEffects::Find(aEffect.pController) : 0;
+    });
 }
 
 void ProcessLists::StopEffectShader(TESObjectREFR* apRef, TESForm* apEffectShader) noexcept

@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/BodyMotion.h>
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
@@ -50,6 +51,9 @@ class WorldObjects
         bool animated{};
         std::deque<std::variant<ObjectReport, PlayClip>> ordered;
     };
+    void StateNotice(const ObjectReport& aState);
+    void TrackNotice(BodyId aId);
+    void ClipNotice(const ObjectClip& aClip, uint64_t aNow);
     [[nodiscard]] std::optional<ObjectFacts> Here(ObjectId aId) const;
     void VerifyRest(uint64_t aNow);
     void Wake(uint32_t aForm, ActorLife aPlayer);

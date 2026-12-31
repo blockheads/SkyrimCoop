@@ -45,52 +45,57 @@ bool ReferencePlaced(const BodyRead& aRead)
     return (aRead.placed && !aRead.followed) || aRead.followApart > kFollowApart;
 }
 
-std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* apTrack,
-                                      const BodyObservation& aFacts)
+namespace
+{
+std::optional<BodyChange> ObserveObject(const BodyRead& aRead, const BodyTrack* apTrack, const BodyObservation& aFacts)
+{
+    if (aRead.held)
+        return {};
+    const bool active = apTrack && !apTrack->resting;
+    // A real reference placement can supersede a guest push. Small moves
+    // while following that very stream are the normal body-to-node update.
+    if (aFacts.host && ReferencePlaced(aRead) &&
+        (!apTrack || !SamePose(apTrack->latest, aRead.sample, active ? 16.f : 0.5f, active ? 4.f : 0.01f)))
+        return BodyChange::Place;
+    // While a rest settles, a touch is new motion only if it moved this body off that rest. Any other is an earlier
+    // pose's or the placement's own contact.
+    const bool off = !aFacts.settling || (aFacts.reached && aFacts.moved);
+    const bool ours = active && apTrack->writer == aFacts.here;
+    if (!ours && ((off && aRead.touched) || aFacts.released))
+        return BodyChange::Touch;
+    if (!active && off && (aFacts.moved || !apTrack) && aFacts.contact)
+        return BodyChange::Spread;
+    if (active || aFacts.settling || !aFacts.host)
+        return {};
+    if (aFacts.moved)
+        return BodyChange::Wake;
+    if (aFacts.newObject && aRead.changed && !aRead.awake && !aRead.followed)
+        return BodyChange::Place;
+    return {};
+}
+
+std::optional<BodyChange> ObserveActor(const BodyRead& aRead, const BodyTrack* apTrack, const BodyObservation& aFacts)
 {
     const auto phase = aRead.sample.phase;
-    const bool active = apTrack && !apTrack->resting;
-    const bool ours = active && apTrack->writer == aFacts.here;
-    if (phase == BodyPhase::Loose)
-    {
-        if (aRead.held)
-            return {};
-        // A real reference placement can supersede a guest push. Small moves
-        // while following that very stream are the normal body-to-node update.
-        if (aFacts.host && ReferencePlaced(aRead) &&
-            (!apTrack || !SamePose(apTrack->latest, aRead.sample, active ? 16.f : 0.5f, active ? 4.f : 0.01f)))
-            return BodyChange::Place;
-        // While a rest settles, a touch is new motion only if it moved this body off that rest. Any other is an earlier
-        // pose's or the placement's own contact.
-        const bool off = !aFacts.settling || (aFacts.reached && aFacts.moved);
-        if (!ours && ((off && aRead.touched) || aFacts.released))
-            return BodyChange::Touch;
-        if (!active && off && (aFacts.moved || !apTrack) && aFacts.contact)
-            return BodyChange::Spread;
-        if (active || aFacts.settling)
-            return {};
-        if (aFacts.host && aFacts.moved)
-            return BodyChange::Wake;
-        if (aFacts.host && aFacts.newObject && aRead.changed && !aRead.awake && !aRead.followed)
-            return BodyChange::Place;
-        return {};
-    }
-
-    if (phase == BodyPhase::Dead && aRead.held && (!apTrack || apTrack->dragger == ActorLife{}))
+    const bool dragged = apTrack && apTrack->dragger != ActorLife{};
+    if (phase == BodyPhase::Dead && aRead.held && !dragged)
         return BodyChange::Drag;
-    if (ours && apTrack->dragger != ActorLife{} && !aRead.held)
+    if (dragged && !apTrack->resting && apTrack->writer == aFacts.here && !aRead.held)
         return BodyChange::Release;
     if (!aFacts.owner)
         return {};
     if (phase == BodyPhase::Standing)
-    {
-        if (apTrack && apTrack->latest.phase != BodyPhase::Dead)
-            return BodyChange::Stand;
-        return {};
-    }
-    if (!apTrack || apTrack->latest.phase != phase ||
-        (apTrack->resting && (!aFacts.settling && aFacts.moved)))
+        return apTrack && apTrack->latest.phase != BodyPhase::Dead ? std::optional{BodyChange::Stand} : std::nullopt;
+    const bool moved = !aFacts.settling && aFacts.moved;
+    if (!apTrack || apTrack->latest.phase != phase || (apTrack->resting && moved))
         return BodyChange::Wake;
     return {};
+}
+} // namespace
+
+std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* apTrack, const BodyObservation& aFacts)
+{
+    return aRead.sample.phase == BodyPhase::Loose ? ObserveObject(aRead, apTrack, aFacts)
+                                                  : ObserveActor(aRead, apTrack, aFacts);
 }
 } // namespace Coop

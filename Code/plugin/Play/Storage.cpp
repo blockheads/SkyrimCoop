@@ -1,3 +1,4 @@
+#include <Clocks.h>
 #include <Intercepts/Loading.h>
 #include <LoadGameEvents.h>
 #include <Play/Inputs.h>
@@ -37,12 +38,6 @@ struct LoadChanges
 };
 std::atomic<std::shared_ptr<LoadChanges>> s_changes;
 
-uint64_t Now()
-{
-    using namespace std::chrono;
-    return static_cast<uint64_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
-}
-
 void Started(const BGSSaveLoadFile* apFile)
 {
     s_started = true;
@@ -54,6 +49,26 @@ void Started(const BGSSaveLoadFile* apFile)
 void Records(WorldRecord aRecord)
 {
     s_events.Post({.kind = LoadEvent::Records, .record = std::move(aRecord)});
+}
+
+void Log(const LoadEvent& aEvent, bool aPrivate, std::string_view aName)
+{
+    switch (aEvent.kind)
+    {
+    case LoadEvent::Started:
+        return spdlog::debug("Native load entered, private={}, name matches={}", aPrivate,
+                             MatchesTransfer(aEvent.file, aName));
+    case LoadEvent::Preparing:
+        return spdlog::debug("Native load preparing");
+    case LoadEvent::Records:
+        return spdlog::debug("Native load read {} party bytes", aEvent.record.bytes ? aEvent.record.bytes->size() : 0);
+    case LoadEvent::Finished:
+        return spdlog::debug("Native load returned {}", aEvent.success);
+    case LoadEvent::World:
+        return spdlog::debug("Native load entered world");
+    case LoadEvent::Revert:
+        return;
+    }
 }
 } // namespace
 
@@ -264,9 +279,9 @@ bool Storage::Save(SaveKey aKey, const std::string& aRecords)
 {
     if (!FreeSlot() || aRecords.empty())
         return false;
-    const auto start = Now();
+    const auto start = SteadyMs();
     auto files = TakePrivate(m_files, std::make_shared<const std::string>(aRecords));
-    spdlog::info("Party save took {} ms, ESS {} bytes, SKSE {} bytes, wrote records {}", Now() - start,
+    spdlog::info("Party save took {} ms, ESS {} bytes, SKSE {} bytes, wrote records {}", SteadyMs() - start,
                  files ? files->game.size() : 0, files ? files->coSave.size() : 0, files.has_value());
     if (!files)
         return false;
@@ -282,7 +297,7 @@ LoadResult Storage::Load(SaveKey aKey, const NativeSave& aFiles)
         return LoadResult::Refused;
     }
     spdlog::debug("Submitting private load, ESS {} bytes, SKSE {} bytes", aFiles.game.size(), aFiles.coSave.size());
-    const auto result = m_loads.Load(aKey, aFiles, Now(), [this](const NativeSave& aPair) {
+    const auto result = m_loads.Load(aKey, aFiles, SteadyMs(), [this](const NativeSave& aPair) {
         return LoadPrivate(m_files, aPair) ? m_files.BaseName() : std::string_view{};
     });
     if (result == LoadResult::Refused)
@@ -316,7 +331,7 @@ bool Storage::BackUp()
 
 LoadResult Storage::RestoreBackup()
 {
-    return m_loads.RestoreBackup(*this, FreeSlot(), Now(), m_files);
+    return m_loads.RestoreBackup(*this, FreeSlot(), SteadyMs(), m_files);
 }
 
 void Storage::ForgetBackup()
@@ -324,91 +339,80 @@ void Storage::ForgetBackup()
     m_loads.ForgetBackup();
 }
 
+// Once at the main menu, for what an earlier run left behind.
+void Storage::RecoverLoads() const
+{
+    static bool done{};
+    if (done || ChangingWorld() || Transferring() || !Native::Creation::MainMenu() || Native::Creation::Loading() ||
+        !BGSSaveLoadManager::Get())
+        return;
+    Native::Scratch::RecoverLoads();
+    done = true;
+}
+
+LoadUpdate Storage::FollowLoads(Game* apGame)
+{
+    const auto events = s_events.Drain();
+    for (const auto& event : events)
+        Log(event, Transferring(), m_files.BaseName());
+    if (events.empty() && !ChangingWorld() && !Transferring())
+        return {};
+    const auto* game = BGSSaveLoadGame::Get();
+    const bool settled = (!game || !game->IsSavingOrLoading()) && !Native::Creation::Loading();
+    const bool ready = settled && game && Ready();
+    const bool mainMenu = settled && Native::Creation::MainMenu();
+    auto update =
+        m_loads.Pump(events, {.now = SteadyMs(), .ready = ready, .mainMenu = mainMenu, .attached = apGame != nullptr});
+    // A warning flushes the log, so the load events above are kept.
+    if (const auto& load = update.transfer;
+        load && (load->result == LoadResult::Failed || load->result == LoadResult::Refused))
+        spdlog::warn("The host's world did not load ({}): settled {}, playable {}, main menu {}",
+                     load->result == LoadResult::Failed ? "failed" : "refused", settled, ready, mainMenu);
+    if (update.recoveredParty)
+    {
+        Utils::ShowHudMessage("Party progress may be a moment behind this save. Check your last reward.");
+        spdlog::warn("Loaded the last complete party record from an interrupted save.");
+    }
+    if (update.ordinary == LoadResult::Failed && InvalidRecords())
+        spdlog::warn("Party records are unreadable. This save cannot host a party.");
+    if (apGame && update.transfer)
+        apGame->Loaded(*update.transfer);
+    return update;
+}
+
 LoadResult Storage::Pump(Game* apGame)
 {
     LoadGameEvents::Start();
     if (m_unpack.valid() && m_unpack.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         m_unpack = {};
-    static bool checkedLoads{};
-    if (!checkedLoads && !ChangingWorld() && !Transferring() && Native::Creation::MainMenu() &&
-        !Native::Creation::Loading() && BGSSaveLoadManager::Get())
-    {
-        Native::Scratch::RecoverLoads();
-        checkedLoads = true;
-    }
+    RecoverLoads();
     s_started = false;
-    if (m_pickup)
-    {
-        if (apGame)
-            apGame->Files(std::move(*m_pickup));
-        m_pickup.reset();
-    }
-    const auto events = s_events.Drain();
-    for (const auto& event : events)
-    {
-        if (event.kind == LoadEvent::Started)
-            spdlog::debug("Native load entered, private={}, name matches={}", Transferring(),
-                          MatchesTransfer(event.file, m_files.BaseName()));
-        else if (event.kind == LoadEvent::Preparing)
-            spdlog::debug("Native load preparing");
-        else if (event.kind == LoadEvent::Records)
-            spdlog::debug("Native load read {} party bytes", event.record.bytes ? event.record.bytes->size() : 0);
-        else if (event.kind == LoadEvent::Finished)
-            spdlog::debug("Native load returned {}", event.success);
-        else if (event.kind == LoadEvent::World)
-            spdlog::debug("Native load entered world");
-    }
-    LoadUpdate update;
-    if (!events.empty() || ChangingWorld() || Transferring())
-    {
-        const auto* game = BGSSaveLoadGame::Get();
-        const bool settled = (!game || !game->IsSavingOrLoading()) && !Native::Creation::Loading();
-        const bool ready = settled && game && Ready();
-        const bool mainMenu = settled && Native::Creation::MainMenu();
-        update = m_loads.Pump(events,
-                              {.now = Now(), .ready = ready, .mainMenu = mainMenu, .attached = apGame != nullptr});
-        // A warning flushes the log, so the load events above are kept.
-        if (update.transfer &&
-            (update.transfer->result == LoadResult::Failed || update.transfer->result == LoadResult::Refused))
-            spdlog::warn("The host's world did not load ({}): settled {}, playable {}, main menu {}",
-                         update.transfer->result == LoadResult::Failed ? "failed" : "refused", settled, ready,
-                         mainMenu);
-        if (update.recoveredParty)
-        {
-            Utils::ShowHudMessage("Party progress may be a moment behind this save. Check your last reward.");
-            spdlog::warn("Loaded the last complete party record from an interrupted save.");
-        }
-        if (update.ordinary == LoadResult::Failed && InvalidRecords())
-            spdlog::warn("Party records are unreadable. This save cannot host a party.");
-        if (apGame && update.transfer)
-            apGame->Loaded(*update.transfer);
-    }
+    if (m_pickup && apGame)
+        apGame->Files(std::move(*m_pickup));
+    m_pickup.reset();
+    const auto load = FollowLoads(apGame).ordinary;
     if (!Transferring() && !m_files.BaseName().empty())
         static_cast<void>(m_files.Clear());
     const auto view = Access();
-    m_resumed = update.ordinary == LoadResult::Loaded && view->mode == SaveMode::Host;
+    const bool hosting = view->mode == SaveMode::Host;
+    m_resumed = load == LoadResult::Loaded && hosting;
     if (m_loading && !m_resumed && !ChangingWorld())
     {
         m_loading.reset();
         s_changes.store(nullptr);
     }
-    uint64_t host{};
-    if (apGame && view->mode == SaveMode::Host && update.ordinary == LoadResult::Playing && !ChangingWorld() &&
-        !Transferring() && apGame->World() == WorldId{view->world})
-        host = view->world;
+    const bool shares = apGame && hosting && load == LoadResult::Playing && !ChangingWorld() && !Transferring() &&
+                        apGame->World() == WorldId{view->world};
+    const uint64_t host = shares ? view->world : 0;
     Collect(apGame, host);
     // An older write may have occupied the worker at 442580. Never start a read after resume.
     if (ChangingWorld())
         ReadLoading();
     if (host && !m_worker.valid())
-    {
         if (auto save = TakeWritten(host))
-        {
             if (auto base = apGame->Distribution())
                 Start({std::move(save->files), save->receipt.serial, host}, std::move(save->records), std::move(*base));
-        }
-    }
-    return update.ordinary;
+    return load;
 }
 
 EquipmentRead Storage::Equipment()

@@ -50,7 +50,7 @@ Json Objects()
                                     {"container", type == FormType::Container},
                                     {"name", name ? name : ""},
                                     {"load_door", door && ref->extraData.Contains(ExtraDataType::Teleport)},
-                                    {"position", Scenery::Point(ref->position)},
+                                    {"position", ref->position.Values()},
                                     {"open_state", door ? static_cast<uint8_t>(ref->GetOpenState()) : 0},
                                     {"has_lock", lock != nullptr},
                                     {"locked", lock && lock->IsLocked()},

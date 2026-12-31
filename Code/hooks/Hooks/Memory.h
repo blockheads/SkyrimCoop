@@ -153,15 +153,7 @@ namespace Hooks
 
         old_fn = GetCall<TFunc>(aEa);
         LockOrder::Forwards(reinterpret_cast<const void*>(new_fn), reinterpret_cast<const void*>(old_fn));
-#ifdef _WIN32
-        detail::WriteSkseBranch(aEa.as<void*>(), reinterpret_cast<const void*>(*new_fn), 0xE8);
-#else
-        // put new call VA
-        int32_t disp = static_cast<int32_t>(reinterpret_cast<uintptr_t>(*new_fn) - aEa.as<uintptr_t>() - 5);
-
-        Put<uint8_t>(aEa, 0xE8);
-        Put<int32_t>(aEa.as<uintptr_t>() + 1, disp);
-#endif
+        PutCall(aEa, new_fn);
     }
 
     // Support code for reflection - don't use

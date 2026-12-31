@@ -25,6 +25,7 @@ struct PairBinding
     uint32_t handle{};
     bool player{};
     bool copy{};
+    bool operator==(const PairBinding&) const = default;
 };
 
 class Pairs final : public KillMovePort
@@ -117,6 +118,13 @@ class Pairs final : public KillMovePort
         bool seeded{};
         std::optional<Scene> scene;
         std::optional<Recovery> recovery;
+        // Still the same actor, model and graph.
+        [[nodiscard]] bool Matches(const Entry& aOther) const
+        {
+            return binding.key == aOther.binding.key && binding.handle == aOther.binding.handle &&
+                   identity == aOther.identity && model == aOther.model && manager == aOther.manager &&
+                   graph == aOther.graph;
+        }
     };
     struct Job
     {
@@ -130,6 +138,8 @@ class Pairs final : public KillMovePort
         bool delivered{};
     };
 
+    [[nodiscard]] std::optional<Entry> Bind(const PairBinding& aBinding,
+                                            const std::shared_ptr<PairCallbacks>& aInput) const;
     void NoteBlow(const ActorKey& aVictim, const NativeInstance& aPair);
     [[nodiscard]] std::optional<Entry> Read(ActorLife aBody) const;
     [[nodiscard]] std::optional<Entry> Read(const ActorKey& aKey) const;
@@ -141,8 +151,10 @@ class Pairs final : public KillMovePort
     static PairEligibility Facts(const Entry& aEntry, const Actor& aActor);
     static void ReleaseHold(const Entry& aEntry, Actor& aActor);
     [[nodiscard]] bool Ready(const Entry& aEntry, Actor& aActor, const std::string& aEvent) const;
+    [[nodiscard]] bool Free(const Entry& aRow, Actor* apActor) const;
+    [[nodiscard]] bool Remember(const Entry& aRow, const Actor& aActor, uint32_t aKiller);
+    [[nodiscard]] bool Granted(const PairAction& aAction, const Entry& aLead) const;
     [[nodiscard]] uint64_t Tick() const;
-    [[nodiscard]] static Location Position(const Actor& aActor);
     static void Place(Actor& aActor, const Location& aPlace);
     void Cancel(const Job& aJob) const;
     static void ReleaseQueued(const Job& aJob);

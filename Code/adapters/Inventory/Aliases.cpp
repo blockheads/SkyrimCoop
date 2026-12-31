@@ -1,4 +1,3 @@
-#include <ExtraData/ExtraAliasInstanceArray.h>
 #include <ExtraData/ExtraContainerChanges.h>
 #include <ExtraData/ExtraTextDisplayData.h>
 #include <Forms/TESBoundObject.h>
@@ -13,6 +12,7 @@
 #include <adapters/World/Loaded.h>
 #include <Functions/References.h>
 #include <Values/Holdings.h>
+#include <algorithm>
 #include <map>
 #include <mutex>
 
@@ -25,20 +25,6 @@ AliasSelector s_select{};
 // A press can come from a worker. No engine call under this lock.
 std::mutex s_boundLock;
 std::map<SubjectId, uint32_t> s_bound; // alias -> reference handle
-
-bool HasAlias(const ExtraDataList& aList, const BGSBaseAlias& aAlias)
-{
-    const BSReadLockGuard listLock(aList.lock);
-    const auto* array =
-        static_cast<const ExtraAliasInstanceArray*>(aList.GetByTypeUnlocked(ExtraDataType::AliasInstanceArray));
-    if (!array)
-        return false;
-    const BSReadLockGuard aliasesLock(array->lock);
-    for (const void* entry : array->aliases)
-        if (entry && static_cast<const AliasInstance*>(entry)->alias == &aAlias)
-            return true;
-    return false;
-}
 } // namespace
 
 void SetAliasSelector(AliasSelector aSelect)
@@ -51,24 +37,14 @@ std::optional<SubjectId> ReadAlias(const ExtraDataList& aList)
     if (!aList.Contains(ExtraDataType::AliasInstanceArray))
         return SubjectId{};
     std::vector<AliasFact> facts;
+    for (const auto* alias : aList.Aliases())
     {
-        const BSReadLockGuard listLock(aList.lock);
-        const auto* array =
-            static_cast<const ExtraAliasInstanceArray*>(aList.GetByTypeUnlocked(ExtraDataType::AliasInstanceArray));
-        if (!array)
-            return SubjectId{};
-        const BSReadLockGuard aliasesLock(array->lock);
-        for (const void* entry : array->aliases)
-        {
-            const auto* instance = static_cast<const AliasInstance*>(entry);
-            const auto* alias = instance ? static_cast<const BGSBaseAlias*>(instance->alias) : nullptr;
-            const auto* quest = alias ? alias->owningQuest : nullptr;
-            if (!quest || !quest->formID || quest->IsTemporary())
-                return {};
-            constexpr uint32_t kQuestObject = 1 << 2;
-            facts.push_back({quest->formID, alias->aliasId, alias->fillType, quest->startEvent,
-                             (alias->flags & kQuestObject) != 0});
-        }
+        const auto* quest = alias ? alias->owningQuest : nullptr;
+        if (!quest || !quest->formID || quest->IsTemporary())
+            return {};
+        constexpr uint32_t kQuestObject = 1 << 2;
+        facts.push_back(
+            {quest->formID, alias->aliasId, alias->fillType, quest->startEvent, (alias->flags & kQuestObject) != 0});
     }
     if (!s_select)
         return {};
@@ -87,7 +63,7 @@ void BindItem(const HeldItem& aItem, BGSBaseAlias& aAlias)
     if (!item || !aAlias.owningQuest)
         return;
     // 24011 also fills packages, factions, inventory and names. The item needs only its first step.
-    if (!HasAlias(item->extraData, aAlias))
+    if (!std::ranges::contains(item->extraData.Aliases(), &aAlias))
     {
         ENGINE_FUNCTION(add, 19652);
         add(item, aAlias.owningQuest, &aAlias, nullptr);
@@ -127,26 +103,24 @@ std::optional<Match> Locate(const TESObjectREFR* apHolder, const AliasStack& aWa
     if (!apHolder)
         return {};
     Match match;
-    const auto* changes = apHolder->FindContainerChanges();
-    if (changes && changes->entries)
-        for (const auto* row : *changes->entries)
+    for (const auto* row : apHolder->ChangedItems())
+    {
+        if (!row->form || ItemId{row->form->formID} != aWanted.item)
+            continue;
+        for (auto* list : row->Lists())
         {
-            if (!row || !row->form || ItemId{row->form->formID} != aWanted.item || !row->dataList)
+            if (!list->Contains(ExtraDataType::AliasInstanceArray))
                 continue;
-            for (auto* list : *row->dataList)
-            {
-                if (!list || !list->Contains(ExtraDataType::AliasInstanceArray))
-                    continue;
-                const auto stack = Stack(*row->form, list);
-                if (!stack)
-                    return {};
-                if (stack->item.alias != aWanted.stack)
-                    continue;
-                if (match.list)
-                    return {};
-                match = {list, *stack};
-            }
+            const auto stack = Stack(*row->form, list);
+            if (!stack)
+                return {};
+            if (stack->item.alias != aWanted.stack)
+                continue;
+            if (match.list)
+                return {};
+            match = {list, *stack};
         }
+    }
     return match;
 }
 
@@ -174,8 +148,8 @@ uint32_t DropAlias(const Quantity& aStack, const DropSite& aSite)
         return 0;
 
     // 16062 uses the dropper's cell. Keep the actual alias list and supply the reported transform.
-    const NiPoint3 position(glm::vec3(aSite.position[0], aSite.position[1], aSite.position[2]));
-    const NiPoint3 rotation(glm::vec3(aSite.rotation[0], aSite.rotation[1], aSite.rotation[2]));
+    const NiPoint3 position(aSite.position);
+    const NiPoint3 rotation(aSite.rotation);
     return player->RemoveItem(base, aStack.count, ITEM_REMOVE_REASON::kDropping, match->list, nullptr, &position,
                               &rotation).handle.iBits;
 }
@@ -241,16 +215,13 @@ bool PlacedItems::Mark(const StackKey& aItem)
     auto* player = PlayerCharacter::Get();
     if (!player || !aItem.HasBinding())
         return true;
-    const auto* changes = player->FindContainerChanges();
-    if (!changes || !changes->entries)
-        return true;
-    for (const auto* row : *changes->entries)
+    for (const auto* row : player->ChangedItems())
     {
-        if (!row || !row->form || ItemId{row->form->formID} != aItem.base || !row->dataList)
+        if (!row->form || ItemId{row->form->formID} != aItem.base)
             continue;
-        for (auto* list : *row->dataList)
+        for (auto* list : row->Lists())
         {
-            const auto stack = list ? Stack(*row->form, list) : std::nullopt;
+            const auto stack = Stack(*row->form, list);
             if (!stack || stack->item != aItem)
                 continue;
             const auto* text =

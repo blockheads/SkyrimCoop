@@ -105,9 +105,10 @@ const TESGlobal* Assigned(Script* apScript, uint32_t aOpcode, uint32_t aOffset, 
     if (!wanted || *wanted > apScript->referenceCount)
         return nullptr;
     uint32_t index{};
-    for (const auto* ref : apScript->references)
+    // By number, so an empty entry counts.
+    for (const auto* entry = &apScript->references.entry; entry; entry = entry->next)
         if (++index == *wanted)
-            return ref ? Global(ref->form) : nullptr;
+            return entry->data ? Global(entry->data->form) : nullptr;
     return nullptr;
 }
 

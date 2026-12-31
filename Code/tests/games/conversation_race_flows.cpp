@@ -1,5 +1,5 @@
 #include <Messages/ConversationMessages.h>
-#include <Wire/NotifyMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <algorithm>
 #include <fake/ConversationGames.h>
 #include <fake/SaveGames.h>

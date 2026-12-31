@@ -7,6 +7,7 @@
 #include <MovementControl.h>
 #include <NetImmerse/NiNode.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Mounts/NativeRide.h>
 #include <spdlog/spdlog.h>

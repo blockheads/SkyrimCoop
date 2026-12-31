@@ -5,6 +5,7 @@
 namespace Coop
 {
 class Game;
+struct ScriptCheckpoint;
 
 // One installed player. The last complete read doubles as the retry buffer for a failed guest write.
 class Progress
@@ -19,8 +20,14 @@ class Progress
                                          ProgressBoundary aBoundary);
 
   private:
-    [[nodiscard]] ProgressResult SamplePractice(Game& aGame, ProgressPort& aPort, CharacterId aId, ActorLife aLocal,
-                                                ProgressStamp aRevision, uint64_t aNow);
+    struct Reading;
+    ProgressResult Defer(uint64_t aNow);
+    [[nodiscard]] ProgressResult Store(ProgressPort& aPort, const Character& aLast, ProgressFile aFailed);
+    [[nodiscard]] ProgressResult SamplePractice(const Reading& aRead);
+    [[nodiscard]] ProgressResult ReadSheet(const Reading& aRead);
+    [[nodiscard]] bool Queue(ScriptPlan aPlan, const Reading& aRead);
+    void TakeReward(ScriptCheckpoint& aCheckpoint, const ScriptViews& aViews, uint64_t aNow);
+    [[nodiscard]] ProgressResult Keep(const Reading& aRead, Character aCurrent, ProgressPlan aPlan);
     WorldId m_world{};
     std::optional<Character> m_last;
     // A bag checkpoint can lead the host. A newly bound quest can reach the host before the file.

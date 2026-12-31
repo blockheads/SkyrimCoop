@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <core/rules/Text.h>
 #include <dialogue/rules/Lines.h>
 
 namespace Coop
@@ -8,7 +9,7 @@ bool ValidSpeech(const NpcSpeech& aSpeech)
     const auto& text = aSpeech.text;
     if (aSpeech.part == SpeechPart::Stop)
         return text.empty();
-    if (text.empty() || text.size() > kDialogueText || text.contains('\0'))
+    if (text.empty() || !ValidText(text, kDialogueText))
         return false;
     if (aSpeech.part == SpeechPart::Subtitle)
         return true;
@@ -16,9 +17,8 @@ bool ValidSpeech(const NpcSpeech& aSpeech)
         return false;
     constexpr std::string_view prefix = "data\\sound\\voice\\";
     return text.size() > prefix.size() &&
-           std::ranges::equal(std::string_view(text).substr(0, prefix.size()), prefix, {}, [](char aChar) {
-               return aChar == '/' ? '\\' : aChar >= 'A' && aChar <= 'Z' ? static_cast<char>(aChar + 32) : aChar;
-           });
+           std::ranges::equal(std::string_view(text).substr(0, prefix.size()), prefix, {},
+                              [](char aChar) { return aChar == '/' ? '\\' : Lower(aChar); });
 }
 
 namespace
@@ -35,8 +35,7 @@ std::vector<JudgedRow> MergeLines(std::span<const Talker> aParty, std::span<cons
     for (const auto& [player, line] : aLines)
     {
         if (!IsFileForm(line.topic) || !IsFileForm(line.info) || IsCreated(line.quest) ||
-            line.text.size() > kDialogueText || line.text.contains('\0') ||
-            std::ranges::find(aParty, player, &Talker::player) == aParty.end())
+            !ValidText(line.text, kDialogueText) || std::ranges::find(aParty, player, &Talker::player) == aParty.end())
             continue;
         auto row = std::ranges::find_if(rows, [&](const auto& aRow) { return SameChoice(aRow.display.line, line); });
         if (row == rows.end())

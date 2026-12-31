@@ -102,6 +102,7 @@ class Session
 
   private:
     friend class HostOutput;
+    void SendNewest(const RequestMessage& aSample);
     [[nodiscard]] bool Available(PlayerId aPlayer) const;
     void Route(PlayerId aTo, std::string aBytes, bool aReliable);
     WorldId m_world;

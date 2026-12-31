@@ -41,10 +41,9 @@ ActiveEffect* FindCommand(const Actor& aCaster, Command aCommand)
 
 ActiveEffect* FindSummon(Actor& aCaster, uint16_t aId)
 {
-    if (auto* effects = aCaster.GetActiveEffects())
-        for (auto* effect : *effects)
-            if (Summon(effect) && effect->usUniqueID == aId)
-                return effect;
+    for (auto* effect : aCaster.GetActiveEffects())
+        if (Summon(effect) && effect->usUniqueID == aId)
+            return effect;
     return nullptr;
 }
 } // namespace
@@ -67,10 +66,9 @@ bool PlayerDeath::HasCommands(Actor& aCaster)
         for (const auto& entry : middle->commandedActors)
             if (Summon(entry.pEffect))
                 return true;
-    if (auto* effects = aCaster.GetActiveEffects())
-        for (const auto* effect : *effects)
-            if (Summon(effect))
-                return true;
+    for (const auto* effect : aCaster.GetActiveEffects())
+        if (Summon(effect))
+            return true;
     return false;
 }
 
@@ -88,10 +86,9 @@ void PlayerDeath::Dismiss(const ActorKey* apCopy)
         for (const auto& entry : middle->commandedActors)
             if (Summon(entry.pEffect))
                 commands.push_back({entry.handle, entry.pEffect->usUniqueID});
-    if (auto* effects = caster->GetActiveEffects())
-        for (const auto* effect : *effects)
-            if (Summon(effect))
-                summons.push_back(effect->usUniqueID);
+    for (const auto* effect : caster->GetActiveEffects())
+        if (Summon(effect))
+            summons.push_back(effect->usUniqueID);
     for (const auto command : commands)
     {
         if (FindCommand(*caster, command))

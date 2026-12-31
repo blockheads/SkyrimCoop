@@ -58,6 +58,9 @@ private:
     };
 
     [[nodiscard]] bool Parse(const nlohmann::json& acSpec, std::string& aError);
+    [[nodiscard]] bool ParseWatch(const nlohmann::json& acValue, std::string& aError);
+    [[nodiscard]] bool ParseTurn(const nlohmann::json& acTurn, std::string& aError);
+    [[nodiscard]] bool ParseButton(const nlohmann::json& acValue, std::string& aError);
     [[nodiscard]] static bool ParsePoint(const nlohmann::json& acValue, Point& aPoint);
     [[nodiscard]] static bool ParseCondition(const nlohmann::json& acValue, Condition& aCondition, std::string& aError);
     [[nodiscard]] static std::optional<Position> PlaceOf(const Point& acPoint);

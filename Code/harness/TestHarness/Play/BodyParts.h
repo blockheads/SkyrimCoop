@@ -3,7 +3,6 @@
 #include <TestHarness/Play/BodyReads.h>
 
 struct bhkWorldObject;
-struct NiPoint3;
 
 namespace TestHarness::Bodies
 {
@@ -23,6 +22,5 @@ struct Part
     [[nodiscard]] Json Write(bool aSleep) const;
 };
 
-Point Coordinates(const NiPoint3& aPoint);
 Part ReadPart(const bhkWorldObject* apPart, bool aBone);
 } // namespace TestHarness::Bodies

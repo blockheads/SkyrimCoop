@@ -1,3 +1,4 @@
+#include <Clocks.h>
 #include <TestHarness/Play/Actions.h>
 #include <Values/Identity.h>
 #include <algorithm>
@@ -96,6 +97,67 @@ bool Actions::ParseCondition(const nlohmann::json& acValue, Condition& aConditio
     return true;
 }
 
+bool Actions::ParseWatch(const nlohmann::json& acValue, std::string& aError)
+{
+    Watch watch;
+    watch.Name = acValue.value("name", std::string());
+    for (const char* cpKind : {"distance", "distance_xy", "z", "z_between"})
+        if (acValue.contains(cpKind))
+            watch.Kind = cpKind;
+    if (watch.Kind.empty() || acValue.size() != 2)
+    {
+        aError = "a watch needs a name and one measurement";
+        return false;
+    }
+    const auto& cArgs = acValue[watch.Kind];
+    const bool cPlaces = watch.Kind == "z" ? ParsePoint(cArgs, watch.A)
+                                           : cArgs.is_array() && cArgs.size() == 2 && ParsePoint(cArgs[0], watch.A) &&
+                                                 ParsePoint(cArgs[1], watch.B);
+    if (watch.Name.empty() || std::ranges::find(m_watches, watch.Name, &Watch::Name) != m_watches.end() || !cPlaces)
+    {
+        aError = "a watch is {name, distance|distance_xy|z_between: [a, b]} or {name, z: a}: " + acValue.dump();
+        return false;
+    }
+    m_watches.push_back(watch);
+    return true;
+}
+
+bool Actions::ParseTurn(const nlohmann::json& acTurn, std::string& aError)
+{
+    if (acTurn.contains("yaw"))
+        m_yaw = acTurn["yaw"].get<float>();
+    if (acTurn.contains("pitch"))
+        m_pitch = acTurn["pitch"].get<float>();
+    m_hasFace = acTurn.contains("face");
+    if (m_hasFace && !ParsePoint(acTurn["face"], m_face))
+    {
+        aError = "turn.face is a reference or a point";
+        return false;
+    }
+    m_rate = acTurn.value("rate", m_rate);
+    m_aimTolerance = acTurn.value("tolerance", m_aimTolerance);
+    if ((!m_yaw && !m_pitch && !m_hasFace) || m_rate <= 0.f || m_aimTolerance <= 0.f ||
+        !std::isfinite(m_yaw.value_or(0.f)) || !std::isfinite(m_pitch.value_or(0.f)) || !std::isfinite(m_rate) ||
+        !std::isfinite(m_aimTolerance))
+    {
+        aError = "turn needs a goal, positive rate and positive tolerance";
+        return false;
+    }
+    return true;
+}
+
+bool Actions::ParseButton(const nlohmann::json& acValue, std::string& aError)
+{
+    const auto cButton = ButtonByName(acValue.get<std::string>());
+    if (!cButton)
+        aError = "unknown button " + acValue.dump();
+    else if (std::ranges::find(m_buttons, *cButton) != m_buttons.end())
+        aError = "repeated button " + acValue.dump();
+    else
+        m_buttons.push_back(*cButton);
+    return aError.empty();
+}
+
 bool Actions::Parse(const nlohmann::json& acSpec, std::string& aError)
 {
     for (const auto* key : {"ready", "until", "keep", "buttons", "watch"})
@@ -105,82 +167,19 @@ bool Actions::Parse(const nlohmann::json& acSpec, std::string& aError)
             return false;
         }
     m_name = acSpec.value("name", std::string("act"));
-    const auto cConditions = [&](const char* acpKey, std::vector<Condition>& aInto) {
-        for (const auto& cValue : acSpec.value(acpKey, nlohmann::json::array()))
-        {
-            Condition condition;
-            if (!ParseCondition(cValue, condition, aError))
-                return false;
-            aInto.push_back(condition);
-        }
-        return true;
+    const auto cEach = [&](const char* acpKey, auto&& aParse) {
+        return std::ranges::all_of(acSpec.value(acpKey, nlohmann::json::array()), aParse);
     };
-    if (!cConditions("ready", m_ready) || !cConditions("until", m_until) || !cConditions("keep", m_keep))
+    const auto cConditions = [&](const char* acpKey, std::vector<Condition>& aInto) {
+        return cEach(acpKey, [&](const auto& acValue) {
+            return ParseCondition(acValue, aInto.emplace_back(), aError);
+        });
+    };
+    if (!cConditions("ready", m_ready) || !cConditions("until", m_until) || !cConditions("keep", m_keep) ||
+        !cEach("watch", [&](const auto& acValue) { return ParseWatch(acValue, aError); }) ||
+        !cEach("buttons", [&](const auto& acValue) { return ParseButton(acValue, aError); }) ||
+        (acSpec.contains("turn") && !ParseTurn(acSpec["turn"], aError)))
         return false;
-    for (const auto& cValue : acSpec.value("watch", nlohmann::json::array()))
-    {
-        Watch watch;
-        watch.Name = cValue.value("name", std::string());
-        for (const char* cpKind : {"distance", "distance_xy", "z", "z_between"})
-            if (cValue.contains(cpKind))
-                watch.Kind = cpKind;
-        if (watch.Kind.empty() || cValue.size() != 2)
-        {
-            aError = "a watch needs a name and one measurement";
-            return false;
-        }
-        const auto& cArgs = cValue[watch.Kind];
-        const bool cPair = watch.Kind != "z";
-        if (watch.Name.empty() || std::ranges::find(m_watches, watch.Name, &Watch::Name) != m_watches.end() ||
-            (cPair ? !(cArgs.is_array() && cArgs.size() == 2 && ParsePoint(cArgs[0], watch.A) && ParsePoint(cArgs[1], watch.B))
-                   : !ParsePoint(cArgs, watch.A)))
-        {
-            aError = "a watch is {name, distance|distance_xy|z_between: [a, b]} or {name, z: a}: " + cValue.dump();
-            return false;
-        }
-        m_watches.push_back(watch);
-    }
-    for (const auto& cValue : acSpec.value("buttons", nlohmann::json::array()))
-    {
-        const auto cButton = ButtonByName(cValue.get<std::string>());
-        if (!cButton)
-        {
-            aError = "unknown button " + cValue.dump();
-            return false;
-        }
-        if (std::ranges::find(m_buttons, *cButton) != m_buttons.end())
-        {
-            aError = "repeated button " + cValue.dump();
-            return false;
-        }
-        m_buttons.push_back(*cButton);
-    }
-    if (acSpec.contains("turn"))
-    {
-        const auto& cTurn = acSpec["turn"];
-        if (cTurn.contains("yaw"))
-            m_yaw = cTurn["yaw"].get<float>();
-        if (cTurn.contains("pitch"))
-            m_pitch = cTurn["pitch"].get<float>();
-        if (cTurn.contains("face"))
-        {
-            if (!ParsePoint(cTurn["face"], m_face))
-            {
-                aError = "turn.face is a reference or a point";
-                return false;
-            }
-            m_hasFace = true;
-        }
-        m_rate = cTurn.value("rate", m_rate);
-        m_aimTolerance = cTurn.value("tolerance", m_aimTolerance);
-        if ((!m_yaw && !m_pitch && !m_hasFace) || m_rate <= 0.f || m_aimTolerance <= 0.f ||
-            !std::isfinite(m_yaw.value_or(0.f)) || !std::isfinite(m_pitch.value_or(0.f)) ||
-            !std::isfinite(m_rate) || !std::isfinite(m_aimTolerance))
-        {
-            aError = "turn needs a goal, positive rate and positive tolerance";
-            return false;
-        }
-    }
     m_allowMenus = acSpec.value("allow_menus", false);
     m_series = acSpec.value("series", false);
     m_keepAfter = acSpec.value("keep_after", 0.0);
@@ -421,7 +420,7 @@ void Actions::Poll()
     }
     if (m_series && m_seriesRows.size() < cSeriesLimit)
     {
-        nlohmann::json row = {std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()};
+        nlohmann::json row = {Coop::WallMs()};
         for (const auto& cWatch : m_watches)
             row.push_back(cWatch.Last ? nlohmann::json(*cWatch.Last) : nlohmann::json());
         m_seriesRows.push_back(std::move(row));

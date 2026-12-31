@@ -1,5 +1,5 @@
 #include <algorithm>
-#include <cmath>
+#include <core/rules/Number.h>
 #include <limits>
 #include <scripts/SpatialTypes.h>
 #include <scripts/rules/Invocation.h>
@@ -135,7 +135,7 @@ void SpatialAnswer::Include(double aReading)
 {
     if (test == SpatialTest::Distance)
     {
-        if (std::isfinite(aReading) && aReading >= 0.)
+        if (Nonnegative(aReading))
             value = std::min(value, aReading);
     }
     else if (aReading != 0.)

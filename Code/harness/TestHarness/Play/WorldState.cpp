@@ -28,11 +28,6 @@
 
 namespace TestHarness::Scenery
 {
-std::array<float, 3> Point(const NiPoint3& aPoint)
-{
-    return {aPoint.x, aPoint.y, aPoint.z};
-}
-
 uint32_t Changes(const TESObjectREFR& aRef)
 {
     const auto* game = BGSSaveLoadGame::Get();
@@ -68,8 +63,9 @@ Json Pose(const NiAVObject& aRoot)
             std::string key = object->name;
             for (int n = 2; pose.contains(key); ++n)
                 key = std::format("{}#{}", object->name, n);
-            pose[key] = {{"position", Point(object->world.translate)}, {"rotate", Rotation(object->world)},
-                         {"local_position", Point(object->local.translate)}, {"local_rotate", Rotation(object->local)}};
+            pose[key] = {{"position", object->world.translate.Values()}, {"rotate", Rotation(object->world)},
+                         {"local_position", object->local.translate.Values()},
+                         {"local_rotate", Rotation(object->local)}};
         }
         if (const auto* node = Cast<NiNode>(object))
             for (uint16_t j = 0; node->children.data && j < node->children.length; ++j)
@@ -104,7 +100,7 @@ void Model(TESObjectREFR& aRef, const NiNode& aNode, bool aDetails, Json& aRow)
     const auto* parent = aNode.parent;
     aRow["hidden"] = (aNode.flags & NiAVObject::kHidden) != 0;
     aRow["flags_3d"] = aNode.flags;
-    aRow["position_3d"] = Point(aNode.world.translate);
+    aRow["position_3d"] = aNode.world.translate.Values();
     aRow["branch"] = {{"name", parent && parent->name ? parent->name : ""},
                       {"index", parent && parent->parent ? static_cast<int32_t>(parent->parentIndex) : -1}};
     if (!aDetails)
@@ -125,17 +121,12 @@ void Contents(const TESObjectREFR& aRef, const TESContainer& aBase, Json& aRow)
         if (entry && entry->form && entry->form->formType != FormType::LeveledItem)
             counts.try_emplace(entry->form);
     }
-    if (const auto* changes = aRef.FindContainerChanges(); changes && changes->entries)
-        for (const auto* entry : *changes->entries)
+    for (const auto* entry : aRef.ChangedItems())
+        if (entry->form)
         {
-            if (!entry || !entry->form)
-                continue;
             auto& count = counts[entry->form];
             count.delta = entry->count;
-            if (entry->dataList)
-                for (const auto* list : *entry->dataList)
-                    if (list && list->Contains(ExtraDataType::LeveledItem))
-                        count.rolled = true;
+            count.rolled = count.rolled || entry->Rolled();
         }
     auto items = Json::object();
     for (auto& [item, count] : counts)
@@ -185,8 +176,8 @@ struct Snapshot
         const auto type = aRef.baseForm->formType;
         const auto* node = aRef.GetNiNode();
         Json row{{"id", aRef.formID}, {"base", aRef.baseForm->formID}, {"type", static_cast<uint8_t>(type)},
-                 {"cell", aCell}, {"flags", aRef.formFlags}, {"position", Point(aRef.position)},
-                 {"rotation", Point(aRef.rotation)}, {"scale", static_cast<float>(aRef.scale) / 100.f},
+                 {"cell", aCell}, {"flags", aRef.formFlags}, {"position", aRef.position.Values()},
+                 {"rotation", aRef.rotation.Values()}, {"scale", static_cast<float>(aRef.scale) / 100.f},
                  {"has_3d", node != nullptr}};
         if (const auto taker = Coop::LocalPlay::TakenBy(Coop::SubjectId{aRef.formID}))
             row["taken_by"] = static_cast<uint64_t>(*taker);

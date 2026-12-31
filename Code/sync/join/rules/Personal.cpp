@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <core/rules/Number.h>
+#include <core/rules/Text.h>
 #include <functional>
 #include <join/rules/Personal.h>
 #include <join/rules/PortableForm.h>
@@ -29,14 +31,12 @@ bool PortableEffect(const TimedEffect& aEffect)
 
 bool PortableCooldown(const std::pair<const uint32_t, float>& aPower)
 {
-    return IsFileForm(aPower.first) && std::isfinite(aPower.second) && aPower.second >= 0;
+    return IsFileForm(aPower.first) && Nonnegative(aPower.second);
 }
 
 bool ValidField(const ScriptField& aField)
 {
-    const auto name = [](const std::string& text) {
-        return !text.empty() && text.size() <= 128 && text.find('\0') == std::string::npos;
-    };
+    const auto name = [](const std::string& text) { return !text.empty() && ValidText(text, 128); };
     if (!name(aField.script) || !name(aField.name))
         return false;
     switch (aField.kind)

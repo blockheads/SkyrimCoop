@@ -220,6 +220,20 @@ bool BSScript::IFunctionArguments::Statement::SetSize(uint32_t aCount) noexcept
     return s_setSize(this, aCount);
 }
 
+bool BSScript::IVirtualMachine::Call(uint64_t aHandle, const BSFixedString& acClass, const BSFixedString& acFunction,
+                                     IFunctionArguments& aArguments, IStackCallbackFunctor* apCallback)
+{
+    apCallback->refCount = 1;
+    void* pLeft = apCallback;
+    const bool cQueued = aHandle ? DispatchMethodCall(aHandle, acClass, acFunction, &aArguments, &pLeft)
+                                 : DispatchStaticCall(acClass, acFunction, &aArguments, &pLeft);
+    // A dispatch takes a BSTSmartPointer by reference. Drop only the reference it left us.
+    auto* pCallback = static_cast<IStackCallbackFunctor*>(pLeft);
+    if (pCallback && _InterlockedDecrement(reinterpret_cast<volatile long*>(&pCallback->refCount)) == 0)
+        delete pCallback;
+    return cQueued;
+}
+
 uint32_t BSScript::Stack::GetPageForFrame(StackFrame* apFrame)
 {
     ENGINE_FUNCTION(getPageForFrame, 104483);

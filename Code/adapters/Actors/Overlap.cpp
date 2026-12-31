@@ -6,6 +6,7 @@
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <utility>
 

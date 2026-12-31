@@ -9,9 +9,11 @@
 #include <NetImmerse/NiUpdateData.h>
 #include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Physics/Simulation.h>
+#include <adapters/World/Sites.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -212,14 +214,14 @@ std::optional<KeyframedPose> Simulation::KeyframedPlace(SubjectId aObject) const
     auto* object = m_canAct() ? KeyframedItem(aObject) : nullptr;
     if (!object)
         return {};
-    const auto& p = object->position;
-    const auto& r = object->rotation;
-    KeyframedPose pose{ObjectPose{object->GetParentCellEx()->formID, {p.x, p.y, p.z}, {r.x, r.y, r.z}}, {}};
+    KeyframedPose pose{
+        ObjectPose{object->GetParentCellEx()->formID, object->position.Values(), object->rotation.Values()}, {}};
     for (const auto* node : PartNodes(*object))
     {
         const auto& local = node->local;
         const auto q = glm::normalize(Rotation(local));
-        pose.parts.push_back({{local.translate.x, local.translate.y, local.translate.z}, {q.x, q.y, q.z, q.w}});
+        const auto& at = local.translate;
+        pose.parts.push_back({{at.x, at.y, at.z}, {q.x, q.y, q.z, q.w}});
     }
     return pose;
 }
@@ -231,15 +233,7 @@ bool Simulation::PlaceKeyframed(SubjectId aObject, const KeyframedPose& aPose)
     auto* object = m_canAct() ? KeyframedItem(aObject) : nullptr;
     if (!object || object->GetParentCellEx()->formID != aPlace.cell)
         return false;
-    constexpr std::array axes{'X', 'Y', 'Z'};
-    for (std::size_t axis = 0; axis < axes.size(); ++axis)
-    {
-        const auto index = static_cast<int>(axis);
-        if (object->position[index] != aPlace.position[axis])
-            object->SetPositionOnAxis(axes[axis], aPlace.position[axis]);
-        if (object->rotation[index] != aPlace.rotation[axis])
-            object->SetAngleOnAxis(axes[axis], glm::degrees(aPlace.rotation[axis]));
-    }
+    Shift(*object, aPlace.position, aPlace.rotation);
     // A part that fell before the keyframe keeps the node it wrote (SetMotionType 77866 leaves nodes alone): put each
     // at the host's, then reset the bodies to their nodes (BSFadeNode::UpdateCollisionObject 78383).
     const auto parts = PartNodes(*object);
@@ -248,9 +242,7 @@ bool Simulation::PlaceKeyframed(SubjectId aObject, const KeyframedPose& aPose)
     {
         const auto& part = aPose.parts[i];
         auto& local = parts[i]->local;
-        local.translate.x = part.position.x;
-        local.translate.y = part.position.y;
-        local.translate.z = part.position.z;
+        local.translate = NiPoint3(part.position.x, part.position.y, part.position.z);
         const auto rotation = glm::mat3_cast(glm::quat(part.rotation.w, part.rotation.x, part.rotation.y, part.rotation.z));
         for (int row = 0; row < 3; ++row)
             for (int col = 0; col < 3; ++col)
@@ -286,14 +278,12 @@ void Simulation::ReadStranded(BodyScene& aScene)
         const auto* cell = object->GetParentCellEx();
         auto* world = cell->worldspace;
         const auto* ground = !world ? cell : item.grid ? world->FindCellAt(item.grid->x, item.grid->y) : nullptr;
-        const auto& at = object->position;
-        const auto& turn = object->rotation;
         const auto& hangs = object->GetNiNode()->world.translate;
-        const auto angle = object->GetStartingAngle();
-        aScene.stranded.emplace(*id, StrandedItem{item.motion,
-                                                  {cell->formID, {hangs.x, hangs.y, hangs.z}, {turn.x, turn.y, turn.z}},
-                                                  {cell->formID, {at.x, at.y, at.z}, {angle.x, angle.y, angle.z}},
-                                                  ground && ground->IsFullyLoaded()});
+        aScene.stranded.emplace(
+            *id, StrandedItem{item.motion,
+                              {cell->formID, hangs.Values(), object->rotation.Values()},
+                              {cell->formID, object->position.Values(), object->GetStartingAngle().Values()},
+                              ground && ground->IsFullyLoaded()});
         return true;
     });
     if (done.empty())
@@ -303,6 +293,133 @@ void Simulation::ReadStranded(BodyScene& aScene)
         const auto row = done.find(aRow.first);
         return row != done.end() && row->second == aRow.second;
     });
+}
+
+// One read: whom to look at, and what Skyrim reported since the last one.
+struct Simulation::Pass
+{
+    BodyScene& scene;
+    std::span<const BodyId> sleeping;
+    std::set<BodyId> watch;
+    uint32_t handle{}; // in this player's grip
+    uint32_t held{};   // its form
+    Batch events;
+    std::set<uint32_t> unread;
+
+    void Watch(uint32_t aForm)
+    {
+        if (!IsCreated(aForm))
+            watch.insert({SubjectId{aForm}});
+        else if (auto* form = TESForm::GetById(aForm); form && form->formType == FormType::Reference)
+            if (const auto alias = PlacedId(static_cast<TESObjectREFR*>(form)))
+                watch.insert({*alias});
+    }
+};
+
+void Simulation::WatchReported(Pass& aPass)
+{
+    // Change takes the lock under Skyrim's own, so ask the engine nothing while holding it.
+    {
+        std::lock_guard guard(m_unread.lock);
+        aPass.unread.swap(m_unread.forms);
+    }
+    if (aPass.held)
+        aPass.Watch(aPass.held);
+    for (const auto& [form, event] : aPass.events.changed)
+    {
+        aPass.Watch(form);
+        if (event.followed)
+            aPass.unread.insert(form);
+    }
+    for (const auto form : aPass.unread)
+        aPass.Watch(form);
+    for (const auto& [body, form] : aPass.events.pushes)
+        aPass.Watch(form);
+}
+
+void Simulation::ReadActor(Pass& aPass, Actor* apActor, ActorLife aLife, bool aCopy)
+{
+    if (!apActor)
+        return;
+    const BodyId id{aLife.actor, aLife.life};
+    if (aCopy)
+    {
+        m_next->copies.insert(apActor);
+        if (const auto* controller = Controller(apActor))
+            m_next->controllers.insert(controller);
+        m_present.emplace(id, Copy{apActor->formID, apActor});
+    }
+    // Keep the life that started this grip. Its copy may already have been
+    // rebound or removed before the next between-frames pass.
+    if (!m_grabHandle && aPass.handle && aPass.held == apActor->formID)
+    {
+        m_grabHandle = aPass.handle;
+        m_grabbedActor = id;
+    }
+    const auto state = apActor->actorState.GetKnockState();
+    const bool dead = apActor->IsDead();
+    if ((!dead && !state && !aPass.watch.contains(id)) || apActor->IsInKillMove() || !apActor->currentProcess)
+        return;
+    if (dead && apActor->formID != aPass.held && std::ranges::binary_search(aPass.sleeping, id) &&
+        !RagdollAwake(*apActor))
+        return;
+    const auto phase = dead         ? BodyPhase::Dead
+                       : !state     ? BodyPhase::Standing
+                       : state <= 4 ? BodyPhase::Down
+                                    : BodyPhase::Rising;
+    BodyRead read;
+    Model model;
+    if (!Observe(model, read, *apActor, id, phase))
+        return;
+    read.held = id == m_grabbedActor;
+    aPass.scene.reads.emplace(id, std::move(read));
+    m_scene.emplace(id, std::move(model));
+}
+
+void Simulation::ReadLoose(Pass& aPass, BodyId aId)
+{
+    auto* object = Loose(aId.subject);
+    Model model;
+    BodyRead read;
+    if (!object || !Observe(model, read, *object, aId, BodyPhase::Loose))
+        return;
+    read.held = aPass.held == model.form;
+    if (read.held)
+        for (const auto* part : model.parts)
+            m_next->hand.insert(part->referencedObject);
+    const auto& changed = aPass.events.changed;
+    if (const auto event = changed.find(model.form); event != changed.end())
+    {
+        read.changed = true;
+        read.placed = event->second.placed;
+        read.followed = event->second.followed;
+        read.followApart = event->second.followApart;
+        read.axis = event->second.axis;
+    }
+    if (aPass.unread.erase(model.form) && !read.changed)
+        read.changed = read.placed = read.followed = true;
+    read.touched = std::ranges::any_of(model.parts, [&](const auto* apPart) {
+        const auto found = aPass.events.pushes.find(apPart->referencedObject);
+        return found != aPass.events.pushes.end() && found->second == model.form;
+    });
+    aPass.scene.reads.emplace(aId, std::move(read));
+    m_scene.emplace(aId, std::move(model));
+}
+
+// Collision entries are hints only. Match an address against this frame's live
+// parts and never follow a pointer returned from a released Havok lock.
+void Simulation::FindContacts(BodyScene& aScene) const
+{
+    std::map<const hkpRigidBody*, BodyId> owners;
+    for (const auto& [id, model] : m_scene)
+        for (const auto* part : model.parts)
+            owners.emplace(part->referencedObject, id);
+    for (const auto& [id, model] : m_scene)
+        if (id.life == LifeId{} && aScene.reads.at(id).awake)
+            for (const auto* part : model.parts)
+                for (const auto* partner : TouchingOf(*part))
+                    if (const auto it = owners.find(partner); it != owners.end() && it->second != id)
+                        aScene.reads.at(id).contacts.push_back(it->second);
 }
 
 BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> aSources,
@@ -323,141 +440,43 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     m_next->events = jobs->events ? jobs->events : std::make_shared<Events>();
     const auto* player = PlayerCharacter::Get();
     m_next->local = Controller(player);
-    const auto handle = player && player->grabMode == 1 ? player->grabbedObject : 0;
-    const auto held = handle ? TESObjectREFR::FormIdByHandle(handle) : 0;
-    if (handle != m_grabHandle)
+    Pass pass{scene, aSleeping, {aWatch.begin(), aWatch.end()}};
+    pass.handle = player && player->grabMode == 1 ? player->grabbedObject : 0;
+    pass.held = pass.handle ? TESObjectREFR::FormIdByHandle(pass.handle) : 0;
+    if (pass.handle != m_grabHandle)
     {
         m_grabHandle = 0;
         m_grabbedActor = {};
     }
-    auto events = m_next->events->Take();
-    scene.settings = std::move(events.settings);
+    pass.events = m_next->events->Take();
+    scene.settings = std::move(pass.events.settings);
     ReadStranded(scene);
-    // Change takes the lock under Skyrim's own, so ask the engine nothing while holding it.
-    std::set<uint32_t> unread;
-    {
-        std::lock_guard guard(m_unread.lock);
-        unread.swap(m_unread.forms);
-    }
-    std::set<BodyId> watch(aWatch.begin(), aWatch.end());
-    const auto add = [&](uint32_t aForm) {
-        if (!IsCreated(aForm))
-            watch.insert({SubjectId{aForm}});
-        else if (auto* form = TESForm::GetById(aForm); form && form->formType == FormType::Reference)
-            if (const auto alias = PlacedId(static_cast<TESObjectREFR*>(form)))
-                watch.insert({*alias});
-    };
-    if (held)
-        add(held);
-    for (const auto& [form, event] : events.changed)
-    {
-        add(form);
-        if (event.followed)
-            unread.insert(form);
-    }
-    for (const auto form : unread)
-        add(form);
-    for (const auto& [body, form] : events.pushes)
-        add(form);
+    WatchReported(pass);
 
-    const auto actor = [&](Actor* apActor, ActorLife aLife, bool aCopy) {
-        if (!apActor)
-            return;
-        if (aCopy)
-        {
-            m_next->copies.insert(apActor);
-            if (const auto* controller = Controller(apActor))
-                m_next->controllers.insert(controller);
-        }
-        const BodyId id{aLife.actor, aLife.life};
-        if (aCopy)
-            m_present.emplace(id, Copy{apActor->formID, apActor});
-        // Keep the life that started this grip. Its copy may already have been
-        // rebound or removed before the next between-frames pass.
-        if (!m_grabHandle && handle && held == apActor->formID)
-        {
-            m_grabHandle = handle;
-            m_grabbedActor = id;
-        }
-        const auto state = apActor->actorState.GetKnockState();
-        const bool dead = apActor->IsDead();
-        if ((!dead && !state && !watch.contains(id)) || apActor->IsInKillMove() || !apActor->currentProcess)
-            return;
-        if (dead && apActor->formID != held && std::ranges::binary_search(aSleeping, id) && !RagdollAwake(*apActor))
-            return;
-        const auto phase = dead ? BodyPhase::Dead : !state ? BodyPhase::Standing :
-                           state <= 4 ? BodyPhase::Down : BodyPhase::Rising;
-        BodyRead read;
-        Model model;
-        if (!Observe(model, read, *apActor, id, phase))
-            return;
-        read.held = id == m_grabbedActor;
-        scene.reads.emplace(id, std::move(read));
-        m_scene.emplace(id, std::move(model));
-    };
     for (const auto& source : aSources)
     {
         const Reference ref(source);
-        actor(ref.Get(), source.body, false);
+        ReadActor(pass, ref.Get(), source.body, false);
     }
     for (const auto& [id, row] : aView.actors)
         if (row.binding && row.ready && row.record.owner != aView.here)
         {
             const auto ref = m_copies.Resolve(*row.binding);
-            actor(ref.Get(), row.record.actor.body, true);
+            ReadActor(pass, ref.Get(), row.record.actor.body, true);
         }
-
     if (m_grabHandle)
         scene.grabbedActor = m_grabbedActor;
-    for (const auto id : watch)
-    {
-        if (id.life != LifeId{})
-            continue;
-        auto* object = Loose(id.subject);
-        Model model;
-        BodyRead read;
-        if (!object || !Observe(model, read, *object, id, BodyPhase::Loose))
-            continue;
-        read.held = held == model.form;
-        if (read.held)
-            for (const auto* part : model.parts)
-                m_next->hand.insert(part->referencedObject);
-        if (const auto event = events.changed.find(model.form); event != events.changed.end())
-        {
-            read.changed = true;
-            read.placed = event->second.placed;
-            read.followed = event->second.followed;
-            read.followApart = event->second.followApart;
-            read.axis = event->second.axis;
-        }
-        if (unread.erase(model.form) && !read.changed)
-            read.changed = read.placed = read.followed = true;
-        read.touched = std::ranges::any_of(model.parts, [&](const auto* apPart) {
-            const auto found = events.pushes.find(apPart->referencedObject);
-            return found != events.pushes.end() && found->second == model.form;
-        });
-        scene.reads.emplace(id, std::move(read));
-        m_scene.emplace(id, std::move(model));
-    }
-    std::erase_if(unread, [](uint32_t aForm) { return !ReadableLater(aForm); });
-    if (!unread.empty())
+    for (const auto id : pass.watch)
+        if (id.life == LifeId{})
+            ReadLoose(pass, id);
+
+    std::erase_if(pass.unread, [](uint32_t aForm) { return !ReadableLater(aForm); });
+    if (!pass.unread.empty())
     {
         std::lock_guard guard(m_unread.lock);
-        m_unread.forms.merge(unread);
+        m_unread.forms.merge(pass.unread);
     }
-
-    // Collision entries are hints only. Match an address against this frame's live
-    // parts and never follow a pointer returned from a released Havok lock.
-    std::map<const hkpRigidBody*, BodyId> owners;
-    for (const auto& [id, model] : m_scene)
-        for (const auto* part : model.parts)
-            owners.emplace(part->referencedObject, id);
-    for (const auto& [id, model] : m_scene)
-        if (id.life == LifeId{} && scene.reads.at(id).awake)
-            for (const auto* part : model.parts)
-                for (const auto* partner : TouchingOf(*part))
-                    if (const auto it = owners.find(partner); it != owners.end() && it->second != id)
-                        scene.reads.at(id).contacts.push_back(it->second);
+    FindContacts(scene);
     return scene;
 }
 } // namespace Coop::Native

@@ -180,6 +180,8 @@ struct TESObjectREFR : TESForm
     ExtraContainerChanges::Data* GetContainerChanges() const noexcept;
     // Its inventory changes, none made if it has none yet (TESObjectREFR::GetInventoryChanges 16039).
     ExtraContainerChanges::Data* FindContainerChanges() const noexcept;
+    // Those changes, an entry an item.
+    [[nodiscard]] const GameList<ExtraContainerChanges::Entry>& ChangedItems() const noexcept;
     ExtraDataList* GetExtraDataList() noexcept;
     Lock* GetLock() const noexcept;
     TESContainer* GetContainer() const noexcept;

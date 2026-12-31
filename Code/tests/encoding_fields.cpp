@@ -3,8 +3,7 @@
 // message is recorded with COOP_GOLDEN_OUT=<file> (existing lines are kept as they are) and its line added there.
 #include <catch2/catch.hpp>
 
-#include <Wire/NotifyMessageFactory.h>
-#include <Wire/RequestMessageFactory.h>
+#include <Wire/MessageFactory.h>
 
 #include <algorithm>
 #include <cstdio>

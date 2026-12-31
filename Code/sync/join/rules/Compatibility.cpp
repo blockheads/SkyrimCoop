@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <core/rules/Text.h>
 #include <format>
 #include <iterator>
 #include <join/rules/Compatibility.h>
@@ -32,12 +33,10 @@ std::string DescribeVersions(GameVersions aVersions)
     return std::format("Skyrim {} with SKSE {}", Version(aVersions.Runtime), Version(aVersions.Skse));
 }
 
-// Fold ASCII consistently regardless of the two games' locales. Keep the original spelling for display.
+// Keep the original spelling for display.
 std::string PluginKey(std::string aName)
 {
-    for (char& c : aName)
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<char>(c - 'A' + 'a');
+    std::ranges::transform(aName, aName.begin(), Lower);
     return aName;
 }
 

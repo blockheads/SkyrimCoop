@@ -127,6 +127,56 @@ struct Workbench final : Rml::EventListener
     bool Reload = false;
     int Size = 0;
 
+    // Fonts, models and the list of fixtures.
+    bool Open(const Options& acOptions)
+    {
+        Directory = Assets();
+        Context = Rml::CreateContext("workbench", {acOptions.Width, acOptions.Height});
+        if (!Context)
+            return false;
+        for (const char* pFont : {"Oswald-Variable.ttf", "LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf",
+                                  "LiberationSans-BoldItalic.ttf"})
+            if (!Rml::LoadFontFace((Directory / "fonts" / pFont).string()))
+                return false;
+        if (!Party.Bind(*Context) || !Chat.Bind(*Context) || !Join.Bind(*Context) || !Death.Bind(*Context))
+            return false;
+        std::error_code error;
+        for (fs::directory_iterator it(Directory / "fixtures", error), end; !error && it != end; it.increment(error))
+            if (it->path().extension() == ".json")
+                Fixtures.push_back(it->path());
+        std::sort(Fixtures.begin(), Fixtures.end());
+        if (!error && !Fixtures.empty())
+            return true;
+        std::fprintf(stderr, "No fixtures in %s/fixtures\n", Directory.string().c_str());
+        return false;
+    }
+
+    // A path, or the name of one of its own.
+    [[nodiscard]] fs::path Find(const Rml::String& acName) const
+    {
+        fs::path named(acName);
+        if (fs::exists(named))
+            return named;
+        named = Directory / "fixtures" / named;
+        if (named.extension() != ".json")
+            named += ".json";
+        return named;
+    }
+
+    [[nodiscard]] fs::path Neighbour() const
+    {
+        const auto it = std::find(Fixtures.begin(), Fixtures.end(), Fixture);
+        const size_t index = it == Fixtures.end() ? 0 : size_t(it - Fixtures.begin());
+        return Fixtures[(index + (Previous ? Fixtures.size() - 1 : 1)) % Fixtures.size()];
+    }
+
+    bool Show(const fs::path& acFixture)
+    {
+        Context->UnloadAllDocuments();
+        Context->Update();
+        return Select(acFixture) && Load();
+    }
+
     bool Load()
     {
         Rml::Factory::ClearStyleSheetCache();
@@ -254,9 +304,7 @@ void Input(Workbench& aApp)
 bool CheckInput(Workbench& aApp)
 {
     const auto select = [&](const char* apName) {
-        aApp.Context->UnloadAllDocuments();
-        aApp.Context->Update();
-        if (!aApp.Select(aApp.Directory / "fixtures" / apName) || !aApp.Load())
+        if (!aApp.Show(aApp.Directory / "fixtures" / apName))
             return false;
         aApp.Context->Update();
         aApp.Context->Update();
@@ -366,9 +414,7 @@ bool CheckMoods(Workbench& aApp)
 
 bool CheckPartyBindings(Workbench& aApp)
 {
-    aApp.Context->UnloadAllDocuments();
-    aApp.Context->Update();
-    if (!aApp.Select(aApp.Directory / "fixtures/chat-open.json") || !aApp.Load())
+    if (!aApp.Show(aApp.Directory / "fixtures/chat-open.json"))
         return false;
     const auto update = [&] {
         aApp.Context->Update();
@@ -448,6 +494,84 @@ bool Screenshot(const Options& acOptions)
            0;
 }
 
+// Returns the size it drew.
+Rml::Vector2i Draw(Workbench& aApp, WorkbenchRenderer& aRenderer)
+{
+    Rml::Vector2i size;
+    glfwGetFramebufferSize(aApp.Window, &size.x, &size.y);
+    if (size.x <= 0 || size.y <= 0)
+        return size;
+    aApp.Context->SetDimensions(size);
+    aApp.Context->SetDensityIndependentPixelRatio(float(size.y) / 1080.f);
+    // Two updates settle data-for and layout before drawing or checking.
+    aApp.Context->Update();
+    aApp.Context->Update();
+    aRenderer.SetViewport(size.x, size.y);
+    glClearColor(0.055f, 0.060f, 0.065f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    aRenderer.BeginFrame();
+    aApp.Context->Render();
+    aRenderer.EndFrame();
+    return size;
+}
+
+// Draws every fixture, then drives the panels.
+bool CheckAll(Workbench& aApp, WorkbenchRenderer& aRenderer)
+{
+    for (const auto& fixture : aApp.Fixtures)
+    {
+        if (!aApp.Show(fixture))
+            return false;
+        Draw(aApp, aRenderer);
+        std::printf("checked %s (party, chat, join)\n", fixture.filename().string().c_str());
+    }
+    if (!CheckInput(aApp))
+    {
+        std::fprintf(stderr, "UI input check failed (Copy, Back, Steam invite screen, reload).\n");
+        return false;
+    }
+    std::printf("checked mouse, Copy, Back, Steam invite screen and reload\n");
+    return CheckMoods(aApp) && CheckPresentationPolicy() && CheckPartyBindings(aApp);
+}
+
+bool Shoot(Workbench& aApp, WorkbenchRenderer& aRenderer, const Options& acOptions)
+{
+    if (!aApp.Show(aApp.Find(acOptions.Fixture)))
+        return false;
+    if (Draw(aApp, aRenderer) == Rml::Vector2i{acOptions.Width, acOptions.Height} && Screenshot(acOptions))
+        return true;
+    std::fprintf(stderr, "Could not write screenshot: %s\n", acOptions.Output.c_str());
+    return false;
+}
+
+// Until its window closes. Edited files show at once.
+bool Browse(Workbench& aApp, WorkbenchRenderer& aRenderer, const Options& acOptions)
+{
+    auto selected = aApp.Find(acOptions.Fixture);
+    auto changes = Changes(aApp.Directory);
+    auto nextCheck = std::chrono::steady_clock::now();
+    aApp.Reload = true;
+    while (!glfwWindowShouldClose(aApp.Window))
+    {
+        if (aApp.Next || aApp.Previous)
+            selected = aApp.Neighbour();
+        if ((aApp.Reload || aApp.Next || aApp.Previous) && !aApp.Show(selected))
+            return false;
+        aApp.Next = aApp.Previous = aApp.Reload = false;
+        Draw(aApp, aRenderer);
+        glfwSwapBuffers(aApp.Window);
+        glfwWaitEventsTimeout(1.0 / 60.0);
+        const auto now = std::chrono::steady_clock::now();
+        if (now < nextCheck)
+            continue;
+        nextCheck = now + std::chrono::seconds(1);
+        auto current = Changes(aApp.Directory);
+        aApp.Reload |= current != changes;
+        changes = std::move(current);
+    }
+    return true;
+}
+
 int Run(GLFWwindow* apWindow, const Options& acOptions)
 {
     System system;
@@ -461,141 +585,23 @@ int Run(GLFWwindow* apWindow, const Options& acOptions)
     if (!Rml::Initialise())
         return 1;
 
-    int result = 0;
+    bool good = false;
     {
         Workbench app;
         app.Window = apWindow;
-        app.Directory = Assets();
-        app.Context = Rml::CreateContext("workbench", {acOptions.Width, acOptions.Height});
-        if (!app.Context || !Rml::LoadFontFace((app.Directory / "fonts/Oswald-Variable.ttf").string()))
+        if (app.Open(acOptions))
         {
-            Rml::Shutdown();
-            return 1;
+            Input(app);
+            good = acOptions.Check             ? CheckAll(app, renderer)
+                   : !acOptions.Output.empty() ? Shoot(app, renderer, acOptions)
+                                               : Browse(app, renderer, acOptions);
+            app.Context->UnloadAllDocuments();
+            app.Context->Update();
+            glfwSetWindowUserPointer(apWindow, nullptr);
         }
-        if (!app.Party.Bind(*app.Context) || !app.Chat.Bind(*app.Context) || !app.Join.Bind(*app.Context) || !app.Death.Bind(*app.Context))
-        {
-            Rml::Shutdown();
-            return 1;
-        }
-        for (const char* pFont : {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-BoldItalic.ttf"})
-            if (!Rml::LoadFontFace((app.Directory / "fonts" / pFont).string()))
-            {
-                Rml::Shutdown();
-                return 1;
-            }
-        Input(app);
-        std::error_code error;
-        for (fs::directory_iterator it(app.Directory / "fixtures", error), end; !error && it != end;
-             it.increment(error))
-            if (it->path().extension() == ".json")
-                app.Fixtures.push_back(it->path());
-        std::sort(app.Fixtures.begin(), app.Fixtures.end());
-        if (error || app.Fixtures.empty())
-        {
-            std::fprintf(stderr, "No fixtures in %s/fixtures\n", app.Directory.string().c_str());
-            Rml::Shutdown();
-            return 1;
-        }
-        fs::path selected(acOptions.Fixture);
-        if (!fs::exists(selected))
-        {
-            selected = app.Directory / "fixtures" / selected;
-            if (selected.extension() != ".json")
-                selected += ".json";
-        }
-        auto changes = Changes(app.Directory);
-        auto nextCheck = std::chrono::steady_clock::now();
-        size_t checkIndex = 0;
-        bool running = true;
-        while (running && !glfwWindowShouldClose(apWindow))
-        {
-            if (acOptions.Check)
-                selected = app.Fixtures[checkIndex];
-            if (app.Fixture.empty() || app.Reload || app.Next || app.Previous || acOptions.Check)
-            {
-                if (app.Next || app.Previous)
-                {
-                    const auto it = std::find(app.Fixtures.begin(), app.Fixtures.end(), app.Fixture);
-                    const size_t index = it == app.Fixtures.end() ? 0 : size_t(it - app.Fixtures.begin());
-                    selected =
-                        app.Fixtures[(index + (app.Previous ? app.Fixtures.size() - 1 : 1)) % app.Fixtures.size()];
-                }
-                app.Context->UnloadAllDocuments();
-                app.Context->Update();
-                if (!app.Select(selected) || !app.Load())
-                {
-                    result = 1;
-                    break;
-                }
-                app.Next = app.Previous = app.Reload = false;
-            }
-            int width = 0, height = 0;
-            glfwGetFramebufferSize(apWindow, &width, &height);
-            if (width > 0 && height > 0)
-            {
-                app.Context->SetDimensions({width, height});
-                app.Context->SetDensityIndependentPixelRatio(float(height) / 1080.f);
-                // Two updates settle data-for and layout before drawing or checking.
-                app.Context->Update();
-                app.Context->Update();
-                renderer.SetViewport(width, height);
-                glClearColor(0.055f, 0.060f, 0.065f, 1.f);
-                glClear(GL_COLOR_BUFFER_BIT);
-                renderer.BeginFrame();
-                app.Context->Render();
-                renderer.EndFrame();
-            }
-            if (acOptions.Check)
-            {
-                std::printf("checked %s (party, chat, join)\n", selected.filename().string().c_str());
-                running = ++checkIndex < app.Fixtures.size();
-            }
-            else if (!acOptions.Output.empty())
-            {
-                if (width != acOptions.Width || height != acOptions.Height || !Screenshot(acOptions))
-                {
-                    std::fprintf(stderr, "Could not write screenshot: %s\n", acOptions.Output.c_str());
-                    result = 1;
-                }
-                running = false;
-            }
-            else
-            {
-                glfwSwapBuffers(apWindow);
-                glfwWaitEventsTimeout(1.0 / 60.0);
-                const auto now = std::chrono::steady_clock::now();
-                if (now >= nextCheck)
-                {
-                    nextCheck = now + std::chrono::seconds(1);
-                    auto current = Changes(app.Directory);
-                    if (current != changes)
-                    {
-                        changes = std::move(current);
-                        app.Reload = true;
-                    }
-                }
-            }
-        }
-        if (acOptions.Check && !result)
-        {
-            if (!CheckInput(app))
-            {
-                std::fprintf(stderr, "UI input check failed (Copy, Back, Steam invite screen, reload).\n");
-                result = 1;
-            }
-            else
-                std::printf("checked mouse, Copy, Back, Steam invite screen and reload\n");
-            if (!result && !CheckMoods(app))
-                result = 1;
-            if (!result && (!CheckPresentationPolicy() || !CheckPartyBindings(app)))
-                result = 1;
-        }
-        app.Context->UnloadAllDocuments();
-        app.Context->Update();
-        glfwSetWindowUserPointer(apWindow, nullptr);
     }
     Rml::Shutdown();
-    return result || system.Errors ? 1 : 0;
+    return good && !system.Errors ? 0 : 1;
 }
 } // namespace
 

@@ -271,6 +271,23 @@ BodyContact Bodies::Source(const BodyScene& aScene, const BodyRead& aRead, BodyW
     return result;
 }
 
+// Another game's hold plays on its writer's clock, a release's last steps included.
+bool Bodies::FollowHold(const LooseItem& aItem, PlayerId aHere, const BodyRead& aRead, const Pose* apShown,
+                        BodyCommand& aCommand)
+{
+    const auto id = aRead.sample.id;
+    const bool here = aItem.grip && aItem.grip->writer == aHere;
+    const auto* played = Find(m_bodies, id);
+    if (!PlaysHold(aItem.grip.has_value(), here, apShown, played && played->play))
+        return false;
+    Forget(id);
+    aCommand.group = here ? BodyGroup::Moving : BodyGroup::Played;
+    aCommand.supported = !here;
+    if (!here && apShown)
+        SupportHold(aCommand, aRead, *apShown);
+    return true;
+}
+
 void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
                   uint64_t aNow, const LooseItem* apItem, const Pose* apShown, ActionId aLast,
                   BodyCommand& aCommand)
@@ -280,39 +297,35 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     const bool loose = id.life == LifeId{};
     if (!ValidBody(sample) || (apItem && !apItem->present))
         return;
-    const bool here = apItem && apItem->grip && apItem->grip->writer == aActors.here;
-    const auto* played = Find(m_bodies, id);
-    if (apItem && PlaysHold(apItem->grip.has_value(), here, apShown, played && played->play))
-    {
-        // Another game's hold plays on its writer's clock, a release's last steps included.
-        if (played)
-            Forget(id);
-        aCommand.group = here ? BodyGroup::Moving : BodyGroup::Played;
-        if (aCommand.group == BodyGroup::Played)
-        {
-            aCommand.supported = true;
-            if (apShown)
-                SupportHold(aCommand, aRead, *apShown);
-        }
+    if (apItem && FollowHold(*apItem, aActors.here, aRead, apShown, aCommand))
         return;
-    }
     aCommand.followNode = aRead.nodeBehind && !aRead.held;
     auto& body = m_bodies[id];
     const auto* track = Current(id);
-    sample.action = track ? track->latest.action : aLast;
-    if (loose && (!track || track->resting))
+    const bool idle = loose && (!track || track->resting);
+    if (idle)
         sample.action = std::max(m_lastRest, apItem ? apItem->pose.action : ActionId{});
+    else
+        sample.action = track ? track->latest.action : aLast;
     sample.tick = aNow;
     const bool fresh = body.anchor.id != id;
     if (fresh)
         body.anchor = sample;
-    if (body.play && track)
-        body.play->reached = ReachedRead(body.play->reached, aRead, *track);
-    const bool reached = body.play && aRead.model != 0 && body.play->reached == aRead.model;
-    const BodyFrameFacts frame{aActors.here, aActors.host == aActors.here, !loose && Owner(aActors, aMotion, sample),
-                               aNow, body.play ? body.play->model : 0,
-                               loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{},
-                               body.play ? body.play->repairs : uint8_t{}, reached, fresh};
+    BodyFrameFacts frame{.here = aActors.here,
+                         .host = aActors.host == aActors.here,
+                         .owner = !loose && Owner(aActors, aMotion, sample),
+                         .now = aNow,
+                         .contact = idle ? Source(aScene, aRead, body.watch) : BodyContact{},
+                         .fresh = fresh};
+    if (body.play)
+    {
+        auto& play = *body.play;
+        if (track)
+            play.reached = ReachedRead(play.reached, aRead, *track);
+        frame.model = play.model;
+        frame.repairs = play.repairs;
+        frame.reached = aRead.model != 0 && play.reached == aRead.model;
+    }
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
     // A wake recovered on the rest it was put exactly on stays in that rest's window and count (KeepRest).
     if (body.play && !body.play->final && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
@@ -361,6 +374,46 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
         if (body.play)
             aCommand.knock = ReplayKnock(sample.phase, BodyPhase::Down, body.play->knocked);
         return;
+    }
+}
+
+// A loose body's exact place opens its window, and so does each creep undone. A shove undone counts (KeepRest).
+void Bodies::PlacedAsleep(Playback& aPlay, const BodySample& aSeen, const BodySample& aGoal, uint64_t aNow,
+                          bool aRepair)
+{
+    if (!aPlay.final && SingleBody(aSeen))
+    {
+        aPlay.final = true;
+        aPlay.started = aNow;
+        aPlay.corrections = 0;
+    }
+    else if (aPlay.final && !aRepair && CreepsOff(aSeen, aGoal))
+        aPlay.started = aNow;
+    else if (aPlay.final)
+        ++aPlay.corrections;
+}
+
+// The bodies' places or velocities for this write.
+void Bodies::Drive(Playback& aPlay, const BodyRead& aRead, const BodySample& aGoal, bool aFirst, uint64_t aNow,
+                   BodyCommand& aCommand) const
+{
+    if (aCommand.write == BodyWrite::Steer)
+    {
+        const auto last = std::min(aNow, m_previous);
+        const float frame = static_cast<float>(aNow - last) / 1000.f;
+        const bool moving = !aPlay.track.resting;
+        // From the last frame: it lay still until then.
+        if (aFirst && moving && aGoal.id.life != LifeId{})
+            aPlay.start = FlightStart{aRead.sample, aGoal, last};
+        aCommand.parts =
+            SteerGroup(aRead.sample, aPlay.start && moving ? TakeUp(*aPlay.start, aGoal, aNow) : aGoal, frame);
+    }
+    else if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
+    {
+        // Skyrim moves a flying ragdoll's root along itself. Moved by us, it throws every body (physics.md).
+        const bool flies = aCommand.write == BodyWrite::Place && aGoal.phase == BodyPhase::Dead;
+        aCommand.root = flies ? aRead.sample.root : aGoal.root;
+        aCommand.parts = aGoal.parts;
     }
 }
 
@@ -418,41 +471,17 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aCommand.write = FollowRest(aRead, goal, placed, elapsed);
     if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
         play.reached = aRead.model;
-    if (!track.resting)
-        aCommand.group = BodyGroup::Played;
-    else
+    if (track.resting)
     {
         aBody.watch = {AfterWrite(stage, aCommand.write)};
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
-        // A loose body's exact place opens its window, and so does each creep undone. A shove undone counts (KeepRest).
-        if (aCommand.write == BodyWrite::PlaceAsleep && play.final && !aRepair && CreepsOff(aRead.sample, goal))
-            play.started = aNow;
-        else if (aCommand.write == BodyWrite::PlaceAsleep && play.final)
-            ++play.corrections;
-        else if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample))
-        {
-            play.final = true;
-            play.started = aNow;
-            play.corrections = 0;
-        }
+        if (aCommand.write == BodyWrite::PlaceAsleep)
+            PlacedAsleep(play, aRead.sample, goal, aNow, aRepair);
     }
-    if (aCommand.write == BodyWrite::Steer)
-    {
-        const float frame = static_cast<float>(aNow - std::min(aNow, m_previous)) / 1000.f;
-        // From the last frame: it lay still until then.
-        if (first && !track.resting && goal.id.life != LifeId{})
-            play.start = FlightStart{aRead.sample, goal, std::min(aNow, m_previous)};
-        const bool takingUp = play.start && !track.resting;
-        aCommand.parts = SteerGroup(aRead.sample, takingUp ? TakeUp(*play.start, goal, aNow) : goal, frame);
-    }
-    else if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
-    {
-        // Skyrim moves a flying ragdoll's root along itself. Moved by us, it throws every body (physics.md).
-        const bool flies = aCommand.write == BodyWrite::Place && goal.phase == BodyPhase::Dead;
-        aCommand.root = flies ? aRead.sample.root : goal.root;
-        aCommand.parts = goal.parts;
-    }
+    else
+        aCommand.group = BodyGroup::Played;
+    Drive(play, aRead, goal, first, aNow, aCommand);
 }
 
 // SetMotionType is a script command, not an update to repeat on the same 3D.

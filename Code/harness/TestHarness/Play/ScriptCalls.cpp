@@ -7,7 +7,6 @@
 #include <atomic>
 #include <cmath>
 #include <game/GameInput.h>
-#include <intrin.h>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -44,7 +43,6 @@ struct Returned final : BSScript::IStackCallbackFunctor
     NO_COPY_MOVE(Returned);
     explicit Returned(uint64_t aId) : id(aId)
     {
-        refCount = 1;
         ++s_live;
     }
 
@@ -130,21 +128,6 @@ struct Arguments final : BSScript::IFunctionArguments
         return true;
     }
 };
-
-bool Dispatch(Vm& aVm, BSScript::IFunction& aFunction, uint64_t aHandle, Arguments& aArgs, uint64_t aId)
-{
-    auto* callback = new Returned(aId);
-    void* raw = callback;
-    const auto& type = aFunction.GetObjectTypeName();
-    const auto& name = aFunction.GetName();
-    const bool queued = aHandle ? aVm.DispatchMethodCall(aHandle, type, name, &aArgs, &raw)
-                                : aVm.DispatchStaticCall(type, name, &aArgs, &raw);
-    // Dispatch takes a smart pointer by reference. Drop only the reference Skyrim left us.
-    auto* remaining = static_cast<BSScript::IStackCallbackFunctor*>(raw);
-    if (remaining && _InterlockedDecrement(reinterpret_cast<volatile long*>(&remaining->refCount)) == 0)
-        delete remaining;
-    return queued;
-}
 } // namespace
 
 Json Call(Vm& aVm, const Json& aRequest)
@@ -213,7 +196,7 @@ Json Call(Vm& aVm, const Json& aRequest)
     if (!id)
         return Error("Too many outstanding Papyrus calls");
     const Coop::Native::StoryScope scope(local ? &*local : nullptr);
-    if (!Dispatch(aVm, *function, handle, arguments, id))
+    if (!aVm.Call(handle, function->GetObjectTypeName(), function->GetName(), arguments, new Returned(id)))
         return Error("The VM refused to queue the call");
     return {{"ok", true}, {"id", id}};
 }

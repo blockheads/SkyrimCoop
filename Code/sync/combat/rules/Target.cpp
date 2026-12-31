@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <combat/rules/Target.h>
+#include <core/rules/Number.h>
 
 namespace Coop
 {
@@ -57,7 +58,7 @@ ActorLife ChooseTarget(const Enemy& aEnemy, ActorLife aCurrent, ActorLife aSkyri
     for (const auto& player : aPlayers)
     {
         listed |= player.player == aSkyrim;
-        if (Hidden(player) || !std::isfinite(player.distance) || player.distance < 0)
+        if (Hidden(player) || !Nonnegative(player.distance))
             continue;
         pick = player.player == aSkyrim ? &player : pick;
         const auto hit = std::ranges::find(aEnemy.injuries, player.player, &Harm::player);

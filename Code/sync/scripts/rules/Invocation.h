@@ -4,7 +4,6 @@
 
 namespace Coop
 {
-[[nodiscard]] bool Named(std::string_view aName, std::string_view aExpected);
 [[nodiscard]] const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm);
 [[nodiscard]] const ScriptMember* Addressed(const ScriptView& aView, const ScriptCause& aCause);
 [[nodiscard]] bool RemoteOwner(const ScriptView& aView, PlayerId aPlayer, ActorLife aBody);

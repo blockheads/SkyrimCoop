@@ -6,12 +6,6 @@ namespace Coop
 {
 namespace
 {
-int32_t Count(const Bag& aBag, const StackKey& aItem)
-{
-    const auto row = aBag.find(aItem);
-    return row == aBag.end() ? 0 : row->second;
-}
-
 bool ValidStock(const Bag& aStock)
 {
     return std::ranges::all_of(aStock, [](const auto& aRow) {
@@ -26,7 +20,7 @@ bool Withdraw(Sale& aSale, const ShopStock& aStock, const StackKey& aItem, int32
 {
     for (const bool chest : {false, true})
     {
-        const auto count = Count(chest ? aStock.stored : aStock.carried, aItem);
+        const auto count = CountStack(chest ? aStock.stored : aStock.carried, aItem);
         const auto take = std::min(count, aCount);
         if (take > 0)
             aSale.writes.push_back({chest, {aItem, count, -take}});
@@ -43,7 +37,7 @@ std::optional<Bag> PaySeller(Sale& aSale, const ShopStock& aStock, int32_t aPric
         const auto& purse = chest ? aStock.stored : aStock.carried;
         for (const auto& debit : StackDebits(purse, kGold, aPrice))
         {
-            aSale.writes.push_back({chest, {debit.item, Count(purse, debit.item), debit.delta}});
+            aSale.writes.push_back({chest, {debit.item, CountStack(purse, debit.item), debit.delta}});
             payment[debit.item] -= debit.delta;
             aPrice += debit.delta;
         }
@@ -55,12 +49,70 @@ std::optional<Bag> PaySeller(Sale& aSale, const ShopStock& aStock, int32_t aPric
 
 bool Deposit(Sale& aSale, const ShopStock& aStock, const StackKey& aItem, int32_t aCount)
 {
-    const auto held = Count(aStock.chest ? aStock.stored : aStock.carried, aItem);
+    const auto held = CountStack(aStock.chest ? aStock.stored : aStock.carried, aItem);
     if (held > INT32_MAX - aCount)
         return false;
     if (aCount)
         aSale.writes.push_back({aStock.chest != 0, {aItem, held, aCount}});
     return true;
+}
+
+// A quest's own item is one original. It moves whole, and only its seller may hold it.
+std::optional<BoundSale> PlanBound(const ShopStock& aStock, const HolderMove& aSelection, const Bag& aBag)
+{
+    const auto& [item, count] = aSelection.stack;
+    const auto originals = [&](const Bag& aRows) {
+        return std::ranges::count_if(
+            aRows, [&](const auto& aRow) { return aRow.second > 0 && aRow.first.alias == item.alias; });
+    };
+    const bool store = aSelection.action.store;
+    const bool inChest = CountStack(aStock.stored, item) == count;
+    const bool offered = store ? CountStack(aBag, item) == count : inChest || CountStack(aStock.carried, item) == count;
+    auto seller = originals(aStock.carried) + originals(aStock.stored), buyer = originals(aBag);
+    if (store)
+        std::swap(seller, buyer);
+    if (!offered || seller != 1 || buyer)
+        return {};
+    return BoundSale{store ? aStock.chest != 0 : inChest, {{store, HolderReason::Sale}, aSelection.stack}};
+}
+
+std::variant<Sale, Reason> Buy(Sale aSale, const ShopStock& aStock, const BarterPrice& aPrice, const Amount& aStack,
+                               const Bag& aBag, bool aLoose)
+{
+    const auto& [item, count] = aStack;
+    const auto total = count * aPrice.unit;
+    const bool counted = !aSale.binding && !aLoose;
+    if (counted && !Withdraw(aSale, aStock, item, count))
+        return Reason::StaleOffer;
+    if (CountItem(aBag, kGold, ItemScope::Spendable) < total)
+        return Reason::Insufficient;
+    if (CountStack(aBag, item) > INT32_MAX - count || aPrice.till > INT32_MAX - total)
+        return Reason::Overflow;
+    aSale.player = StackDebits(aBag, kGold, total);
+    for (const auto& debit : aSale.player)
+        if (!Deposit(aSale, aStock, debit.item, -debit.delta))
+            return Reason::Overflow;
+    if (counted)
+        aSale.player.push_back({item, count});
+    return aSale;
+}
+
+std::variant<Sale, Reason> Sell(Sale aSale, const ShopStock& aStock, const BarterPrice& aPrice, const Amount& aStack,
+                                const Bag& aBag)
+{
+    const auto& [item, count] = aStack;
+    // 50951 caps the agreed sale at the gold shown in the menu.
+    const auto paid = std::min(count * aPrice.unit, aPrice.till);
+    const auto payment = PaySeller(aSale, aStock, paid);
+    if (CountStack(aBag, item) < count || !payment)
+        return Reason::Insufficient;
+    if (CountItem(aBag, kGold) > INT32_MAX - paid || (!aSale.binding && !Deposit(aSale, aStock, item, count)))
+        return Reason::Overflow;
+    if (!aSale.binding)
+        aSale.player.push_back({item, -count});
+    for (const auto& [coin, quantity] : *payment)
+        aSale.player.push_back({coin, quantity});
+    return aSale;
 }
 } // namespace
 
@@ -71,7 +123,7 @@ std::optional<HolderEdit> RemainingReturn(const HolderEdit& aEdit, const HolderR
     if (!aAfter.handle || aAfter.attempted <= 0)
         return {};
     const auto submitted = aEdit.delta > 0 ? aAfter.attempted : -aAfter.attempted;
-    const auto held = Count(aAfter.items, aEdit.item);
+    const auto held = CountStack(aAfter.items, aEdit.item);
     if ((aEdit.delta > 0 ? submitted >= aEdit.delta : submitted <= aEdit.delta) ||
         int64_t{held} - aEdit.before != submitted)
         return {};
@@ -99,6 +151,7 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
                                       const Bag& aBag, const Quantity* apLoose)
 {
     auto [item, count] = aSelection.stack;
+    const auto action = aSelection.action;
     if (!ValidShop(aStock) || aPrice.revision != aStock.revision || count <= 0 || aPrice.unit < 0 ||
         !item.WellFormed() || item.base == kGold || item.quest)
         return Reason::StaleOffer;
@@ -106,79 +159,31 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
     // equipment flags and require the whole selection in otherwise identical free lists.
     if (item.worn || item.wornLeft)
     {
-        if (aSelection.action != HolderActions::Store || item.HasBinding() || item.cannotWear || Count(aBag, item) <= 0)
+        if (action != HolderActions::Store || item.HasBinding() || item.cannotWear || CountStack(aBag, item) <= 0)
             return Reason::StaleOffer;
         item.worn = item.wornLeft = false;
-        if (Count(aBag, item) < count)
+        if (CountStack(aBag, item) < count)
             return Reason::Equipped;
     }
-    if (item.RequiresActorState() && !MovableBinding(aSelection.stack))
-        return Reason::StaleOffer;
-
-    const auto till = CountItem(aStock.carried, kGold) + CountItem(aStock.stored, kGold);
-    if (till != aPrice.till)
+    if ((item.RequiresActorState() && !MovableBinding(aSelection.stack)) ||
+        CountItem(aStock.carried, kGold) + CountItem(aStock.stored, kGold) != aPrice.till)
         return Reason::StaleOffer;
     if (aPrice.unit > INT32_MAX / count)
         return Reason::Overflow;
-    const auto total = count * aPrice.unit;
-    Sale sale;
     // A loose item is bought whole, and never sold or bound.
-    if (apLoose && (*apLoose != aSelection.stack || aSelection.action != HolderActions::Take || item.HasBinding()))
+    if (apLoose && (*apLoose != aSelection.stack || action != HolderActions::Take || item.HasBinding()))
         return Reason::StaleOffer;
+    Sale sale;
     if (item.HasBinding())
     {
-        const auto held = [&](const Bag& aRows) {
-            return std::ranges::count_if(aRows, [&](const auto& aRow) {
-                return aRow.second > 0 && aRow.first.alias == item.alias;
-            });
-        };
-        const auto available = held(aStock.carried) + held(aStock.stored);
-        if (aSelection.action.store)
-        {
-            if (available || Count(aBag, item) != count || held(aBag) != 1)
-                return Reason::StaleOffer;
-            sale.binding = BoundSale{aStock.chest != 0, {{true, HolderReason::Sale}, aSelection.stack}};
-        }
-        else
-        {
-            if (available != 1 || held(aBag) ||
-                (Count(aStock.carried, item) != count && Count(aStock.stored, item) != count))
-                return Reason::StaleOffer;
-            const bool inChest = Count(aStock.stored, item) == count;
-            sale.binding = BoundSale{inChest, {{false, HolderReason::Sale}, aSelection.stack}};
-        }
-    }
-    if (aSelection.action == HolderActions::Take)
-    {
-        if (!sale.binding && !apLoose && !Withdraw(sale, aStock, item, count))
-            return Reason::StaleOffer;
-        if (CountItem(aBag, kGold, ItemScope::Spendable) < total)
-            return Reason::Insufficient;
-        if (Count(aBag, item) > INT32_MAX - count || till > INT32_MAX - total)
-            return Reason::Overflow;
-        sale.player = StackDebits(aBag, kGold, total);
-        for (const auto& debit : sale.player)
-            if (!Deposit(sale, aStock, debit.item, -debit.delta))
-                return Reason::Overflow;
-        if (!sale.binding && !apLoose)
-            sale.player.push_back({item, count});
-        return sale;
-    }
-    if (aSelection.action == HolderActions::Store)
-    {
-        // 50951 caps the agreed sale at the gold shown in the menu.
-        const auto paid = std::min(total, aPrice.till);
-        const auto payment = PaySeller(sale, aStock, paid);
-        if (Count(aBag, item) < count || !payment)
-            return Reason::Insufficient;
-        if (CountItem(aBag, kGold) > INT32_MAX - paid || (!sale.binding && !Deposit(sale, aStock, item, count)))
-            return Reason::Overflow;
+        sale.binding = PlanBound(aStock, aSelection, aBag);
         if (!sale.binding)
-            sale.player.push_back({item, -count});
-        for (const auto& [coin, quantity] : *payment)
-            sale.player.push_back({coin, quantity});
-        return sale;
+            return Reason::StaleOffer;
     }
+    if (action == HolderActions::Take)
+        return Buy(std::move(sale), aStock, aPrice, {item, count}, aBag, apLoose != nullptr);
+    if (action == HolderActions::Store)
+        return Sell(std::move(sale), aStock, aPrice, {item, count}, aBag);
     return Reason::StaleOffer;
 }
 } // namespace Coop

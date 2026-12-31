@@ -3,6 +3,7 @@
 #include <Animation/TESActionData.h>
 #include <BSAnimationGraphManager.h>
 #include <BSTimer.h>
+#include <Clocks.h>
 #include <Events.h>
 #include <Forms/BGSAction.h>
 #include <Forms/TESIdleForm.h>
@@ -17,7 +18,6 @@
 #include <Utils.h>
 #include <adapters/Pairs/ActionObserver.h>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <map>
 #include <mutex>
@@ -50,8 +50,7 @@ struct Log
             overflow = true;
             return;
         }
-        using namespace std::chrono;
-        aEntry["t"] = duration_cast<microseconds>(system_clock::now().time_since_epoch()).count();
+        aEntry["t"] = Coop::WallUs();
         aEntry["f"] = frame;
         entries.push_back(std::move(aEntry));
     }
@@ -245,7 +244,7 @@ void SampleActor(Log& aLog, Actor& aActor, Watch& aWatch)
     auto* model = aActor.GetNiNode();
     Json entry{{"kind", "pos"},
                {"actor", form},
-               {"pos", Bodies::Coordinates(aActor.position)},
+               {"pos", aActor.position.Values()},
                {"yaw", aActor.rotation.z},
                {"sit", flags.GetSitSleepState()},
                {"bodies_layer", aActor.BodiesLayer()},
@@ -264,11 +263,11 @@ void SampleActor(Log& aLog, Actor& aActor, Watch& aWatch)
                                {"tilt", capsule.at("tilt")}};
     if (auto* root = model)
     {
-        entry["root"] = Bodies::Coordinates(root->world.translate);
+        entry["root"] = root->world.translate.Values();
         static const BSFixedString s_feet[] = {BSFixedString("NPC L Foot [Lft ]"), BSFixedString("NPC R Foot [Rft ]")};
         for (const auto& name : s_feet)
             if (const auto* foot = root->GetByName(name))
-                entry["feet"].push_back(Bodies::Coordinates(foot->world.translate));
+                entry["feet"].push_back(foot->world.translate.Values());
     }
     if (const auto bodies = RagdollBodiesOf(aActor); !bodies.empty())
         entry["body_motion"] = Bodies::ReadPart(bodies.front(), false).motion;

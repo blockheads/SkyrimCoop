@@ -13,7 +13,6 @@ namespace Coop::Native::FormState
 namespace
 {
 constexpr uint8_t kVersion = 78;
-constexpr uint32_t kPlayerBase = 7;
 constexpr uint32_t kLimit = 1u << 20;
 constexpr uint32_t kIdSize = sizeof(uint32_t);
 static_assert(std::endian::native == std::endian::little);

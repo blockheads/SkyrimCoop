@@ -90,14 +90,14 @@ PathEnd ResolvePathEnd(BSPathingLocation& aLocation)
 {
     ENGINE_FUNCTION(s_resolve, 90369); // BSPathingLocation::ResolveToClosestNavmeshAndTriangle
     PathEnd end;
-    end.at = {aLocation.location.x, aLocation.location.y, aLocation.location.z};
+    end.at = aLocation.location.Values();
     AnyTriangle filter;
     end.resolved = s_resolve.Get()(&aLocation, &filter) && aLocation.navMeshInfo && aLocation.triangle != 0xFFFF;
     if (end.resolved)
     {
         end.navMesh = aLocation.navMeshInfo->navMeshId;
         end.triangle = aLocation.triangle;
-        end.point = {aLocation.location.x, aLocation.location.y, aLocation.location.z};
+        end.point = aLocation.location.Values();
         if (const BSNavmesh* pNavmesh = aLocation.navMeshInfo->navMesh;
             pNavmesh && pNavmesh->triangles.data && end.triangle < pNavmesh->triangles.size)
         {
@@ -446,7 +446,7 @@ bool BuildPath(void* apBuilder, Actor& aActor, const TESObjectREFR& aTarget, Pat
         {
             const auto& here = i < aProbe.nodes ? search.solution->pathingNodes[i].location.location : aTarget.position;
             if (i < aProbe.nodes)
-                aProbe.path.push_back({here.x, here.y, here.z});
+                aProbe.path.push_back(here.Values());
             aProbe.pathLength += std::hypot(here.x - before.x, here.y - before.y, here.z - before.z);
             before = here;
         }

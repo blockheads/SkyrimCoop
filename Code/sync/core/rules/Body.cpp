@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <core/rules/Location.h>
+#include <core/rules/Number.h>
 #include <core/rules/Body.h>
 #include <core/ReferenceTypes.h>
 

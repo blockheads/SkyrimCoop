@@ -1,17 +1,8 @@
-#include <algorithm>
+#include <core/rules/Text.h>
 #include <time/rules/Menus.h>
 
 namespace Coop
 {
-namespace
-{
-bool Named(std::string_view aName, std::string_view aExpected)
-{
-    const auto fold = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
-    return std::ranges::equal(aName, aExpected, {}, fold, fold);
-}
-} // namespace
-
 uint32_t SessionFlags(std::string_view aName, uint32_t aFlags, bool aPlaying, bool aSharedRest)
 {
     // Keep engine-owned transitions intact. A slider is personal until a party rest owns it.

@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <cmath>
+#include <core/rules/Number.h>
+#include <core/rules/Text.h>
 #include <world/rules/Activation.h>
 #include <world/rules/Visuals.h>
 
@@ -27,10 +29,10 @@ bool ValidVisual(const WorldVisual& aVisual)
     if (ClearsEffects(aVisual))
         return true;
     if (!aVisual.subgraph.empty())
-        return aVisual.subgraph.size() <= kSubgraphLength && aVisual.subgraph.find('\0') == std::string::npos &&
-               ValidTarget(aVisual.target) && aVisual.target.object == ObjectId{} && aVisual.facing == VisualTarget{} &&
-               !aVisual.form && aVisual.seconds == 0.f && aVisual.flash && !aVisual.stop && !aVisual.snapshot &&
-               !aVisual.camera && !aVisual.rotate;
+        return ValidText(aVisual.subgraph, kSubgraphLength) && ValidTarget(aVisual.target) &&
+               aVisual.target.object == ObjectId{} && aVisual.facing == VisualTarget{} && !aVisual.form &&
+               aVisual.seconds == 0.f && aVisual.flash && !aVisual.stop && !aVisual.snapshot && !aVisual.camera &&
+               !aVisual.rotate;
     return IsFileForm(aVisual.form) && std::isfinite(aVisual.seconds) && ValidTarget(aVisual.target) &&
            (aVisual.facing == VisualTarget{} || ValidTarget(aVisual.facing)) && !(aVisual.stop && aVisual.flash) &&
            !(aVisual.snapshot && (aVisual.flash || aVisual.stop)) &&
@@ -65,7 +67,7 @@ std::optional<WorldVisual> DescribeVisual(const VisualCue& aCue, VisualTarget aT
         return WorldVisual{.stop = true};
     }
     // 34769. A negative lifetime lasts until stopped. A one-shot shader can start already finished.
-    if (!std::isfinite(aCue.age) || aCue.age < 0.f || !std::isfinite(aCue.lifetime))
+    if (!Nonnegative(aCue.age) || !std::isfinite(aCue.lifetime))
         return {};
     const bool flash = !aCue.stop && (aCue.finished || aCue.lifetime == 0.f);
     if ((aSnapshot && (flash || aCue.stop)) || (aCue.lifetime > 0.f && aCue.age >= aCue.lifetime))

@@ -3,6 +3,26 @@
 
 namespace Coop
 {
+// Skyrim's condition functions this mod answers or redirects (CommonLib FUNCTION_DATA::FunctionID).
+enum ConditionFunction : uint16_t
+{
+    kGetItemCount = 47,
+    kGetGold = 48,
+    kGetIsClass = 68, // then GetIsRace, GetIsSex and GetInFaction
+    kGetIsID = 72,
+    kGetGlobalValue = 74,
+    kGetPCIsClass = 129, // then GetPCIsRace and GetPCIsSex
+    kGetPCInFaction = 132,
+    kGetCrimeGoldViolent = 375,
+    kGetCrimeGoldNonviolent = 376,
+    kGetRelationshipRank = 403,
+    kGetCrimeGold = 459,
+    kCanPayCrimeGold = 497,
+    kGetBribeAmount = 653,
+    kGetBribeSuccess = 654,
+    kGetIntimidateSuccess = 655,
+};
+
 struct Judgement
 {
     uint16_t function{};

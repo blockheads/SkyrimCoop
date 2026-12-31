@@ -8,6 +8,14 @@
 
 namespace Coop
 {
+const Representation* Copies::Owned(const ActorSource& aSource) const
+{
+    if (!aSource.handle && aSource.body != m_view.local)
+        return nullptr;
+    const auto* row = Find(m_view.actors, aSource.body.actor);
+    return MatchesLife(row, aSource.body) && row->record.owner == m_view.here ? row : nullptr;
+}
+
 void Copies::ReadValues()
 {
     const auto changed = m_pPort->ChangedValues();
@@ -27,14 +35,11 @@ void Copies::ReadValues()
 
     for (const auto& source : m_sources)
     {
-        if (!source.handle && source.body != m_view.local)
+        const auto* row = Owned(source);
+        if (!row)
             continue;
         const auto id = source.body.actor;
-        const auto* row = Find(m_view.actors, id);
-        if (!MatchesLife(row, source.body) || row->record.owner != m_view.here)
-            continue;
-        const auto form = source.handle ? source.form : 0x14u;
-        const auto* writes = Find(changed.local, form);
+        const auto* writes = Find(changed.local, source.handle ? source.form : kPlayerRef);
         const auto* read = Find(m_reads, id);
         if (!read && !writes)
             continue;

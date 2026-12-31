@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Diagnostics::Retention
 {
@@ -17,6 +18,9 @@ inline constexpr std::string_view kUnsafe =
 [[nodiscard]] bool Directory(const std::filesystem::path& aPath, bool aCreate = false);
 [[nodiscard]] bool File(const std::filesystem::path& aPath);
 [[nodiscard]] bool WriteNew(const std::filesystem::path& aPath, std::string_view aBytes);
+// The folder's own files named <aStart>...<aEnd>.
+[[nodiscard]] std::vector<std::filesystem::path> Matching(const std::filesystem::path& aFolder, std::string_view aStart,
+                                                          std::string_view aEnd);
 // Skip unrepresentable names in the startup crash scan and the zip.
 [[nodiscard]] std::string EntryName(const std::filesystem::path& aPath);
 // Only our fixed messages may be shown to the player.

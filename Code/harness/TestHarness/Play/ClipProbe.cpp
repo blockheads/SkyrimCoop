@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <AnimationFileManager.h>
+#include <Clocks.h>
 #include <Intercepts/TraceDetours.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
@@ -75,8 +76,7 @@ ClipLine s_line;
 
 uint64_t WallClock()
 {
-    using namespace std::chrono;
-    return static_cast<uint64_t>(duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count());
+    return static_cast<uint64_t>(Coop::WallMs());
 }
 
 void AddProcess(Locks& aOwners, const Actor* apActor, uint32_t aHandle)

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <core/rules/Text.h>
 #include <join/TransferTypes.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Ordinary.h>
@@ -22,11 +23,9 @@ std::string_view OrdinaryStem(std::string_view aName, bool aLoading)
     std::string lower;
     for (const char c : aName)
     {
-        if (c >= 'A' && c <= 'Z')
-            lower.push_back(static_cast<char>(c + ('a' - 'A')));
-        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '_')
-            lower.push_back(c);
-        else
+        lower.push_back(Lower(c));
+        const char l = lower.back();
+        if ((l < 'a' || l > 'z') && (l < '0' || l > '9') && l != ' ' && l != '-' && l != '_')
             return {};
     }
     if (lower.starts_with("skyrimcoop") || lower == "con" || lower == "prn" || lower == "aux" || lower == "nul" ||

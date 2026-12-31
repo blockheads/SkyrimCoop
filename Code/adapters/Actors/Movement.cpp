@@ -15,6 +15,7 @@
 #include <PlayerCharacter.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/Loaded.h>
 #include <algorithm>
@@ -23,44 +24,6 @@
 
 namespace Coop::Native
 {
-namespace
-{
-CellName NameOf(const TESObjectCELL& aCell)
-{
-    CellName name{aCell.formID, aCell.worldspace ? aCell.worldspace->formID : 0};
-    if (int32_t x{}, y{}; aCell.worldspace && aCell.GetGrid(x, y))
-        name.grid = Grid{x, y};
-    return name;
-}
-} // namespace
-
-SubjectId CellKey(const TESObjectCELL& aCell)
-{
-    return NameCell(NameOf(aCell));
-}
-
-SubjectId PlaceKey(const TESObjectCELL& aCell, float aX, float aY)
-{
-    auto* world = aCell.worldspace;
-    const bool sky = world && world->skyCell == &aCell;
-    std::optional<CellName> under;
-    // The sky cell's own grid is never set: name the cell under the body (a lookup, never a load).
-    if (const auto grid = sky ? GridOf(aX, aY) : std::nullopt)
-        if (const auto* cell = world->FindCellAt(grid->x, grid->y))
-            under = NameOf(*cell);
-    return NamePlace(NameOf(aCell), sky, under ? &*under : nullptr, aX, aY);
-}
-
-SubjectId PlaceKey(const TESObjectREFR& aRef)
-{
-    return aRef.parentCell ? PlaceKey(*aRef.parentCell, aRef.position.x, aRef.position.y) : SubjectId{};
-}
-
-uint32_t CellOf(const TESObjectREFR& aRef)
-{
-    return aRef.parentCell ? aRef.parentCell->formID : 0;
-}
-
 namespace
 {
 TESObjectCELL* CopyDestination(SubjectId aTarget)
@@ -77,35 +40,6 @@ TESObjectCELL* CopyDestination(SubjectId aTarget)
             if (cell->IsFullyLoaded() && !cell->IsDeleted() && CellKey(*cell) == aTarget)
                 return cell;
     return nullptr;
-}
-
-Location Position(const Actor& aActor)
-{
-    const auto* process = aActor.currentProcess;
-    const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr;
-    const auto& p = aActor.position;
-    return {PlaceKey(aActor),
-            p.x,
-            p.y,
-            p.z,
-            aActor.rotation.z,
-            aActor.rotation.x,
-            controller && controller->state == bhkCharacterController::kOnGround,
-            aActor.CapsuleCollides(),
-            aActor.LiesInRagdoll()};
-}
-
-void Turn(Actor& aActor, const Location& aPlace)
-{
-    ENGINE_FUNCTION(pitch, 19787);
-    ENGINE_FUNCTION(yaw, 19789);
-    pitch(&aActor, aPlace.pitch);
-    yaw(&aActor, aPlace.yaw);
-}
-
-NiPoint3 Point(const Location& aTarget)
-{
-    return NiPoint3(glm::vec3(aTarget.x, aTarget.y, aTarget.z));
 }
 
 PlayerCharacter* ReadyPlayer()
@@ -157,16 +91,16 @@ PlacementPort::Result ActorCopies::PlacePlayer(const Location& aTarget)
     Turn(*player, aTarget);
     // 37309 warps the controller. Across exterior cells 56626 queues player travel (player-travel.md).
     if (cell == player->parentCell)
-        player->SetPosition(Point(aTarget), true);
+        player->SetPosition(PointOf(aTarget), true);
     else
-        player->MoveTo(cell, Point(aTarget));
+        player->MoveTo(cell, PointOf(aTarget));
     return PlacementPort::Result::Issued;
 }
 
 std::optional<Location> ActorCopies::ReadPlayerPlace() const
 {
     if (const auto* player = ReadyPlayer())
-        return Position(*player);
+        return PlaceOf(*player);
     return {};
 }
 
@@ -184,7 +118,7 @@ std::optional<Location> ActorCopies::ReadLocation(const ActorSource& aSource) co
     auto* actor = ref.Get();
     if (!actor || !actor->parentCell || (!aSource.handle && !actor->GetNiNode()))
         return {};
-    return Position(*actor);
+    return PlaceOf(*actor);
 }
 
 void ActorCopies::TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors)
@@ -258,7 +192,9 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
         {
             const auto& goal = entry.body.goal;
             const auto* process = actor->currentProcess;
-            return Controller{entry.key, Position(*actor), goal && goal->ride && goal->ride->earlyClimb.load(),
+            return Controller{entry.key,
+                              PlaceOf(*actor),
+                              goal && goal->ride && goal->ride->earlyClimb.load(),
                               actor->actorState.GetKnockState() != 0,
                               process && process->middleProcess && process->middleProcess->charController,
                               actor->actorState.GetSitSleepState() != 0};
@@ -286,7 +222,7 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
         const auto* entry = source ? nullptr : Find(std::get<ActorKey>(aActor));
         if (entry && entry->kind == CopyKind::Player)
             if (auto* cell = CopyDestination(aPlace.cell); cell && cell->IsFullyLoaded())
-                actor->MoveTo(cell, Point(aPlace));
+                actor->MoveTo(cell, PointOf(aPlace));
         return false; // Resolve the new cell, model and ragdoll on a later frame.
     }
     if (!actor->GetNiNode() || !actor->LiesInRagdoll())
@@ -298,7 +234,7 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
     if (!TranslateRagdoll(RagdollBodiesOf(*actor), shift))
         return false;
     // 37309 alone only places the reference, its node and optionally the controller.
-    actor->SetPosition(Point(aPlace), false);
+    actor->SetPosition(PointOf(aPlace), false);
     return true;
 }
 
@@ -333,12 +269,12 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, PlaceCall 
     if (actor->parentCell != cell && aCall == PlaceCall::MoveTo)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
-        actor->MoveTo(cell, Point(aPlace));
+        actor->MoveTo(cell, PointOf(aPlace));
         return;
     }
     Turn(*actor, aPlace);
     actor->SetCapsuleCollision(aPlace.collides);
-    actor->SetPosition(Point(aPlace), true);
+    actor->SetPosition(PointOf(aPlace), true);
 }
 
 bool ActorCopies::Holds(SubjectId aCell) const
@@ -460,7 +396,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         if (!process || !process->middleProcess || !process->middleProcess->charController ||
             !apActor->parentCell->IsFullyLoaded())
         {
-            apActor->SetPosition(Point(goal), true);
+            apActor->SetPosition(PointOf(goal), true);
             return true;
         }
         const auto& at = apActor->position;
@@ -468,7 +404,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         const float dy = goal.y - at.y;
         const float dz = goal.z - at.z;
         const auto local = CopyTranslation(dx, dy, dz, apActor->rotation.z, body.goal->advance);
-        apActor->Move(aDelta, NiPoint3(glm::vec3(local.x, local.y, local.z)));
+        apActor->Move(aDelta, NiPoint3(local.x, local.y, local.z));
         return true;
     }
     return false;

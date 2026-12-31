@@ -67,13 +67,11 @@ void PutOn(Actor& aActor, TESForm& aItem, TESForm* apSlot, int aRequired = 1)
     auto* manager = EquipManager::Get();
     if (!manager)
         return;
-    const auto* changes = aActor.FindContainerChanges();
     auto* container = aActor.GetContainer();
     int64_t present = container ? container->GetItemCount(&aItem) : 0;
-    if (changes && changes->entries)
-        for (const auto* row : *changes->entries)
-            if (row && row->form == &aItem)
-                present += row->count;
+    for (const auto* row : aActor.ChangedItems())
+        if (row->form == &aItem)
+            present += row->count;
     if (present < aRequired)
         aActor.AddObjectToContainer(static_cast<TESBoundObject*>(&aItem), nullptr,
                                     static_cast<int32_t>(aRequired - std::max<int64_t>(0, present)), nullptr);
@@ -90,13 +88,11 @@ void TakeOff(Actor& aActor, TESForm& aItem, TESForm* apSlot)
 
 bool MarkedWorn(const Actor& aActor, TESForm& aItem, bool aLeft)
 {
-    const auto* changes = aActor.FindContainerChanges();
-    if (changes && changes->entries)
-        for (const auto* row : *changes->entries)
-            if (row && row->form == &aItem && row->dataList)
-                for (auto* list : *row->dataList)
-                    if (list && list->Contains(aLeft ? ExtraDataType::WornLeft : ExtraDataType::Worn))
-                        return true;
+    for (const auto* row : aActor.ChangedItems())
+        if (row->form == &aItem)
+            for (const auto* list : row->Lists())
+                if (list->Contains(aLeft ? ExtraDataType::WornLeft : ExtraDataType::Worn))
+                    return true;
     return false;
 }
 
@@ -141,12 +137,9 @@ void Spell(Actor& aActor, uint32_t aHand, uint32_t aId, bool aSelected)
 std::map<ItemId, int32_t> CarriedItems(const Actor& aActor)
 {
     std::map<ItemId, int32_t> carried;
-    const auto* changes = aActor.FindContainerChanges();
-    if (!changes || !changes->entries)
-        return carried;
-    for (const auto* row : *changes->entries)
+    for (const auto* row : aActor.ChangedItems())
     {
-        if (!row || !row->form || row->form->IsTemporary() || row->count <= 0)
+        if (!row->form || row->form->IsTemporary() || row->count <= 0)
             continue;
         if (!WornType(row->form->formType) && !HeldType(row->form->formType))
             continue;
@@ -158,15 +151,12 @@ std::map<ItemId, int32_t> CarriedItems(const Actor& aActor)
 std::vector<Garment> Clothing(const Actor& aActor)
 {
     std::vector<Garment> worn;
-    const auto* changes = aActor.FindContainerChanges();
-    if (!changes || !changes->entries)
-        return worn;
-    for (const auto* row : *changes->entries)
+    for (const auto* row : aActor.ChangedItems())
     {
-        if (!row || !row->form || row->form->IsTemporary() || !WornType(row->form->formType) || !row->dataList)
+        if (!row->form || row->form->IsTemporary() || !WornType(row->form->formType))
             continue;
-        for (auto* list : *row->dataList)
-            if (list && (list->Contains(ExtraDataType::Worn) || list->Contains(ExtraDataType::WornLeft)))
+        for (const auto* list : row->Lists())
+            if (list->Contains(ExtraDataType::Worn) || list->Contains(ExtraDataType::WornLeft))
             {
                 worn.push_back({ItemId{row->form->formID}, 1, true});
                 break;

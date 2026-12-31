@@ -4,6 +4,7 @@
 #include <Functions/References.h>
 #include <RTTI.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <cmath>
 
@@ -93,6 +94,6 @@ void ActorCopies::FollowDeparture(const Entry& aEntry, const NpcDeparture& aDepa
                                                 actor->position.z - at.z) < 64.f)
         return;
 
-    actor->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
+    actor->MoveTo(cell, PointOf(at));
 }
 } // namespace Coop::Native

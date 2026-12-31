@@ -60,9 +60,9 @@ const float* ImageClock()
     return clock.Get();
 }
 
-ImageSpaceModifierInstanceForm* AppliedImage(ImageSpaceModifierInstance* apInstance)
+ImageSpaceModifierInstanceForm* AppliedImage(ImageSpaceModifierInstance& aInstance)
 {
-    auto* form = apInstance ? apInstance->AsForm() : nullptr;
+    auto* form = aInstance.AsForm();
     if (!form || !form->pImod || (form->flags & ImageSpaceModifierInstanceForm::kCrossFade))
         return nullptr;
     return form;
@@ -76,7 +76,7 @@ ImageSpaceModifierInstanceForm* LatestImage(uint32_t aForm)
     // Apply appends. Holds of the same form share its latest age. Blend owns its own pair.
     ImageSpaceModifierInstanceForm* latest{};
     for (auto* instance : world->activeImageSpaceModifiers)
-        if (auto* image = AppliedImage(instance); image && image->pImod->formID == aForm)
+        if (auto* image = AppliedImage(*instance); image && image->pImod->formID == aForm)
             latest = image;
     return latest;
 }
@@ -110,6 +110,77 @@ bool ApplyImage(TESImageSpaceModifier& aImage, const ScreenEffect& aEffect)
         return false;
     if (start && instance == LatestImage(aImage.formID))
         instance->started = *start;
+    return true;
+}
+
+bool PlayImage(const ScreenEffect& aEffect)
+{
+    auto* image = ResolveForm(aEffect.form, FormType::ImageAdapter);
+    if (!image)
+        return false;
+    if (!aEffect.release)
+        return ApplyImage(*static_cast<TESImageSpaceModifier*>(image), aEffect);
+    ENGINE_FUNCTION(remove, 55939);
+    remove(nullptr, 0, image);
+    return true;
+}
+
+bool BlendImage(const ScreenEffect& aEffect)
+{
+    if (aEffect.release)
+    {
+        ENGINE_FUNCTION(stop, 55949);
+        stop(nullptr, 0, nullptr, aEffect.duration);
+        return true;
+    }
+    auto* image = ResolveForm(aEffect.form, FormType::ImageAdapter);
+    if (!image)
+        return false;
+    ENGINE_FUNCTION(blend, 55937);
+    blend(nullptr, 0, image, aEffect.duration);
+    return true;
+}
+
+bool PlayIdle(uint32_t aForm)
+{
+    auto* vm = SkyrimVM::Get();
+    auto* player = PlayerCharacter::Get();
+    auto* idle = Cast<TESIdleForm>(TESForm::GetById(aForm));
+    if (!vm || !vm->virtualMachine || !player || !player->currentProcess || !idle || idle->IsDeleted())
+        return false;
+    ENGINE_FUNCTION(play, 54732);
+    return play(vm->virtualMachine, 0, player, idle);
+}
+
+bool PlayAnimation(const std::string& aName)
+{
+    auto* player = PlayerCharacter::Get();
+    if (!player || !player->GetNiNode())
+        return false;
+    BSFixedString name(aName.c_str());
+    const bool played = player->SendAnimationEvent(&name);
+    name.Release();
+    return played;
+}
+
+bool SetPerspective(bool aFirst)
+{
+    auto* camera = PlayerCamera::Get();
+    if (!camera)
+        return false;
+    if (aFirst)
+        camera->ForceFirstPerson();
+    else
+        camera->ForceThirdPerson();
+    return true;
+}
+
+bool SetDriven(bool aDriven)
+{
+    auto* player = PlayerCharacter::Get();
+    if (!player || !player->movementDrivenControl || !player->currentProcess)
+        return false;
+    player->SetAIDriven(aDriven);
     return true;
 }
 
@@ -203,7 +274,7 @@ ScreenImages ReadScreenImages()
     ScreenImages images;
     for (auto* instance : world->activeImageSpaceModifiers)
     {
-        const auto* image = AppliedImage(instance);
+        const auto* image = AppliedImage(*instance);
         if (!image)
             continue;
         ImageTime time;
@@ -275,47 +346,20 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
     const auto flags = aEffect.flags;
     switch (aEffect.op)
     {
-    case ScreenOp::Idle: {
-        auto* vm = SkyrimVM::Get();
-        auto* player = PlayerCharacter::Get();
-        auto* idle = Cast<TESIdleForm>(TESForm::GetById(aEffect.form));
-        if (!vm || !vm->virtualMachine || !player || !player->currentProcess || !idle || idle->IsDeleted())
-            return false;
-        ENGINE_FUNCTION(play, 54732);
-        return play(vm->virtualMachine, 0, player, idle);
-    }
-    case ScreenOp::Animation: {
-        auto* player = PlayerCharacter::Get();
-        if (!player || !player->GetNiNode())
-            return false;
-        BSFixedString name(aEffect.text.c_str());
-        const bool played = player->SendAnimationEvent(&name);
-        name.Release();
-        return played;
-    }
+    case ScreenOp::Idle:
+        return PlayIdle(aEffect.form);
+    case ScreenOp::Animation:
+        return PlayAnimation(aEffect.text);
     case ScreenOp::SavedControls:
         return false; // Playback reconciles the save before issuing an ordinary toggle.
     case ScreenOp::Controls:
         return Toggle(flags, aEffect.release);
     case ScreenOp::Perspective:
-        if (auto* camera = PlayerCamera::Get())
-        {
-            if (flags)
-                camera->ForceFirstPerson();
-            else
-                camera->ForceThirdPerson();
-            return true;
-        }
-        return false;
+        return SetPerspective(flags != 0);
     case ScreenOp::Camera:
         return apTarget && Camera(m_actors, *apTarget);
     case ScreenOp::Driven:
-        if (auto* player = PlayerCharacter::Get(); player && player->movementDrivenControl && player->currentProcess)
-        {
-            player->SetAIDriven(!aEffect.release);
-            return true;
-        }
-        return false;
+        return SetDriven(!aEffect.release);
     case ScreenOp::Cart: {
         ENGINE_FUNCTION(cart, 55498);
         cart(nullptr, 0, nullptr, !aEffect.release);
@@ -336,26 +380,9 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
         break;
     }
     case ScreenOp::Image:
-    case ScreenOp::Blend: {
-        ENGINE_FUNCTION(remove, 55939);
-        ENGINE_FUNCTION(blend, 55937);
-        ENGINE_FUNCTION(stop, 55949);
-        if (aEffect.op == ScreenOp::Blend && aEffect.release)
-        {
-            stop(nullptr, 0, nullptr, aEffect.duration);
-            break;
-        }
-        auto* image = ResolveForm(aEffect.form, FormType::ImageAdapter);
-        if (!image)
-            return false;
-        if (aEffect.op == ScreenOp::Blend)
-            blend(nullptr, 0, image, aEffect.duration);
-        else if (aEffect.release)
-            remove(nullptr, 0, image);
-        else
-            return ApplyImage(*static_cast<TESImageSpaceModifier*>(image), aEffect);
-        break;
-    }
+        return PlayImage(aEffect);
+    case ScreenOp::Blend:
+        return BlendImage(aEffect);
     case ScreenOp::Shake: {
         ENGINE_FUNCTION(shake, 55494);
         if (!PlayerCharacter::Get())

@@ -137,7 +137,7 @@ std::optional<ScriptBlast> WorldRefs::Blast(const TESForm* apBase, const NiPoint
         blast.site.cell = apCell->formID;
     else if (apWorld)
         blast.site.world = apWorld->formID;
-    blast.site.position = {apPoint->x, apPoint->y, apPoint->z};
+    blast.site.position = apPoint->Values();
     return blast;
 }
 

@@ -1,6 +1,6 @@
 #include <array>
+#include <core/rules/Text.h>
 #include <tools/rules/Difficulty.h>
-#include <tools/rules/Text.h>
 
 namespace Coop
 {
@@ -19,7 +19,7 @@ std::optional<uint32_t> DifficultyNumber(std::string_view aName) noexcept
     if (aName.size() == 1 && aName.front() >= '0' && aName.front() <= '5')
         return static_cast<uint32_t>(aName.front() - '0');
     for (uint32_t i = 0; i < kNames.size(); ++i)
-        if (SameChatWord(aName, kNames.at(i)))
+        if (Named(aName, kNames.at(i)))
             return i;
     return {};
 }

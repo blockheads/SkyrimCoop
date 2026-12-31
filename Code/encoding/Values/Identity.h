@@ -23,6 +23,7 @@ enum class ItemId : uint64_t
 };
 inline constexpr ItemId kGold{0xF};
 inline constexpr uint32_t kPlayerRef = 0x14; // each game's own player
+inline constexpr uint32_t kPlayerBase = 7;   // and its base
 
 // A form made while playing has FF as its top byte. Its number means nothing in another game.
 template <class T> [[nodiscard]] constexpr bool IsCreated(T aForm)

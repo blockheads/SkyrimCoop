@@ -472,6 +472,8 @@ def native_commands():
     for source in [HARNESS / "TestHarness.cpp", *(HARNESS / "Play").glob("*.cpp")]:
         content = source.read_text(encoding="utf-8")
         commands.update(re.findall(r'\b(?:aCommand|command|aName)\s*[!=]=\s*"(\w+)"', content))
+        for table in re.findall(r"^constexpr Verb \w+\[\] = \{\n(.*?)^\};", content, re.M | re.S):
+            commands.update(re.findall(r'^    \{"(\w+)", ', table, re.M))
     return commands
 
 

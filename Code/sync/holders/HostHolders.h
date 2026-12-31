@@ -16,6 +16,8 @@
 
 namespace Coop
 {
+struct StockEdit;
+
 struct ScriptMove
 {
     ScriptAction action;
@@ -145,6 +147,15 @@ class HostHolders
                                            ItemId aOwner, const std::optional<GiftOffer>& aOffer);
     [[nodiscard]] HolderResult Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                       std::span<const ActorSource> aSources, const ShopFloor& aFloor);
+    [[nodiscard]] HolderResult EnterShop(PlayerId aSender, const HolderRequest& aRequest,
+                                         const HolderTarget& aMerchant);
+    [[nodiscard]] HolderResult Trade(PlayerId aSender, const HolderRequest& aRequest, const HolderTarget& aMerchant,
+                                     const Bag& aBag, const ShopFloor& aFloor);
+    // Whether every list moved in full. No result: a menu reader holds the first one.
+    [[nodiscard]] std::optional<bool> Exchange(const Storefront& aShop, const ShopStock& aStock,
+                                               std::vector<StockEdit> aWrites);
+    // Answers this order's press, or its refusal, and goes on to the next order.
+    HolderResult EndBarter(std::optional<Reason> aReason = {});
     [[nodiscard]] std::optional<ShopStock> ReadShop(Storefront& aShop, bool aOpening);
     void PublishShop(PlayerId aPlayer, Storefront& aShop, ShopStock aStock);
     void StockChanged(const Storefront& aShop);

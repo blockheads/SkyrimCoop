@@ -3,8 +3,10 @@
 #include "ExtraData/ExtraData.h"
 
 #include <ExtraData/ExtraSoul.h>
+#include <vector>
 
 struct AlchemyItem;
+struct BGSBaseAlias;
 struct EnchantmentItem;
 
 struct ExtraDataList
@@ -42,6 +44,8 @@ struct ExtraDataList
     void SetInteraction(struct RefrInteraction** appInteraction) noexcept;
 
     [[nodiscard]] bool HasQuestObjectAlias() noexcept;
+    // The aliases its reference or stack fills, read under both locks. Null for an entry without one.
+    [[nodiscard]] std::vector<const BGSBaseAlias*> Aliases() const;
 
     virtual ~ExtraDataList();
     BSExtraData* data = nullptr;

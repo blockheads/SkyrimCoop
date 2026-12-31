@@ -65,81 +65,113 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
                                  std::span<const ActorSource> aSources, const ShopFloor& aFloor)
 {
     const auto& order = m_pending.front();
-    const auto sender = order.sender;
     const auto& request = std::get<HolderRequest>(order.request);
-    const auto finish = [&](std::optional<Reason> aReason = {}) {
-        if (request.move || aReason)
-            m_out.SendTo(sender, MessageFrom<NotifyBarter>({request.press, aReason}));
-        m_pending.pop_front();
-        return HolderResult{};
-    };
-
     if (!CanUseHolder(aPlayer, request) || !apRole || !apRole->alive)
-        return finish(Reason::Ineligible);
+        return EndBarter(Reason::Ineligible);
     const auto target = HostTarget(request.holder, apRole, aSources);
     if (!target)
-        return finish(Reason::Gone);
-    if (!request.move)
-    {
-        Close(sender);
-        Storefront shop{request.actor, *target, {}, {request.press}};
-        auto stock = ReadShop(shop, true);
-        if (!stock)
-            return {true};
-        if (stock->merchant != request.holder)
-            return finish(Reason::Gone);
-        // 24495 can reset the chest without a separate event for each list.
-        StockChanged(shop);
-        auto& current = m_shops[sender];
-        current = std::move(shop);
-        PublishShop(sender, current, std::move(*stock));
-        return finish();
-    }
+        return EndBarter(Reason::Gone);
+    return request.move ? Trade(order.sender, request, *target, aBag, aFloor)
+                        : EnterShop(order.sender, request, *target);
+}
 
-    auto* shop = Find(m_shops, sender);
-    if (!shop || shop->customer != request.actor || !SameMenu(*target, shop->merchant))
-        return finish(Reason::Gone);
+HolderResult HostHolders::EndBarter(std::optional<Reason> aReason)
+{
+    const auto& order = m_pending.front();
+    const auto& request = std::get<HolderRequest>(order.request);
+    if (request.move || aReason)
+        m_out.SendTo(order.sender, MessageFrom<NotifyBarter>({request.press, aReason}));
+    m_pending.pop_front();
+    return {};
+}
+
+HolderResult HostHolders::EnterShop(PlayerId aSender, const HolderRequest& aRequest, const HolderTarget& aMerchant)
+{
+    Close(aSender);
+    Storefront shop{aRequest.actor, aMerchant, {}, {aRequest.press}};
+    auto stock = ReadShop(shop, true);
+    if (!stock)
+        return {true};
+    if (stock->merchant != aRequest.holder)
+        return EndBarter(Reason::Gone);
+    // 24495 can reset the chest without a separate event for each list.
+    StockChanged(shop);
+    auto& current = m_shops[aSender];
+    current = std::move(shop);
+    PublishShop(aSender, current, std::move(*stock));
+    return EndBarter();
+}
+
+HolderResult HostHolders::Trade(PlayerId aSender, const HolderRequest& aRequest, const HolderTarget& aMerchant,
+                                const Bag& aBag, const ShopFloor& aFloor)
+{
+    auto* shop = Find(m_shops, aSender);
+    if (!shop || shop->customer != aRequest.actor || !SameMenu(aMerchant, shop->merchant))
+        return EndBarter(Reason::Gone);
     auto stock = ReadShop(*shop, false);
     if (!stock)
         return {true};
+    // The menu shows an old list. Send the current one with the refusal.
+    const auto refuse = [&](Reason aReason) {
+        PublishShop(aSender, *shop, std::move(*stock));
+        return EndBarter(aReason);
+    };
     if (*stock != shop->view.stock)
-    {
-        PublishShop(sender, *shop, std::move(*stock));
-        return finish(Reason::StaleOffer);
-    }
-    if (!request.barter)
-        return finish(Reason::Ineligible);
-    const auto goods = request.barter->goods;
+        return refuse(Reason::StaleOffer);
+    if (!aRequest.barter || !aRequest.move)
+        return EndBarter(Reason::Ineligible);
+    const auto goods = aRequest.barter->goods;
     std::optional<Quantity> loose;
     if (goods != SubjectId{} && m_pPort->Sells(shop->merchant, goods))
         loose = aFloor.offered(goods);
     if (goods != SubjectId{} && !loose)
-    {
-        PublishShop(sender, *shop, std::move(*stock));
-        return finish(Reason::StaleOffer);
-    }
-    auto plan = PlanBarter(*stock, *request.barter, *request.move, aBag, loose ? &*loose : nullptr);
+        return refuse(Reason::StaleOffer);
+    auto plan = PlanBarter(*stock, *aRequest.barter, *aRequest.move, aBag, loose ? &*loose : nullptr);
     if (const auto* reason = std::get_if<Reason>(&plan))
-    {
-        PublishShop(sender, *shop, std::move(*stock));
-        return finish(*reason);
-    }
+        return refuse(*reason);
 
     auto& sale = std::get<Sale>(plan);
     m_missingStock = 0;
     StockChanged(*shop);
-
-    // Nothing goes to a player's ledger until both native legs have crossed. Each verified list
-    // has an inverse, including a short withdrawal before a reader or script interrupts the next.
-    for (auto& [chest, edit] : sale.writes)
+    const auto crossed = Exchange(*shop, *stock, std::move(sale.writes));
+    if (!crossed)
+        return {true};
+    // Paying can run scripts. Sell only what is still for sale, else m_returns takes the gold back out.
+    if (!*crossed || (loose && (!m_pPort->Sells(shop->merchant, goods) || aFloor.offered(goods) != loose ||
+                                !aFloor.take(goods, *loose))))
+        return EndBarter(Reason::TransferFailed);
+    HolderResult result;
+    if (sale.binding)
     {
-        const auto& holder = chest ? shop->chest : shop->merchant;
-        HolderRead before{holder.handle, {}, chest ? stock->stored : stock->carried};
+        // A quest event cannot be undone. Move this list last and never synthesize a replacement.
+        const auto& holder = sale.binding->chest ? shop->chest : shop->merchant;
+        result = MoveBinding(aSender, holder, sale.binding->move, {}, std::nullopt);
+        if (result.waiting && m_returns.empty())
+            return result;
+        if (!result.amount)
+            return EndBarter(Reason::TransferFailed);
+        result.source.reset(); // A barter has no theft or key-discovery leg.
+    }
+    m_returns.clear();
+    EndBarter();
+    result.purchase = std::move(sale.player);
+    return result;
+}
+
+// Nothing goes to a player's ledger until both native legs have crossed. Each verified list
+// has an inverse, including a short withdrawal before a reader or script interrupts the next.
+std::optional<bool> HostHolders::Exchange(const Storefront& aShop, const ShopStock& aStock,
+                                          std::vector<StockEdit> aWrites)
+{
+    for (auto& [chest, edit] : aWrites)
+    {
+        const auto& holder = chest ? aShop.chest : aShop.merchant;
+        HolderRead before{holder.handle, {}, chest ? aStock.stored : aStock.carried};
         for (int n = 0; n < 64 && edit.delta; ++n)
         {
             auto after = m_pPort->Change(holder, edit);
             if (!after && m_returns.empty())
-                return {true};
+                return {};
             if (!after)
                 break;
             const auto crossed = ObservedMove(edit, before, *after);
@@ -151,29 +183,10 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
             before = std::move(*after);
         }
         if (edit.delta)
-            return finish(Reason::TransferFailed);
+            return false;
         Remember(holder, std::move(before));
     }
-    HolderResult result;
-    // Paying can run scripts. Sell only what is still for sale, else m_returns takes the gold back out.
-    if (loose && (!m_pPort->Sells(shop->merchant, goods) || aFloor.offered(goods) != loose ||
-                  !aFloor.take(goods, *loose)))
-        return finish(Reason::TransferFailed);
-    if (sale.binding)
-    {
-        // A quest event cannot be undone. Move this list last and never synthesize a replacement.
-        const auto& holder = sale.binding->chest ? shop->chest : shop->merchant;
-        result = MoveBinding(sender, holder, sale.binding->move, {}, std::nullopt);
-        if (result.waiting && m_returns.empty())
-            return result;
-        if (!result.amount)
-            return finish(Reason::TransferFailed);
-        result.source.reset(); // A barter has no theft or key-discovery leg.
-    }
-    m_returns.clear();
-    finish();
-    result.purchase = std::move(sale.player);
-    return result;
+    return true;
 }
 
 void HostHolders::ReturnStock()

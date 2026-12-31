@@ -1,6 +1,6 @@
 #include <Messages/ObjectMessages.h>
 #include <Messages/TimeMessages.h>
-#include <Wire/NotifyMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <fake/FakeHolders.h>
 #include <fake/FakeTime.h>
 #include <fake/FakeWorld.h>

@@ -1,4 +1,5 @@
 #include <Camera/PlayerCamera.h>
+#include <Clocks.h>
 #include <Havok/Ragdoll.h>
 #include <Havok/bhkCharacterController.h>
 #include <Misc/BSFixedString.h>
@@ -12,7 +13,6 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <core/rules/NpcSubject.h>
 #include <game/Game.h>
 #include <inventory/InventoryTypes.h>
@@ -138,7 +138,7 @@ Json Frame::Write() const
 std::optional<Point> Bone(NiNode& aRoot, const BSFixedString& aName)
 {
     if (const auto* node = aRoot.GetByName(aName))
-        return Coordinates(node->world.translate);
+        return node->world.translate.Values();
     return {};
 }
 
@@ -206,8 +206,8 @@ void PollTrace(const Coop::Motion* apMotion)
 {
     if (s_watched.empty())
         return;
-    // Both games use the same wall clock. Give all bodies in this frame the same timestamp.
-    const auto now = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    // Give all bodies in this frame the same timestamp.
+    const auto now = Coop::WallUs();
     const auto view = Coop::LocalPlay::ActorStatus();
     const auto items = Coop::LocalPlay::InventoryStatus();
     for (const auto id : s_watched)
@@ -226,8 +226,8 @@ void PollTrace(const Coop::Motion* apMotion)
         auto& frame = s_frames.emplace_back();
         frame.time = now;
         frame.form = id;
-        frame.position = Coordinates(ref->position);
-        frame.root = Coordinates(root->world.translate);
+        frame.position = ref->position.Values();
+        frame.root = root->world.translate.Values();
         frame.flags = root->flags;
         frame.bodies.reserve(parts.size());
         for (const auto* part : parts)

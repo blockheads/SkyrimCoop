@@ -1,7 +1,7 @@
 #pragma once
 #include <Opcodes.h>
 #include <Wire/Archive.h>
-#include <Wire/NotifyMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <fake/Party.h>
 #include <utility>
 

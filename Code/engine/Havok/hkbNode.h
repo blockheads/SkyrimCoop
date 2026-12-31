@@ -486,6 +486,14 @@ struct hkbBehaviorGraphInternalState
 static_assert(offsetof(hkbBehaviorGraphInternalState, nodeInternalStateInfos) == 0x10);
 static_assert(offsetof(hkbBehaviorGraphInternalState, variableValueSet) == 0x20);
 
+// A machine's internal state (reflected).
+struct hkbStateMachineInternalState : hkReferencedObject
+{
+    uint8_t pad10[0x58 - 0x10];
+    int32_t currentStateId; // 58
+};
+static_assert(offsetof(hkbStateMachineInternalState, currentStateId) == 0x58);
+
 // A machine's transitions as setInternalStateUser (59343) finds a running one's effect: a state's (+0x50) or the
 // machine's wildcards (+0xA0), each 0x48 with its effect at +0x20.
 struct hkbStateMachineTransitionInfo

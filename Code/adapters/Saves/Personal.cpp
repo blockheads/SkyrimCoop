@@ -70,15 +70,12 @@ const ExtraHotkey* Hotkey(const ExtraDataList& aList)
 std::vector<Favorite> ReadFavorites(const PlayerCharacter& aPlayer)
 {
     std::vector<Favorite> result;
-    const auto* changes = aPlayer.FindContainerChanges();
-    if (!changes || !changes->entries)
-        return result;
-    for (const auto* row : *changes->entries)
+    for (const auto* row : aPlayer.ChangedItems())
     {
-        if (!row || !row->form || row->form->IsDeleted() || !row->dataList)
+        if (!row->form || row->form->IsDeleted())
             continue;
-        for (auto* list : *row->dataList)
-            if (const auto* key = list ? Hotkey(*list) : nullptr)
+        for (auto* list : row->Lists())
+            if (const auto* key = Hotkey(*list))
                 if (auto stack = Stack(*row->form, list))
                     result.push_back({std::move(stack->item), key->hotkey});
     }
@@ -88,17 +85,12 @@ std::vector<Favorite> ReadFavorites(const PlayerCharacter& aPlayer)
 // A numbered stack and a plain stack may share a base. Match the full key even after 16098 splits a list.
 ExtraDataList* FindList(const PlayerCharacter& aPlayer, const StackKey& aStack, std::optional<int8_t> aKey)
 {
-    const auto* changes = aPlayer.FindContainerChanges();
-    if (!changes || !changes->entries)
-        return nullptr;
-    for (const auto* row : *changes->entries)
+    for (const auto* row : aPlayer.ChangedItems())
     {
-        if (!row || !row->form || !row->dataList)
+        if (!row->form)
             continue;
-        for (auto* list : *row->dataList)
+        for (auto* list : row->Lists())
         {
-            if (!list)
-                continue;
             const auto* key = Hotkey(*list);
             if (aKey ? !key || key->hotkey != *aKey : key != nullptr)
                 continue;
@@ -178,19 +170,17 @@ bool Carryable(const MagicItem& aSpell, const PersonalChecks& aChecks)
 std::vector<uint16_t> TimedIds(PlayerCharacter& aPlayer, const PersonalChecks& aChecks)
 {
     std::vector<uint16_t> ids;
-    if (auto* effects = aPlayer.GetActiveEffects())
-        for (const auto* effect : *effects)
-            if (effect && Timed(*effect, aChecks))
-                ids.push_back(effect->usUniqueID);
+    for (const auto* effect : aPlayer.GetActiveEffects())
+        if (Timed(*effect, aChecks))
+            ids.push_back(effect->usUniqueID);
     return ids;
 }
 
 ActiveEffect* FindTimed(PlayerCharacter& aPlayer, uint16_t aId, const PersonalChecks& aChecks)
 {
-    if (auto* effects = aPlayer.GetActiveEffects())
-        for (auto* effect : *effects)
-            if (effect && effect->usUniqueID == aId && Timed(*effect, aChecks))
-                return effect;
+    for (auto* effect : aPlayer.GetActiveEffects())
+        if (effect->usUniqueID == aId && Timed(*effect, aChecks))
+            return effect;
     return nullptr;
 }
 
@@ -256,15 +246,14 @@ std::optional<PersonalState> ReadPersonal(PlayerCharacter& aPlayer, const Person
     for (const auto type : {kMiscStats, kMagicFavorites, kPlayerControls})
         if (!FormState::SaveGlobal(type, state.globals[type]))
             return {};
-    if (auto* effects = aPlayer.GetActiveEffects())
-        for (const auto* effect : *effects)
-        {
-            if (!effect || !Timed(*effect, aChecks))
-                continue;
-            const auto id = PluginId(effect->pSpell);
-            if (id && Carryable(*effect->pSpell, aChecks))
-                state.effects.push_back({id, Index(*effect), effect->fElapsedSeconds, effect->fDuration});
-        }
+    for (const auto* effect : aPlayer.GetActiveEffects())
+    {
+        if (!Timed(*effect, aChecks))
+            continue;
+        const auto id = PluginId(effect->pSpell);
+        if (id && Carryable(*effect->pSpell, aChecks))
+            state.effects.push_back({id, Index(*effect), effect->fElapsedSeconds, effect->fDuration});
+    }
     for (const auto* power = aPlayer.powerCooldowns; power; power = power->pNext)
         if (const auto id = PluginId(power->pItem))
             state.cooldowns.emplace(id, power->seconds);

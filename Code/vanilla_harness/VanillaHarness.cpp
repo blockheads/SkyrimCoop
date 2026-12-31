@@ -10,6 +10,7 @@
 // player_trace.on and ref_trace.on trace places each frame. Nothing else of ours is loaded.
 //
 // Engine addresses come from the selected runtime's Address Library.
+#include <Clocks.h>
 #include <windows.h>
 #include "../engine/VersionDb.h"
 #include "../hotreload/Exports.h"
@@ -248,14 +249,13 @@ void WriteStatus()
     if (cNow < s_nextStatus)
         return;
     s_nextStatus = cNow + std::chrono::milliseconds(250);
-    const auto cEpochMs =
-        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     std::ostringstream status;
-    status << "{\"vanilla\": true, \"heartbeat_ms\": " << cEpochMs << ", \"pid\": " << GetCurrentProcessId()
-           << ", \"console_id\": \"" << s_consoleId << "\", \"game\": {\"main_menu\": "
-           << (IsMenuOpen("Main Menu") ? "true" : "false") << "}, \"session\": {\"world_ready\": "
-           << (s_bootDone && InWorld() ? "true" : "false") << "}, \"frames\": {\"frames\": " << s_frames
-           << ", \"stalls\": " << s_stalls << ", \"longest_frame_ms\": " << s_longestFrameMs << ", \"histogram_ms\": [";
+    status << "{\"vanilla\": true, \"heartbeat_ms\": " << Coop::WallMs() << ", \"pid\": " << GetCurrentProcessId()
+           << ", \"console_id\": \"" << s_consoleId
+           << "\", \"game\": {\"main_menu\": " << (IsMenuOpen("Main Menu") ? "true" : "false")
+           << "}, \"session\": {\"world_ready\": " << (s_bootDone && InWorld() ? "true" : "false")
+           << "}, \"frames\": {\"frames\": " << s_frames << ", \"stalls\": " << s_stalls
+           << ", \"longest_frame_ms\": " << s_longestFrameMs << ", \"histogram_ms\": [";
     for (size_t i = 0; i < cFrameBuckets; ++i)
         status << (i ? "," : "") << s_frameHistogram[i];
     status << "]}}";
@@ -276,8 +276,7 @@ void TracePlayer()
         return;
     const float* pAngle = pPlayer->angle;
     const float* pLocation = pPlayer->location;
-    const auto cEpochUs =
-        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const auto cEpochUs = Coop::WallUs();
     std::ofstream file(s_control / "player_trace.txt", std::ios::app);
     file << cEpochUs << ' ' << pLocation[0] << ' ' << pLocation[1] << ' ' << pLocation[2] << ' ' << pAngle[2] << '\n';
 }
@@ -287,8 +286,7 @@ void TraceRefs()
 {
     if (s_refs.empty())
         return;
-    const auto cEpochUs =
-        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const auto cEpochUs = Coop::WallUs();
     std::ostringstream lines;
     for (const uint32_t cId : s_refs)
     {

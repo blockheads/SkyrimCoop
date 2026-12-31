@@ -107,20 +107,17 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
             state.commander = commander->life;
     }
     state.raised = ActorState::LifeStateOf(actor->actorState.flags1) == ActorState::kLifeReanimated;
-    if (auto* effects = actor->GetActiveEffects())
-        for (const auto* effect : *effects)
-        {
-            if (!effect)
-                continue;
-            const auto* setting = Setting(*effect);
-            if (!setting || Personal(setting) || !IsFileForm(setting->formID))
-                continue;
-            const auto id = effect->pSpell ? effect->pSpell->formID : 0;
-            state.held.push_back(
-                {IsCreated(id) ? 0 : id, setting->formID, (effect->uiFlags & ActiveEffect::kDispelled) != 0});
-            if (state.held.size() == 256)
-                break;
-        }
+    for (const auto* effect : actor->GetActiveEffects())
+    {
+        const auto* setting = Setting(*effect);
+        if (!setting || Personal(setting) || !IsFileForm(setting->formID))
+            continue;
+        const auto id = effect->pSpell ? effect->pSpell->formID : 0;
+        state.held.push_back(
+            {IsCreated(id) ? 0 : id, setting->formID, (effect->uiFlags & ActiveEffect::kDispelled) != 0});
+        if (state.held.size() == 256)
+            break;
+    }
     state.drawn = lists->GetDrawnEffectIds(actor->GetHandle().handle.iBits);
     std::erase_if(state.drawn, IsCreated<uint32_t>);
     if (state.drawn.size() > 128)

@@ -9,6 +9,7 @@
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Followers/Companions.h>
 #include <algorithm>
@@ -196,7 +197,7 @@ bool Companions::Bring(const CompanionRef& aActor, const Destination& aArrival)
         at.cell = SubjectId{cell->formID};
         if (!ref.Get()->IsMount())
             m_actors.FollowerArriving(aActor.handle, at);
-        ref.Get()->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
+        ref.Get()->MoveTo(cell, PointOf(at));
     }
     return true;
 }

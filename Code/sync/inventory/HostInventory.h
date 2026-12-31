@@ -149,6 +149,7 @@ class HostInventory
     void WriteSnapshot(PlayerId aRecipient);
     [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
     void Drop(PlayerId aPlayer, bool aReleased = false);
+    [[nodiscard]] SubjectId NewDrop();
     void ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted);
     void PublishDrops(Inventory& aLocal);
     void RetireMissingDrops(Inventory& aLocal);

@@ -1,3 +1,4 @@
+#include <Clocks.h>
 #include <Messages/InventoryMessages.h>
 #include <Messages/WorldMessages.h>
 #include <TestHarness/Play/Arrivals.h>
@@ -18,7 +19,6 @@
 #include <TestHarness/Play/Session.h>
 #include <Wire/Archive.h>
 #include <algorithm>
-#include <chrono>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Install.h>
@@ -79,8 +79,7 @@ WorldId s_waitWorld{};
 
 void ObserveWaits()
 {
-    using namespace std::chrono;
-    const auto now = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    const auto now = Coop::WallMs();
     auto* game = s_local->Playing();
     const auto world = game ? game->World() : WorldId{};
     if (std::exchange(s_waitWorld, world) != world)

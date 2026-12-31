@@ -12,6 +12,14 @@ ExtraDataList* ExtraContainerChanges::Entry::GetFavoriteList() noexcept
     return s_favoriteList(this);
 }
 
+bool ExtraContainerChanges::Entry::Rolled() const noexcept
+{
+    for (const auto* pList : Lists())
+        if (pList->Contains(ExtraDataType::LeveledItem))
+            return true;
+    return false;
+}
+
 void ExtraContainerChanges::Data::SetFavorite(Entry* apEntry, ExtraDataList* apList) noexcept
 {
     ENGINE_FUNCTION(s_setFavorite, 16098);

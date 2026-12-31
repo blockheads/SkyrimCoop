@@ -122,42 +122,11 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
     if (!m_port)
         return;
     if (const auto* state = MessageAs<NotifyObjectState>(aNotice); state && ValidReport(*state))
-    {
-        if (state->rest != ActionId{})
-        {
-            if (!state->snap || state->rest != m_completed || !m_attached.erase(state->id))
-                return;
-            if (state->id.birth == ActionId{} && (state->fields & kRestRows))
-                m_verify[state->id] = {{}, state->fields, state->recorded};
-        }
-        else
-            m_verify.erase(state->id);
-        if (state->used != ActionId{})
-            m_used[state->id] = state->used;
-        if (m_input->Hosting())
-            return;
-        if (state->snap || state->state.flags.deleted)
-            m_predicted.erase(state->id);
-        m_records[state->id].ordered.emplace_back(static_cast<const ObjectReport&>(*state));
-        m_work.insert(state->id);
-    }
+        StateNotice(*state);
     if (m_input->Hosting())
         return;
     if (const auto* track = MessageAs<NotifyBodyTrack>(aNotice))
-    {
-        // A model can become dynamic after an ordinary move was queued for it.
-        const auto id = track->latest.id;
-        if (id.life == LifeId{} && !IsCreated(id.subject))
-            if (auto* record = Find(m_records, ObjectId{static_cast<uint32_t>(id.subject)}))
-            {
-                record->waiting &= ~ObjectMove;
-                record->latest.fields &= ~ObjectMove;
-                for (auto& pending : record->ordered)
-                    if (auto* row = std::get_if<ObjectReport>(&pending))
-                        row->fields &= ~ObjectMove;
-            }
-        return;
-    }
+        TrackNotice(track->latest.id);
     if (const auto* visual = MessageAs<NotifyWorldVisual>(aNotice); visual && ValidVisual(*visual))
     {
         if (ClearsEffects(*visual))
@@ -170,26 +139,15 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
             m_visuals.push_back({*visual, aNow});
     }
     if (const auto* changes = MessageAs<NotifyGlobals>(aNotice))
-        for (const auto& value : changes->Values)
-        {
-            if (value.Id.BaseId > 0xffffff || value.Id.ModId >= 0xff)
-                continue;
-            const auto form = (value.Id.ModId << 24) | value.Id.BaseId;
-            m_globals[form] = value.Value;
-            m_written.insert(form);
-        }
+        for (const auto& [id, value] : changes->Values)
+            if (id.BaseId <= 0xffffff && id.ModId < 0xff)
+            {
+                const auto form = (id.ModId << 24) | id.BaseId;
+                m_globals[form] = value;
+                m_written.insert(form);
+            }
     if (const auto* clip = MessageAs<NotifyObjectClip>(aNotice); clip && ValidObject(clip->id) && SendClip(clip->event))
-    {
-        auto& record = m_records[clip->id];
-        record.animated = true;
-        // A competing pull at the same lever also played here. A script clip has no player.
-        const bool predicted = clip->playedBy != PlayerId{} && m_predicted.erase(clip->id) != 0;
-        if (!predicted && clip->playedBy != m_session.Local())
-        {
-            record.ordered.emplace_back(PlayClip{*clip, aNow});
-            m_work.insert(clip->id);
-        }
-    }
+        ClipNotice(*clip, aNow);
     if (const auto* grant = MessageAs<NotifyHarvest>(aNotice); grant && ValidObject(grant->id))
         m_grants.push_back(*grant);
     if (const auto* hit = MessageAs<NotifyTrapBlow>(aNotice); hit && AcceptBlow(*hit))
@@ -200,6 +158,54 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
         std::erase_if(m_blasts, [aNow](const ReceivedBlast& aOld) { return !BlastFresh(aOld.received, aNow); });
         m_blasts.push_back({*blast, aNow});
     }
+}
+
+void WorldObjects::StateNotice(const ObjectReport& aState)
+{
+    if (aState.rest != ActionId{})
+    {
+        if (!aState.snap || aState.rest != m_completed || !m_attached.erase(aState.id))
+            return;
+        if (aState.id.birth == ActionId{} && (aState.fields & kRestRows))
+            m_verify[aState.id] = {{}, aState.fields, aState.recorded};
+    }
+    else
+        m_verify.erase(aState.id);
+    if (aState.used != ActionId{})
+        m_used[aState.id] = aState.used;
+    if (m_input->Hosting())
+        return;
+    if (aState.snap || aState.state.flags.deleted)
+        m_predicted.erase(aState.id);
+    m_records[aState.id].ordered.emplace_back(aState);
+    m_work.insert(aState.id);
+}
+
+void WorldObjects::TrackNotice(BodyId aId)
+{
+    // A model can become dynamic after an ordinary move was queued for it.
+    auto* record = aId.life == LifeId{} && !IsCreated(aId.subject)
+                       ? Find(m_records, ObjectId{static_cast<uint32_t>(aId.subject)})
+                       : nullptr;
+    if (!record)
+        return;
+    record->waiting &= ~ObjectMove;
+    record->latest.fields &= ~ObjectMove;
+    for (auto& pending : record->ordered)
+        if (auto* row = std::get_if<ObjectReport>(&pending))
+            row->fields &= ~ObjectMove;
+}
+
+void WorldObjects::ClipNotice(const ObjectClip& aClip, uint64_t aNow)
+{
+    auto& record = m_records[aClip.id];
+    record.animated = true;
+    // A competing pull at the same lever also played here. A script clip has no player.
+    const bool predicted = aClip.playedBy != PlayerId{} && m_predicted.erase(aClip.id) != 0;
+    if (predicted || aClip.playedBy == m_session.Local())
+        return;
+    record.ordered.emplace_back(PlayClip{aClip, aNow});
+    m_work.insert(aClip.id);
 }
 
 void WorldObjects::Pick(const HarvestGrant& aGrant, ActorLife aPlayer)

@@ -40,7 +40,7 @@ QuestStageItem* Item(const JournalNotice& aEntry)
     auto* stage = quest ? quest->GetStage(aEntry.index) : nullptr;
     if (stage)
         for (auto* item : stage->items)
-            if (item && item->index == aEntry.value && item->quest == quest && item->stage == stage)
+            if (item->index == aEntry.value && item->quest == quest && item->stage == stage)
                 return item;
     return nullptr;
 }
@@ -113,11 +113,11 @@ std::optional<QuestRecord> Journal::Read(uint32_t aQuest)
         return {};
     QuestRecord row{aQuest, static_cast<uint16_t>(quest->flags & kStoryFlags), quest->currentStage};
     for (const auto* stage : quest->stages)
-        if (stage && stage->IsDone())
+        if (stage->IsDone())
             row.done.push_back(stage->stageIndex);
     std::ranges::sort(row.done);
     for (const auto* objective : quest->objectives)
-        if (objective && objective->state)
+        if (objective->state)
             row.objectives.push_back({objective->index, objective->state});
     if (!quest->IsStopped())
         for (const auto* alias : quest->aliases)
@@ -262,7 +262,7 @@ std::vector<JournalNotice> Journal::History()
     std::vector<JournalNotice> result;
     if (auto* player = PlayerCharacter::Get())
         for (const auto* item : player->journal)
-            if (item && item->quest && item->stage && item->journal)
+            if (item->quest && item->stage && item->journal)
                 result.push_back({item->quest->formID, item->stage->stageIndex, item->index});
     std::ranges::reverse(result);
     return result;
@@ -291,7 +291,7 @@ void Journal::Notice(const JournalNotice& aEntry)
     if (aEntry.objective)
     {
         for (auto* objective : quest->objectives)
-            if (objective && objective->index == aEntry.index)
+            if (objective->index == aEntry.index)
             {
                 objective->SetState(aEntry.value);
                 return;
@@ -336,8 +336,6 @@ void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSna
     bool stages = quest->currentStage != aQuest.stage;
     for (auto* stage : quest->stages)
     {
-        if (!stage)
-            continue;
         const bool done = std::ranges::binary_search(aQuest.done, stage->stageIndex);
         if (stage->IsDone() != done)
         {
@@ -352,7 +350,7 @@ void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSna
     }
     for (auto* objective : quest->objectives)
     {
-        if (!objective || objective->parent != quest)
+        if (objective->parent != quest)
             continue;
         const auto step = m_objective(aQuest, objective->index, objective->state, aSnapshot, aNewStart);
         if (step.announce)

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <core/rules/Number.h>
 #include <format>
 #include <time/rules/Clock.h>
 
@@ -16,8 +17,7 @@ float SkippedSeconds(float aGameSeconds, float aTimeScale)
 float ActorSeconds(std::optional<float> aPrevious, const LocalTime& aNow, uint32_t aRestSeconds)
 {
     const auto current = aNow.processSeconds;
-    if (!aPrevious || !current || !std::isfinite(*aPrevious) || !std::isfinite(*current) || *aPrevious < 0 ||
-        *current < 0)
+    if (!aPrevious || !current || !Nonnegative(*aPrevious) || !Nonnegative(*current))
         return 0;
     if (*current >= *aPrevious)
         return *current - *aPrevious;
@@ -28,7 +28,7 @@ float ActorSeconds(std::optional<float> aPrevious, const LocalTime& aNow, uint32
 bool ValidClock(const TimeModel& aTime)
 {
     return aTime.Month < 12 && aTime.Day >= 1 && aTime.Day <= 31 && aTime.Time >= 0 && aTime.Time <= 24 &&
-           std::isfinite(aTime.TimeScale) && aTime.TimeScale >= 0;
+           Nonnegative(aTime.TimeScale);
 }
 
 bool ValidRate(float aRate)

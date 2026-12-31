@@ -1,5 +1,6 @@
 #include <array>
 #include <cmath>
+#include <core/rules/Text.h>
 #include <world/rules/Activation.h>
 
 namespace Coop
@@ -47,6 +48,39 @@ bool ProbeOnCellLoad(uint32_t aObserved, uint64_t aDue)
     return aDue == UINT64_MAX && !(aObserved & CellAccess);
 }
 
+namespace
+{
+UsePlan DecideActivation(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer)
+{
+    const auto& here = aObject.state;
+    if (aUse.base != aObject.base || aUsed != aUse.seen || here.lock.locked || aObject.moving)
+        return {};
+    switch (aObject.kind)
+    {
+    case ObjectKind::Door:
+        if (here.open != aUse.open)
+            return {};
+        break;
+    case ObjectKind::Plant:
+        if (here.harvested)
+            return {};
+        if (!aHostPlayer && !aObject.blocked)
+            return {UseStep::OfferPlant};
+        break;
+    case ObjectKind::Item:
+        if (!aObject.blocked)
+            return {};
+        break;
+    case ObjectKind::Lever:
+    case ObjectKind::Activator:
+        break;
+    default:
+        return {};
+    }
+    return {UseStep::Activate, {}, ObjectOpen | ObjectHarvest | ObjectLocked};
+}
+} // namespace
+
 UsePlan DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer, bool aPicking)
 {
     if (aUse.verb == ObjectVerb::Refresh)
@@ -58,20 +92,7 @@ UsePlan DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aU
     switch (aUse.verb)
     {
     case ObjectVerb::Activate:
-        if (aUse.base != aObject.base || aUsed != aUse.seen || here.lock.locked || aObject.moving ||
-            (aObject.kind == ObjectKind::Door && here.open != aUse.open))
-            return {};
-        if (aObject.kind == ObjectKind::Plant)
-        {
-            if (here.harvested)
-                return {};
-            if (!aHostPlayer && !aObject.blocked)
-                return {UseStep::OfferPlant};
-        }
-        else if (aObject.kind != ObjectKind::Door && aObject.kind != ObjectKind::Lever &&
-                 aObject.kind != ObjectKind::Activator && !(aObject.kind == ObjectKind::Item && aObject.blocked))
-            return {};
-        return {UseStep::Activate, {}, ObjectOpen | ObjectHarvest | ObjectLocked};
+        return DecideActivation(aUse, aObject, aUsed, aHostPlayer);
     case ObjectVerb::Unlock: {
         if (aUse.base != aObject.base || !here.lock.locked || here.lock.level != aUse.level)
             return {};
@@ -120,7 +141,7 @@ bool CanPick(const ObjectFacts& aObject, const HarvestGrant& aGrant, ActorLife a
 
 bool SendClip(const std::string& aName)
 {
-    return !aName.empty() && aName.size() <= 1024 && aName.find('\0') == std::string::npos;
+    return !aName.empty() && ValidText(aName, 1024);
 }
 
 bool ProposeDamage(float aBefore, float aAfter)

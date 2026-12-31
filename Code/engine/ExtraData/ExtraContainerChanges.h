@@ -15,6 +15,10 @@ struct ExtraContainerChanges : BSExtraData
     {
         // The stack holding its ExtraHotkey (InventoryEntryData::GetFavoriteExtraList 15998), null when none.
         ExtraDataList* GetFavoriteList() noexcept;
+        // Its stacks that differ from the plain item.
+        [[nodiscard]] const GameList<ExtraDataList>& Lists() const noexcept { return OrEmpty(dataList); }
+        // Some of it was rolled from a leveled entry.
+        [[nodiscard]] bool Rolled() const noexcept;
 
         TESForm* form;
         GameList<ExtraDataList>* dataList;

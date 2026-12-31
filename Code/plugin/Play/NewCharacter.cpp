@@ -1,6 +1,6 @@
+#include <Clocks.h>
 #include <Intercepts/Creation.h>
 #include <Play/NewCharacter.h>
-#include <chrono>
 
 namespace Coop::Runtime
 {
@@ -12,12 +12,6 @@ Native::Creation* s_creation{};
 void ChangedName(uintptr_t aMenu, bool aNonempty)
 {
     s_creation->ChangedName(aMenu, aNonempty);
-}
-
-uint64_t Now()
-{
-    using namespace std::chrono;
-    return static_cast<uint64_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
 }
 } // namespace
 
@@ -31,12 +25,12 @@ void NewCharacter::Install()
 
 bool NewCharacter::Start()
 {
-    return s_creation == &m_creation && m_run.Start(Now());
+    return s_creation == &m_creation && m_run.Start(SteadyMs());
 }
 
 NewCharacter::State NewCharacter::Pump()
 {
-    return m_run.Pump(Now());
+    return m_run.Pump(SteadyMs());
 }
 
 void NewCharacter::Cancel()

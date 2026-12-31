@@ -87,10 +87,8 @@ Menus ReadMenus(bool aReadCursor) noexcept
     static const BSFixedString s_main("Main Menu");
     const auto* pMain = pUI->GetMenuOpen(s_main) ? pUI->FindMenuByName(s_main) : nullptr;
     menus.onlyHudOpen = pHud != nullptr;
-    const auto& cStack = pUI->menuStack;
-    for (uint32_t i = 0; i < cStack.length; ++i)
+    for (const auto* pMenu : pUI->menuStack)
     {
-        const auto* pMenu = cStack[i];
         if (pMenu == pHud)
             continue;
         menus.onlyHudOpen = false;

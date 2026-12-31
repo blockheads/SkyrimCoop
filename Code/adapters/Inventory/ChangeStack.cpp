@@ -95,12 +95,9 @@ StackBase::StackBase(const StackKey& aItem, const TESObjectREFR* apSource)
         m_created = m_base != nullptr;
         return;
     }
-    const auto* changes = apSource->FindContainerChanges();
-    if (!changes || !changes->entries)
-        return;
-    for (const auto* row : *changes->entries)
+    for (const auto* row : apSource->ChangedItems())
     {
-        if (!row || !row->form || !row->form->IsTemporary())
+        if (!row->form || !row->form->IsTemporary())
             continue;
         if (const auto stack = Stack(*row->form, nullptr); stack && stack->item.mixture == aItem.mixture)
         {

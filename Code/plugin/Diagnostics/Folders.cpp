@@ -1,4 +1,5 @@
 #include "Diagnostics/Folders.h"
+#include <Files.h>
 #include <ProcAddress.h>
 #include "Diagnostics/ReportPaths.h"
 #include "Diagnostics/Retention.h"
@@ -9,8 +10,6 @@
 #include <ShlObj.h>
 
 #include <format>
-#include <fstream>
-#include <sstream>
 
 namespace Diagnostics::Folders
 {
@@ -29,14 +28,6 @@ std::filesystem::path KnownFolder(const KNOWNFOLDERID& acId) noexcept
 std::filesystem::path MyGames() noexcept
 {
     return KnownFolder(FOLDERID_Documents) / "My Games" / "Skyrim Special Edition";
-}
-
-std::string ReadText(const std::filesystem::path& acFile) noexcept
-{
-    const std::ifstream in(acFile, std::ios::binary);
-    std::stringstream text;
-    text << in.rdbuf();
-    return text.str();
 }
 } // namespace
 
@@ -126,8 +117,9 @@ ExportResult ExportNow(std::string_view aPlayer) noexcept
     const auto cFiles = ExportFiles(Sources(), since);
     const std::string cId = NewReportId();
     const auto zip = Coop() / std::format("SkyrimCoop-{}-{}.zip", SafeName(aPlayer), cId);
-    const std::string cInfo = std::format("build: {}\nplayer: {}\nexported: {}\nfiles: {}\n\nplugins.txt:\n{}", BuildCommit(), aPlayer, cId,
-                                          cFiles.size(), ReadText(KnownFolder(FOLDERID_LocalAppData) / "Skyrim Special Edition" / "plugins.txt"));
+    const std::string cInfo = std::format(
+        "build: {}\nplayer: {}\nexported: {}\nfiles: {}\n\nplugins.txt:\n{}", BuildCommit(), aPlayer, cId,
+        cFiles.size(), Coop::ReadText(KnownFolder(FOLDERID_LocalAppData) / "Skyrim Special Edition" / "plugins.txt"));
     auto result = WriteExport(zip, cFiles, cInfo);
     if (result.empty())
     {

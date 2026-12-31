@@ -3,6 +3,7 @@
 #include <Animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
 #include <Camera/PlayerCamera.h>
+#include <Clocks.h>
 #include <Events.h>
 #include <Forms/ActorValueInfo.h>
 #include <Forms/TESObjectCELL.h>
@@ -15,7 +16,6 @@
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/PairStatus.h>
 #include <Utils.h>
-#include <chrono>
 #include <copy/CopyTypes.h>
 #include <game/Game.h>
 #include <kill_moves/KillMovePort.h>
@@ -30,13 +30,6 @@ namespace
 {
 using Json = nlohmann::json;
 
-// The two isolated games share the machine's clock. Timestamp at observation, independently of RPC timing.
-int64_t Now()
-{
-    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch())
-        .count();
-}
-
 struct Mark
 {
     uint32_t count{};
@@ -45,7 +38,7 @@ struct Mark
     void Record()
     {
         if (++count == 1)
-            first = Now();
+            first = Coop::WallUs();
     }
 };
 
@@ -205,13 +198,13 @@ void Record(Watch& aWatch, const Coop::PairObservation& aSeen)
         victim.instance == scene && lead.killFlag && victim.killFlag)
     {
         aWatch.instance = scene;
-        aWatch.start = Now();
+        aWatch.start = Coop::WallUs();
     }
     if ((scene && scene != aWatch.instance) || (victim.instance && victim.instance != aWatch.instance) ||
         (aWatch.exit && (scene || victim.instance)))
         aWatch.replaced = true;
     if (aWatch.instance && !scene && !victim.instance && !aWatch.exit)
-        aWatch.exit = Now();
+        aWatch.exit = Coop::WallUs();
     auto* player = PlayerCharacter::Get();
     if (player && player->formID != lead.key.form && player->formID != victim.key.form &&
         (player->IsInKillMove() || player->InPair() || player->InPairClip()))
@@ -283,6 +276,66 @@ Json Evidence(const Watch& aWatch)
             {"death_us", events.death.first},
             {"other_death_events", events.others}};
 }
+
+Json PlayerState(const Coop::CopyView& aView)
+{
+    const auto* player = PlayerCharacter::Get();
+    const auto* input = PlayerControls::GetInstance();
+    const auto* controls = BSInputEnableManager::Get();
+    const auto* camera = PlayerCamera::Get();
+    if (!player || !player->parentCell || !input || !controls || !camera || !camera->state)
+        return nullptr;
+    return {{"ok", true},
+            {"world", static_cast<uint64_t>(aView.world)},
+            {"cell", player->parentCell->formID},
+            {"local", static_cast<uint64_t>(aView.local.actor)},
+            {"controls", controls->enabledControls},
+            {"blocked", input->bBlockPlayerInput || controls->ignoreKeyboardMouse},
+            {"camera", static_cast<uint32_t>(camera->state->id)},
+            {"target", camera->cameraTarget},
+            {"position", player->position.Values()}};
+}
+
+// The two actors a request names, or what is wrong with it.
+const char* ReadAttack(const Coop::CopyView& aView, const Json& aRequest, Coop::Attack& aAttack)
+{
+    if (!aRequest.at("attacker").is_number_unsigned() || !aRequest.at("victim").is_number_unsigned())
+        return "expected two unsigned actor subjects";
+    const Coop::SubjectId lead{aRequest.at("attacker").get<uint64_t>()};
+    const Coop::SubjectId victim{aRequest.at("victim").get<uint64_t>()};
+    if (lead == Coop::SubjectId{} || victim == Coop::SubjectId{} || lead == victim)
+        return "expected distinct nonzero actor subjects";
+    aAttack.attacker = Life(aView, lead);
+    aAttack.victim = Life(aView, victim);
+    return nullptr;
+}
+
+Actor* Participant(const Coop::PairActor& aSeen, Coop::ActorLife aBody, Coop::WorldId aWorld)
+{
+    auto* actor = Cast<Actor>(TESForm::GetById(aSeen.key.form));
+    const bool live = actor && !actor->IsDeleted() && !actor->IsDisabled();
+    return live && aSeen.key.world == aWorld && aSeen.key.body == aBody ? actor : nullptr;
+}
+
+// Watches the victim's graph and both death events. Returns why it cannot.
+const char* Arm(const Coop::Attack& aAttack, const Coop::PairActor& aLead, const Coop::PairActor& aSeen, Actor& aVictim)
+{
+    if (aLead.dead || aSeen.dead || aLead.instance || aSeen.instance || aLead.killFlag || aSeen.killFlag)
+        return "arm before the attack with two live unpaired actors";
+    auto* dispatcher = EventDispatcherManager::Get();
+    auto* graph = dispatcher ? Listen(aVictim) : nullptr;
+    if (!graph)
+        return "victim graph or native death events unavailable";
+    {
+        std::lock_guard guard(s_listener.lock);
+        s_listener.victim = &aVictim;
+        s_listener.events = {};
+    }
+    dispatcher->deathEvent.RegisterSink(&s_listener);
+    s_watch.emplace(Watch{aAttack, {aLead.key, aSeen.key}, graph, dispatcher});
+    s_problem.clear();
+    return nullptr;
+}
 } // namespace
 
 void StopPairStatus()
@@ -332,49 +385,26 @@ Json PairStatus(const Json& aRequest)
     const auto* port = Coop::Runtime::Ports().kills;
     if (!view || !Coop::Runtime::Ready())
         return Error("pair_status needs a loaded local session");
-    auto* player = PlayerCharacter::Get();
-    const auto* input = PlayerControls::GetInstance();
-    const auto* controls = BSInputEnableManager::Get();
-    const auto* camera = PlayerCamera::Get();
     if (!port)
         return Error("Runtime::Ports().kills is not bound");
-    if (!player || !player->parentCell || !input || !controls || !camera || !camera->state)
+    auto result = PlayerState(*view);
+    if (result.is_null())
         return Error("pair_status needs a player, cell, controls and camera");
-
-    Json result{{"ok", true},
-                {"world", static_cast<uint64_t>(view->world)},
-                {"cell", player->parentCell->formID},
-                {"local", static_cast<uint64_t>(view->local.actor)},
-                {"controls", controls->enabledControls},
-                {"blocked", input->bBlockPlayerInput || controls->ignoreKeyboardMouse},
-                {"camera", static_cast<uint32_t>(camera->state->id)},
-                {"target", camera->cameraTarget},
-                {"position", {player->position.x, player->position.y, player->position.z}}};
     if (op == "check")
         return result;
 
-    Coop::Attack attack;
-    if (op == "read")
-    {
-        if (!s_watch)
-            return Error(s_problem.empty() ? "arm pair_status before reading" : s_problem.c_str());
-        attack = s_watch->attack;
-    }
-    else if (op == "inspect" || op == "arm")
-    {
-        if (s_watch)
-            return Error("stop the previous pair watch first");
-        if (!aRequest.at("attacker").is_number_unsigned() || !aRequest.at("victim").is_number_unsigned())
-            return Error("expected two unsigned actor subjects");
-        const Coop::SubjectId lead{aRequest.at("attacker").get<uint64_t>()};
-        const Coop::SubjectId victim{aRequest.at("victim").get<uint64_t>()};
-        if (lead == Coop::SubjectId{} || victim == Coop::SubjectId{} || lead == victim)
-            return Error("expected distinct nonzero actor subjects");
-        attack.attacker = Life(*view, lead);
-        attack.victim = Life(*view, victim);
-    }
-    else
+    const bool named = op == "inspect" || op == "arm";
+    if (!named && op != "read")
         return Error("unknown pair_status operation");
+    if (named && s_watch)
+        return Error("stop the previous pair watch first");
+    if (!named && !s_watch)
+        return Error(s_problem.empty() ? "arm pair_status before reading" : s_problem.c_str());
+    Coop::Attack attack;
+    if (!named)
+        attack = s_watch->attack;
+    else if (const auto* problem = ReadAttack(*view, aRequest, attack))
+        return Error(problem);
 
     const auto seen = port->Observe(attack);
     if (s_watch && !CheckActors(s_watch->keys, seen))
@@ -386,18 +416,16 @@ Json PairStatus(const Json& aRequest)
         result["ready"] = false;
         return result;
     }
-    auto* lead = Cast<Actor>(TESForm::GetById(seen.attacker->key.form));
-    auto* victim = Cast<Actor>(TESForm::GetById(seen.victim->key.form));
-    if (!lead || !victim || lead == victim || lead->IsDeleted() || victim->IsDeleted() || lead->IsDisabled() ||
-        victim->IsDisabled() || seen.attacker->key.world != view->world || seen.victim->key.world != view->world ||
-        seen.attacker->key.body != attack.attacker || seen.victim->key.body != attack.victim)
+    auto* lead = Participant(*seen.attacker, attack.attacker, view->world);
+    auto* victim = Participant(*seen.victim, attack.victim, view->world);
+    if (!lead || !victim || lead == victim)
         return Error("native participants unavailable in this world");
 
     result["ready"] = true;
     result["attacker"] = NativeActor(*lead, *seen.attacker);
     result["victim"] = NativeActor(*victim, *seen.victim);
-    if ((op == "inspect" || op == "arm") && lead == player && !seen.attacker->dead && !seen.victim->dead &&
-        lead->currentProcess && victim->currentProcess)
+    if (named && lead == PlayerCharacter::Get() && !seen.attacker->dead && !seen.victim->dead && lead->currentProcess &&
+        victim->currentProcess)
     {
         ENGINE_FUNCTION(reach, 38538);
         ENGINE_FUNCTION(pick, 47272);
@@ -407,23 +435,8 @@ Json PairStatus(const Json& aRequest)
         result["should_attack_kill"] = wouldKill(lead, victim);
     }
     if (op == "arm")
-    {
-        if (seen.attacker->dead || seen.victim->dead || seen.attacker->instance || seen.victim->instance ||
-            seen.attacker->killFlag || seen.victim->killFlag)
-            return Error("arm before the attack with two live unpaired actors");
-        auto* dispatcher = EventDispatcherManager::Get();
-        auto* graph = dispatcher ? Listen(*victim) : nullptr;
-        if (!graph)
-            return Error("victim graph or native death events unavailable");
-        {
-            std::lock_guard guard(s_listener.lock);
-            s_listener.victim = victim;
-            s_listener.events = {};
-        }
-        dispatcher->deathEvent.RegisterSink(&s_listener);
-        s_watch.emplace(Watch{attack, {seen.attacker->key, seen.victim->key}, graph, dispatcher});
-        s_problem.clear();
-    }
+        if (const auto* problem = Arm(attack, *seen.attacker, *seen.victim, *victim))
+            return Error(problem);
     if (s_watch)
         result["watch"] = Evidence(*s_watch);
     return result;

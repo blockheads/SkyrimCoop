@@ -97,6 +97,8 @@ class Fighting final : public CombatPort
     void Listen(bool aEnable);
     bool m_listening{};
     void Release(const View& aView);
+    // Another copy already in this owner's group.
+    [[nodiscard]] ActorLife Comrade(const View& aView, SubjectId aActor, uint64_t aGroup) const;
     struct Holder
     {
         ActorLife life;

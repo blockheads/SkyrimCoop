@@ -59,10 +59,8 @@ Appearance ReadLooks(const TESNPC& aBase)
 std::vector<Tints::Entry> ReadTints(const PlayerCharacter& aPlayer)
 {
     std::vector<Tints::Entry> layers;
-    const auto& masks = aPlayer.GetTints();
-    for (uint32_t i = 0; i < masks.length; ++i)
+    for (const auto* mask : aPlayer.GetTints())
     {
-        const auto* mask = masks.data[i];
         if (!mask)
             continue;
         const char* name = mask->texture ? mask->texture->name.AsAscii() : nullptr;

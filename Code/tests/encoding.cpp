@@ -8,8 +8,7 @@
 #include <Messages/WorldMessages.h>
 #include <Values/Sorcery.h>
 #include <Values/StackKey.h>
-#include <Wire/NotifyMessageFactory.h>
-#include <Wire/RequestMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <Wire/Serialization.h>
 
 #include <array>

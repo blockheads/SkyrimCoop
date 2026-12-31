@@ -18,11 +18,6 @@
 
 namespace TestHarness::Bodies
 {
-Point Coordinates(const NiPoint3& aPoint)
-{
-    return {aPoint.x, aPoint.y, aPoint.z};
-}
-
 namespace
 {
 Point Vector(const float* aValues, float aScale = cHavokToGame)
@@ -68,7 +63,7 @@ Json Capsule(const Actor& aActor, const bhkCharacterController& aController)
     aController.GetLinearVelocityImpl(velocity);
     return {{"flags", aController.flags}, {"filter", filter}, {"state", aController.state}, {"size", aController.size},
             {"position", Vector(position)}, {"velocity", Vector(velocity)}, {"step_velocity", Vector(aController.outVelocity)},
-            {"tilt", {aController.pitchAngle, aController.rollAngle}}, {"actor_position", Coordinates(aActor.position)}};
+            {"tilt", {aController.pitchAngle, aController.rollAngle}}, {"actor_position", aActor.position.Values()}};
 }
 
 Json Skeleton(const BShkbAnimationGraph& aGraph, NiAVObject& aDrawn)
@@ -89,8 +84,8 @@ Json Skeleton(const BShkbAnimationGraph& aGraph, NiAVObject& aDrawn)
                     row["written"] = true;
                     break;
                 }
-            row["local"] = Coordinates(node->local.translate);
-            row["world"] = Coordinates(node->world.translate);
+            row["local"] = node->local.translate.Values();
+            row["world"] = node->world.translate.Values();
             POINTER_SKYRIMSE(void, blendTable, 239339);
             const auto* collision = node->collisionObject;
             if (collision && *reinterpret_cast<void* const*>(collision) == blendTable.Get())
@@ -201,7 +196,7 @@ Part ReadPart(const bhkWorldObject* apPart, bool aBone)
         ReadRigid(*body, result); // A detached ragdoll can still pose its bones.
     if (aBone)
         if (const auto* node = Node(*body))
-            result.bone = Coordinates(node->world.translate);
+            result.bone = node->world.translate.Values();
     return result;
 }
 

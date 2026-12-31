@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <core/rules/Text.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/rules/Body.h>
 #include <scripts/rules/Invocation.h>

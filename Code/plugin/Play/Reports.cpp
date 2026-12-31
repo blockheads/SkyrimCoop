@@ -1,5 +1,6 @@
 #include <BuildVersion.h>
 #include <CallSites.h>
+#include <Clocks.h>
 #include <Diagnostics/Folders.h>
 #include <Diagnostics/Perf.h>
 #include <Diagnostics/ReportFiles.h>
@@ -18,12 +19,6 @@ namespace Coop::Runtime
 {
 namespace
 {
-int64_t Now()
-{
-    using namespace std::chrono;
-    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
-}
-
 // Keep the last ordered reports alongside the actual native observations. Only owned bytes cross to the writer.
 std::string Snapshot(Game& aGame)
 {
@@ -89,7 +84,7 @@ void ObserveTraffic(const PacketView& aPacket)
     const auto index = static_cast<unsigned>(opcode);
     const auto* name = aPacket.request ? RequestName(index) : NotifyName(index);
     Diagnostics::Messages().Add(
-        {Now(), aPacket.tick, way, name, aPacket.peer, static_cast<uint32_t>(aPacket.bytes.size())});
+        {WallMs(), aPacket.tick, way, name, aPacket.peer, static_cast<uint32_t>(aPacket.bytes.size())});
 }
 
 std::vector<std::string> Performance(const NetworkGame* apNetwork)
@@ -102,7 +97,7 @@ std::vector<std::string> Performance(const NetworkGame* apNetwork)
         lines.push_back(std::format("Last {:.1f}s, frame p50 {:.1f} ms, p95 {:.1f} ms, co-op update p95 {:.2f} ms.",
                                     frames.Seconds, frames.FrameP50, frames.FrameP95, frames.UpdateP95));
 
-    const auto usage = Diagnostics::Messages().NetworkUsage(Now(), 10000);
+    const auto usage = Diagnostics::Messages().NetworkUsage(WallMs(), 10000);
     if (usage.Milliseconds)
     {
         const double seconds = static_cast<double>(usage.Milliseconds) / 1000;
@@ -147,7 +142,7 @@ std::string Reports::Start(ReportJob aJob, Game* apGame)
             files.saves = Native::SaveDirectory();
         files.build = BuildCommit();
         files.snapshot = Snapshot(*apGame);
-        files.timestamp = Now();
+        files.timestamp = WallMs();
         files.log = Diagnostics::PluginLog().Since();
         files.messages = Diagnostics::Messages().Since();
     }

@@ -6,8 +6,6 @@
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
-#include <adapters/Actors/ActorCopies.h>
-#include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Scenes/Capture.h>
@@ -16,6 +14,7 @@
 #include <adapters/Scripts/CallScope.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
+#include <adapters/Scripts/Players.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <algorithm>
 #include <core/ReferenceTypes.h>
@@ -576,12 +575,8 @@ Result Dispatch::PapyrusCall::MovePlayer(PlayerPart aPart, uint32_t aTarget)
     // 56199 creates the job. Its target marker must not change with the mover.
     if (aPart == PlayerPart::Guest)
     {
-        const auto* member = calls->Character(view, plan.cause);
-        if (!member || !member->copy || !member->handle)
-            return Empty(stack);
-        const Reference mover(member->handle, nullptr, member->copy->form);
-        if (!mover.Get() || dispatch.m_actors.Key(mover.Get()) != *member->copy ||
-            !args.Substitute(mover.Get(), original.vm, aTarget, true))
+        const MemberActor mover(dispatch.m_actors, view, calls->Character(view, plan.cause));
+        if (!mover.Get() || !args.Substitute(mover.Get(), original.vm, aTarget, true))
             return Empty(stack);
         return original(); // Keep the guest registration's strong handle through job construction.
     }
@@ -699,19 +694,16 @@ Result Dispatch::PapyrusCall::RunWithAward(AwardPlan aAward)
         return Empty(stack);
     }
 
-    const auto* member = plan.remote && !grant ? calls->Character(view, plan.cause) : nullptr;
-    const auto* key = member && member->copy ? &*member->copy : nullptr;
+    const bool guest = plan.remote && !grant;
 #if COOP_TEST_HARNESS
     if (const auto observe = g_scriptObserver.load())
         observe(view, plan, kind, self, *original.function);
 #endif
-    // Only an immutable registration and its strong handle are usable here. Resolve() walks the frame's registry.
-    const auto ref = key && member->handle ? Reference(member->handle, nullptr, key->form) : Reference{};
-    auto* actor = key && ref.Get() && dispatch.m_actors.Key(ref.Get()) == *key ? ref.Get() : nullptr;
-    if (plan.remote && !grant)
-        if (const auto result = AddressGuest(actor))
+    const MemberActor known(dispatch.m_actors, view, guest ? calls->Character(view, plan.cause) : nullptr);
+    if (guest)
+        if (const auto result = AddressGuest(known.Get()))
             return *result;
-    return CallOriginal(actor, grant);
+    return CallOriginal(known.Get(), grant);
 }
 
 Handled Dispatch::PapyrusCall::AddressGuest(Actor* apActor)

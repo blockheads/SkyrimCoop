@@ -20,17 +20,9 @@ bool Newer(const std::filesystem::path& acFile, std::optional<std::filesystem::f
 void AddMatching(std::vector<ExportFile>& aFiles, const std::filesystem::path& acFolder, std::string_view aStart, std::string_view aEnd,
                  const std::string& acPrefix, std::optional<std::filesystem::file_time_type> aSince)
 {
-    std::error_code error;
-    if (!Retention::Directory(acFolder))
-        return;
-    for (std::filesystem::directory_iterator it(acFolder, error), end; !error && it != end; it.increment(error))
-    {
-        const auto& cEntry = *it;
-        const std::string cName = Retention::EntryName(cEntry.path().filename());
-        if (cName.starts_with(aStart) && cName.ends_with(aEnd) && Retention::File(cEntry.path()) &&
-            Newer(cEntry.path(), aSince))
-            aFiles.emplace_back(cEntry.path(), std::format("{}/{}", acPrefix, cName));
-    }
+    for (const auto& file : Retention::Matching(acFolder, aStart, aEnd))
+        if (Newer(file, aSince))
+            aFiles.emplace_back(file, std::format("{}/{}", acPrefix, Retention::EntryName(file.filename())));
 }
 } // namespace
 

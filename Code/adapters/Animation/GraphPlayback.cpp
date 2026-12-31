@@ -13,6 +13,7 @@
 #include <Havok/hkbBehaviorGraph.h>
 #include <Misc/BSFixedString.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #if COOP_TEST_HARNESS

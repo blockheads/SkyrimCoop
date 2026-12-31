@@ -4,6 +4,7 @@
 #include <Havok/bhkCollision.h>
 #include <Misc/MiddleProcess.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Pairs/Pairs.h>
 #include <algorithm>
@@ -226,8 +227,7 @@ void Pairs::Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestor
                 camera->state->id == TESCameraState::kThirdPerson)
                 camera->ForceFirstPerson();
         }
-        if (aRestorePosition && detached() && !actor->IsDead() &&
-            SubjectId{actor->parentCell->formID} == aBefore.place.cell)
+        if (aRestorePosition && detached() && !actor->IsDead() && PlaceKey(*actor) == aBefore.place.cell)
             Place(*actor, aBefore.place);
     }
     if (!detached())

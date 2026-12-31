@@ -1,50 +1,57 @@
 #include <algorithm>
 #include <cmath>
+#include <core/rules/Number.h>
+#include <core/rules/Text.h>
 #include <join/rules/Personal.h>
 #include <join/rules/Sheet.h>
+#include <ranges>
 
 namespace Coop
 {
 namespace
 {
-bool Nonnegative(float aNumber)
+bool ValidLooks(const CharacterSheet& aSheet)
 {
-    return std::isfinite(aNumber) && aNumber >= 0;
+    return !aSheet.name.empty() && ValidText(aSheet.name, 255) && !aSheet.base.empty() &&
+           aSheet.base.size() <= (1U << 20) && Nonnegative(aSheet.weight) && aSheet.weight <= 100 &&
+           aSheet.tints.size() <= 256 && std::ranges::all_of(aSheet.tints, [](const Tints::Entry& aTint) {
+               return std::isfinite(aTint.Alpha) && ValidText(aTint.Name);
+           });
+}
+
+// Actor values by index: skills 6 to 23, health, magicka and stamina 24 to 26, carry weight 32, dragon souls 133.
+bool ValidNumbers(const CharacterSheet& aSheet)
+{
+    return aSheet.level && Nonnegative(aSheet.experience) && Nonnegative(aSheet.threshold) &&
+           std::ranges::all_of(aSheet.skills,
+                               [](const Skill& aSkill) {
+                                   return Nonnegative(aSkill.level) && Nonnegative(aSkill.experience) &&
+                                          Nonnegative(aSkill.threshold);
+                               }) &&
+           std::ranges::all_of(aSheet.values,
+                               [](const auto& aRow) {
+                                   const auto [id, amount] = aRow;
+                                   return ((id >= 6 && id <= 26) || id == 32 || id == 133) && std::isfinite(amount);
+                               }) &&
+           std::ranges::all_of(aSheet.permanent, [](const auto& aRow) {
+               const auto [id, amount] = aRow;
+               return ((id >= 24 && id <= 26) || id == 32) && std::isfinite(amount);
+           });
+}
+
+bool ValidKnowledge(const CharacterSheet& aSheet)
+{
+    const auto known = [](const auto& aForms) { return std::ranges::all_of(aForms, IsFileForm<uint32_t>); };
+    return known(aSheet.spells) && known(aSheet.words) && known(aSheet.enchantments) &&
+           known(std::views::keys(aSheet.perks)) && known(std::views::keys(aSheet.ingredients)) &&
+           known(std::views::keys(aSheet.books)) && aSheet.books.size() <= UINT16_MAX &&
+           std::ranges::all_of(std::views::values(aSheet.books),
+                               [](const BookKnowledge& aBook) { return aBook.read || aBook.teachesSkill; });
 }
 } // namespace
 
 bool ValidSheet(const CharacterSheet& aSheet)
 {
-    if (!aSheet.level || aSheet.name.empty() || aSheet.name.size() > 255 ||
-        aSheet.name.find('\0') != std::string::npos || aSheet.base.empty() || aSheet.base.size() > (1U << 20) ||
-        !Nonnegative(aSheet.weight) || aSheet.weight > 100 || !Nonnegative(aSheet.experience) ||
-        !Nonnegative(aSheet.threshold) || aSheet.tints.size() > 256)
-        return false;
-    for (const auto& tint : aSheet.tints)
-        if (!std::isfinite(tint.Alpha) || tint.Name.find('\0') != std::string::npos)
-            return false;
-    for (const auto& skill : aSheet.skills)
-        if (!Nonnegative(skill.level) || !Nonnegative(skill.experience) || !Nonnegative(skill.threshold))
-            return false;
-    for (const auto& [id, amount] : aSheet.values)
-        if (!((id >= 6 && id <= 26) || id == 32 || id == 133) || !std::isfinite(amount))
-            return false;
-    for (const auto& [id, amount] : aSheet.permanent)
-        if (!((id >= 24 && id <= 26) || id == 32) || !std::isfinite(amount))
-            return false;
-    for (const auto& [form, rank] : aSheet.perks)
-        if (!IsFileForm(form))
-            return false;
-    if (aSheet.books.size() > UINT16_MAX)
-        return false;
-    for (const auto& [form, book] : aSheet.books)
-        if (!IsFileForm(form) || (!book.read && !book.teachesSkill))
-            return false;
-    for (const auto& [form, knowledge] : aSheet.ingredients)
-        if (!IsFileForm(form))
-            return false;
-    return std::ranges::all_of(aSheet.spells, IsFileForm<uint32_t>) &&
-           std::ranges::all_of(aSheet.words, IsFileForm<uint32_t>) &&
-           std::ranges::all_of(aSheet.enchantments, IsFileForm<uint32_t>) && Personal::Valid(aSheet.personal);
+    return ValidLooks(aSheet) && ValidNumbers(aSheet) && ValidKnowledge(aSheet) && Personal::Valid(aSheet.personal);
 }
 } // namespace Coop

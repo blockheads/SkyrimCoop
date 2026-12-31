@@ -1,5 +1,5 @@
 #include <Overloaded.h>
-#include <Wire/RequestMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <game/Game.h>
 
 namespace Coop

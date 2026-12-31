@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <Actor.h>
+#include <Clocks.h>
 #include <Forms/TESPackage.h>
 #include <ContainerEvents.h>
 #include <Intercepts/ActorBase.h>
@@ -63,7 +64,6 @@
 #include <adapters/World/Loaded.h>
 #include <adapters/World/Cells.h>
 #include <atomic>
-#include <chrono>
 #include <copy/rules/Population.h>
 #include <copy/rules/Attributes.h>
 #include <copy/CopyTypes.h>
@@ -688,9 +688,7 @@ bool FinishCopyJobs()
         return !actors.Deleting();
     if (!Ready() && !Native::Creation::MainMenu())
         return false;
-    using namespace std::chrono;
-    const auto now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
-    return actors.FinishRetirements(static_cast<uint64_t>(now)) && !actors.Deleting();
+    return actors.FinishRetirements(SteadyMs()) && !actors.Deleting();
 }
 } // namespace
 

@@ -3,7 +3,9 @@
 #include <cmath>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
+#include <core/rules/Number.h>
 #include <core/rules/Object.h>
+#include <core/rules/Text.h>
 #include <limits>
 #include <string_view>
 
@@ -321,18 +323,15 @@ bool ValidReport(const ActorReport& aReport)
         return false;
     // SetAlpha (54746) stores an instant change as 2 + opacity. See actor-state.md.
     constexpr float kInstantAlpha = 2.f;
-    if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||
-        !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
-        !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > kInstantAlpha + 1 ||
-        (state.alpha > 1 && state.alpha < kInstantAlpha) || state.level > UINT16_MAX ||
-        IsCreated(aReport.hands.voice) || !ValidLook(aReport.body, state.gaze))
+    if (!looks.base || !looks.race || !Nonnegative(looks.weight) || looks.weight > 100 || !ValidPool(state.health) ||
+        !ValidPool(state.magicka) || !ValidPool(state.stamina) || !Nonnegative(state.alpha) ||
+        state.alpha > kInstantAlpha + 1 || (state.alpha > 1 && state.alpha < kInstantAlpha) ||
+        state.level > UINT16_MAX || IsCreated(aReport.hands.voice) || !ValidLook(aReport.body, state.gaze))
         return false;
-    if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
-        std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||
+    if (!ValidText(looks.name, 256) || !Finite(looks.face.sliders) ||
         std::ranges::any_of(looks.tints, [](const Tints::Entry& aTint) {
-            return !std::isfinite(aTint.Alpha) || aTint.Alpha < 0 || aTint.Alpha > 1 || aTint.Name.size() > 512 ||
-                   aTint.Name.find("..") != std::string::npos || aTint.Name.find(':') != std::string::npos ||
-                   aTint.Name.find('\0') != std::string::npos;
+            return !Nonnegative(aTint.Alpha) || aTint.Alpha > 1 || !ValidText(aTint.Name, 512) ||
+                   aTint.Name.contains("..") || aTint.Name.contains(':');
         }))
         return false;
     return std::ranges::none_of(aReport.inventory,
@@ -476,16 +475,6 @@ bool AllowActivity(const CopyView* apView, const ActorKey& aKey, bool aNpc, Acti
                                row.ready && CurrentCallback(&row, aKey));
 }
 
-namespace
-{
-// BSFixedString returns the first spelling interned on this game.
-bool SameDisplayName(std::string_view aLeft, std::string_view aRight)
-{
-    const auto fold = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; };
-    return std::ranges::equal(aLeft, aRight, {}, fold, fold);
-}
-} // namespace
-
 NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget)
 {
     NpcChoice result;
@@ -493,7 +482,7 @@ NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget)
         return result;
     if (IsCreated(aSeen.npcBase) && aSeen.looks.base != aTarget.base)
         result.pick = aTarget.base;
-    if (!aTarget.name.empty() && (result.pick || !SameDisplayName(aSeen.looks.name, aTarget.name)))
+    if (!aTarget.name.empty() && (result.pick || !Named(aSeen.looks.name, aTarget.name)))
         result.name = aTarget.name;
     return result;
 }
@@ -524,7 +513,7 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
         if (choice.pick || !choice.name.empty())
             return BuildStep::Appearance;
     }
-    else if (seen.base != want.base || seen.race != want.race || !SameDisplayName(seen.name, want.name) ||
+    else if (seen.base != want.base || seen.race != want.race || !Named(seen.name, want.name) ||
              seen.female != want.female || seen.weight != want.weight || seen.face != want.face)
         return BuildStep::Appearance;
     if (!key.model)

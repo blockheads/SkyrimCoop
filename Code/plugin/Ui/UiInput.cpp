@@ -79,6 +79,39 @@ bool UiInput::TakePanel(const Ui::Button& acButton) noexcept
     return true;
 }
 
+bool UiInput::TakeShown(const Ui::Button& acButton, const Ui::Snapshot& acLatest, bool aGameplay,
+                        std::vector<Ui::Intent>& aIntents) noexcept
+{
+    if (acLatest.join.cancelWait && acButton.device == Ui::Button::Device::Keyboard && acButton.code == cEscape)
+    {
+        if (acButton.press)
+            aIntents.emplace_back(Ui::Back{m_revision});
+        return true;
+    }
+    if (m_buttons && acLatest.join.Buttons() && TakePanel(acButton))
+        return true;
+    const int cDirection = aGameplay && m_spectating && acLatest.content.spectating ? CycleDirection(acButton) : 0;
+    if (cDirection && acButton.press)
+        aIntents.emplace_back(Ui::CycleSpectator{cDirection});
+    return cDirection != 0;
+}
+
+void UiInput::Type(uint32_t aCode, std::vector<Ui::Intent>& aIntents, Translate aTranslate) noexcept
+{
+    if (IsEnter(aCode) || aCode == cEscape)
+    {
+        if (IsEnter(aCode) && !m_pending.draft.empty())
+            aIntents.emplace_back(Ui::SubmitChat{std::move(m_pending.draft)});
+        CloseChat();
+        return;
+    }
+    if (aCode == cBackspace)
+        return PopCharacter(m_pending.draft);
+    const auto cText = aTranslate(aCode, m_leftShift || m_rightShift);
+    if (m_pending.draft.size() + cText.size() <= kChatMaxLength)
+        m_pending.draft += cText;
+}
+
 bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acLatest,
                    std::vector<Ui::Intent>& aIntents, Translate aTranslate) noexcept
 {
@@ -103,54 +136,17 @@ bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acL
 
         if (closed)
             continue; // Only track modifiers for the rest of the chain that closed chat.
-        if (cCurrent && acLatest.join.cancelWait && !m_pending.open && cKeyboard && cCode == cEscape)
-        {
-            if (cButton.press)
-                aIntents.emplace_back(Ui::Back{m_revision});
+        if (!m_pending.open && cCurrent && TakeShown(cButton, acLatest, cGameplay, aIntents))
             taken = true;
-            continue;
-        }
-        if (cCurrent && m_buttons && acLatest.join.Buttons() && TakePanel(cButton))
+        else if (cChat && cKeyboard && cButton.press)
         {
-            taken = true;
-            continue;
-        }
-        if (cGameplay && !m_pending.open && m_spectating && acLatest.content.spectating)
-        {
-            if (const int cDirection = CycleDirection(cButton))
+            if (m_pending.open)
             {
-                if (cButton.press)
-                    aIntents.emplace_back(Ui::CycleSpectator{cDirection});
-                taken = true;
-                continue;
+                Type(cCode, aIntents, aTranslate);
+                closed = !m_pending.open;
             }
-        }
-        if (!cChat || !cKeyboard || !cButton.press)
-            continue;
-        if (!m_pending.open)
-        {
-            if (IsEnter(cCode))
-            {
-                m_pending.open = true;
-                taken = true;
-            }
-            continue;
-        }
-
-        if (IsEnter(cCode) || cCode == cEscape)
-        {
-            if (IsEnter(cCode) && !m_pending.draft.empty())
-                aIntents.emplace_back(Ui::SubmitChat{std::move(m_pending.draft)});
-            CloseChat();
-            closed = true;
-        }
-        else if (cCode == cBackspace)
-            PopCharacter(m_pending.draft);
-        else
-        {
-            const auto cText = aTranslate(cCode, m_leftShift || m_rightShift);
-            if (m_pending.draft.size() + cText.size() <= kChatMaxLength)
-                m_pending.draft += cText;
+            else if (IsEnter(cCode))
+                taken = m_pending.open = true;
         }
     }
     // Do not drive the old world or its main menu through a waiting guest's chat screen.

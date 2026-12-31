@@ -63,6 +63,9 @@ class Motion
         [[nodiscard]] Location Target(uint64_t aTick) const;
         void Append(const ActorSample& aPoint, uint64_t aTick);
     };
+    // Places a copy, or says where its engine takes it.
+    [[nodiscard]] std::optional<DriveTarget> Follow(const CopyView& aActors, Track& aTrack, const Representation* apRow,
+                                                    const Location& aPrior, bool aSlides);
     Session& m_session;
     PlaybackClock& m_clock;
     MovementPort* m_pPort;

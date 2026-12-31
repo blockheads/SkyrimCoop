@@ -8,7 +8,6 @@
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Rewards.h>
 #include <algorithm>
-#include <intrin.h>
 #include <party/RewardTypes.h>
 #include <spdlog/spdlog.h>
 #include <string_view>
@@ -133,20 +132,6 @@ struct Returned final : BSScript::IStackCallbackFunctor
     }
     std::shared_ptr<std::atomic_bool> done;
 };
-
-bool Queue(BSScript::IVirtualMachine& aVm, uint64_t aHandle, const BSFixedString& aType, const BSFixedString& aMethod,
-           BSScript::IFunctionArguments& aArgs, BSScript::IStackCallbackFunctor* apCallback)
-{
-    apCallback->refCount = 1;
-    void* raw = apCallback;
-    const bool queued = aHandle ? aVm.DispatchMethodCall(aHandle, aType, aMethod, &aArgs, &raw)
-                                : aVm.DispatchStaticCall(aType, aMethod, &aArgs, &raw);
-    // Dispatch receives a BSTSmartPointer by reference. Drop only the reference it left us.
-    auto* remaining = static_cast<BSScript::IStackCallbackFunctor*>(raw);
-    if (remaining && _InterlockedDecrement(reinterpret_cast<volatile long*>(&remaining->refCount)) == 0)
-        delete remaining;
-    return queued;
-}
 } // namespace
 
 void Dispatch::Warn(RewardProblem aProblem, uint64_t aThrough, const StoryReward& aReward)
@@ -218,13 +203,13 @@ bool QueueReward(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::a
     Arguments args(vm, aReward, form, aQuiet);
     const BSFixedString type(call->type);
     const BSFixedString method(call->function);
-    return Queue(*vm, handle, type, method, args, new Returned(std::move(aDone)));
+    return vm->Call(handle, type, method, args, new Returned(std::move(aDone)));
 }
 
 bool QueueStat(BSScript::IVirtualMachine& aVm, const BSFixedString& aMethod, const PlayerStat& aCall,
                std::shared_ptr<StatCompletion> aResult)
 {
     StatArguments args(aCall);
-    return Queue(aVm, 0, BSFixedString("Game"), aMethod, args, new StatReturned(std::move(aResult)));
+    return aVm.Call(0, BSFixedString("Game"), aMethod, args, new StatReturned(std::move(aResult)));
 }
 } // namespace Coop::Native

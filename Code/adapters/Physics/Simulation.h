@@ -127,6 +127,11 @@ class Simulation final : public BodyPort
     void FollowFalls(std::span<const BodyCommand> aCommands, Jobs& aJobs);
     [[nodiscard]] WorkerView<Jobs>::Snapshot Active() const;
     void ReadStranded(BodyScene& aScene);
+    struct Pass;
+    void WatchReported(Pass& aPass);
+    void ReadActor(Pass& aPass, Actor* apActor, ActorLife aLife, bool aCopy);
+    void ReadLoose(Pass& aPass, BodyId aId);
+    void FindContacts(BodyScene& aScene) const;
     static bool Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject, BodyId aId, BodyPhase aPhase);
     ActorCopies& m_copies;
     bool (*m_canAct)();

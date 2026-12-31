@@ -364,6 +364,12 @@ ExtraContainerChanges::Data* TESObjectREFR::FindContainerChanges() const noexcep
     return s_getInventoryChanges(this);
 }
 
+const GameList<ExtraContainerChanges::Entry>& TESObjectREFR::ChangedItems() const noexcept
+{
+    const auto* pChanges = FindContainerChanges();
+    return OrEmpty(pChanges ? pChanges->entries : nullptr);
+}
+
 uint32_t TESObjectREFR::CountLeveledEntries() const noexcept
 {
     const TESContainer* pContainer = GetContainer();

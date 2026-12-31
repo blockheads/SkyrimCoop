@@ -102,7 +102,7 @@ bool Map::SetPin(const std::optional<MapPoint>& aPin)
     if (Pin() != aPin)
     {
         ENGINE_FUNCTION(place, 40535);
-        NiPoint3 point(glm::vec3(aPin->x, aPin->y, aPin->z));
+        NiPoint3 point(aPin->x, aPin->y, aPin->z);
         place(player, &point, form);
     }
     return true;

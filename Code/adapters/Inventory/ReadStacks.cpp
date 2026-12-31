@@ -32,16 +32,6 @@ int32_t ListCount(const ExtraDataList& aList)
     return extra ? extra->count : 1;
 }
 
-// Even the last or an unsupported list can mark the entire entry as a roll.
-bool Rolled(GameList<ExtraDataList>* apLists)
-{
-    if (apLists)
-        for (const auto* list : *apLists)
-            if (list && list->Contains(ExtraDataType::LeveledItem))
-                return true;
-    return false;
-}
-
 // Passive throughout. Keep equal recipes on different native forms separate until after counting.
 void WalkStacks(const TESObjectREFR& aRef, auto aInclude, auto aVisit)
 {
@@ -51,37 +41,33 @@ void WalkStacks(const TESObjectREFR& aRef, auto aInclude, auto aVisit)
             if (const auto* entry = base->entries[i]; entry && entry->form && aInclude(*entry->form))
                 rows[entry->form].base += entry->count;
 
-    if (const auto* changes = aRef.FindContainerChanges(); changes && changes->entries)
-        for (const auto* entry : *changes->entries)
-        {
-            if (!entry || !entry->form || !aInclude(*entry->form))
-                continue;
-            auto& row = rows[entry->form];
-            row.duplicate = row.change != nullptr;
-            row.change = entry;
-        }
+    for (const auto* entry : aRef.ChangedItems())
+    {
+        if (!entry->form || !aInclude(*entry->form))
+            continue;
+        auto& row = rows[entry->form];
+        row.duplicate = row.change != nullptr;
+        row.change = entry;
+    }
 
     for (const auto& [form, row] : rows)
     {
         if (row.duplicate) // No unambiguous entry delta.
             continue;
-        auto* lists = row.change ? row.change->dataList : nullptr;
-        const StackCounts counts{row.base, row.change ? row.change->count : 0, Rolled(lists)};
+        // Even the last or an unsupported list can mark the entire entry as a roll.
+        const StackCounts counts{row.base, row.change ? row.change->count : 0, row.change && row.change->Rolled()};
         int32_t remaining = counts.Total();
-        if (lists)
-            for (auto* list : *lists)
-            {
-                if (!remaining)
-                    break;
-                if (!list)
-                    continue;
-                const auto stack = Stack(*form, list);
-                const auto share =
-                    CountList(remaining, stack ? stack->count : ListCount(*list), stack ? &stack->item : nullptr);
-                remaining = share.remaining;
-                if (stack && share.count)
-                    aVisit(*form, list, stack->item, share.count);
-            }
+        for (auto* list : OrEmpty(row.change ? row.change->dataList : nullptr))
+        {
+            if (!remaining)
+                break;
+            const auto stack = Stack(*form, list);
+            const auto share =
+                CountList(remaining, stack ? stack->count : ListCount(*list), stack ? &stack->item : nullptr);
+            remaining = share.remaining;
+            if (stack && share.count)
+                aVisit(*form, list, stack->item, share.count);
+        }
         if (!remaining)
             continue;
         if (const auto plain = Stack(*form, nullptr))

@@ -24,15 +24,15 @@ std::vector<Worn> ReadWorn(const Actor& aActor)
 
     for (const auto* entry : *changes->entries)
     {
-        if (!entry || !entry->form || !entry->dataList)
+        if (!entry->form)
             continue;
         // Match UnequipAllVisitor (38942), including its use of the ammo entry delta.
         const int32_t count = entry->form->formType == FormType::Ammo ? entry->count : 1;
-        for (auto* list : *entry->dataList)
+        for (auto* list : entry->Lists())
         {
-            if (list && list->Contains(ExtraDataType::Worn))
+            if (list->Contains(ExtraDataType::Worn))
                 result.push_back({entry->form, list, false, count});
-            if (list && list->Contains(ExtraDataType::WornLeft))
+            if (list->Contains(ExtraDataType::WornLeft))
                 result.push_back({entry->form, list, true, count});
         }
     }
@@ -51,8 +51,7 @@ void RemoveWorn(EquipManager& aManager, Actor& aActor, const Worn& aWorn)
 
 bool HoldsList(const TESObjectREFR& aOwner, const TESBoundObject* apBase, const ExtraDataList* apList)
 {
-    const auto* changes = aOwner.FindContainerChanges();
-    return changes && changes->entries && WornStacks::Holds(*changes->entries, apBase, apList);
+    return WornStacks::Holds(aOwner.ChangedItems(), apBase, apList);
 }
 
 void UnequipAll(EquipManager& aManager, Actor& aActor, void (*apFinish)(EquipManager*, Actor*))

@@ -35,10 +35,9 @@ std::vector<Visual> Visuals(bool aPlayingOnly)
     if (!lists)
         return result;
     const BSScopedLock<BSRecursiveLock> lock(lists->magicEffectsLock);
-    const auto& effects = lists->magicEffects;
-    for (uint32_t i = 0; effects.data && i < effects.length; ++i)
+    for (const auto* entry : lists->magicEffects)
     {
-        const auto* effect = Cast<ReferenceEffect>(effects[i]);
+        const auto* effect = Cast<ReferenceEffect>(entry);
         if (!effect || (aPlayingOnly && (effect->bFinished || !effect->hTarget)))
             continue;
         auto& row = result.emplace_back();
@@ -49,22 +48,18 @@ std::vector<Visual> Visuals(bool aPlayingOnly)
         row.age = effect->age;
         row.lifetime = effect->lifetime;
         row.camera = !aPlayingOnly && effect->pController && effect->pController->EffectAttachesToCamera();
-        if (const auto* shader = Cast<ShaderReferenceEffect>(effects[i]))
+        const auto* form = effect->Shown();
+        row.form = form ? form->formID : 0;
+        row.shader = Cast<ShaderReferenceEffect>(entry) != nullptr;
+        if (const auto* model = Cast<ModelReferenceEffect>(entry))
         {
-            row.shader = true;
-            row.form = shader->pEffectShader ? shader->pEffectShader->formID : 0;
-        }
-        else if (const auto* model = Cast<ModelReferenceEffect>(effects[i]))
-        {
-            row.form = model->pArtObject ? model->pArtObject->formID : 0;
             row.attached = (model->uiFlags & 1) != 0;
             if (const auto* node = model->pArtObject3D)
             {
                 row.loaded = true;
                 row.inScene = node->parent != nullptr;
                 row.hidden = (node->flags & NiAVObject::kHidden) != 0;
-                const auto& p = node->world.translate;
-                row.position = {p.x, p.y, p.z};
+                row.position = node->world.translate.Values();
             }
         }
     }

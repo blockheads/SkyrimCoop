@@ -1,14 +1,12 @@
 #include "Diagnostics/ReportPaths.h"
 #include <Diagnostics/Retention.h>
+#include <Files.h>
 #include <chrono>
 #include <format>
 #include <fstream>
 #include <random>
 #ifdef _WIN32
 #include <windows.h>
-#else
-#include <fcntl.h>
-#include <unistd.h>
 #endif
 
 namespace Diagnostics
@@ -108,24 +106,20 @@ bool File(const fs::path& aPath)
 
 bool WriteNew(const fs::path& aPath, std::string_view aBytes)
 {
-    if (!Directory(aPath.parent_path()))
-        return false;
-    // The plugin CRT cannot use ios::noreplace.
-#ifdef _WIN32
-    const HANDLE file = CreateFileW(aPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-        return false;
-    DWORD count{};
-    const bool written = WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
-                         count == aBytes.size();
-    return CloseHandle(file) && written;
-#else
-    const int file = ::open(aPath.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (file < 0)
-        return false;
-    const bool written = ::write(file, aBytes.data(), aBytes.size()) == static_cast<ssize_t>(aBytes.size());
-    return ::close(file) == 0 && written;
-#endif
+    return Directory(aPath.parent_path()) && Coop::WriteNew(aPath, aBytes);
+}
+
+std::vector<fs::path> Matching(const fs::path& aFolder, std::string_view aStart, std::string_view aEnd)
+{
+    std::vector<fs::path> files;
+    std::error_code error;
+    if (!Directory(aFolder))
+        return files;
+    for (fs::directory_iterator it(aFolder, error), end; !error && it != end; it.increment(error))
+        if (const auto name = EntryName(it->path().filename());
+            name.starts_with(aStart) && name.ends_with(aEnd) && File(it->path()))
+            files.push_back(it->path());
+    return files;
 }
 
 std::string EntryName(const fs::path& aPath) try

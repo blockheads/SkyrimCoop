@@ -97,6 +97,8 @@ class Storage final : public SavePort
     };
 
     [[nodiscard]] bool FreeSlot() const;
+    void RecoverLoads() const;
+    LoadUpdate FollowLoads(Game* apGame);
     [[nodiscard]] static Result Read(ImageJob aJob, const PartyArchive::Record& aRecords, SharedImage aBase);
     void Start(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase);
     void ReadLoading();

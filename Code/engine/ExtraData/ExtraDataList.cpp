@@ -185,3 +185,17 @@ bool ExtraDataList::HasQuestObjectAlias() noexcept
     ENGINE_FUNCTION(s_hasQuestObjectAlias, 12052);
     return s_hasQuestObjectAlias(this);
 }
+
+std::vector<const BGSBaseAlias*> ExtraDataList::Aliases() const
+{
+    std::vector<const BGSBaseAlias*> aliases;
+    const BSReadLockGuard listLock(lock);
+    const auto* pArray =
+        static_cast<const ExtraAliasInstanceArray*>(GetByTypeUnlocked(ExtraDataType::AliasInstanceArray));
+    if (!pArray)
+        return aliases;
+    const BSReadLockGuard arrayLock(pArray->lock);
+    for (const auto* pInstance : pArray->aliases)
+        aliases.push_back(pInstance ? pInstance->alias : nullptr);
+    return aliases;
+}

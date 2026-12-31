@@ -14,6 +14,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
+#include <adapters/World/Sites.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -73,22 +74,6 @@ bool Attached(const DropSite& aSite)
     return false;
 }
 
-uint32_t Create(TESBoundObject& aBase, const DropSite& aSite)
-{
-    auto* manager = ModManager::Get();
-    auto* cell = aSite.cell ? Cast<TESObjectCELL>(TESForm::GetById(aSite.cell)) : nullptr;
-    auto* world = aSite.world ? Cast<TESWorldSpace>(TESForm::GetById(aSite.world)) : nullptr;
-    if (!manager || (!cell && !world))
-        return 0;
-    ENGINE_FUNCTION(create, 13723);
-    NiPoint3 position(glm::vec3(aSite.position[0], aSite.position[1], aSite.position[2]));
-    NiPoint3 rotation(glm::vec3(aSite.rotation[0], aSite.rotation[1], aSite.rotation[2]));
-    uint32_t handle{}, noRoom{};
-    create(manager, handle, &aBase, &position, &rotation, cell, world, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom),
-           static_cast<char>(0), static_cast<char>(1));
-    return handle;
-}
-
 bool Matches(TESObjectREFR& aRef, const Quantity& aStack)
 {
     return aRef.baseForm && Stack(*aRef.baseForm, aRef.GetExtraDataList()) == aStack;
@@ -116,7 +101,7 @@ DropRead Spawn(const LooseItem& aItem, const DropSite& aSite)
     const StackBase base(aItem.item);
     if (!ItemBase(base.Get()))
         return {};
-    const auto handle = Create(*base.Get(), aSite);
+    const auto handle = CreateAt(*base.Get(), aSite);
     const PinnedDrop made(handle);
     auto* ref = made.Get();
     if (!ref || ref->baseForm != base.Get())
@@ -233,14 +218,7 @@ std::optional<GroundStack> PlacedItems::InspectDrop(NativeDrop aRef)
     const auto stack = Stack(*object->baseForm, object->GetExtraDataList());
     if (!cell || !stack)
         return {};
-    DropSite site;
-    if (cell->worldspace)
-        site.world = cell->worldspace->formID;
-    else
-        site.cell = cell->formID;
-    site.position = {object->position.x, object->position.y, object->position.z};
-    site.rotation = {object->rotation.x, object->rotation.y, object->rotation.z};
-    return GroundStack{*stack, site};
+    return GroundStack{*stack, SiteIn(*cell, object->position.Values(), object->rotation.Values())};
 }
 
 DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal)

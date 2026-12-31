@@ -22,6 +22,7 @@
 #include <adapters/Scripts/CallScope.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
+#include <adapters/Scripts/Players.h>
 #include <adapters/Scripts/Rewards.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <algorithm>
@@ -536,7 +537,7 @@ std::optional<BSScript::Variable*> Dispatch::Move(GuestScripts::DelayFunctor* ap
     if (part == PlayerPart::Guest)
     {
         const auto* member = calls->Character(*view, tag->cause);
-        if (!member || !member->copy || !mover.Get() || m_actors.Key(mover.Get()) != *member->copy)
+        if (!member || !Plays(m_actors, *view, *member, mover.Get()))
             CountIgnored(IgnoredMove::Mover);
         else if (job.absolute)
             CountIgnored(IgnoredMove::Absolute);

@@ -1,26 +1,22 @@
-#include <Components/TESCondition.h>
 #include <Forms/TESActorBase.h>
 #include <Forms/TESFaction.h>
 #include <Forms/TESGlobal.h>
-#include <Forms/TESQuest.h>
 #include <Functions/Actor.h>
 #include <Misc/BGSStoryEvent.h>
-#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <TES.h>
 #include <TimeManager.h>
-#include <adapters/Actors/ActorCopies.h>
-#include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Scripts/ConditionItem.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
+#include <adapters/Scripts/Players.h>
 #include <adapters/World/GlobalForms.h>
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <scripts/DirectTypes.h>
 
 namespace Coop::Native
 {
@@ -51,23 +47,6 @@ std::optional<bool> SharedRead(const TESConditionItem& aItem, const ConditionChe
     return apReal(&aItem, params);
 }
 
-TESObjectREFR* Subject(const TESConditionItem& aItem, const ConditionCheckParams& aParams)
-{
-    switch (aItem.runOn)
-    {
-    case RunOn::kSubject:
-        return aItem.flags.swapTarget ? aParams.targetRef : aParams.actionRef;
-    case RunOn::kTarget:
-        return aItem.flags.swapTarget ? aParams.actionRef : aParams.targetRef;
-    case RunOn::kReference:
-        return TESObjectREFR::GetByHandle(aItem.runOnRefHandle);
-    case RunOn::kQuestAlias:
-        return aParams.quest ? aParams.quest->GetAliasedRef(aItem.dataId) : nullptr;
-    default:
-        return nullptr;
-    }
-}
-
 std::optional<ScriptCause> StoryPlayer(const ScriptView& aView, const BGSStoryEvent& aEvent)
 {
     const auto* manager = BGSStoryEventManager::Get();
@@ -84,13 +63,16 @@ std::optional<ScriptCause> StoryPlayer(const ScriptView& aView, const BGSStoryEv
     return SpatialQuestion::Event(aView, local->GetHandle().handle.iBits, refs);
 }
 
-uint32_t Argument(const TESConditionItem& aItem)
+// Whom a condition is asked for: the spoken line, else the running script, or a story event's player.
+std::optional<ScriptCause> AskedFor(const ScriptView& aView, const ConditionCheckParams& aParams)
 {
-    if (!aItem.params[0] || aItem.flags.usesAliases || aItem.flags.usePackData)
-        return 0;
-    if (aItem.function == 47)
-        return static_cast<const TESForm*>(aItem.params[0])->formID;
-    return 0;
+    if (const auto* line = ActiveLine())
+        return ScriptCause{aView.world, line->line, line->stage};
+    const auto* script = ActiveScript();
+    if (aParams.questStartEvent && (!script || script->line.player == PlayerId{}))
+        if (auto event = StoryPlayer(aView, *aParams.questStartEvent))
+            return event;
+    return script ? std::optional{*script} : std::nullopt;
 }
 
 float SettingValue(const Setting& aSetting)
@@ -142,19 +124,149 @@ int32_t Dispatch::Bribe(Actor& aNpc, Actor& aActor)
     return SpeechCheck::Cost(price);
 }
 
+// One condition Skyrim evaluates while a party plays, and whom it is asked for.
+struct Dispatch::ItemCheck
+{
+    Dispatch& dispatch;
+    ScriptCallbacks& calls;
+    const ScriptView& view;
+    const TESConditionItem* item{};
+    ConditionCheckParams& params;
+    Engine::SignatureOf<29924>* real{};
+    std::optional<ScriptCause> asked; // By a line, a script or a story event.
+    ScriptCause cause = asked.value_or(ScriptCause{view.world});
+
+    [[nodiscard]] std::optional<float> Count(const TESGlobal* apGlobal) const;
+    [[nodiscard]] std::optional<float> CoversFine(TESObjectREFR* apGuard, PlayerCharacter& aPlayer) const;
+    [[nodiscard]] std::optional<float> Persuades(TESObjectREFR* apNpc, Actor& aSpeaker) const;
+    [[nodiscard]] Judgement Judge(PlayerCharacter& aPlayer, Actor& aCharacter) const;
+    [[nodiscard]] bool Passes(float aValue) const
+    {
+        return DirectTest::Passes(aValue, item->flags.opCode, item->Operand());
+    }
+    [[nodiscard]] std::optional<bool> Nearby(SpatialQuestion aQuestion);
+    [[nodiscard]] std::optional<bool> ForCharacter();
+    [[nodiscard]] std::optional<bool> Answer();
+};
+
+// A guest's own count in a global, where the host's world holds another number.
+std::optional<float> Dispatch::ItemCheck::Count(const TESGlobal* apGlobal) const
+{
+    if (!apGlobal || apGlobal->formType != FormType::Global || apGlobal->IsConstant() || apGlobal->IsDeleted() ||
+        apGlobal->IsTemporary() || TimeData::IsCalendarGlobal(apGlobal->formID))
+        return {};
+    // A package can already be running on a registered guest without a VM or topic on the stack.
+    ActorLife package{};
+    if (!asked && params.packageDataList)
+        if (const auto* ref = Subject(*item, params); ref && ref->formType == Actor::Type)
+            if (const auto key = dispatch.m_actors.Key(static_cast<const Actor*>(ref)); key && key->world == view.world)
+                package = key->body;
+    const auto count = DirectTest::Counter(view, cause, apGlobal->formID, package);
+    return count && !PointPool(*apGlobal) ? count : std::nullopt; // Older sheets carried the shared perk points.
+}
+
+std::optional<float> Dispatch::ItemCheck::CoversFine(TESObjectREFR* apGuard, PlayerCharacter& aPlayer) const
+{
+    const auto* guard = Cast<Actor>(apGuard);
+    if (!guard || !view.balances || !item->PlainParams())
+        return {};
+    auto* faction = item->params[0] ? static_cast<TESFaction*>(item->params[0]) : guard->GetCrimeFaction();
+    ENGINE_FUNCTION(bounty, 40641);
+    return DirectTest::CanPay(view, bounty(&aPlayer, faction)) ? 1.f : 0.f;
+}
+
+// A bribe or a threat, by the speaker's own speech and the party's gold.
+std::optional<float> Dispatch::ItemCheck::Persuades(TESObjectREFR* apNpc, Actor& aSpeaker) const
+{
+    auto* npc = item->runOn == RunOn::kSubject && !item->flags.swapTarget ? Cast<Actor>(apNpc) : nullptr;
+    if (!npc)
+        return {};
+    if (item->function == kGetIntimidateSuccess)
+        return Intimidate(*npc, aSpeaker);
+    const auto price = static_cast<float>(Bribe(*npc, aSpeaker));
+    if (item->function == kGetBribeAmount)
+        return price;
+    const auto gold = DirectTest{kGetGold, true}.Judge(view, cause).value;
+    return gold ? std::optional{*gold >= price ? 1.f : 0.f} : std::nullopt;
+}
+
+// The number this mod knows better than Skyrim, or how to ask Skyrim about this character.
+Judgement Dispatch::ItemCheck::Judge(PlayerCharacter& aPlayer, Actor& aCharacter) const
+{
+    auto* subject = Subject(*item, params);
+    DirectTest test{item->function, subject == &aPlayer, subject == &aCharacter, AsksForPlayer(*item)};
+    auto* wanted =
+        item->function == kGetItemCount && item->PlainParams() ? static_cast<TESForm*>(item->params[0]) : nullptr;
+    if (wanted && (test.onPlayer || test.onCharacter) && ItemBase(wanted))
+    {
+        test.argument = wanted->formID;
+        test.watch = PlayerFilter(params.quest ? params.quest->formID : cause.line.quest, wanted);
+    }
+    auto result = test.Judge(view, cause);
+    if (item->function == kCanPayCrimeGold)
+        result.value = CoversFine(subject, aPlayer);
+    else if (item->function >= kGetBribeAmount && item->function <= kGetIntimidateSuccess)
+        result.value = Persuades(subject, aCharacter);
+    return result;
+}
+
+std::optional<bool> Dispatch::ItemCheck::Nearby(SpatialQuestion aQuestion)
+{
+    if (SpatialQuestion::Solo(view))
+        return {};
+    const auto* direct = SpatialQuestion::Party(cause) ? nullptr : calls.Character(view, cause);
+    if (!direct && cause.personal)
+        return false;
+    return dispatch.Spatial(*item, params, real, aQuestion, calls, view, direct ? direct->body : ActorLife{});
+}
+
+std::optional<bool> Dispatch::ItemCheck::ForCharacter()
+{
+    const auto* member = calls.Character(view, cause);
+    auto* player = PlayerCharacter::Get();
+    if (!member || !player)
+        return false;
+    const auto* line = ActiveLine();
+    const MemberActor known(dispatch.m_actors, view, member);
+    auto* character = line ? line->character : known.Get();
+    if (!Plays(dispatch.m_actors, view, *member, character))
+        return false;
+    const auto result = Judge(*player, *character);
+    if (result.value)
+        return Passes(*result.value);
+
+    const auto theirs = AskOf(*item, result, *player, *character);
+    const ScopedSet<TESObjectREFR*> source(params.actionRef, params.actionRef == player ? character : params.actionRef);
+    const ScopedSet<TESObjectREFR*> target(params.targetRef, params.targetRef == player ? character : params.targetRef);
+    return real(&theirs, params);
+}
+
+// None where Skyrim's own answer is right.
+std::optional<bool> Dispatch::ItemCheck::Answer()
+{
+    if (DirectTest::Shared(item->function))
+        return SharedRead(*item, params, real);
+    if (item->function == kGetGlobalValue && item->PlainParams())
+    {
+        const auto count = Count(static_cast<const TESGlobal*>(item->params[0]));
+        return count ? std::optional{Passes(*count)} : std::nullopt;
+    }
+    if (const auto question = SpatialQuestion::Condition(item->function); question.test != SpatialTest::None)
+        return Nearby(question);
+    return asked ? ForCharacter() : std::nullopt;
+}
+
 std::optional<bool> Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams,
                                        Engine::SignatureOf<29924>* apReal)
 {
-    const auto* line = ActiveLine();
-    const auto* script = ActiveScript();
     if (s_checking || !apItem)
         return {};
     if (DirectTest::Shared(apItem->function) && !apItem->flags.global)
         return SharedRead(*apItem, aParams, apReal);
-    const auto question = SpatialQuestion::Condition(apItem->function);
-    const bool checksCounter = apItem->function == 74 || apItem->flags.global;
-    if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None &&
-        !(checksCounter && aParams.packageDataList))
+    // Every condition in the game comes through here. Leave early where nothing of a player's can be read.
+    const bool counts = (apItem->function == kGetGlobalValue || apItem->flags.global) && aParams.packageDataList;
+    if (!ActiveLine() && !ActiveScript() && !aParams.questStartEvent && !counts &&
+        SpatialQuestion::Condition(apItem->function).test == SpatialTest::None)
         return {};
     const auto calls = Active();
     if (!calls)
@@ -162,145 +274,18 @@ std::optional<bool> Dispatch::Evaluate(const TESConditionItem* apItem, Condition
     const auto view = calls->View();
     if (view->local != view->host || view->party.empty())
         return {};
-    const auto event = !line && (!script || script->line.player == PlayerId{}) && aParams.questStartEvent
-                           ? StoryPlayer(*view, *aParams.questStartEvent)
-                           : std::optional<ScriptCause>{};
-    const auto cause = line ? ScriptCause{view->world, line->line, line->stage}
-                            : event.value_or(script ? *script : ScriptCause{view->world});
+
+    ItemCheck check{*this, *calls, *view, apItem, aParams, apReal, AskedFor(*view, aParams)};
     const ScopedSet checking(s_checking, true);
-    std::optional<TESConditionItem> compared;
-    const auto passthrough = [&] -> std::optional<bool> {
-        if (compared)
-            return apReal(apItem, aParams);
-        return {};
-    };
-    if (checksCounter)
-    {
-        // A package can already be running on a registered guest without a VM or topic on the stack.
-        ActorLife package{};
-        if (!line && !script && !event && aParams.packageDataList)
-        {
-            auto* ref = Subject(*apItem, aParams);
-            if (ref && ref->formType == Actor::Type)
-                if (const auto key = m_actors.Key(static_cast<Actor*>(ref)); key && key->world == view->world)
-                    package = key->body;
-        }
-        const auto value = [&](const TESGlobal* global) -> std::optional<float> {
-            if (!global || global->formType != FormType::Global || global->IsConstant() || global->IsDeleted() ||
-                global->IsTemporary() || TimeData::IsCalendarGlobal(global->formID))
-                return {};
-            const auto counter = DirectTest::Counter(*view, cause, global->formID, package);
-            if (counter && PointPool(*global)) // Older sheets carried the shared available perk points.
-                return {};
-            return counter;
-        };
-        // A private global may be the comparison operand of any test. Give 29924 a local constant.
-        if (apItem->flags.global)
-            if (const auto rhs = value(apItem->comparison.global))
-            {
-                compared = *apItem;
-                compared->flags.global = false;
-                compared->comparison.value = *rhs;
-                apItem = &*compared;
-            }
-        if (DirectTest::Shared(apItem->function))
-        {
-            if (const auto read = SharedRead(*apItem, aParams, apReal))
-                return read;
-            return passthrough();
-        }
-        if (apItem->function == 74 && !apItem->flags.usesAliases && !apItem->flags.usePackData)
-        {
-            if (const auto lhs = value(static_cast<const TESGlobal*>(apItem->params[0])))
-            {
-                const auto& rhs = apItem->comparison;
-                return DirectTest::Passes(*lhs, apItem->flags.opCode,
-                                          apItem->flags.global ? (rhs.global ? rhs.global->f : 0.f) : rhs.value);
-            }
-            return passthrough();
-        }
-    }
-    if (question.test != SpatialTest::None)
-    {
-        if (SpatialQuestion::Solo(*view))
-            return passthrough();
-        const auto* direct = SpatialQuestion::Party(cause) ? nullptr : calls->Character(*view, cause);
-        if (!direct && cause.personal)
-            return false;
-        return Spatial(*apItem, aParams, apReal, question, *calls, *view, direct ? direct->body : ActorLife{});
-    }
-    if (!line && !script && !event)
-        return passthrough();
-    const auto* member = calls->Character(*view, cause);
-    if (!member)
-        return false;
-    auto* player = PlayerCharacter::Get();
-    const auto held =
-        !line && member->copy && member->handle ? Reference(member->handle, nullptr, member->copy->form) : Reference{};
-    auto* actor = line ? line->character : member->player == view->local ? player : held.Get();
-    if (!actor || !player || (member->player != view->local && (!member->copy || m_actors.Key(actor) != member->copy)))
-        return false;
-
-    auto* subject = Subject(*apItem, aParams);
-    DirectTest test{apItem->function, subject == player, subject == actor,
-                    apItem->function == 72 && apItem->params[0] && apItem->params[0] == TESForm::GetById(7),
-                    Argument(*apItem)};
-    if (test.function == 47 && test.argument && (test.onPlayer || test.onCharacter))
-    {
-        auto* item = static_cast<TESForm*>(apItem->params[0]);
-        if (!ItemBase(item))
-            test.argument = 0;
-        else
-            test.watch = PlayerFilter(aParams.quest ? aParams.quest->formID : cause.line.quest, item);
-    }
-    auto result = test.Judge(*view, cause);
-    if (test.function == 497 && view->balances && !apItem->flags.usesAliases && !apItem->flags.usePackData)
-    {
-        if (auto* actorRef = Cast<Actor>(subject))
-        {
-            auto* faction =
-                apItem->params[0] ? static_cast<TESFaction*>(apItem->params[0]) : actorRef->GetCrimeFaction();
-            ENGINE_FUNCTION(bounty, 40641);
-            result.value = DirectTest::CanPay(*view, bounty(player, faction)) ? 1.f : 0.f;
-        }
-    }
-    if (test.function >= 653 && test.function <= 655 && apItem->runOn == RunOn::kSubject && !apItem->flags.swapTarget)
-    {
-        if (auto* npc = Cast<Actor>(subject))
-        {
-            if (test.function == 655)
-                result.value = Intimidate(*npc, *actor);
-            else
-            {
-                const auto price = Bribe(*npc, *actor);
-                if (test.function == 653)
-                    result.value = static_cast<float>(price);
-                else if (const auto gold = DirectTest{48, true}.Judge(*view, cause).value)
-                    result.value = *gold >= static_cast<float>(price) ? 1.f : 0.f;
-            }
-        }
-    }
-    if (result.value)
-    {
-        const auto& comparison = apItem->comparison;
-        const float expected =
-            apItem->flags.global ? (comparison.global ? comparison.global->f : 0.f) : comparison.value;
-        return DirectTest::Passes(*result.value, apItem->flags.opCode, expected);
-    }
-
-    TESConditionItem item = *apItem;
-    item.function = result.function;
-    if (result.runOnCharacter)
-    {
-        item.runOn = RunOn::kReference;
-        item.runOnRefHandle = actor->GetHandle().handle.iBits;
-    }
-    if (!item.flags.usesAliases && !item.flags.usePackData)
-        for (auto& param : item.params)
-            if (param == player)
-                param = actor;
-    const ScopedSet<TESObjectREFR*> source(aParams.actionRef, aParams.actionRef == player ? actor : aParams.actionRef);
-    const ScopedSet<TESObjectREFR*> target(aParams.targetRef, aParams.targetRef == player ? actor : aParams.targetRef);
-    return apReal(&item, aParams);
+    // A private global may be the comparison operand of any test. Give 29924 a local constant.
+    const auto operand = apItem->flags.global ? check.Count(apItem->comparison.global) : std::nullopt;
+    if (!operand)
+        return check.Answer();
+    auto compared = *apItem;
+    compared.flags.global = false;
+    compared.comparison.value = *operand;
+    check.item = &compared;
+    const auto answer = check.Answer();
+    return answer ? *answer : apReal(&compared, aParams);
 }
 } // namespace Coop::Native

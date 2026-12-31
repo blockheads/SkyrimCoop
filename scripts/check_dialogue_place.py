@@ -22,8 +22,7 @@ OWNERS = {
 READERS = {
     "engine/Functions/Core.h": {"DialogueItem"},
     "engine/Functions/Misc.h": {"MenuTopicManager.h", "MenuTopicManager", "Dialogue"},
-    "encoding/Wire/RequestMessageFactory.h": {"ConversationMessages.h"},
-    "encoding/Wire/NotifyMessageFactory.h": {"ConversationMessages.h"},
+    "encoding/Wire/MessageFactory.h": {"ConversationMessages.h"},
     # A forced greeting interrupts a participant's open question.
     "sync/scenes/Scenes.h": {"Conversation.h", "const Conversation&"},
     "sync/scenes/Scenes.cpp": {"const Conversation&"},

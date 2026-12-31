@@ -15,6 +15,7 @@
 #include <adapters/Actors/Appearance.h>
 #include <adapters/Actors/FacePaint.h>
 #include <adapters/Actors/Outfit.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Creation.h>

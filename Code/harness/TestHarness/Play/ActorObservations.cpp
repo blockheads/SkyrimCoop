@@ -1,4 +1,5 @@
 #include <AI/Movement/PlayerControls.h>
+#include <Clocks.h>
 #include <Diagnostics/Snapshot.h>
 #include <Interface/Menus/HUDMenu.h>
 #include <Interface/UI.h>
@@ -10,7 +11,6 @@
 #include <Utils.h>
 #include <VersionDb.h>
 #include <array>
-#include <chrono>
 #include <string>
 
 namespace TestHarness
@@ -63,8 +63,7 @@ Json Player(const PlayerCharacter& aPlayer, const Json& aRow)
 
 Json Others(const Json& aWorld, Json& aPlayer)
 {
-    using namespace std::chrono;
-    const auto now = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    const auto now = Coop::WallMs();
     auto copies = Json::object();
     for (const auto& [form, row] : aWorld.items())
     {

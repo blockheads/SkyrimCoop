@@ -1,6 +1,7 @@
 #include <AI/AIProcess.h>
 #include <Misc/MiddleProcess.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Pairs/Pairs.h>
 #include <algorithm>
@@ -289,7 +290,7 @@ void Pairs::Kill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bo
     {
         job->delivered = true;
         job->input->Delivered(
-            {actors.victim.world, job->queued.task, actors.victim.body, true, false, Position(*apVictim), Tick()});
+            {actors.victim.world, job->queued.task, actors.victim.body, true, false, PlaceOf(*apVictim), Tick()});
     }
 }
 

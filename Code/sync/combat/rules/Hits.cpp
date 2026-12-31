@@ -1,5 +1,5 @@
-#include <cmath>
 #include <combat/rules/Hits.h>
+#include <core/rules/Number.h>
 
 namespace Coop
 {
@@ -48,9 +48,8 @@ bool AcceptStrike(PlayerId aSender, const Strike& aHit, uint64_t aLast, const Ac
                   const ActorFacts& aVictim, ActionId aRide, ActionId aOtherRide)
 {
     return aAttacker.PlayedBy(aSender, aHit.attacker) && aVictim.alive && aVictim.body == aHit.victim &&
-           aVictim.owner != aSender && (!aVictim.use || aVictim.use->role != Role::Victim) &&
-           (aRide == ActionId{} || aRide != aOtherRide) && aHit.sequence > aLast && std::isfinite(aHit.damage) &&
-           aHit.damage >= 0 && std::isfinite(aHit.stagger) && aHit.stagger >= 0 &&
+           aVictim.owner != aSender && !aVictim.IsVictim() && (aRide == ActionId{} || aRide != aOtherRide) &&
+           aHit.sequence > aLast && Nonnegative(aHit.damage) && Nonnegative(aHit.stagger) &&
            (aHit.damage > 0 || aHit.stagger > 0 || aHit.contact) &&
            (!aHit.contact || (aHit.contact->flags <= 15 && !IsCreated(aHit.contact->weapon)));
 }

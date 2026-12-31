@@ -52,8 +52,8 @@ Json ScanSaves(BGSSaveLoadManager& aManager)
     ENGINE_FUNCTION(populate, 35760);
     populate(&aManager);
     auto characters = Json::array();
-    for (uint32_t i = 0; i < aManager.saveGameList.length; ++i)
-        if (const auto* entry = aManager.saveGameList[i])
+    for (const auto* entry : aManager.saveGameList)
+        if (entry)
             characters.push_back(entry->characterId);
     return {{"ok", true}, {"characters", std::move(characters)}};
 }

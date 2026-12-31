@@ -1,6 +1,5 @@
 #include <PartySize.h>
-#include <Wire/NotifyMessageFactory.h>
-#include <Wire/RequestMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <algorithm>
 #include <core/Session.h>
 #include <iterator>
@@ -198,29 +197,27 @@ void Session::Send(const RequestMessage& aRequest)
 
 void Session::SendPose(const RequestPose& aPose)
 {
-    if (!m_playing)
-        return;
-    if (m_local == m_host)
-        return Send(aPose);
-    Route(m_host, Encode(m_world, aPose), false);
+    SendNewest(aPose);
 }
 
 void Session::SendPose(const RequestActorSample& aPose)
 {
-    if (!m_playing)
-        return;
-    if (m_local == m_host)
-        return Send(aPose);
-    Route(m_host, Encode(m_world, aPose), false);
+    SendNewest(aPose);
 }
 
 void Session::SendPose(const RequestBodySample& aPose)
 {
+    SendNewest(aPose);
+}
+
+// Unreliable: the next sample makes up for a lost one.
+void Session::SendNewest(const RequestMessage& aSample)
+{
     if (!m_playing)
         return;
     if (m_local == m_host)
-        return Send(aPose);
-    Route(m_host, Encode(m_world, aPose), false);
+        return Send(aSample);
+    Route(m_host, Encode(m_world, aSample), false);
 }
 
 void HostOutput::SendTo(PlayerId aTo, const NotifyMessage& aNotice)

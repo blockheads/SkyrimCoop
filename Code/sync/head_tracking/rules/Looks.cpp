@@ -1,4 +1,4 @@
-#include <cmath>
+#include <core/rules/Number.h>
 #include <head_tracking/rules/Looks.h>
 
 namespace Coop
@@ -8,7 +8,7 @@ ActorLife ChooseGlance(std::span<const GlanceCandidate> aPlayers, ActorLife aHel
     const GlanceCandidate* best{};
     for (const auto& player : aPlayers)
     {
-        if (!player.eligible || !std::isfinite(player.distance) || player.distance < 0)
+        if (!player.eligible || !Nonnegative(player.distance))
             continue;
         if (!best || player.distance < best->distance || (player.distance == best->distance && player.body == aHeld))
             best = &player;

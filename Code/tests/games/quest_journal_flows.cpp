@@ -1,5 +1,5 @@
 #include <Messages/WorldMessages.h>
-#include <Wire/NotifyMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/ActorGames.h>

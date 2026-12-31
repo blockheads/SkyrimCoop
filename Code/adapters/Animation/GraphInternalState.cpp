@@ -181,11 +181,12 @@ Wire::Buffer::Reader ReaderOf(const std::string& acBytes)
     return Wire::Buffer::Reader{std::string_view(acBytes)};
 }
 
+using Nodes = std::unordered_map<uint16_t, hkbNode*>;
+
 // Where setInternalStateUser (59343) finds a running transition's effect: a state's transitions or a machine's
 // wildcards (another machine's, by id).
 const hkbNode* EffectTemplate(const hkbStateMachineTransitions& acMachine,
-                              const hkbStateMachineTransitionInfoReference& acReference,
-                              const std::unordered_map<uint16_t, hkbNode*>& acTemplates)
+                              const hkbStateMachineTransitionInfoReference& acReference, const Nodes& acTemplates)
 {
     const hkbStateMachineTransitionInfoArray* pTransitions = nullptr;
     if (acReference.fromStateIndex == -1)
@@ -225,6 +226,48 @@ std::string ClipTimes(const hkbBehaviorGraphNode& acGraph)
     return times;
 }
 
+// Its templates by id: numbered alike from the same behaviour files (setNodeIds 58369).
+Nodes TemplatesOf(hkbNode& aRoot)
+{
+    Nodes templates{{aRoot.id, &aRoot}};
+    hkbNodeIterator nodesOf(0, &aRoot);
+    while (hkbNode* pNode = nodesOf.Next())
+        templates.emplace(pNode->id, pNode);
+    return templates;
+}
+
+Nodes ActiveOf(const hkbBehaviorGraphNode& aGraph)
+{
+    Nodes active;
+    for (int32_t i = 0; aGraph.activeNodes && i < aGraph.activeNodes->size; ++i)
+        if (hkbNode* pClone = aGraph.activeNodes->data[i].nodeClone)
+            active.emplace(pClone->id, pClone);
+    return active;
+}
+
+// The state its owner sent for a node, in an object the node makes. Null: this game's node takes none of it.
+hkReferencedObject* MakeState(const GraphState::Node& acNode, hkbNode& aNode, NodeMemory::Hooks& aHooks)
+{
+    const auto* pClass = acNode.State ? StateOf(ClassName(aNode)) : nullptr;
+    hkReferencedObject* pState = pClass ? aNode.CreateInternalState() : nullptr;
+    if (!pState)
+        return nullptr;
+    auto reader = ReaderOf(*acNode.State); // NOLINT(bugprone-unchecked-optional-access): pClass needs it
+    if (NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(pState), *pClass, &aHooks))
+        return pState;
+    RemoveReference(pState);
+    return nullptr;
+}
+
+std::unique_ptr<hkbNodeInternalStateInfo> MakeInfo(const GraphState::Node& acNode, hkReferencedObject* apState)
+{
+    auto pInfo = std::make_unique<hkbNodeInternalStateInfo>();
+    std::memcpy(pInfo->syncInfo, &acNode.Sync, sizeof(pInfo->syncInfo));
+    pInfo->hasActivateBeenCalled = acNode.Activated;
+    pInfo->internalState = apState;
+    return pInfo;
+}
+
 struct StateHooks;
 GraphState::Node NodeOf(const hkbNodeInternalStateInfo& acInfo, const hkbNode& acNode, StateHooks& aHooks);
 
@@ -233,7 +276,7 @@ struct StateHooks final : NodeMemory::Hooks
 {
     // Copy: the machine whose state is read and its game's templates by id.
     const hkbStateMachineTransitions* Machine = nullptr;
-    const std::unordered_map<uint16_t, hkbNode*>* Templates = nullptr;
+    const Nodes* Templates = nullptr;
     struct Pending
     {
         hkbStateMachineActiveTransitionInfo* Transition;
@@ -290,34 +333,22 @@ struct StateHooks final : NodeMemory::Hooks
     // clone, behind an info of ours.
     void Resolve()
     {
-        for (auto& pending : Waiting)
+        for (const auto& pending : Waiting)
         {
             ++Effects;
             const hkbNode* pEffect =
                 Machine && Templates
                     ? EffectTemplate(*Machine, pending.Transition->transitionInfoReferenceForTE, *Templates)
                     : nullptr;
-            const auto* pClass =
-                pEffect && CheckOf(*pEffect) == pending.Effect.Check ? StateOf(ClassName(*pEffect)) : nullptr;
-            hkReferencedObject* pState =
-                pClass && pending.Effect.State ? const_cast<hkbNode*>(pEffect)->CreateInternalState() : nullptr;
+            hkReferencedObject* pState = pEffect && CheckOf(*pEffect) == pending.Effect.Check
+                                             ? MakeState(pending.Effect, *const_cast<hkbNode*>(pEffect), *this)
+                                             : nullptr;
             if (!pState)
             {
                 ++LostEffects;
                 continue;
             }
-            auto reader =
-                ReaderOf(*pending.Effect.State); // NOLINT(bugprone-unchecked-optional-access): pState needs it
-            if (!NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(pState), *pClass, this))
-            {
-                RemoveReference(pState);
-                ++LostEffects;
-                continue;
-            }
-            auto pInfo = std::make_unique<hkbNodeInternalStateInfo>();
-            std::memcpy(pInfo->syncInfo, &pending.Effect.Sync, sizeof(pInfo->syncInfo));
-            pInfo->hasActivateBeenCalled = pending.Effect.Activated;
-            pInfo->internalState = pState;
+            auto pInfo = MakeInfo(pending.Effect, pState);
             pending.Transition->transitionEffectInternalStateInfo = pInfo.get();
             Slots.push_back(&pending.Transition->transitionEffectInternalStateInfo);
             States.push_back(pState);
@@ -344,6 +375,56 @@ GraphState::Node NodeOf(const hkbNodeInternalStateInfo& acInfo, const hkbNode& a
             node.State = Bytes(buffer, writer);
         }
     return node;
+}
+
+// Deactivated, then activated with each node's state: a machine's restored state, a blender's restored children
+// (59326). Its variable set is kept (released with discard-when-inactive, 58331), the owner's words in it.
+void Reactivate(hkbBehaviorGraph& aGraph, hkEventContext& aContext, std::span<const uint32_t> aWords,
+                std::span<hkbNodeInternalStateInfo*> aNodes)
+{
+    auto* pSet = aGraph.animationVariables;
+    AddReference(pSet);
+    reinterpret_cast<hkbNode&>(aGraph).Deactivate(aContext);
+    if (!aGraph.animationVariables)
+        aGraph.animationVariables = pSet;
+    else
+        RemoveReference(pSet);
+    auto* pWords = aGraph.animationVariables;
+    std::copy_n(aWords.begin(), std::min<size_t>(aWords.size(), pWords->size), pWords->data);
+
+    ENGINE_FUNCTION(s_setInternalState, 58373);
+    const auto cCount = int32_t(aNodes.size());
+    hkbBehaviorGraphInternalState state{};
+    state.nodeInternalStateInfos = {aNodes.data(), cCount, cCount | int32_t(0x80000000)};
+    state.variableValueSet = pWords; // copied onto itself
+    const ScopedSet restoring(s_restoring, true);
+    s_setInternalState.Get()(&aGraph, &aContext, &state);
+}
+
+// Not in the state its owner's machine is.
+bool InOtherState(const hkbNode& acClone, const hkbNodeInternalStateInfo& acInfo)
+{
+    return acInfo.internalState && ClassName(acClone) == "hkbStateMachine" &&
+           static_cast<const hkbStateMachineNode&>(acClone).currentStateId !=
+               static_cast<const hkbStateMachineInternalState*>(acInfo.internalState)->currentStateId;
+}
+
+// A machine whose entered index (+0x102) is past its states, what a later exit (59411) reads (docs/bugs.md,
+// guest-rides-host-horse). Reads no pointer it finds.
+void WarnOfLostStates(const Nodes& acClones, uint32_t aForm)
+{
+    for (const auto& [cId, pClone] : acClones)
+    {
+        if (ClassName(*pClone) != "hkbStateMachine")
+            continue;
+        const auto& cMachine = *static_cast<const hkbStateMachineNode*>(pClone);
+        const uint32_t cIndex = cMachine.currentStateIndexAndEntered >> 1;
+        if (cIndex >= uint32_t(std::max(cMachine.states.size, 0)) || !cMachine.states.data)
+            spdlog::warn("Graph stream: {:X}'s machine {} after its restore: index {} (entered {}) of {} states at {}, "
+                         "current state {}",
+                         aForm, cId, cIndex, cMachine.currentStateIndexAndEntered & 1, cMachine.states.size,
+                         static_cast<const void*>(cMachine.states.data), cMachine.currentStateId);
+    }
 }
 } // namespace
 
@@ -420,96 +501,55 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
 {
     auto* pBehaviour = aGraph.behaviorGraph;
     const auto* pGraph = reinterpret_cast<hkbBehaviorGraphNode*>(pBehaviour);
+    const uint32_t cForm = aGraph.holder ? aGraph.holder->formID : 0;
     std::vector<GraphState::Node> nodes;
-    if (!pGraph || !pGraph->rootGenerator || !pBehaviour->animationVariables || !GraphState::Decode(acState, nodes))
+    const char* pMissing = !pGraph || !pGraph->rootGenerator     ? "no root generator"
+                           : !pBehaviour->animationVariables     ? "no variables"
+                           : !GraphState::Decode(acState, nodes) ? "its state does not decode"
+                                                                 : nullptr;
+    if (pMissing)
     {
-        spdlog::debug("Graph stream: {:X} takes no sync point: {}", aGraph.holder ? aGraph.holder->formID : 0,
-                      !pGraph || !pGraph->rootGenerator ? "no root generator"
-                      : !pBehaviour->animationVariables ? "no variables"
-                                                        : "its state does not decode");
+        spdlog::debug("Graph stream: {:X} takes no sync point: {}", cForm, pMissing);
         return false;
     }
 
-    // Its templates by id: numbered alike from the same behaviour files (setNodeIds 58369).
-    std::unordered_map<uint16_t, hkbNode*> templates;
-    templates.emplace(pGraph->rootGenerator->id, pGraph->rootGenerator);
-    {
-        hkbNodeIterator nodesOf(0, pGraph->rootGenerator);
-        while (hkbNode* pNode = nodesOf.Next())
-            templates.emplace(pNode->id, pNode);
-    }
-
+    const auto cTemplates = TemplatesOf(*pGraph->rootGenerator);
     StateHooks hooks;
-    hooks.Templates = &templates;
+    hooks.Templates = &cTemplates;
     std::vector<std::unique_ptr<hkbNodeInternalStateInfo>> infos;
     std::vector<hkbNodeInternalStateInfo*> list;
     std::vector<const GraphState::Node*> runtime;
     uint32_t unmatched = 0, otherNode = 0, notFitting = 0, states = 0;
     for (const auto& cNode : nodes)
     {
-        const auto it = templates.find(cNode.Id);
-        if (it == templates.end())
+        const auto it = cTemplates.find(cNode.Id);
+        if (it == cTemplates.end() || CheckOf(*it->second) != cNode.Check)
         {
-            ++unmatched;
+            ++(it == cTemplates.end() ? unmatched : otherNode);
             continue;
         }
         hkbNode& node = *it->second;
-        if (CheckOf(node) != cNode.Check)
+        hooks.Machine =
+            ClassName(node) == "hkbStateMachine" ? static_cast<const hkbStateMachineTransitions*>(&node) : nullptr;
+        hooks.Waiting.clear();
+        hkReferencedObject* pState = MakeState(cNode, node, hooks);
+        if (pState)
         {
-            ++otherNode;
-            continue;
+            hooks.Resolve();
+            hooks.States.push_back(pState);
+            ++states;
         }
-        auto pInfo = std::make_unique<hkbNodeInternalStateInfo>();
+        else if (cNode.State)
+            ++notFitting;
+        auto pInfo = MakeInfo(cNode, pState);
         pInfo->nodeId = int16_t(cNode.Id);
-        std::memcpy(pInfo->syncInfo, &cNode.Sync, sizeof(pInfo->syncInfo));
-        pInfo->hasActivateBeenCalled = cNode.Activated;
-        const auto* pClass = cNode.State ? StateOf(ClassName(node)) : nullptr;
-        if (hkReferencedObject* pState = pClass ? node.CreateInternalState() : nullptr)
-        {
-            hooks.Machine =
-                ClassName(node) == "hkbStateMachine" ? static_cast<const hkbStateMachineTransitions*>(&node) : nullptr;
-            hooks.Waiting.clear();
-            auto reader = ReaderOf(*cNode.State); // NOLINT(bugprone-unchecked-optional-access): pClass needs it
-            if (NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(pState), *pClass, &hooks))
-            {
-                hooks.Resolve();
-                pInfo->internalState = pState;
-                hooks.States.push_back(pState);
-                ++states;
-            }
-            else
-            {
-                hooks.Waiting.clear();
-                RemoveReference(pState);
-                ++notFitting;
-            }
-        }
         if (!cNode.Runtime.empty())
             runtime.push_back(&cNode);
         list.push_back(pInfo.get());
         infos.push_back(std::move(pInfo));
     }
 
-    // Deactivated, its variable set kept (released with discard-when-inactive, 58331): the owner's words in it.
-    auto* pSet = pBehaviour->animationVariables;
-    AddReference(pSet);
-    reinterpret_cast<hkbNode*>(pBehaviour)->Deactivate(aContext);
-    if (!pBehaviour->animationVariables)
-        pBehaviour->animationVariables = pSet;
-    else
-        RemoveReference(pSet);
-    auto* pWords = pBehaviour->animationVariables;
-    std::copy_n(aWords.begin(), std::min<size_t>(aWords.size(), pWords->size), pWords->data);
-
-    // Activated with each node's state: a machine's restored state, a blender's restored children (59326).
-    ENGINE_FUNCTION(s_setInternalState, 58373);
-    hkbBehaviorGraphInternalState state{};
-    state.nodeInternalStateInfos = {list.data(), int32_t(list.size()), int32_t(list.size()) | int32_t(0x80000000)};
-    state.variableValueSet = pWords; // copied onto itself
-    {
-        const ScopedSet restoring(s_restoring, true);
-        s_setInternalState.Get()(pBehaviour, &aContext, &state);
-    }
+    Reactivate(*pBehaviour, aContext, aWords, list);
     // The events its deactivation and its nodes' activations raised (start states entered before their states were
     // set, 59365): its owner's queue was empty after its update.
     int32_t dropped = 0;
@@ -520,22 +560,13 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
     }
 
     // Readout: its owner's nodes not active after the restore, its machines not in their restored state.
-    std::unordered_map<uint16_t, hkbNode*> clones;
-    if (pGraph->activeNodes)
-        for (int32_t i = 0; i < pGraph->activeNodes->size; ++i)
-            if (hkbNode* pClone = pGraph->activeNodes->data[i].nodeClone)
-                clones.emplace(pClone->id, pClone);
+    const auto cClones = ActiveOf(*pGraph);
     uint32_t inactive = 0, otherState = 0;
     for (const auto* pInfo : list)
     {
-        const auto it = clones.find(uint16_t(pInfo->nodeId));
-        if (it == clones.end())
-            ++inactive;
-        else if (pInfo->internalState && ClassName(*it->second) == "hkbStateMachine" &&
-                 static_cast<const hkbStateMachineNode*>(it->second)->currentStateId !=
-                     *reinterpret_cast<const int32_t*>(reinterpret_cast<const uint8_t*>(pInfo->internalState) +
-                                                       0x58)) // its state's currentStateId
-            ++otherState;
+        const auto it = cClones.find(uint16_t(pInfo->nodeId));
+        inactive += it == cClones.end();
+        otherState += it != cClones.end() && InOtherState(*it->second, *pInfo);
     }
     for (auto** ppSlot : hooks.Slots)
         *ppSlot = nullptr;
@@ -546,35 +577,20 @@ bool Give(const BShkbAnimationGraph& aGraph, hkEventContext& aContext, const std
     uint32_t runtimes = 0;
     for (const auto* pNode : runtime)
     {
-        const auto it = clones.find(pNode->Id);
-        const auto* pRuntime = it != clones.end() && CheckOf(*it->second) == pNode->Check
+        const auto it = cClones.find(pNode->Id);
+        const auto* pRuntime = it != cClones.end() && CheckOf(*it->second) == pNode->Check
                                    ? RuntimeOf(it->second->GetClassType())
                                    : nullptr;
         auto reader = ReaderOf(pNode->Runtime);
         runtimes += pRuntime && NodeMemory::Read(reader, reinterpret_cast<uint8_t*>(it->second), *pRuntime);
     }
-    // Readout: a machine whose entered index (+0x102) is past its states, what a later exit (59411) reads
-    // (docs/bugs.md, guest-rides-host-horse). Reads no pointer it finds.
-    for (const auto& [cId, pClone] : clones)
-    {
-        if (ClassName(*pClone) != "hkbStateMachine")
-            continue;
-        const auto& cMachine = *static_cast<const hkbStateMachineNode*>(pClone);
-        const uint32_t cIndex = cMachine.currentStateIndexAndEntered >> 1;
-        if (cIndex >= uint32_t(std::max(cMachine.states.size, 0)) || !cMachine.states.data)
-            spdlog::warn("Graph stream: {:X}'s machine {} after its restore: index {} (entered {}) of {} states at {}, "
-                         "current state {}",
-                         aGraph.holder ? aGraph.holder->formID : 0, cId, cIndex,
-                         cMachine.currentStateIndexAndEntered & 1, cMachine.states.size,
-                         static_cast<const void*>(cMachine.states.data), cMachine.currentStateId);
-    }
+    WarnOfLostStates(cClones, cForm);
     spdlog::debug("Graph stream: {:X} restored {} of {} nodes with a state, {} runtime of {} (no node {}, other node "
                   "{}, not fitting {}; "
                   "transition effects {}, lost {}); then {} active, {} of its owner's not, {} machines in another "
                   "state; {} events dropped; clips {}",
-                  aGraph.holder ? aGraph.holder->formID : 0, states, nodes.size(), runtimes, runtime.size(), unmatched,
-                  otherNode, notFitting, hooks.Effects, hooks.LostEffects, clones.size(), inactive, otherState, dropped,
-                  ClipTimes(*pGraph));
+                  cForm, states, nodes.size(), runtimes, runtime.size(), unmatched, otherNode, notFitting,
+                  hooks.Effects, hooks.LostEffects, cClones.size(), inactive, otherState, dropped, ClipTimes(*pGraph));
     return true;
 }
 } // namespace GraphInternalState

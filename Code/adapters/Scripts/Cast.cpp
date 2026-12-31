@@ -1,9 +1,8 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <Functions/References.h>
-#include <adapters/Actors/ActorCopies.h>
-#include <adapters/Actors/Reference.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <adapters/Scripts/Players.h>
 #include <vector>
 
 namespace Coop::Native
@@ -46,13 +45,9 @@ std::vector<ScriptRange> Dispatch::PlayerRanges(const ScriptView& aView, uint32_
     {
         if (!member.alive)
             continue;
-        const bool local = member.player == aView.local;
-        const auto key = member.copy.value_or(ActorKey{});
-        if (!local && (!key.form || !member.handle))
-            continue;
-        const auto ref = local ? Reference{} : Reference(member.handle, nullptr, key.form);
-        auto* actor = local ? static_cast<Actor*>(PlayerCharacter::Get()) : ref.Get();
-        if (!actor || (!local && m_actors.Key(actor) != member.copy))
+        const MemberActor known(m_actors, aView, &member);
+        const auto* actor = known.Get();
+        if (!actor)
             continue;
         auto& target = ranges.emplace_back(member.player);
         if (!origin.cell || !actor->parentCell || !Comparable(origin, *actor->parentCell))
@@ -72,14 +67,8 @@ uint32_t Dispatch::CastTarget(const ScriptView& aView, ScriptCause& aCause, uint
         return 0;
     aCause.line.player = chosen->player;
     aCause.line.character = chosen->body;
-    if (chosen->player == aView.local)
-    {
-        const auto* player = PlayerCharacter::Get();
-        return player ? player->GetHandle().handle.iBits : 0;
-    }
-    if (!chosen->copy || !chosen->handle)
-        return 0;
-    const Reference ref(chosen->handle, nullptr, chosen->copy->form);
-    return ref.Get() && m_actors.Key(ref.Get()) == chosen->copy ? chosen->handle : 0;
+    const MemberActor known(m_actors, aView, chosen);
+    const auto* actor = known.Get();
+    return actor ? actor->GetHandle().handle.iBits : 0;
 }
 } // namespace Coop::Native

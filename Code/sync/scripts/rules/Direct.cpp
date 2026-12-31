@@ -8,7 +8,8 @@ namespace Coop
 bool DirectTest::Shared(uint16_t aFunction)
 {
     // Relationship rank and all three bounty reads belong to Skyrim's shared player.
-    return aFunction == 403 || aFunction == 375 || aFunction == 376 || aFunction == 459;
+    return aFunction == kGetRelationshipRank || aFunction == kGetCrimeGoldViolent ||
+           aFunction == kGetCrimeGoldNonviolent || aFunction == kGetCrimeGold;
 }
 
 PlayerSwap DirectTest::PlayerStandsIn(uint16_t aFunction, bool aLocalCharacter, bool aSubject, bool aTarget)
@@ -24,8 +25,8 @@ Judgement DirectTest::Redirect() const
     if (Shared(function))
         return {function};
     // GetPCIsClass, Race, Sex and InFaction have equivalent functions on a reference.
-    if (function >= 129 && function <= 132)
-        return {static_cast<uint16_t>(function - 129 + 68), true};
+    if (function >= kGetPCIsClass && function <= kGetPCInFaction)
+        return {static_cast<uint16_t>(function - kGetPCIsClass + kGetIsClass), true};
     return {function, onPlayer};
 }
 
@@ -38,14 +39,13 @@ Judgement DirectTest::Judge(const ScriptView& aView, const ScriptCause& aCause) 
     const bool remote = member->player != aView.local;
     switch (function)
     {
-    case 72: // GetIsID(Player)
+    case kGetIsID:
         if (playerBase)
             result.value = 1.f;
         break;
-    case 47: // GetItemCount
-    case 48: // GetGold
-    {
-        const ItemId item = function == 48 ? kGold : ItemId{argument};
+    case kGetItemCount:
+    case kGetGold: {
+        const ItemId item = function == kGetGold ? kGold : ItemId{argument};
         if (remote || (!aCause.personal && (item == kGold || watch.quest)))
             if (const auto quantity = ScriptQuantity(aView, aCause, item, watch))
                 result.value = static_cast<float>(*quantity);

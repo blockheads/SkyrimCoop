@@ -138,7 +138,7 @@ struct Scan
             }
         result = {{"ok", true}, {"done", true}, {"at", grid.at}, {"frames", frames}, {"cell", grid.cell},
                   {"cols", grid.side}, {"rows", grid.side}, {"west", grid.west}, {"north", grid.north},
-                  {"player", Coordinates(aPlayer.position)}, {"capsule", Capsule(aPlayer)}};
+                  {"player", aPlayer.position.Values()}, {"capsule", Capsule(aPlayer)}};
         result["columns"] = std::move(columns);
         result["references"] = std::move(labels);
         ReadNavmesh(result, grid, toward);
@@ -209,7 +209,7 @@ Json Terrain(std::string_view aCommand, const Json& aRequest)
         return Error(kUnavailable);
     const bool ring = aCommand == "surroundings";
     const auto* key = ring ? "spot" : "at";
-    const auto at = aRequest.contains(key) ? ReadPoint(aRequest[key]) : std::optional{Coordinates(player->position)};
+    const auto at = aRequest.contains(key) ? ReadPoint(aRequest[key]) : std::optional{player->position.Values()};
     const float radius = aRequest.value("radius", ring ? 500.f : 1000.f);
     if (!at || !std::isfinite(radius) || radius <= 0)
         return Error("invalid spot or radius");

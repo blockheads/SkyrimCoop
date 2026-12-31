@@ -59,6 +59,13 @@ struct TESConditionItem
 
     // Its own result, as the engine evaluates it (TESConditionItem::IsTrue 29924).
     bool IsTrue(ConditionCheckParams& aParams) const noexcept;
+    // The number it compares with.
+    [[nodiscard]] float Operand() const noexcept;
+    // Its parameters are the forms themselves, not alias or package slots.
+    [[nodiscard]] bool PlainParams() const noexcept
+    {
+        return !flags.usesAliases && !flags.usePackData;
+    }
 
     TESConditionItem* next; // 00
     union {

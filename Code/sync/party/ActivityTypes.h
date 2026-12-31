@@ -38,5 +38,10 @@ struct ActorFacts
     {
         return player && alive && OwnedBy(aPlayer, aBody);
     }
+    // Of a kill move under way.
+    [[nodiscard]] bool IsVictim() const
+    {
+        return use && use->role == Role::Victim;
+    }
 };
 } // namespace Coop

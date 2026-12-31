@@ -1,3 +1,4 @@
+#include <Clocks.h>
 #include <CrashHandler.h>
 #include <Havok/bhkCollision.h>
 #include <NetImmerse/NiNode.h>
@@ -9,7 +10,6 @@
 #include <TestHarness/Play/WakeWatch.h>
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <format>
 #include <map>
 #include <memory>
@@ -30,9 +30,7 @@ struct Event
 {
     const char* what;
     uint32_t form;
-    int64_t time = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::system_clock::now())
-                       .time_since_epoch()
-                       .count();
+    int64_t time = Coop::WallUs();
     uint32_t thread{}, through{}, base{};
     int motion{-1}, depth{};
     std::array<void*, 48> frames{};

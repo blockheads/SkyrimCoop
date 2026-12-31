@@ -328,7 +328,7 @@ frames from `Game::ClearCopies` (after a world replacement) and from `Game::Open
 
 ### The cell under a flyer (2026-12-18)
 
-`PlaceKey` (adapters/Actors/Movement.cpp) names a body in a sky cell by the grid under it through
+`PlaceKey` (adapters/Actors/Places.cpp) names a body in a sky cell by the grid under it through
 `FindCellAt` (13641), which holds `g_worldCellMapLock` (564236) for read over one hash lookup: no engine call,
 no other lock under it. Its callers run on the main thread between frames, holding no engine lock. The engine
 takes the same lock for read on the main thread too (`ExteriorCellLoader::QueueCellLoad`, `TESObjectREFR` 19844,

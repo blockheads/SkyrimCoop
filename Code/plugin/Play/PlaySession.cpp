@@ -1,3 +1,4 @@
+#include <Clocks.h>
 #include <Play/PlaySession.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
@@ -5,7 +6,6 @@
 #include <Utils.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Exit.h>
-#include <chrono>
 #include <spdlog/spdlog.h>
 #include <utility>
 
@@ -20,14 +20,12 @@ void PlaySession::BetweenFrames(bool aCreating)
 
 PlayFrame PlaySession::Pump(Game* apGame)
 {
-    using namespace std::chrono;
     auto& saves = Saves();
     const auto load = saves.Pump(apGame);
-    const auto now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     const bool changing = saves.ChangingWorld();
     const bool transferring = saves.Transferring();
     const bool ready = !changing && !transferring && Ready();
-    return {.now = static_cast<uint64_t>(now),
+    return {.now = SteadyMs(),
             .ordinary = load,
             .ready = ready,
             .mainMenu = Native::MainMenuOpen(),

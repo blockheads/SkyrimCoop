@@ -94,8 +94,8 @@ Json Bounty(const PlayerCharacter& aPlayer)
         if (value.Violent || value.NonViolent || value.ViolentInfamy || value.NonViolentInfamy)
             holds[row.Faction->formID] = {value.Violent, value.NonViolent, Enemy(row.Faction)};
     }
-    for (uint32_t i = 0; i < data->Factions.length; ++i)
-        if (const auto* faction = data->Factions[i]; Enemy(faction) && !faction->IsTemporary())
+    for (const auto* faction : data->Factions)
+        if (Enemy(faction) && !faction->IsTemporary())
             holds[faction->formID].enemy = true;
     auto rows = Json::array();
     for (const auto& [id, hold] : holds)
@@ -209,10 +209,9 @@ Json Meter(Actor& aTarget)
     int32_t level = local ? lists->RequestHighestDetectionLevelAgainstActor(&aTarget, seeing) : -1000;
     const auto index = Diagnostics::IndexActors(Coop::LocalPlay::ActorStatus().get());
     auto sources = Json::array();
-    const auto& handles = lists->highActorHandleArray;
-    for (uint32_t i = 0; i < handles.length; ++i)
+    for (const auto handle : lists->highActorHandleArray)
     {
-        const Coop::Native::Reference ref(handles[i]);
+        const Coop::Native::Reference ref(handle);
         auto* actor = ref.Get();
         if (!actor || actor == &aTarget || actor->IsStillLoading())
             continue;

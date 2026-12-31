@@ -72,10 +72,8 @@ Json Identity(Actor& aActor)
 Json Placement(Actor& aActor)
 {
     const bool linked = aActor.extraData.Contains(ExtraDataType::Interaction);
-    const auto& p = aActor.position;
-    const auto& r = aActor.rotation;
-    return {{"position", {p.x, p.y, p.z}},
-            {"rotation", {r.x, r.y, r.z}},
+    return {{"position", aActor.position.Values()},
+            {"rotation", aActor.rotation.Values()},
             {"cell", Id(aActor.parentCell)},
             {"worldspace", Id(aActor.GetWorldSpace())},
             {"has_3d", aActor.GetNiNode() != nullptr},
@@ -164,23 +162,19 @@ Json Condition(Actor& aActor)
 void Equipment(const Actor& aActor, Json& aRow)
 {
     std::multiset<uint32_t> worn, left;
-    const auto* changes = aActor.FindContainerChanges();
-    if (changes && changes->entries)
-        for (const auto* row : *changes->entries)
+    for (const auto* row : aActor.ChangedItems())
+    {
+        if (!row->form)
+            continue;
+        for (const auto* list : row->Lists())
         {
-            if (!row || !row->form || !row->dataList)
-                continue;
-            for (const auto* list : *row->dataList)
-            {
-                if (!list)
-                    continue;
-                const bool offHand = list->Contains(ExtraDataType::WornLeft);
-                if (offHand || list->Contains(ExtraDataType::Worn))
-                    worn.insert(row->form->formID);
-                if (offHand)
-                    left.insert(row->form->formID);
-            }
+            const bool offHand = list->Contains(ExtraDataType::WornLeft);
+            if (offHand || list->Contains(ExtraDataType::Worn))
+                worn.insert(row->form->formID);
+            if (offHand)
+                left.insert(row->form->formID);
         }
+    }
     aRow["equipment"] = worn;
     aRow["worn_left"] = left;
 }
@@ -188,20 +182,17 @@ void Equipment(const Actor& aActor, Json& aRow)
 Json Effects(Actor& aActor)
 {
     auto result = Json::array();
-    if (auto* effects = aActor.GetActiveEffects())
-        for (const auto* effect : *effects)
-        {
-            if (!effect)
-                continue;
-            const auto* item = static_cast<const EffectItem*>(effect->pEffect);
-            result.push_back({{"effect", item ? Id(item->pEffectSetting) : 0},
-                              {"spell", Id(effect->pSpell)},
-                              {"caster", TESObjectREFR::ActorIdByHandle(effect->hCaster)},
-                              {"magnitude", effect->fMagnitude},
-                              {"elapsed", effect->fElapsedSeconds},
-                              {"duration", effect->fDuration},
-                              {"flags", effect->uiFlags}});
-        }
+    for (const auto* effect : aActor.GetActiveEffects())
+    {
+        const auto* item = static_cast<const EffectItem*>(effect->pEffect);
+        result.push_back({{"effect", item ? Id(item->pEffectSetting) : 0},
+                          {"spell", Id(effect->pSpell)},
+                          {"caster", TESObjectREFR::ActorIdByHandle(effect->hCaster)},
+                          {"magnitude", effect->fMagnitude},
+                          {"elapsed", effect->fElapsedSeconds},
+                          {"duration", effect->fDuration},
+                          {"flags", effect->uiFlags}});
+    }
     return result;
 }
 

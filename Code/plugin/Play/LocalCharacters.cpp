@@ -1,3 +1,4 @@
+#include <Files.h>
 #include <algorithm>
 #include <chrono>
 #include <format>
@@ -6,12 +7,6 @@
 #include <plugin/Play/LocalCharacters.h>
 #include <string_view>
 #include <system_error>
-#if defined(_WIN32)
-#include <windows.h>
-#else
-#include <fcntl.h>
-#include <unistd.h>
-#endif
 
 namespace Coop
 {
@@ -44,36 +39,17 @@ bool Read(const fs::path& aPath, uint64_t aAccount, size_t& aRemaining, Characte
     return true;
 }
 
-// The plugin CRT aborts on ios::noreplace. Only the writer that creates the file may clean it up.
 bool Replace(const fs::path& aTarget, std::string_view aBytes)
 {
     const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto temporary = aTarget.parent_path() / std::format(".{:016x}.tmp", tick);
-#if defined(_WIN32)
-    const HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL,
-                                    nullptr);
-    if (file == INVALID_HANDLE_VALUE)
+    if (!WriteNew(temporary, aBytes))
         return false;
-    DWORD count{};
-    const bool written = WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
-                         count == aBytes.size();
-    const bool closed = CloseHandle(file) != 0;
-#else
-    const int file = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (file < 0)
-        return false;
-    const bool written = ::write(file, aBytes.data(), aBytes.size()) == static_cast<ssize_t>(aBytes.size());
-    const bool closed = ::close(file) == 0;
-#endif
-
     // Rename publishes a complete file without forcing a disk flush. The digest rejects damage after power loss.
     std::error_code error;
-    if (written && closed)
-    {
-        fs::rename(temporary, aTarget, error);
-        if (!error)
-            return true;
-    }
+    fs::rename(temporary, aTarget, error);
+    if (!error)
+        return true;
     fs::remove(temporary, error);
     return false;
 }

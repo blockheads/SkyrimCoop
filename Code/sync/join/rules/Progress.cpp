@@ -1,5 +1,5 @@
 #include <algorithm>
-#include <cmath>
+#include <core/rules/Number.h>
 #include <join/rules/Personal.h>
 #include <join/rules/Progress.h>
 #include <tuple>
@@ -43,7 +43,7 @@ SkillUpdates ChangedSkills(const SkillExperience& aBefore, const SkillExperience
 bool ValidPractice(const SkillUpdates& aSkills)
 {
     return std::ranges::all_of(aSkills, [](const auto& entry) {
-        return entry.first < std::tuple_size_v<SkillExperience> && std::isfinite(entry.second) && entry.second >= 0;
+        return entry.first < std::tuple_size_v<SkillExperience> && Nonnegative(entry.second);
     });
 }
 

@@ -202,10 +202,10 @@ void Actor::SetPowerCooldown(SpellItem* apPower, float aSeconds) noexcept
     s_set(this, apPower, aSeconds);
 }
 
-GameList<ActiveEffect>* Actor::GetActiveEffects() noexcept
+const GameList<ActiveEffect>& Actor::GetActiveEffects() noexcept
 {
     ENGINE_FUNCTION(s_effects, 38795);
-    return s_effects(&magicTarget);
+    return OrEmpty(s_effects(&magicTarget));
 }
 
 bool Actor::IsInCombat() const noexcept

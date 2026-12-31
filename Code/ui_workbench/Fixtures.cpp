@@ -48,96 +48,74 @@ template <class T> bool Number(const Json& acObject, const char* acKey, T& aValu
     return true;
 }
 
+// Every entry of an optional list.
+template <class F> bool Each(const Json& acObject, const char* acKey, const F& acRead)
+{
+    return !acObject.contains(acKey) || (acObject[acKey].is_array() && std::ranges::all_of(acObject[acKey], acRead));
+}
+
+bool ReadParty(const Json& acData, Ui::PartyModel& aParty)
+{
+    return Boolean(acData, "party_visible", aParty.Visible) && Number(acData, "party_opacity", aParty.Opacity, 0, 1) &&
+           Each(acData, "party", [&](const Json& entry) {
+               auto& member = aParty.Members.emplace_back();
+               return entry.is_object() && String(entry, "name", member.Name) &&
+                      Boolean(entry, "host", member.IsHost) && Number(entry, "level", member.Level, 0, 1000) &&
+                      Number(entry, "health", member.Health, -1, 1);
+           });
+}
+
+bool ReadChat(const Json& acChat, Ui::ChatModel& aChat)
+{
+    return acChat.is_object() && Boolean(acChat, "open", aChat.Open) && String(acChat, "draft", aChat.Draft) &&
+           Each(acChat, "lines", [&](const Json& entry) {
+               auto& line = aChat.Lines.emplace_back();
+               return entry.is_object() && String(entry, "name", line.Name) && String(entry, "text", line.Text) &&
+                      Boolean(entry, "system", line.System) && Boolean(entry, "perished", line.Perished);
+           });
+}
+
+bool ReadJoin(const Json& acJoin, Ui::JoinModel& aJoin)
+{
+    if (!acJoin.is_object() || !Boolean(acJoin, "visible", aJoin.Visible) || !String(acJoin, "state", aJoin.State) ||
+        !Number(acJoin, "step", aJoin.Step, 0, 6) || !Number(acJoin, "completed", aJoin.Completed, 0, 6) ||
+        !Number(acJoin, "progress", aJoin.Progress, -1, 1) || !String(acJoin, "address", aJoin.Address) ||
+        !String(acJoin, "reason", aJoin.Reason) || !String(acJoin, "message", aJoin.Message) ||
+        !Number(acJoin, "selected", aJoin.Selected, 0, 64))
+        return false;
+    constexpr std::array states{
+        "idle",   "connecting", "checking", "receiving_world", "creating_character", "loading",
+        "joined", "hosting",    "refused",  "ended",           "reconnecting",       "choosing_character"};
+    if (std::ranges::find(states, aJoin.State) == states.end())
+        return false;
+    const bool lists = Each(acJoin, "details",
+                            [&](const Json& detail) {
+                                if (detail.is_string())
+                                    aJoin.Details.push_back(detail.get<std::string>());
+                                return detail.is_string();
+                            }) &&
+                       Each(acJoin, "characters", [&](const Json& row) {
+                           auto& character = aJoin.Characters.emplace_back();
+                           return row.is_object() && String(row, "number", character.Number) &&
+                                  String(row, "name", character.Name) && String(row, "source", character.Source);
+                       });
+    const bool failed = aJoin.State == "refused" || aJoin.State == "ended";
+    return lists && (aJoin.State != "choosing_character" || !aJoin.Characters.empty()) &&
+           (!failed || (!aJoin.Reason.empty() && !aJoin.Message.empty()));
+}
+
+bool ReadDeath(const Json& acDeath, Ui::DeathModel& aDeath)
+{
+    return acDeath.is_object() && Boolean(acDeath, "visible", aDeath.Visible) && String(acDeath, "name", aDeath.Name) &&
+           String(acDeath, "status", aDeath.Status) && Number(acDeath, "leash_seconds", aDeath.LeashSeconds, 0, 60);
+}
+
 bool Parse(const Json& acData, Ui::PartyModel& aParty, Ui::ChatModel& aChat, Ui::JoinModel& aJoin, Ui::DeathModel& aDeath)
 {
-    if (!acData.is_object())
-        return false;
-    if (!Boolean(acData, "party_visible", aParty.Visible) || !Number(acData, "party_opacity", aParty.Opacity, 0, 1))
-        return false;
-    if (acData.contains("party"))
-    {
-        if (!acData["party"].is_array())
-            return false;
-        for (const auto& entry : acData["party"])
-        {
-            Ui::Member member;
-            if (!entry.is_object() || !String(entry, "name", member.Name) || !Boolean(entry, "host", member.IsHost) ||
-                !Number(entry, "level", member.Level, 0, 1000) || !Number(entry, "health", member.Health, -1, 1))
-                return false;
-            aParty.Members.push_back(std::move(member));
-        }
-    }
-    if (acData.contains("chat"))
-    {
-        const auto& chat = acData["chat"];
-        if (!chat.is_object() || !Boolean(chat, "open", aChat.Open) || !String(chat, "draft", aChat.Draft))
-            return false;
-        if (chat.contains("lines"))
-        {
-            if (!chat["lines"].is_array())
-                return false;
-            for (const auto& entry : chat["lines"])
-            {
-                Ui::ChatLine line;
-                if (!entry.is_object() || !String(entry, "name", line.Name) || !String(entry, "text", line.Text) ||
-                    !Boolean(entry, "system", line.System) || !Boolean(entry, "perished", line.Perished))
-                    return false;
-                aChat.Lines.push_back(std::move(line));
-            }
-        }
-    }
-    if (acData.contains("join"))
-    {
-        const auto& join = acData["join"];
-        if (!join.is_object() || !Boolean(join, "visible", aJoin.Visible) || !String(join, "state", aJoin.State) ||
-            !Number(join, "step", aJoin.Step, 0, 6) || !Number(join, "completed", aJoin.Completed, 0, 6) ||
-            !Number(join, "progress", aJoin.Progress, -1, 1) || !String(join, "address", aJoin.Address) ||
-            !String(join, "reason", aJoin.Reason) || !String(join, "message", aJoin.Message))
-            return false;
-        constexpr std::array states{"idle",    "connecting", "checking", "receiving_world", "creating_character",
-                                    "loading", "joined",     "hosting",  "refused",         "ended",
-                                    "reconnecting", "choosing_character"};
-        if (std::find(states.begin(), states.end(), aJoin.State) == states.end())
-            return false;
-        if (join.contains("details"))
-        {
-            if (!join["details"].is_array())
-                return false;
-            for (const auto& detail : join["details"])
-            {
-                if (!detail.is_string())
-                    return false;
-                aJoin.Details.push_back(detail.get<std::string>());
-            }
-        }
-        if (join.contains("characters"))
-        {
-            if (!join["characters"].is_array())
-                return false;
-            for (const auto& row : join["characters"])
-            {
-                Ui::CharacterRow character;
-                if (!row.is_object() || !String(row, "number", character.Number) ||
-                    !String(row, "name", character.Name) || !String(row, "source", character.Source))
-                    return false;
-                aJoin.Characters.push_back(std::move(character));
-            }
-        }
-        if (!Number(join, "selected", aJoin.Selected, 0, 64))
-            return false;
-        if (aJoin.State == "choosing_character" && aJoin.Characters.empty())
-            return false;
-        if ((aJoin.State == "refused" || aJoin.State == "ended") && (aJoin.Reason.empty() || aJoin.Message.empty()))
-            return false;
-    }
-    if (acData.contains("death"))
-    {
-        const auto& death = acData["death"];
-        if (!death.is_object() || !Boolean(death, "visible", aDeath.Visible) ||
-            !String(death, "name", aDeath.Name) ||
-            !String(death, "status", aDeath.Status) || !Number(death, "leash_seconds", aDeath.LeashSeconds, 0, 60)) return false;
-    }
-    return true;
+    return acData.is_object() && ReadParty(acData, aParty) &&
+           (!acData.contains("chat") || ReadChat(acData["chat"], aChat)) &&
+           (!acData.contains("join") || ReadJoin(acData["join"], aJoin)) &&
+           (!acData.contains("death") || ReadDeath(acData["death"], aDeath));
 }
 } // namespace
 

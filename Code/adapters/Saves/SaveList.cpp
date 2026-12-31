@@ -32,13 +32,9 @@ std::optional<bool> OverwriteSave(BGSSaveLoadManager* apManager, std::string_vie
     ENGINE_FUNCTION(overwrite, 35533);
     if (!apManager)
         return {};
-    const auto& rows = apManager->saveGameList;
-    for (uint32_t i = 0; i < rows.length; ++i)
-    {
-        auto* row = rows[i];
+    for (auto* row : apManager->saveGameList)
         if (row && row->fileTime == aTime && row->fileName.data && aName == row->fileName.data)
             return overwrite(row);
-    }
     return {};
 }
 

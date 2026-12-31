@@ -2,7 +2,8 @@
 #include <animation/rules/Replay.h>
 #include <animation/rules/Variables.h>
 #include <array>
-#include <cmath>
+#include <core/rules/Number.h>
+#include <core/rules/Text.h>
 
 namespace Coop
 {
@@ -12,8 +13,8 @@ constexpr unsigned kUpdatesPerJob = 4;
 
 bool ValidClip(const ClipSet& aClip)
 {
-    return (aClip.slot == kActionSlot || aClip.slot == kInstantSlot || aClip.slot == kMovementSlot) && !aClip.event.empty() &&
-           aClip.event.size() <= 512 && aClip.event.find('\0') == std::string::npos;
+    return (aClip.slot == kActionSlot || aClip.slot == kInstantSlot || aClip.slot == kMovementSlot) &&
+           !aClip.event.empty() && ValidText(aClip.event, 512);
 }
 } // namespace
 
@@ -146,8 +147,7 @@ RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
                 return {};
             break;
         case GraphOperation::Update:
-            if (input.tick < after.tick || !std::isfinite(input.step) || input.step < 0 ||
-                after.next.update == UINT64_MAX)
+            if (input.tick < after.tick || !Nonnegative(input.step) || after.next.update == UINT64_MAX)
                 return {};
             ++after.next.update;
             after.tick = input.tick;

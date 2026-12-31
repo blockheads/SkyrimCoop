@@ -11,18 +11,18 @@
 using Wire::Serialization;
 
 // A message's base: its opcode, then its own bytes (SerializeRaw); the factory reads the opcode.
-struct RequestMessage
+template <class TOpcode> struct OpcodeMessage
 {
-    explicit RequestMessage(RequestOpcode aOpcode)
+    explicit OpcodeMessage(TOpcode aOpcode)
         : m_opcode(aOpcode)
     {
     }
 
-    virtual ~RequestMessage() = default;
-    RequestMessage(const RequestMessage&) = default;
-    RequestMessage& operator=(const RequestMessage&) = default;
-    RequestMessage(RequestMessage&&) noexcept = default;
-    RequestMessage& operator=(RequestMessage&&) noexcept = default;
+    virtual ~OpcodeMessage() = default;
+    OpcodeMessage(const OpcodeMessage&) = default;
+    OpcodeMessage& operator=(const OpcodeMessage&) = default;
+    OpcodeMessage(OpcodeMessage&&) noexcept = default;
+    OpcodeMessage& operator=(OpcodeMessage&&) noexcept = default;
 
     void Serialize(Wire::Buffer::Writer& aWriter) const noexcept
     {
@@ -32,37 +32,20 @@ struct RequestMessage
     virtual void SerializeRaw(Wire::Buffer::Writer& aWriter) const noexcept = 0;
     virtual void DeserializeRaw(Wire::Buffer::Reader& aReader) noexcept = 0;
 
-    [[nodiscard]] RequestOpcode GetOpcode() const noexcept { return m_opcode; }
+    [[nodiscard]] TOpcode GetOpcode() const noexcept { return m_opcode; }
 
 private:
-    RequestOpcode m_opcode;
+    TOpcode m_opcode;
 };
 
-struct NotifyMessage
+struct RequestMessage : OpcodeMessage<RequestOpcode>
 {
-    explicit NotifyMessage(NotifyOpcode aOpcode)
-        : m_opcode(aOpcode)
-    {
-    }
+    using OpcodeMessage::OpcodeMessage;
+};
 
-    virtual ~NotifyMessage() = default;
-    NotifyMessage(const NotifyMessage&) = default;
-    NotifyMessage& operator=(const NotifyMessage&) = default;
-    NotifyMessage(NotifyMessage&&) noexcept = default;
-    NotifyMessage& operator=(NotifyMessage&&) noexcept = default;
-
-    void Serialize(Wire::Buffer::Writer& aWriter) const noexcept
-    {
-        aWriter.WriteBits(m_opcode, sizeof(m_opcode) * 8);
-        SerializeRaw(aWriter);
-    }
-    virtual void SerializeRaw(Wire::Buffer::Writer& aWriter) const noexcept = 0;
-    virtual void DeserializeRaw(Wire::Buffer::Reader& aReader) noexcept = 0;
-
-    [[nodiscard]] NotifyOpcode GetOpcode() const noexcept { return m_opcode; }
-
-private:
-    NotifyOpcode m_opcode;
+struct NotifyMessage : OpcodeMessage<NotifyOpcode>
+{
+    using OpcodeMessage::OpcodeMessage;
 };
 
 // A message: a plain struct (its Fields, Wire/Archive.h) under an opcode.

@@ -1,20 +1,19 @@
 #include <CallSites.h>
+#include <Clocks.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Creation.h>
-#include <chrono>
 
 namespace Coop::Runtime
 {
 MenuStatus CharacterMenu::Status() const
 {
-    using namespace std::chrono;
     const auto* game = m_network.Playing();
     const bool loading = Saves().ChangingWorld() || Native::Creation::Loading();
     const bool main = !loading && Native::Creation::MainMenu();
-    return {.now = static_cast<uint64_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count()),
+    return {.now = SteadyMs(),
             .inGame = !loading && !main && Ready(),
             .mainMenu = main,
             .loading = loading,

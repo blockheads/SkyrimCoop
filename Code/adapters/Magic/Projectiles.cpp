@@ -107,7 +107,7 @@ BSPointerHandle<Projectile>* Spells::Fire(BSPointerHandle<Projectile>* apResult,
     shot.weapon = Id(d.pFromWeapon);
     shot.ammo = Id(d.pFromAmmo);
     shot.spell = Id(d.pSpell);
-    shot.origin = {d.Origin.x, d.Origin.y, d.Origin.z};
+    shot.origin = d.Origin.Values();
     shot.angles = {d.fXAngle, d.fYAngle, d.fZAngle};
     shot.hand = static_cast<uint8_t>(d.eCastingSource);
     shot.area = d.iArea;

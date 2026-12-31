@@ -1,4 +1,4 @@
-#include <Wire/NotifyMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <fake/SaveGames.h>
 #include <fake/TravelGames.h>
 using namespace Coop;

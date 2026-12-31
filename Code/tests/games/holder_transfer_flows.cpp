@@ -1,5 +1,5 @@
 #include <Messages/HolderMessages.h>
-#include <Wire/NotifyMessageFactory.h>
+#include <Wire/MessageFactory.h>
 #include <death/rules/Equipment.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>

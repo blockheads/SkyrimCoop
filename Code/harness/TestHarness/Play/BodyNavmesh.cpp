@@ -133,7 +133,7 @@ Json Describe(const TESObjectREFR& aRef)
 {
     const char* name = aRef.baseForm ? aRef.baseForm->GetName() : nullptr;
     return {{"ref", aRef.formID}, {"name", name ? name : ""}, {"base", aRef.baseForm ? aRef.baseForm->formID : 0u},
-            {"at", Coordinates(aRef.position)}};
+            {"at", aRef.position.Values()}};
 }
 
 Json Obstacles(uint32_t aMesh)
@@ -181,7 +181,7 @@ void ReadNavmesh(Json& aResult, const Grid& aGrid, uint32_t aTarget)
     if (!system)
         return;
     const auto [x, y, z] = aGrid.at;
-    Location spot(system, player, NiPoint3(glm::vec3(x, y, z)));
+    Location spot(system, player, NiPoint3(x, y, z));
     const auto* mesh = spot.mesh ? spot.value.navMeshInfo->navMesh : nullptr;
     if (!mesh || !mesh->triangles.data || !mesh->vertices.data)
         return;

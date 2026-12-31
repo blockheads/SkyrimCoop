@@ -32,7 +32,7 @@ namespace Native = Coop::Native;
 struct Row
 {
     Coop::StackCounts held;
-    GameList<ExtraDataList>* lists{};
+    const GameList<ExtraDataList>* lists{};
 };
 
 // Observations must not roll untouched containers or allocate their changes (16039).
@@ -46,20 +46,14 @@ std::map<TESForm*, Row> Contents(const TESObjectREFR& aHolder, TESForm* apOnly =
         for (uint32_t i = 0; i < base->count; ++i)
             if (const auto* entry = base->entries[i]; entry && include(entry->form))
                 rows[entry->form].held.base += entry->count;
-    const auto* changes = aHolder.FindContainerChanges();
-    if (!changes || !changes->entries)
-        return rows;
-    for (const auto* entry : *changes->entries)
+    for (const auto* entry : aHolder.ChangedItems())
     {
-        if (!entry || !include(entry->form))
+        if (!include(entry->form))
             continue;
         auto& row = rows[entry->form];
         row.held.delta = entry->count;
         row.lists = entry->dataList;
-        if (row.lists)
-            for (const auto* list : *row.lists)
-                if (list && list->Contains(ExtraDataType::LeveledItem))
-                    row.held.rolled = true;
+        row.held.rolled = row.held.rolled || entry->Rolled();
     }
     return rows;
 }
@@ -67,19 +61,17 @@ std::map<TESForm*, Row> Contents(const TESObjectREFR& aHolder, TESForm* apOnly =
 Json Extras(const Row& aRow)
 {
     Json stacks = Json::array();
-    if (aRow.lists)
-        for (const auto* list : *aRow.lists)
-        {
-            if (!list)
-                continue;
-            const BSReadLockGuard guard(list->lock);
-            const auto* count = static_cast<const ExtraCount*>(list->GetByTypeUnlocked(ExtraDataType::Count));
-            Json types = Json::array();
-            for (const auto* extra = list->data; extra; extra = extra->next)
-                types.push_back(static_cast<uint32_t>(extra->GetType()));
-            // The original count is ExtraDataList::GetCount(), the number of nodes.
-            stacks.push_back({{"count", types.size()}, {"quantity", count ? count->count : 1}, {"types", std::move(types)}});
-        }
+    for (const auto* list : OrEmpty(aRow.lists))
+    {
+        const BSReadLockGuard guard(list->lock);
+        const auto* count = static_cast<const ExtraCount*>(list->GetByTypeUnlocked(ExtraDataType::Count));
+        Json types = Json::array();
+        for (const auto* extra = list->data; extra; extra = extra->next)
+            types.push_back(static_cast<uint32_t>(extra->GetType()));
+        // The original count is ExtraDataList::GetCount(), the number of nodes.
+        stacks.push_back({{"count", types.size()}, {"quantity", count ? count->count : 1},
+                          {"types", std::move(types)}});
+    }
     return {{"ok", true}, {"stacks", std::move(stacks)}};
 }
 
@@ -117,26 +109,25 @@ Json Describe(uint32_t aBase, const Coop::Quantity& aStack, const ExtraDataList*
 bool Visit(const TESForm& aBase, Row aRow, const auto& aRead)
 {
     auto remaining = aRow.held.Total();
-    if (aRow.lists)
-        for (auto* list : *aRow.lists)
+    for (auto* list : OrEmpty(aRow.lists))
+    {
+        if (!remaining)
+            break;
+        auto stack = Native::Stack(aBase, list);
+        if (!stack)
         {
-            if (!list || !remaining)
+            const auto* count = static_cast<const ExtraCount*>(list->GetByType(ExtraDataType::Count));
+            if (count && count->count <= 0)
                 continue;
-            auto stack = Native::Stack(aBase, list);
-            if (!stack)
-            {
-                const auto* count = static_cast<const ExtraCount*>(list->GetByType(ExtraDataType::Count));
-                if (count && count->count <= 0)
-                    continue;
-                return false;
-            }
-            const auto share = Coop::CountList(remaining, stack->count, &stack->item);
-            if (!share.count)
-                return false;
-            remaining = share.remaining;
-            stack->count = share.count;
-            aRead(*stack, list);
+            return false;
         }
+        const auto share = Coop::CountList(remaining, stack->count, &stack->item);
+        if (!share.count)
+            return false;
+        remaining = share.remaining;
+        stack->count = share.count;
+        aRead(*stack, list);
+    }
     if (const auto count = remaining)
     {
         auto stack = Native::Stack(aBase, nullptr);

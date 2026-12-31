@@ -1,5 +1,5 @@
 #include <cmath>
-#include <core/rules/Location.h>
+#include <core/rules/Number.h>
 #include <world/rules/Activation.h>
 #include <world/rules/State.h>
 
@@ -159,7 +159,7 @@ bool ValidReport(const ObjectReport& aReport)
         return false;
     if ((fields & ObjectCreate) && (aReport.id.birth == ActionId{} || !aReport.base || !(fields & ObjectMove)))
         return false;
-    if ((fields & ObjectHealth) && (!std::isfinite(state.health) || state.health < 0))
+    if ((fields & ObjectHealth) && !Nonnegative(state.health))
         return false;
     if ((fields & ObjectScale) && (state.scale < 1 || state.scale > 1000))
         return false;

@@ -1,3 +1,4 @@
+#include <Clocks.h>
 #include <Forms/TESObjectCELL.h>
 #include <Interface/UI.h>
 #include <NetImmerse/NiAVObject.h>
@@ -5,7 +6,6 @@
 #include <PlayerCharacter.h>
 #include <TestHarness/Play/Arrivals.h>
 #include <TestHarness/Play/LocalPlay.h>
-#include <chrono>
 #include <copy/CopyTypes.h>
 #include <cstdint>
 #include <deque>
@@ -33,17 +33,6 @@ void Note(nlohmann::json aEntry)
     if (s_journal.size() > kKept)
         s_journal.pop_front();
 }
-
-int64_t NowMs()
-{
-    using namespace std::chrono;
-    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
-}
-
-nlohmann::json Where(const TESObjectREFR& aRef)
-{
-    return {aRef.position.x, aRef.position.y, aRef.position.z};
-}
 } // namespace
 
 void ObserveArrivals()
@@ -54,7 +43,8 @@ void ObserveArrivals()
         if (const auto cell = player->parentCell->formID; cell != s_cell)
         {
             s_cell = cell;
-            Note({{"kind", "arrived"}, {"cell", cell}, {"position", Where(*player)}, {"ms", NowMs()}});
+            Note({{"kind", "arrived"}, {"cell", cell}, {"position", player->position.Values()},
+                  {"ms", Coop::WallMs()}});
         }
     const auto view = Coop::LocalPlay::ActorStatus();
     if (!view)
@@ -73,8 +63,8 @@ void ObserveArrivals()
             Note({{"kind", "copy_shown"},
                   {"actor", form},
                   {"cell", actor->parentCell ? actor->parentCell->formID : 0},
-                  {"position", Where(*actor)},
-                  {"ms", NowMs()}});
+                  {"position", actor->position.Values()},
+                  {"ms", Coop::WallMs()}});
     }
     s_shown = std::move(shown);
 }

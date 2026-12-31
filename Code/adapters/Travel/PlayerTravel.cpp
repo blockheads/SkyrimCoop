@@ -8,6 +8,7 @@
 #include <RefrInteraction.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <array>
@@ -228,7 +229,7 @@ MoveAttempt PlayerTravel::Follow(const Destination& aTarget, TravelCell aCell)
         return Followed(MoveAnswer::Unavailable, aTarget, {.unavailable = true});
     const auto& at = aTarget.place;
     const auto* space = cell->worldspace;
-    player->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
+    player->MoveTo(cell, PointOf(at));
     if (player != PlayerCharacter::Get())
         return Followed(MoveAnswer::NotReady, aTarget);
     // 56626 copies the player's old rotation. Replace it only on this exact queued MoveTo.
@@ -287,7 +288,7 @@ void PlayerTravel::Departing(const TravelSignal& aSignal)
         player->GetRiddenMount() != horse)
         return;
     const auto& at = aSignal.target.place;
-    horse->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
+    horse->MoveTo(cell, PointOf(at));
 }
 
 void PlayerTravel::Arriving(const Destination& aTarget)

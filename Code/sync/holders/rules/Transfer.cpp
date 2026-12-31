@@ -41,12 +41,6 @@ std::optional<uint32_t> GiftFilter(const std::optional<GiftOffer>& aOffer)
     return aOffer ? std::optional{aOffer->filter} : std::nullopt;
 }
 
-int32_t Count(const Bag& aBag, const StackKey& aItem)
-{
-    const auto row = aBag.find(aItem);
-    return row == aBag.end() ? 0 : row->second;
-}
-
 StackKey Unworn(StackKey aItem)
 {
     aItem.worn = aItem.wornLeft = false;
@@ -198,7 +192,7 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
     // The guest's copy can have already unequipped the same piece. Only wearing belongs to the
     // holder. Find the host's actual list key and keep every item property in the comparison.
     auto source = item;
-    if (!store && aHolder.process && !Count(aHolder.items, item))
+    if (!store && aHolder.process && !CountStack(aHolder.items, item))
         for (const auto& [key, n] : aHolder.items)
             if (n > 0 && key.base == item.base && Unworn(key) == carried)
             {
@@ -210,8 +204,8 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
     if (aMove.action == HolderActions::Steal && item.owner == ItemId{} && item.base != kGold)
         carried.owner = aHolder.owner;
 
-    const int32_t held = Count(aHolder.items, source);
-    const int32_t owned = Count(aBag, carried);
+    const int32_t held = CountStack(aHolder.items, source);
+    const int32_t owned = CountStack(aBag, carried);
     const int32_t available = store ? owned : held;
     const int32_t destination = store ? held : owned;
     if (available <= 0 || destination < 0 || destination == INT32_MAX)
@@ -241,7 +235,7 @@ HolderTransfer AdvanceTransfer(HolderTransfer aTransfer, const HolderRead& aBefo
         aTransfer.giftValue = AddGiftValue(aTransfer.giftValue, aAfter->giftUnit, amount);
     aTransfer.moved += amount;
     aTransfer.edit.delta += amount;
-    aTransfer.edit.before = Count(aAfter->items, aTransfer.edit.item);
+    aTransfer.edit.before = CountStack(aAfter->items, aTransfer.edit.item);
     ++aTransfer.writes;
     const auto nextCount = int64_t{aTransfer.edit.before} + aTransfer.edit.delta;
     if (!aTransfer.edit.delta || aTransfer.edit.before < 0 || nextCount < 0 || nextCount > INT32_MAX)
@@ -276,12 +270,12 @@ bool CanMoveScriptStack(ScriptOp aOperation, const Amount& aPart, const Bag& aPl
         return false;
     const bool store = aOperation == ScriptOp::Store;
     const auto count = store ? -aPart.delta : aPart.delta;
-    const auto held = Count(store ? aOther : aPlayer, aPart.item);
+    const auto held = CountStack(store ? aOther : aPlayer, aPart.item);
     if (count <= 0 || held < 0 || held > INT32_MAX - count)
         return false;
     if (aOperation == ScriptOp::Add)
         return aPart.item == StackKey{aPart.item.base};
-    return (store || aOperation == ScriptOp::Take) && Count(store ? aPlayer : aOther, aPart.item) >= count;
+    return (store || aOperation == ScriptOp::Take) && CountStack(store ? aPlayer : aOther, aPart.item) >= count;
 }
 
 int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter)
@@ -334,8 +328,8 @@ std::optional<HolderEdit> NextHolderEdit(const HolderRead& aLocal, const Bag& aW
             return HolderEdit{key, count, -static_cast<int32_t>(std::min<int64_t>(count, remove))};
     }
     for (const auto& [key, count] : needed)
-        if (count > 0 && count <= INT32_MAX - Count(aLocal.items, key))
-            return HolderEdit{key, Count(aLocal.items, key), static_cast<int32_t>(count)};
+        if (count > 0 && count <= INT32_MAX - CountStack(aLocal.items, key))
+            return HolderEdit{key, CountStack(aLocal.items, key), static_cast<int32_t>(count)};
     return {};
 }
 } // namespace Coop

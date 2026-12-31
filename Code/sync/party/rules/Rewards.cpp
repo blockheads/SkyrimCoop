@@ -1,9 +1,9 @@
 #include <algorithm>
 #include <cmath>
+#include <core/rules/Text.h>
 #include <limits>
 #include <party/rules/Payment.h>
 #include <party/rules/Rewards.h>
-#include <string_view>
 
 namespace Coop
 {
@@ -27,35 +27,34 @@ bool AwaitReward(uint64_t aStarted, uint64_t aNow)
     return aNow >= aStarted && aNow - aStarted < 5000;
 }
 
-bool ValidAward(const StoryReward& aReward)
+namespace
+{
+// What an award may say beyond its kind. Every other field stays empty.
+struct AwardFields
+{
+    bool form{}, name{}, amount{};
+    int32_t least{}, most{};
+};
+
+std::optional<AwardFields> FieldsOf(Award aKind)
 {
     using enum Award;
-    const auto& [kind, form, count, amount, name, verbose] = aReward;
-    if (IsCreated(form) || !std::isfinite(amount) || name.size() > 128 || name.find('\0') != std::string::npos ||
-        (verbose && kind != AddSpell))
-        return false;
-    switch (kind)
+    switch (aKind)
     {
     case AdvanceSkill:
-        return !name.empty() && !form && !count && amount > 0;
     case ModActorValue:
     case ForceActorValue:
-    {
-        // A spend or an absolute balance is never a party reward, even in an imported history.
-        constexpr auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : static_cast<int>(c); };
-        const bool souls = std::ranges::equal(name, std::string_view("dragonsouls"), {}, lower);
-        return !name.empty() && !form && !count && (!souls || (kind == ModActorValue && amount > 0));
-    }
+        return AwardFields{.name = true, .amount = true};
     case IncrementSkill:
-        return !name.empty() && !form && !count && amount == 0;
+        return AwardFields{.name = true};
     case IncrementSkillBy:
-        return !name.empty() && !form && count > 0 && count <= 100 && amount == 0;
+        return AwardFields{.name = true, .least = 1, .most = 100};
     case AddPerkPoints:
-        return name.empty() && !form && count > 0 && count <= 255 && amount == 0;
+        return AwardFields{.least = 1, .most = 255};
     case Relationship:
-        return form && form != 7 && name.empty() && count >= -4 && count <= 4 && amount == 0;
+        return AwardFields{.form = true, .least = -4, .most = 4};
     case SetFactionRank:
-        return form && name.empty() && count >= -128 && count <= 127 && amount == 0;
+        return AwardFields{.form = true, .least = -128, .most = 127};
     case AddPerk:
     case RemovePerk:
     case TeachWord:
@@ -66,9 +65,35 @@ bool ValidAward(const StoryReward& aReward)
     case RemoveShout:
     case AddToFaction:
     case RemoveFromFaction:
-        return form && name.empty() && !count && amount == 0;
+        return AwardFields{.form = true};
     default:
+        return {};
+    }
+}
+} // namespace
+
+bool ValidAward(const StoryReward& aReward)
+{
+    using enum Award;
+    const auto& [kind, form, count, amount, name, verbose] = aReward;
+    const auto fields = FieldsOf(kind);
+    if (!fields || fields->form != (form != 0) || fields->name == name.empty() || count < fields->least ||
+        count > fields->most || (!fields->amount && amount != 0) || IsCreated(form) || !std::isfinite(amount) ||
+        !ValidText(name, 128) || (verbose && kind != AddSpell))
         return false;
+    switch (kind)
+    {
+    case AdvanceSkill:
+        return amount > 0;
+    case Relationship:
+        return form != kPlayerBase;
+    // A spend or an absolute balance is never a party reward, even in an imported history.
+    case ModActorValue:
+        return amount > 0 || !Named(name, "dragonsouls");
+    case ForceActorValue:
+        return !Named(name, "dragonsouls");
+    default:
+        return true;
     }
 }
 

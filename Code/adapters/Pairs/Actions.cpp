@@ -7,6 +7,7 @@
 #include <Forms/TESObjectCELL.h>
 #include <Misc/MiddleProcess.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Pairs/Pairs.h>
 #include <copy/CopyTypes.h>
@@ -161,6 +162,45 @@ void Pairs::Hit(Actor* apActor)
     row->input->Hit(key.body, row->swing.id);
 }
 
+// Standing, and in no other pair.
+bool Pairs::Free(const Entry& aRow, Actor* apActor) const
+{
+    return Current(aRow, apActor) && !apActor->IsDead() && !apActor->actorState.IsKnockedDown() &&
+           !apActor->IsInRagdollState() && !apActor->InPair() && !apActor->IsInKillMove();
+}
+
+// What the pair changes on this actor, for Restore.
+bool Pairs::Remember(const Entry& aRow, const Actor& aActor, uint32_t aKiller)
+{
+    const auto* middle = aActor.currentProcess ? aActor.currentProcess->middleProcess : nullptr;
+    Recovery saved{aActor.killerHandle, aKiller, middle && middle->deferredKill != 0};
+    if (&aActor == PlayerCharacter::Get())
+        if (const auto* camera = PlayerCamera::Get(); camera && camera->state)
+        {
+            saved.camera = camera->state->id == TESCameraState::kFirstPerson;
+            saved.target = camera->cameraTarget;
+        }
+    std::lock_guard guard(m_lock);
+    const auto it = m_actors.find(aRow.binding.key.body.actor);
+    if (m_detached || it == m_actors.end() || it->second.binding.key != aRow.binding.key ||
+        it->second.input != aRow.input)
+        return false;
+    it->second.scene.reset();
+    it->second.recovery = saved;
+    return true;
+}
+
+// The grant still holds. Without a layout it is for one swing, and HitFrame can run at any time.
+bool Pairs::Granted(const PairAction& aAction, const Entry& aLead) const
+{
+    const auto current = Read(aAction.actors.attacker);
+    if (!current || current->input != aLead.input || !aLead.input->Read())
+        return false;
+    const auto& swing = current->swing;
+    return aAction.layout ||
+           (swing.admitted && !swing.hit && swing.id == aAction.swing && swing.target == aAction.actors.victim);
+}
+
 bool Pairs::PerformGrantedPair(const PairAction& aAction)
 {
     const auto lead = Read(aAction.actors.attacker);
@@ -172,11 +212,8 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction)
     const Reference second(partner->binding.handle, partner->identity, aAction.actors.victim.form);
     auto* actor = first.Get();
     auto* target = second.Get();
-    const auto available = [&](const Entry& row, Actor* p) {
-        return Current(row, p) && !p->IsDead() && !p->actorState.IsKnockedDown() && !p->IsInRagdollState() &&
-               !p->InPair() && !p->IsInKillMove();
-    };
-    if (!available(*lead, actor) || !available(*partner, target) || !lead->input->Eligible(Facts(*lead, *actor)) ||
+    const auto free = [&] { return Free(*lead, actor) && Free(*partner, target); };
+    if (!free() || !lead->input->Eligible(Facts(*lead, *actor)) ||
         !partner->input->Eligible(Facts(*partner, *target)) || !Ready(*lead, *actor, aAction.lead) ||
         !Ready(*partner, *target, aAction.partner))
         return false;
@@ -186,39 +223,19 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction)
     auto* mediator = ActorMediator::Get();
     if (!action || action->IsDeleted() || !idle || idle->IsDeleted() || !mediator)
         return false;
-    const auto remember = [&](const Entry& row, Actor& body) {
-        const auto* middle = body.currentProcess ? body.currentProcess->middleProcess : nullptr;
-        const auto assigned = &body == target ? lead->binding.handle : *TESObjectREFR::GetNullHandle();
-        Recovery saved{body.killerHandle, assigned, middle && middle->deferredKill != 0};
-        if (&body == PlayerCharacter::Get())
-            if (const auto* camera = PlayerCamera::Get(); camera && camera->state)
-            {
-                saved.camera = camera->state->id == TESCameraState::kFirstPerson;
-                saved.target = camera->cameraTarget;
-            }
-        std::lock_guard guard(m_lock);
-        const auto it = m_actors.find(row.binding.key.body.actor);
-        if (m_detached || it == m_actors.end() || it->second.binding.key != row.binding.key ||
-            it->second.input != row.input)
-            return false;
-        it->second.scene.reset();
-        it->second.recovery = saved;
-        return true;
-    };
-    if (!remember(*lead, *actor) || !remember(*partner, *target))
+    if (!Remember(*lead, *actor, *TESObjectREFR::GetNullHandle()) || !Remember(*partner, *target, lead->binding.handle))
         return false;
 
     if (const auto& layout = aAction.layout)
     {
-        if (layout->lead.cell != SubjectId{actor->parentCell->formID} ||
-            layout->partner.cell != SubjectId{target->parentCell->formID})
+        if (layout->lead.cell != PlaceKey(*actor) || layout->partner.cell != PlaceKey(*target))
             return false;
         Place(*actor, layout->lead);
-        if (!available(*lead, actor) || !available(*partner, target))
+        if (!free())
             return false;
         Place(*target, layout->partner);
     }
-    if (!available(*lead, actor) || !available(*partner, target) || action->IsDeleted() || idle->IsDeleted())
+    if (!free() || action->IsDeleted() || idle->IsDeleted())
         return false;
 
     // 38953 runs 32803, the graph event and 39004 directly, using this exact pick.
@@ -227,13 +244,7 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction)
     data.targetEventName.Set(aAction.partner.c_str());
     data.idleForm = idle;
     data.someFlag = aAction.flag ? 1U : 0U;
-    // HitFrame can run during the reads and placements above.
-    const auto current = Read(aAction.actors.attacker);
-    if (!current || current->input != lead->input || !lead->input->Read())
-        return false;
-    const auto& swing = current->swing;
-    if (!aAction.layout && (!swing.admitted || swing.hit || swing.id != aAction.swing ||
-                            swing.target != aAction.actors.victim))
+    if (!Granted(aAction, *lead))
         return false;
     Grant grant{data, aAction, lead->input};
     const ScopedSet scope(s_grant, &grant);

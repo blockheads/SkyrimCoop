@@ -5,6 +5,24 @@
 
 namespace Coop
 {
+namespace
+{
+// Another thread may be using the old inbox. Store only a change.
+template <class T> void Offer(std::atomic<std::shared_ptr<T>>& aSlot, std::type_identity_t<std::shared_ptr<T>> aInbox)
+{
+    if (aSlot.load() != aInbox)
+        aSlot.store(std::move(aInbox));
+}
+
+// Empties an inbox and uses what it held only while its gate is open.
+template <class T, class Open, class Use> void Each(Posted<T>& aInbox, const Open& aOpen, const Use& aUse)
+{
+    for (auto&& input : aInbox.Drain())
+        if (aOpen())
+            aUse(input);
+}
+} // namespace
+
 void GameInput::PrepareLoad()
 {
     // Cell initialization runs during the native load, before another frame can install the new inbox.
@@ -46,20 +64,14 @@ void GameInput::PlayedSubgraph(uint32_t aHandle, std::string aName, const Script
 
 void GameInput::PublishLife(const Game& aGame)
 {
-    const auto journal = aGame.JournalInput();
-    if (quests.load() != journal)
-        quests.store(journal);
-    const auto calls = aGame.ScriptInput();
-    if (scripts.load() != calls)
-        scripts.store(calls);
+    Offer(quests, aGame.JournalInput());
+    Offer(scripts, aGame.ScriptInput());
     if (screens.load() != aGame.ScreenInput())
     {
         screens.store(aGame.ScreenInput());
         screen.store(aGame.Screen());
     }
-    const auto controls = aGame.Life().Controls();
-    if (death.load() != controls)
-        death.store(controls);
+    Offer(death, aGame.Life().Controls());
     fallen = aGame.Life().Screen().visible;
 }
 
@@ -84,38 +96,23 @@ bool GameInput::PickPin(std::optional<MapPoint> aPin)
 
 void GameInput::Deliver(Game& aGame, bool aReady)
 {
-    const auto world = aReady ? aGame.Objects().Inputs() : nullptr;
-    if (objects.load() != world)
-        objects.store(world);
-    const auto current = aReady ? aGame.Rides().Inputs() : nullptr;
-    if (rides.load() != current)
-        rides.store(current);
+    Offer(objects, aReady ? aGame.Objects().Inputs() : nullptr);
+    Offer(rides, aReady ? aGame.Rides().Inputs() : nullptr);
     if (aReady)
-    {
-        const auto gate = aGame.Trips().Gate();
-        if (travel.load() != gate)
-            travel.store(gate);
-    }
-    for (const auto& move : moves.Drain())
-        if (aReady && CanAct())
-            aGame.MoveGuest(move);
+        Offer(travel, aGame.Trips().Gate());
+    const auto acts = [&] { return aReady && CanAct(); };
+    const auto controls = [&] { return aReady && CanControl(); };
+    Each(moves, acts, [&](const auto& aMove) { aGame.MoveGuest(aMove); });
     for (const auto& pin : pins.Drain())
-        aGame.Maps().Pick(pin, aReady && CanControl());
-    for (const auto event : markers.Drain())
-        if (aReady && CanAct())
-            aGame.Maps().Changed(event);
-    for (const auto& [player, target] : followerPresses.Drain())
-        if (aReady && CanControl())
-            aGame.Companions().Press(player, target);
-    for (const auto& event : followerEvents.Drain())
-        if (aReady && CanAct())
-            aGame.FollowerChanged(event);
-    for (const auto& vote : votes.Drain())
-        if (aReady && CanAct() && (!fallen || vote.action == DialogueAction::Force))
-            aGame.Conversations().Vote(vote);
-    for (auto& part : speech.Drain())
-        if (aReady && CanAct())
-            aGame.Spoken(std::move(part));
+        aGame.Maps().Pick(pin, controls());
+    Each(markers, acts, [&](auto aMarker) { aGame.Maps().Changed(aMarker); });
+    Each(followerPresses, controls, [&](const auto& aPress) { aGame.Companions().Press(aPress.first, aPress.second); });
+    Each(followerEvents, acts, [&](const auto& aEvent) { aGame.FollowerChanged(aEvent); });
+    Each(votes, acts, [&](const auto& aVote) {
+        if (!fallen || aVote.action == DialogueAction::Force)
+            aGame.Conversations().Vote(aVote);
+    });
+    Each(speech, acts, [&](auto& aPart) { aGame.Spoken(std::move(aPart)); });
     for (const auto object : appeared.Drain())
     {
         aGame.Items().Appeared(aGame.World(), object);
@@ -140,45 +137,29 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         aGame.Items().CellLoaded();
         aGame.Objects().CellLoaded();
     }
-    for (const auto& lesson : tuition.Drain())
-        if (aReady && CanAct())
-            aGame.Trained(lesson);
-    for (const auto drop : drops.Drain())
-        if (aReady && CanAct())
-            aGame.Items().Dropped(drop);
+    Each(tuition, acts, [&](const auto& aLesson) { aGame.Trained(aLesson); });
+    Each(drops, acts, [&](const auto& aDrop) { aGame.Items().Dropped(aDrop); });
     if (reviewBag.exchange(false))
         aGame.Items().ReviewBag();
     for (const auto item : changed.Drain())
         aGame.Items().StackChanged(item);
-    for (const auto& spell : weather.Drain())
-        if (aReady && CanAct())
-            aGame.Time().CastWeather(spell);
-    for (const auto choice : rest.Drain())
-    {
-        if (!aReady || !CanControl())
-            continue;
-        if (choice)
-            aGame.Time().Choose(*choice);
+    Each(weather, acts, [&](const auto& aSpell) { aGame.Time().CastWeather(aSpell); });
+    Each(rest, controls, [&](const auto& aChoice) {
+        if (aChoice)
+            aGame.Time().Choose(*aChoice);
         else
             aGame.Time().Cancel();
-    }
-    for (auto& input : holders.Drain())
-    {
-        if (!aReady || !CanControl())
-            continue;
+    });
+    Each(holders, controls, [&](auto& aInput) {
         // A dose or charge may have changed in place. Inventory reports the base before the press.
-        if (input.move && input.move->action.store)
-            aGame.Items().StackChanged(input.move->stack.item.base);
-        aGame.Holders().Use(std::move(input));
-    }
-    if (aReady)
-    {
-        for (const auto object : pickups.Drain())
-            if (!fallen)
-                aGame.Items().PickUp(object);
-        for (const auto object : grabs.Drain())
-            if (!fallen)
-                aGame.Items().Grabbed(object);
-    }
+        if (aInput.move && aInput.move->action.store)
+            aGame.Items().StackChanged(aInput.move->stack.item.base);
+        aGame.Holders().Use(std::move(aInput));
+    });
+    if (!aReady)
+        return;
+    const auto stands = [&] { return !fallen; };
+    Each(pickups, stands, [&](auto aObject) { aGame.Items().PickUp(aObject); });
+    Each(grabs, stands, [&](auto aObject) { aGame.Items().Grabbed(aObject); });
 }
 } // namespace Coop

@@ -8,6 +8,9 @@ struct TESObjectCELL;
 // (1.6.1170, layouts from CommonLibSSE-NG). They are NiObjects: use Cast<> to tell them apart.
 struct BSTempEffect
 {
+    // The effect shader or art object it plays, null for any other.
+    [[nodiscard]] const TESForm* Shown() const noexcept;
+
     uint8_t pad0[0x10];
     float lifetime;
     uint8_t pad14[0x18 - 0x14];

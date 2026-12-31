@@ -82,13 +82,13 @@ bool MatchesGiftFilter(uint32_t aFilter, TESForm* apItem)
     if (!aFilter)
         return true;
     const auto* list = GiftFilter(aFilter);
-    if (!list || !list->ArrayOfForms.data || !apItem)
+    if (!list || !apItem)
         return false;
     ENGINE_FUNCTION(keywords, 14258);
     ENGINE_FUNCTION(keepLooking, 51834);
     GiftFilterMatch match{apItem, keywords(apItem)};
-    for (uint32_t i = 0; i < list->ArrayOfForms.length; ++i)
-        if (auto* form = list->ArrayOfForms[i]; form && !keepLooking(&match, form))
+    for (auto* form : list->ArrayOfForms)
+        if (form && !keepLooking(&match, form))
             return match.matched;
     return false;
 }

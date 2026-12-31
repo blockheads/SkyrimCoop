@@ -75,6 +75,72 @@ BodyPlan AxisMove(BodyStage aStage, const BodyRead& aRead)
     }
     return {ReferencePlaced(aRead) ? BodyTask::Edit : BodyTask::SendAxis, {BodyStage::AwaitingPlacement}, BodyChange::Place};
 }
+
+// A reply still due, a refused drag and a release elsewhere come before any new plan.
+std::optional<BodyPlan> Unfinished(const BodyWatch& aWatch, const BodyRead& aRead, bool aPlacing, uint64_t aNow)
+{
+    using enum BodyStage;
+    const bool asked =
+        aWatch.stage == AwaitingReply || aWatch.stage == ClaimingThrow || aWatch.stage == AwaitingPlacement;
+    if ((asked && !(aPlacing && ReferencePlaced(aRead))) ||
+        (aWatch.stage == ReleasedAway && !aRead.touched && aNow < aWatch.until))
+        return BodyPlan{BodyTask::Wait, aWatch};
+    if (aWatch.stage == Refused && aRead.held)
+        return BodyPlan{BodyTask::Release, aWatch};
+    return {};
+}
+
+// What pushed this body may still be waiting for its own grant. Give it half a second.
+std::optional<BodyPlan> AwaitSource(const BodyWatch& aWatch, const BodyFrameFacts& aFrame)
+{
+    if (aWatch.stage == BodyStage::AwaitingSource)
+        return aFrame.now < aWatch.until ? std::optional{BodyPlan{BodyTask::Wait, aWatch}} : std::nullopt;
+    if (aFrame.contact.source == BodyId{})
+        return {};
+    return BodyPlan{BodyTask::Wait, {BodyStage::AwaitingSource, aFrame.contact.source, aFrame.now + 500}};
+}
+
+// How far this game has come with the track's rest.
+BodyStage RestStage(const BodyWatch& aWatch, const BodyRead& aRead, const BodyTrack* apTrack,
+                    const BodyFrameFacts& aFrame)
+{
+    using enum BodyStage;
+    if (!apTrack || !apTrack->resting)
+        return Watching;
+    if (apTrack->writer == aFrame.here && apTrack->latest.phase == BodyPhase::Down)
+        return Settled; // The real actor's timer owns its get-up.
+    if (aWatch.stage == Missing || aWatch.stage == Refused || aFrame.model != aRead.model)
+        return Watching;
+    return aWatch.stage == AwaitingSource ? Confirmed : aWatch.stage;
+}
+
+// No game moves this body yet.
+BodyPlan PlanUntracked(const BodyRead& aRead, const BodySample& aAnchor, const BodyFrameFacts& aFrame, bool aMoved)
+{
+    const bool loose = aRead.sample.phase == BodyPhase::Loose;
+    if (loose && !aFrame.host && !aRead.held && (aMoved || aRead.changed))
+        return {BodyTask::Ask, {BodyStage::AwaitingReply}};
+    if (!loose || (!aRead.awake && aFrame.now >= aAnchor.tick && aFrame.now - aAnchor.tick >= 1000))
+        return {BodyTask::Forget};
+    return {};
+}
+
+// A body that has settled. Only a game that watches it puts it back on its rest.
+BodyPlan PlanSettled(const BodyRead& aRead, const BodySample& aRest, const BodyFrameFacts& aFrame, bool aMoved)
+{
+    using enum BodyStage;
+    const auto& sample = aRead.sample;
+    if (sample.phase == BodyPhase::Loose ? aFrame.host : aFrame.owner)
+        return {BodyTask::Wait, {Settled}};
+    // A wake that left a jointed group asleep off the rest (its joints settle it), or one loose body a later push
+    // left there (KeepRest): place it again.
+    if ((JointedGroup(sample) || SingleBody(sample)) && !aRead.awake && aFrame.repairs < kRestRepairs &&
+        !SamePose(aRest, sample))
+        return {BodyTask::Repair, {Placed}};
+    if (aMoved)
+        return {BodyTask::Present, {Placed}}; // Recover a wake by steering, without a second teleport.
+    return {aRest.phase == BodyPhase::Down ? BodyTask::Hold : BodyTask::Wait, {Settled}};
+}
 } // namespace
 
 BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAnchor,
@@ -86,18 +152,11 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
     const bool placing = loose && aFrame.host && !aRead.held;
     if (placing && (PendingAxis(aWatch.stage) || aRead.axis))
         return AxisMove(aWatch.stage, aRead);
-    if ((aWatch.stage == AwaitingReply || aWatch.stage == ClaimingThrow || aWatch.stage == AwaitingPlacement) &&
-        !(placing && ReferencePlaced(aRead)))
-        return {BodyTask::Wait, aWatch};
-    if (aWatch.stage == Refused && aRead.held)
-        return {BodyTask::Release, aWatch};
-    if (aWatch.stage == ReleasedAway && !aRead.touched && aFrame.now < aWatch.until)
-        return {BodyTask::Wait, aWatch};
-
+    if (const auto wait = Unfinished(aWatch, aRead, placing, aFrame.now))
+        return *wait;
     if (apTrack && apTrack->latest.phase == BodyPhase::Standing)
         return {BodyTask::Present};
     const bool resting = apTrack && apTrack->resting;
-    const bool localDown = resting && apTrack->writer == aFrame.here && apTrack->latest.phase == BodyPhase::Down;
     // A body woken on a rest (or after DropRest / in a fresh pile) must move off its anchor (1 u or 0.05 rad) before
     // the host claims Wake; only Spread on an untracked contact with a body this game moves uses InMotion directly.
     const bool moved = !SamePose(aAnchor, sample, 1.f, 0.05f);
@@ -106,23 +165,10 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
     const bool spread = loose && spreadMoved && !aRead.held && !aRead.touched && !ReferencePlaced(aRead) && !released &&
                         (!apTrack || resting);
     if (spread && aFrame.contact.action == ActionId{})
-    {
-        if (aWatch.stage == AwaitingSource)
-        {
-            if (aFrame.now < aWatch.until)
-                return {BodyTask::Wait, aWatch};
-        }
-        else if (aFrame.contact.source != BodyId{})
-            return {BodyTask::Wait, {AwaitingSource, aFrame.contact.source, aFrame.now + 500}};
-    }
+        if (const auto wait = AwaitSource(aWatch, aFrame))
+            return *wait;
 
-    auto stage = aWatch.stage;
-    if (!resting || stage == Missing || stage == Refused || aFrame.model != aRead.model)
-        stage = Watching;
-    else if (stage == AwaitingSource)
-        stage = Confirmed;
-    if (localDown)
-        stage = Settled; // The real actor's timer owns its get-up.
+    const auto stage = RestStage(aWatch, aRead, apTrack, aFrame);
     const bool settling = resting && stage != Settled && stage != Confirmed;
     const bool reached = resting && (stage == Placed || (aFrame.reached && aWatch.stage != Missing));
     const BodyObservation facts{aFrame.here, aFrame.host, aFrame.owner, released, moved, !apTrack && aFrame.fresh,
@@ -134,31 +180,11 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
         return {BodyTask::Edit, {*change == BodyChange::Place ? AwaitingPlacement : AwaitingReply}, *change};
     }
     if (!apTrack)
-    {
-        if (loose && !aFrame.host && !aRead.held && (moved || aRead.changed))
-            return {BodyTask::Ask, {AwaitingReply}};
-        if (!loose || (!aRead.awake && aFrame.now >= aAnchor.tick && aFrame.now - aAnchor.tick >= 1000))
-            return {BodyTask::Forget};
-        return {};
-    }
+        return PlanUntracked(aRead, aAnchor, aFrame, moved);
     if (!resting && apTrack->writer == aFrame.here)
         return {BodyTask::Record};
     if (aRead.held)
         return {BodyTask::Release, {stage}};
-    if (stage == Settled)
-    {
-        const bool viewer = loose ? !aFrame.host : !aFrame.owner;
-        // A wake that left a jointed group asleep off the rest (its joints settle it), or one loose body a later push
-        // left there (KeepRest): place it again.
-        if (viewer && (JointedGroup(sample) || SingleBody(sample)) && !aRead.awake && aFrame.repairs < kRestRepairs &&
-            !SamePose(apTrack->latest, sample))
-            return {BodyTask::Repair, {Placed}};
-        if (viewer && moved)
-            return {BodyTask::Present, {Placed}}; // Recover a wake by steering, without a second teleport.
-        if (viewer && apTrack->latest.phase == BodyPhase::Down)
-            return {BodyTask::Hold, {Settled}};
-        return {BodyTask::Wait, {Settled}};
-    }
-    return {BodyTask::Present, {stage}};
+    return stage == Settled ? PlanSettled(aRead, apTrack->latest, aFrame, moved) : BodyPlan{BodyTask::Present, {stage}};
 }
 } // namespace Coop

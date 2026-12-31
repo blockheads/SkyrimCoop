@@ -1,17 +1,36 @@
 #include <algorithm>
+#include <array>
 #include <charconv>
+#include <core/rules/Text.h>
 #include <memory>
 #include <time/TimeTypes.h>
 #include <tools/rules/Chat.h>
 #include <tools/rules/Developer.h>
 #include <tools/rules/Difficulty.h>
-#include <tools/rules/Text.h>
 #include <utility>
 
 namespace Coop
 {
 namespace
 {
+// A command that is only its name, or its name and a text.
+struct Verb
+{
+    std::string_view name;
+    ChatAction action{};
+    bool text{};
+    std::string_view usage;
+};
+
+constexpr std::array kVerbs{
+    Verb{"invite", ChatAction::Invite, true, "Use /invite followed by your friend's full Steam name."},
+    Verb{"leave", ChatAction::Leave, false, "Use /leave without a name."},
+    Verb{"bug", ChatAction::Report, true, "Use /bug followed by a description."},
+    Verb{"export", ChatAction::Export, false, "Use /export."},
+    Verb{"perf", ChatAction::Performance, false, "Use /perf."},
+    Verb{"tpa", ChatAction::Gather, false, "Use /tpa to bring everyone to you."},
+    Verb{"teleportall", ChatAction::Gather, false, "Use /tpa to bring everyone to you."}};
+
 std::string_view Trim(std::string_view aText)
 {
     const auto first = aText.find_first_not_of(' ');
@@ -88,7 +107,7 @@ std::string PartyName(std::string_view aName, PlayerId aPlayer, std::string_view
 {
     auto name = ChatText(aName);
     const auto label = Trim(name);
-    if (label.empty() || SameChatWord(Trim(label.substr(0, label.find(':'))), "OnlineHost"))
+    if (label.empty() || Named(Trim(label.substr(0, label.find(':'))), "OnlineHost"))
         return aPrevious.empty() ? "Player " + std::to_string(static_cast<uint32_t>(aPlayer)) : std::string(aPrevious);
     return name;
 }
@@ -105,65 +124,41 @@ ChatCommand ParseCommand(std::string_view aText)
 
     auto args = Trim(aText.substr(1));
     auto verb = TakeWord(args);
-    if (SameChatWord(verb, "steam"))
+    if (Named(verb, "steam"))
     {
         if (args.empty())
             return {ChatAction::Steam};
         verb = TakeWord(args);
-        if (!SameChatWord(verb, "invite") && !SameChatWord(verb, "leave"))
+        if (!Named(verb, "invite") && !Named(verb, "leave"))
             return {ChatAction::Notify, "Use /steam, /steam invite <Steam name> or /steam leave."};
     }
-    if (SameChatWord(verb, "invite"))
-    {
-        if (args.empty())
-            return {ChatAction::Notify, "Use /invite followed by your friend's full Steam name."};
-        return {ChatAction::Invite, std::string(args)};
-    }
-    if (SameChatWord(verb, "leave"))
-    {
-        if (!args.empty())
-            return {ChatAction::Notify, "Use /leave without a name."};
-        return {ChatAction::Leave};
-    }
-    if (SameChatWord(verb, "bug"))
-    {
-        if (args.empty())
-            return {ChatAction::Notify, "Use /bug followed by a description."};
-        return {ChatAction::Report, std::string(args)};
-    }
-    if (SameChatWord(verb, "export"))
-        return args.empty() ? ChatCommand{ChatAction::Export} : ChatCommand{ChatAction::Notify, "Use /export."};
-    if (SameChatWord(verb, "perf"))
-        return args.empty() ? ChatCommand{ChatAction::Performance} : ChatCommand{ChatAction::Notify, "Use /perf."};
-    if (SameChatWord(verb, "settime"))
+    for (const auto& row : kVerbs)
+        if (Named(verb, row.name))
+            return args.empty() != row.text ? ChatCommand{row.action, std::string(args)}
+                                            : ChatCommand{ChatAction::Notify, std::string(row.usage)};
+    if (Named(verb, "settime"))
     {
         uint32_t hours{}, minutes{};
         if (ReadNumber(TakeWord(args), hours) && hours < 24 && ReadNumber(args, minutes) && minutes < 60)
             return {.action = ChatAction::SetTime, .minutes = hours * 60 + minutes};
         return {ChatAction::Notify, "Use /settime <hours 0-23> <minutes 0-59>."};
     }
-    if (SameChatWord(verb, "weather"))
+    if (Named(verb, "weather"))
     {
         for (const auto& preset : kWeatherPresets)
-            if (SameChatWord(args, preset.name))
+            if (Named(args, preset.name))
                 return {.action = ChatAction::SetWeather, .weather = preset.form};
         return {ChatAction::Notify, "Use /weather with clear, rain, snow, storm, blizzard or fog."};
     }
-    if (SameChatWord(verb, "tpa") || SameChatWord(verb, "teleportall"))
-    {
-        if (!args.empty())
-            return {ChatAction::Notify, "Use /tpa to bring everyone to you."};
-        return {ChatAction::Gather};
-    }
-    if (SameChatWord(verb, "leash"))
+    if (Named(verb, "leash"))
     {
         if (args.empty())
             return {ChatAction::Leash};
-        if (SameChatWord(args, "on") || SameChatWord(args, "off"))
-            return {.action = ChatAction::Leash, .leash = SameChatWord(args, "on")};
+        if (Named(args, "on") || Named(args, "off"))
+            return {.action = ChatAction::Leash, .leash = Named(args, "on")};
         return {ChatAction::Notify, "Use /leash, /leash on or /leash off."};
     }
-    if (SameChatWord(verb, "difficulty"))
+    if (Named(verb, "difficulty"))
     {
         if (args.empty())
             return {ChatAction::ShowDifficulty};

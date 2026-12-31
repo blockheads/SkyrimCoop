@@ -125,20 +125,19 @@ Json Place(Actor& aActor)
     TESForm* origin{};
     Json home;
     if (editorLocation(&aActor, &position, &rotation, &origin, nullptr) && origin)
-        home = {{"world_or_cell", origin->formID}, {"position", {position.x, position.y, position.z}}};
+        home = {{"world_or_cell", origin->formID}, {"position", position.Values()}};
     const auto view = Coop::LocalPlay::ActorStatus();
     const auto index = Diagnostics::IndexActors(view.get());
     const auto found = index.find(aActor.formID);
     const auto* cell = aActor.parentCell;
     const auto* space = aActor.GetWorldSpace();
     const auto* package = aActor.currentProcess ? aActor.GetCurrentPackage() : nullptr;
-    const auto& p = aActor.position;
     return {{"ok", true},
             {"home", std::move(home)},
             {"cell_attached", cell && cell->IsValid()},
             {"cell", cell ? cell->formID : 0},
             {"worldspace", space ? space->formID : 0},
-            {"position", {p.x, p.y, p.z}},
+            {"position", aActor.position.Values()},
             {"has_3d", aActor.GetNiNode() != nullptr},
             {"disabled", aActor.IsDisabled()},
             {"deleted", aActor.IsDeleted()},

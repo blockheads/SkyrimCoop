@@ -113,4 +113,9 @@ struct StackKey
 };
 
 using Bag = std::map<StackKey, int32_t>;
+[[nodiscard]] inline int32_t CountStack(const Bag& aBag, const StackKey& aStack)
+{
+    const auto row = aBag.find(aStack);
+    return row == aBag.end() ? 0 : row->second;
+}
 } // namespace Coop

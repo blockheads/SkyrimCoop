@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <Camera/PlayerCamera.h>
+#include <Clocks.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESTopicInfo.h>
 #include <Functions/Actor.h>
@@ -17,7 +18,6 @@
 #include <copy/CopyTypes.h>
 #include <copy/rules/Population.h>
 #include <adapters/Actors/Reference.h>
-#include <chrono>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <utility>
@@ -60,14 +60,13 @@ Json Viewer(Actor* apSpeaker)
     auto* camera = PlayerCamera::Get();
     if (!player || !camera)
         return nullptr;
-    const auto& p = player->position;
-    Json viewer{{"position", {p.x, p.y, p.z}}, {"yaw", player->rotation.z}, {"first_person", camera->IsFirstPerson()}};
+    Json viewer{{"position", player->position.Values()}, {"yaw", player->rotation.z},
+                {"first_person", camera->IsFirstPerson()}};
     if (apSpeaker && apSpeaker->currentProcess && apSpeaker->GetNiNode())
     {
         ENGINE_FUNCTION(angle, 40498);
         viewer["look_limited"] = angle(player) != std::numeric_limits<float>::max();
-        const auto& s = apSpeaker->position;
-        viewer["speaker"] = {s.x, s.y, s.z};
+        viewer["speaker"] = apSpeaker->position.Values();
     }
     return viewer;
 }
@@ -204,9 +203,7 @@ void ObserveDialogue()
     if (state == s_last)
         return;
     s_last = open ? state : Json{};
-    state["t"] =
-        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch())
-            .count();
+    state["t"] = Coop::WallUs();
     if (s_changes.size() == 4096)
         s_changes.erase(s_changes.begin());
     s_changes.push_back(std::move(state));

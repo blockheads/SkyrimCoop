@@ -97,15 +97,13 @@ void ForgetStockLists(const TESObjectREFR* apHolder) noexcept
         return;
     std::vector<const ExtraDataList*> held;
     for (const auto* pEntry : *pChanges->entries)
-        if (pEntry && pEntry->dataList)
-            for (const auto* pList : *pEntry->dataList)
-                if (pList)
-                    held.push_back(pList);
+        for (const auto* pList : pEntry->Lists())
+            held.push_back(pList);
     if (held.empty())
         return;
     size_t taken = 0;
     for (const auto* pEntry : *pStock->entries)
-        if (pEntry && pEntry->dataList)
+        if (pEntry->dataList)
             taken += UnlinkIf(*pEntry->dataList, [&](const ExtraDataList* apList) { return std::ranges::find(held, apList) != held.end(); },
                               [](auto* apNode) { Memory::Free(apNode); });
     if (taken)

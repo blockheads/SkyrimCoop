@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <cmath>
-#include <core/rules/Location.h>
+#include <core/rules/Number.h>
 #include <magic/rules/Casting.h>
 #include <set>
 
@@ -19,6 +19,36 @@ bool ValidSpell(const SpellLanding& e)
                return IsFileForm(slot.effect) && std::isfinite(slot.magnitude) && std::isfinite(slot.cost);
            });
 }
+
+bool ValidLanding(const SpellLanding& aEffect)
+{
+    return aEffect.target.actor != SubjectId{} && ValidSpell(aEffect) && std::isfinite(aEffect.magnitude) &&
+           std::isfinite(aEffect.strength) && Finite(aEffect.point) && aEffect.hand <= 4 &&
+           !IsCreated(aEffect.source) && (aEffect.kind == LandingKind::HitSpell || IsFileForm(aEffect.effect));
+}
+
+// A script or a placed object on the host, straight onto another game's player.
+bool HostLanding(PlayerId aHost, const SpellLanding& aEffect, const ActorFacts& aSource, const ActorFacts& aTarget)
+{
+    if (!aTarget.player || !aTarget.alive || aTarget.owner == aHost || aTarget.IsVictim() ||
+        aEffect.kind != LandingKind::Ordinary || aEffect.crafted)
+        return false;
+    if (aEffect.object)
+        return IsFileForm(aEffect.object) && aEffect.caster == ActorLife{};
+    return aSource.alive && aSource.body == aEffect.caster &&
+           (aEffect.caster == aEffect.target || (!aSource.player && aSource.owner == aHost));
+}
+
+// One of the attacker's perks chose the spell. Skyrim works out the rest where it lands.
+bool ValidHitSpell(const SpellLanding& aEffect, const AuraState* apCaster)
+{
+    return IsFileForm(aEffect.spell) && apCaster && apCaster->body == aEffect.caster && apCaster->training &&
+           !apCaster->training->perks.empty() &&
+           aEffect ==
+               SpellLanding{
+                   .caster = aEffect.caster, .target = aEffect.target, .spell = aEffect.spell, .kind = aEffect.kind};
+}
+
 bool ValidTraining(const PlayerTraining& aTraining)
 {
     std::set<uint32_t> seen;
@@ -160,37 +190,27 @@ bool AcceptHeal(PlayerId aFrom, const HealUse& aUse, const ActorFacts& aCaster, 
 bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, const ActorFacts& aSource,
                    const ActorFacts& aTarget, ActionId aRide, ActionId aOther, const AuraState* apCaster)
 {
-    if (aTarget.body != aEffect.target || aEffect.target.actor == SubjectId{} || !ValidSpell(aEffect) ||
-        !std::isfinite(aEffect.magnitude) || !std::isfinite(aEffect.strength) || !Finite(aEffect.point) ||
-        aEffect.hand > 4 || IsCreated(aEffect.source))
+    if (aTarget.body != aEffect.target || !ValidLanding(aEffect))
         return false;
-    if (aEffect.kind != LandingKind::HitSpell && !IsFileForm(aEffect.effect))
-        return false;
-    const bool hostDirect = aFrom == aHost && aTarget.owner != aHost && aTarget.player && aTarget.alive &&
-                            (!aTarget.use || aTarget.use->role != Role::Victim) &&
-                            aEffect.kind == LandingKind::Ordinary && !aEffect.crafted;
-    if (aEffect.object)
-        return hostDirect && IsFileForm(aEffect.object) && aEffect.caster == ActorLife{};
-    if (hostDirect && aSource.alive && aSource.body == aEffect.caster &&
-        (aEffect.caster == aEffect.target || (!aSource.player && aSource.owner == aHost)))
+    if (aFrom == aHost && HostLanding(aHost, aEffect, aSource, aTarget))
         return true;
-    if (!aSource.PlayedBy(aFrom, aEffect.caster))
+    if (aEffect.object || !aSource.PlayedBy(aFrom, aEffect.caster))
         return false;
     if (aEffect.kind == LandingKind::Summon)
         return aFrom != aHost && aEffect.caster == aEffect.target;
-    if (aTarget.owner == aFrom || (aRide != ActionId{} && aRide == aOther) ||
-        (aTarget.use && aTarget.use->role == Role::Victim))
+    if (aTarget.owner == aFrom || (aRide != ActionId{} && aRide == aOther) || aTarget.IsVictim())
         return false;
-    if (aEffect.kind == LandingKind::HitSpell)
-        return aTarget.alive && IsFileForm(aEffect.spell) && apCaster && apCaster->body == aEffect.caster &&
-               apCaster->training && !apCaster->training->perks.empty() &&
-               aEffect == SpellLanding{.caster = aEffect.caster,
-                                       .target = aEffect.target,
-                                       .spell = aEffect.spell,
-                                       .kind = aEffect.kind};
-    if (aEffect.kind == LandingKind::Raise)
+    switch (aEffect.kind)
+    {
+    case LandingKind::Ordinary:
+        return aTarget.alive;
+    case LandingKind::HitSpell:
+        return aTarget.alive && ValidHitSpell(aEffect, apCaster);
+    case LandingKind::Raise:
         return aTarget.owner == aHost && !aTarget.player && !aTarget.alive;
-    return aEffect.kind == LandingKind::Ordinary && aTarget.alive;
+    default:
+        return false;
+    }
 }
 
 size_t DiscardInvalidPerks(PlayerTraining& aTraining)
@@ -200,7 +220,7 @@ size_t DiscardInvalidPerks(PlayerTraining& aTraining)
 
 bool AcceptEffects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody, const ActorFacts& aLeader)
 {
-    return std::isfinite(aState.invisibility) && aState.invisibility >= 0.f && aBody.OwnedBy(aFrom, aState.body) &&
+    return Nonnegative(aState.invisibility) && aBody.OwnedBy(aFrom, aState.body) &&
            (!aState.raised || (!aBody.player && aBody.alive)) &&
            (aState.commander == ActorLife{} ||
             (!aBody.player && aState.commander != aState.body && aState.commander == aLeader.body)) &&

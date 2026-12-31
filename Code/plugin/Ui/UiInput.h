@@ -44,6 +44,10 @@ class UiInput
 
   private:
     [[nodiscard]] bool TakePanel(const Ui::Button& acButton) noexcept;
+    // Whether what is on screen takes it: a waiting guest's escape, the join panel, the watched player's arrows.
+    [[nodiscard]] bool TakeShown(const Ui::Button& acButton, const Ui::Snapshot& acLatest, bool aGameplay,
+                                 std::vector<Ui::Intent>& aIntents) noexcept;
+    void Type(uint32_t aCode, std::vector<Ui::Intent>& aIntents, Translate aTranslate) noexcept;
     void CloseChat() noexcept;
 
     std::mutex m_lock;

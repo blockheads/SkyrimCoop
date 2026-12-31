@@ -2,11 +2,14 @@
 
 #include "ExtraData/ExtraData.h"
 
+struct BGSBaseAlias;
+struct TESQuest;
+
 // One alias a reference fills (CommonLibSSE-NG BGSRefAliasInstanceData); 12720 hands each visitor its alias.
 struct AliasInstance
 {
-    void* quest;           // 00 TESQuest
-    void* alias;           // 08 BGSBaseAlias
+    TESQuest* quest;         // 00
+    BGSBaseAlias* alias;     // 08
     void* instancedPackages; // 10
 };
 static_assert(offsetof(AliasInstance, alias) == 0x8);
@@ -16,8 +19,8 @@ struct ExtraAliasInstanceArray : BSExtraData
 {
     static constexpr auto eExtraData = ExtraDataType::AliasInstanceArray;
 
-    GameArray<void*> aliases;       // 10
-    mutable BSReadWriteLock lock{}; // 28, written by 12719 and 12728
+    GameArray<AliasInstance*> aliases; // 10
+    mutable BSReadWriteLock lock{};    // 28, written by 12719 and 12728
 };
 
 static_assert(offsetof(ExtraAliasInstanceArray, aliases) == 0x10);

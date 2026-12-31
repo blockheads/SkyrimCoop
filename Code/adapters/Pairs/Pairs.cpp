@@ -9,6 +9,7 @@
 #include <Misc/MiddleProcess.h>
 #include <Utils.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Pairs/Pairs.h>
@@ -17,6 +18,25 @@
 
 namespace Coop::Native
 {
+std::optional<Pairs::Entry> Pairs::Bind(const PairBinding& aBinding, const std::shared_ptr<PairCallbacks>& aInput) const
+{
+    const auto& key = aBinding.key;
+    if (!key.registration || !key.model || !key.graph || key.body.life == LifeId{} || key.body.actor == SubjectId{} ||
+        (!aBinding.copy && !aBinding.player && !aBinding.handle))
+        return {};
+    const auto ref =
+        aBinding.copy ? m_copies.Resolve(key) : Reference(ActorSource{key.body, key.form, aBinding.handle});
+    auto* actor = ref.Get();
+    if (!actor || actor->formID != key.form || actor->IsDeleted())
+        return {};
+    Entry row{aBinding, aInput, actor, Engine::GraphModel(*actor)};
+    row.binding.handle = actor->GetHandle().handle.iBits;
+    row.graph = actor->GraphKey(0, &row.manager);
+    if (!row.model || !row.graph || row.binding.handle == *TESObjectREFR::GetNullHandle())
+        return {};
+    return row;
+}
+
 void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource> aSources,
                     const CopyView& aActors)
 {
@@ -38,19 +58,10 @@ void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::
     // Only merge concurrent swing/scene edits and exchange the completed map under m_lock.
     std::map<SubjectId, Entry> next;
     const auto bind = [&](const PairBinding& binding) {
-        const auto& key = binding.key;
-        if (key.world != view->world || !key.registration || !key.model || !key.graph || key.body.life == LifeId{} ||
-            key.body.actor == SubjectId{} || (!binding.copy && !binding.player && !binding.handle))
+        if (binding.key.world != view->world)
             return;
-        const auto ref = binding.copy ? m_copies.Resolve(key) : Reference(ActorSource{key.body, key.form, binding.handle});
-        auto* actor = ref.Get();
-        if (!actor || actor->formID != key.form || actor->IsDeleted())
-            return;
-        Entry row{binding, aInput, actor, Engine::GraphModel(*actor)};
-        row.binding.handle = actor->GetHandle().handle.iBits;
-        row.graph = actor->GraphKey(0, &row.manager);
-        if (row.model && row.graph && row.binding.handle != *TESObjectREFR::GetNullHandle())
-            next.emplace(key.body.actor, row);
+        if (const auto row = Bind(binding, aInput))
+            next.emplace(binding.key.body.actor, *row);
     };
     for (const auto& source : aSources)
         if (const auto graph = m_animation.ObserveGraph(view->world, source.body))
@@ -73,12 +84,9 @@ void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::
         const auto it = m_actors.find(id);
         if (it == m_actors.end())
             continue;
-        const auto& old = it->second;
-        if (old.binding.key != row.binding.key || old.binding.handle != row.binding.handle ||
-            old.binding.copy != row.binding.copy || old.binding.player != row.binding.player ||
-            old.identity != row.identity || old.model != row.model || old.manager != row.manager || old.graph != row.graph)
+        if (!it->second.Matches(row) || it->second.binding != row.binding)
             continue;
-        row = old;
+        row = it->second;
         // PairEnd may precede KillActor in the same native update. After it only accepted jobs survive.
         if (row.scene)
             row.scene->finishing = false;
@@ -185,28 +193,13 @@ bool Pairs::Current(const Entry& aEntry, Actor* apActor) const
     if (apActor->GraphKey(0, &manager) != aEntry.graph || manager != aEntry.manager)
         return false;
     const auto now = Read(aEntry.binding.key);
-    return now && now->identity == apActor && now->model == aEntry.model && now->graph == aEntry.graph &&
-           now->manager == manager && now->binding.handle == aEntry.binding.handle;
-}
-
-Location Pairs::Position(const Actor& aActor)
-{
-    const auto* process = aActor.currentProcess;
-    const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr;
-    const auto& p = aActor.position;
-    return {aActor.parentCell ? SubjectId{aActor.parentCell->formID} : SubjectId{},
-            p.x, p.y, p.z, aActor.rotation.z, aActor.rotation.x,
-            controller && controller->state == bhkCharacterController::kOnGround,
-            aActor.CapsuleCollides(), aActor.LiesInRagdoll()};
+    return now && now->Matches(aEntry);
 }
 
 void Pairs::Place(Actor& aActor, const Location& aPlace)
 {
-    ENGINE_FUNCTION(pitch, 19787);
-    ENGINE_FUNCTION(yaw, 19789);
-    pitch(&aActor, aPlace.pitch);
-    yaw(&aActor, aPlace.yaw);
-    aActor.SetPosition(NiPoint3(glm::vec3(aPlace.x, aPlace.y, aPlace.z)), true);
+    Turn(aActor, aPlace);
+    aActor.SetPosition(PointOf(aPlace), true);
 }
 
 std::optional<PairEligibility> Pairs::Eligibility(ActorLife aBody) const
@@ -265,7 +258,7 @@ std::optional<PairActor> Pairs::ObserveActor(ActorLife aBody, const std::string&
     auto* actor = ref.Get();
     if (!Current(*row, actor))
         return {};
-    PairActor seen{key, Position(*actor)};
+    PairActor seen{key, PlaceOf(*actor)};
     seen.player = row->binding.player;
     seen.dead = actor->IsDead();
     seen.knockedDown = actor->actorState.IsKnockedDown();

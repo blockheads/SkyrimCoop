@@ -98,6 +98,8 @@ class Copies
 
   private:
     void Discover(const Looks& aLooks, const SeatId& aId);
+    // The record of an actor this game runs, null for any other.
+    [[nodiscard]] const Representation* Owned(const ActorSource& aSource) const;
     void ReadValues();
     void ShowValues(std::span<const ActorLife> aPaired);
     void SyncFactions(std::span<const ActorLife> aPaired);

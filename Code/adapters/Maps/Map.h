@@ -9,6 +9,7 @@
 
 struct IMenu;
 struct MapMenu;
+struct NiCamera;
 class UI;
 struct TESForm;
 
@@ -67,6 +68,13 @@ class Map final : public MapPort
         std::optional<std::pair<double, double>> screen;
     };
     void CompassFailed(const char* apPart);
+    void Erase(GFxMovie& aMovie, const std::string& aLayer);
+    // One hidden pin a member. Returns the part map.swf lacks, if any.
+    [[nodiscard]] const char* Build(GFxMovie& aMovie, const std::string& aParent, const std::string& aLayer,
+                                    const Overlay& aView);
+    // As fractions of the map's width and height. None: out of its view.
+    [[nodiscard]] static std::optional<std::pair<double, double>> Locate(Clip& aClip, const PartyMarker& aMarker,
+                                                                         const MapMenu& aMenu, NiCamera* apCamera);
     std::atomic<unsigned> m_failedLayers;
     std::atomic<bool> m_failedHud;
     std::atomic<uint32_t> m_mapFailures, m_hudFailures;

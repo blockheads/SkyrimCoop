@@ -19,7 +19,7 @@ nlohmann::json ScreenStatus()
 
     std::vector<uint32_t> imods;
     for (auto* instance : world->activeImageSpaceModifiers)
-        if (const auto* form = instance ? instance->AsForm() : nullptr; form && form->pImod)
+        if (const auto* form = instance->AsForm(); form && form->pImod)
             imods.push_back(form->pImod->formID);
     return {{"ok", true},
             {"controls", controls->enabledControls},

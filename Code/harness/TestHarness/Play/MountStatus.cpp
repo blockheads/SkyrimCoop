@@ -31,11 +31,6 @@ namespace
 {
 using Json = nlohmann::json;
 
-Json Point(const NiPoint3& aPoint)
-{
-    return {aPoint.x, aPoint.y, aPoint.z};
-}
-
 Coop::Native::Reference Resolve(const Coop::CopyView& aView, const Coop::Representation& aRow)
 {
     const auto body = aRow.record.actor.body;
@@ -79,7 +74,7 @@ Json Feet(NiNode& aRoot)
     Json feet = Json::object();
     for (const auto& name : hooves)
         if (const auto* hoof = aRoot.GetByName(name))
-            feet[name.AsAscii()] = Point(hoof->world.translate);
+            feet[name.AsAscii()] = hoof->world.translate.Values();
     return feet;
 }
 
@@ -88,8 +83,8 @@ Json Body(Actor& aActor)
     auto* model = aActor.GetNiNode();
     return {{"form", aActor.formID},
             {"handle", aActor.GetHandle().handle.iBits},
-            {"position", Point(aActor.position)},
-            {"root", model ? Point(model->world.translate) : Json(nullptr)},
+            {"position", aActor.position.Values()},
+            {"root", model ? Json(model->world.translate.Values()) : Json(nullptr)},
             {"paired", aActor.InPairClip()},
             {"changing", (aActor.flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0},
             {"dead", aActor.IsDead()}};
@@ -211,7 +206,7 @@ Json MountStatus(uint64_t aHorse)
                 {"ride_prompt", target == horse->formID && RidePrompt(*horse)}};
     if (auto* camera = PlayerCamera::Get(); camera && camera->cameraNode)
     {
-        result["eye"] = Point(camera->cameraNode->world.translate);
+        result["eye"] = camera->cameraNode->world.translate.Values();
         result["first_person"] = camera->IsFirstPerson();
         result["mount_camera"] = camera->state && camera->state->id == TESCameraState::kMount;
     }

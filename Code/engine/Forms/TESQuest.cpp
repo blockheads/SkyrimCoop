@@ -69,7 +69,7 @@ BGSLocation* TESQuest::GetAliasedLocation(uint32_t aAliasId) noexcept
 TESQuest::Stage* TESQuest::GetStage(uint16_t aIndex) noexcept
 {
     for (Stage* pStage : stages)
-        if (pStage && pStage->stageIndex == aIndex)
+        if (pStage->stageIndex == aIndex)
             return pStage;
     return nullptr;
 }

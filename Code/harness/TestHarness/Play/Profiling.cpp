@@ -1,3 +1,4 @@
+#include <Clocks.h>
 #include <TestHarness/Play/Profiling.h>
 
 #if COOP_PROFILER
@@ -5,7 +6,6 @@
 #include <Diagnostics/Perf.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <algorithm>
-#include <chrono>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <psapi.h>
@@ -19,8 +19,7 @@ using Json = nlohmann::json;
 
 Json Messages(int64_t aWindowMs)
 {
-    using namespace std::chrono;
-    const auto now = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    const auto now = Coop::WallMs();
     auto rows = Json::array();
     uint64_t bytes{};
     for (const auto& entry : Diagnostics::Traffic(Diagnostics::Messages().Since(), now - aWindowMs))

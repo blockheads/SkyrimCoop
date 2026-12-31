@@ -15,7 +15,6 @@
 #include <adapters/Saves/Exit.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/Talents.h>
-#include <intrin.h>
 
 namespace Coop::Native
 {
@@ -272,16 +271,9 @@ bool Creation::AddRaceSpells()
     self.SetForm(quest, vm);
     NoArguments args;
     m_spells = std::make_shared<std::atomic<bool>>(false);
-    auto* callback = new RaceSpellsReturned(m_spells);
-    callback->refCount = 1;
-    // Dispatch takes a BSTSmartPointer by reference. Release the caller's remaining reference.
-    void* raw = callback;
     static const BSFixedString script("MQ101QuestScript");
     static const BSFixedString method("AddRaceSpells");
-    const bool queued = vm->DispatchMethodCall(handle, script, method, &args, &raw);
-    auto* remaining = static_cast<BSScript::IStackCallbackFunctor*>(raw);
-    if (remaining && _InterlockedDecrement(reinterpret_cast<volatile long*>(&remaining->refCount)) == 0)
-        delete remaining;
+    const bool queued = vm->Call(handle, script, method, args, new RaceSpellsReturned(m_spells));
     if (!queued)
         m_spells.reset();
     return queued;

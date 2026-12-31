@@ -8,6 +8,7 @@
 #include <NetImmerse/NiUpdateData.h>
 #include <ScopedSet.h>
 #include <TES.h>
+#include <adapters/World/Sites.h>
 #include <adapters/World/WorldRefs.h>
 
 namespace Coop::Native
@@ -66,11 +67,6 @@ TESObjectCELL* Cell(uint32_t aForm)
     return form && form->formType == FormType::Cell ? static_cast<TESObjectCELL*>(form) : nullptr;
 }
 
-NiPoint3 Point(const std::array<float, 3>& aPoint)
-{
-    return NiPoint3(glm::vec3{aPoint[0], aPoint[1], aPoint[2]});
-}
-
 void Move(TESObjectREFR& aRef, const ObjectPose& aPose)
 {
     auto* cell = Cell(aPose.cell);
@@ -81,17 +77,9 @@ void Move(TESObjectREFR& aRef, const ObjectPose& aPose)
     {
         if (!cell->IsFullyLoaded() || aRef.baseForm->formType == FormType::Activator)
             return;
-        aRef.MoveTo(cell, Point(aPose.position));
+        aRef.MoveTo(cell, NiPoint3(aPose.position));
     }
-    constexpr std::array axes{'X', 'Y', 'Z'};
-    for (std::size_t axis = 0; axis < axes.size(); ++axis)
-    {
-        const auto index = static_cast<int>(axis);
-        if (aRef.position[index] != aPose.position[axis])
-            aRef.SetPositionOnAxis(axes[axis], aPose.position[axis]);
-        if (aRef.rotation[index] != aPose.rotation[axis])
-            aRef.SetAngleOnAxis(axes[axis], glm::degrees(aPose.rotation[axis]));
-    }
+    Shift(aRef, aPose.position, aPose.rotation);
     if (auto* node = aRef.GetNiNode())
         node->Update(NiUpdateData::kDirty);
 }
@@ -102,17 +90,11 @@ std::optional<ObjectAddress> WorldRefs::Create(const ObjectReport& aObject)
     const auto& pose = aObject.state.pose;
     auto* cell = Cell(pose.cell);
     auto* base = TESForm::GetById(aObject.base);
-    auto* manager = ModManager::Get();
-    if (!manager || !cell || (!cell->IsInterior() && !cell->worldspace) || !base || base->IsDeleted() ||
-        base->IsTemporary() || (!Placeable(*base) && base->formType != FormType::Hazard))
+    if (!cell || (!cell->IsInterior() && !cell->worldspace) || !base || base->IsDeleted() || base->IsTemporary() ||
+        (!Placeable(*base) && base->formType != FormType::Hazard))
         return {};
-    auto position = Point(pose.position);
-    auto rotation = Point(pose.rotation);
     const ScopedSet scope(applying, true);
-    uint32_t handle{}, noRoom{};
-    ENGINE_FUNCTION(create, 13723);
-    create(manager, handle, base, &position, &rotation, cell->IsInterior() ? cell : nullptr, cell->worldspace, nullptr,
-           0, reinterpret_cast<uintptr_t>(&noRoom), 0, 1);
+    const auto handle = CreateAt(*base, SiteIn(*cell, pose.position, pose.rotation));
     const HeldObject placed({0, handle});
     const auto* ref = placed.Get();
     if (!ref || !ref->IsTemporary() || ref->IsDeleted() || ref->baseForm->formID != aObject.base)

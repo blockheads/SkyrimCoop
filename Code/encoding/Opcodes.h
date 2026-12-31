@@ -3,7 +3,7 @@
 #include <array>
 
 // Every message, in opcode order: the opcodes are the wire's, so a new message goes at the end of its list. Each
-// entry makes the opcode k<Name> and the message factories' entry (RequestMessageFactory.h, NotifyMessageFactory.h).
+// entry makes the opcode k<Name> and the entry in its factory (Wire/MessageFactory.h).
 #define COOP_REQUESTS(X)               \
     X(SetTimeCommandRequest)           \
     X(TimeScaleRequest)                \

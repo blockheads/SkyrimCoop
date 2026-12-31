@@ -3,6 +3,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <core/rules/Number.h>
 #include <iterator>
 #include <world/rules/Variables.h>
 
@@ -77,7 +78,7 @@ std::optional<float> BeastTotal(const GlobalReading& aPool, float aDelta)
         return {};
     const float total = aPool.value + aDelta;
     // Require an exact whole-point change. A stale second spend cannot take the pool below zero.
-    if (!std::isfinite(total) || total < 0 || total - aPool.value != aDelta)
+    if (!Nonnegative(total) || total - aPool.value != aDelta)
         return {};
     return total;
 }

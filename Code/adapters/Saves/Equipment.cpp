@@ -62,24 +62,20 @@ std::optional<Match> FindStack(const PlayerCharacter& aPlayer, const TESForm& aB
                                int32_t aRequired)
 {
     int64_t loose = aSeen.count;
-    const auto* changes = aPlayer.FindContainerChanges();
-    if (changes && changes->entries)
-        for (const auto* row : *changes->entries)
+    for (const auto* row : aPlayer.ChangedItems())
+    {
+        if (row->form != &aBase)
+            continue;
+        for (auto* list : row->Lists())
         {
-            if (!row || row->form != &aBase || !row->dataList)
+            const auto stack = Stack(aBase, list);
+            if (!stack || stack->item != aSeen.item)
                 continue;
-            for (auto* list : *row->dataList)
-            {
-                if (!list)
-                    continue;
-                const auto stack = Stack(aBase, list);
-                if (!stack || stack->item != aSeen.item)
-                    continue;
-                if (stack->count >= aRequired)
-                    return Match{list, row->count};
-                loose -= stack->count;
-            }
+            if (stack->count >= aRequired)
+                return Match{list, row->count};
+            loose -= stack->count;
         }
+    }
     if (aSeen.item == StackKey{aSeen.item.base} && loose >= aRequired)
         return Match{};
     return {};
@@ -108,30 +104,22 @@ EquipmentRead ReadEquipment()
         return {EquipmentAccess::Busy};
     EquipmentRead result{EquipmentAccess::Observed};
     // ReadBag deliberately omits unsupported lists. Do not declare a hidden worn or bound list restored.
-    const auto* changes = player->FindContainerChanges();
-    if (changes && changes->entries)
-        for (const auto* row : *changes->entries)
+    for (const auto* row : player->ChangedItems())
+        for (auto* list : row->Lists())
         {
-            if (!row || !row->dataList)
+            const bool alias = list->Contains(ExtraDataType::AliasInstanceArray);
+            if (!alias && !list->Contains(ExtraDataType::Worn) && !list->Contains(ExtraDataType::WornLeft) &&
+                !list->Contains(ExtraDataType::CannotWear))
                 continue;
-            for (auto* list : *row->dataList)
+            const auto stack = row->form ? Stack(*row->form, list) : std::nullopt;
+            if (!stack)
+                return {EquipmentAccess::Unavailable};
+            if (stack->item.alias != SubjectId{} && !stack->item.quest)
             {
-                if (!list)
-                    continue;
-                const bool alias = list->Contains(ExtraDataType::AliasInstanceArray);
-                if (!alias && !list->Contains(ExtraDataType::Worn) && !list->Contains(ExtraDataType::WornLeft) &&
-                    !list->Contains(ExtraDataType::CannotWear))
-                    continue;
-                const auto stack = row->form ? Stack(*row->form, list) : std::nullopt;
-                if (!stack)
+                auto& count = result.aliases[stack->item];
+                if (count > INT32_MAX - stack->count)
                     return {EquipmentAccess::Unavailable};
-                if (stack->item.alias != SubjectId{} && !stack->item.quest)
-                {
-                    auto& count = result.aliases[stack->item];
-                    if (count > INT32_MAX - stack->count)
-                        return {EquipmentAccess::Unavailable};
-                    count += stack->count;
-                }
+                count += stack->count;
             }
         }
     result.bag = ReadBag();

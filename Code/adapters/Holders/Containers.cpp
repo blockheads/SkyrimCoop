@@ -58,9 +58,15 @@ int32_t GiftUnit(TESBoundObject* apBase, ExtraDataList* apList, int32_t aCount)
     return value(&entry);
 }
 
+// Out of the player's bag, into the holder.
+bool Stores(const HolderEdit& aEdit)
+{
+    return aEdit.player && aEdit.player->store;
+}
+
 int32_t Remove(TESObjectREFR& aFrom, const HolderEdit& aEdit, TESObjectREFR* apTo, int32_t& aUnit)
 {
-    const auto requested = aEdit.player && aEdit.player->store ? aEdit.delta : -aEdit.delta;
+    const auto requested = Stores(aEdit) ? aEdit.delta : -aEdit.delta;
     const auto selected = FindRemoval(aFrom, aEdit.item);
     if (requested <= 0 || !selected.base || !HeldBase(*selected.base) || ReadingMenu())
         return 0;
@@ -77,6 +83,7 @@ int32_t Remove(TESObjectREFR& aFrom, const HolderEdit& aEdit, TESObjectREFR* apT
     if (apTo && aEdit.player)
     {
         // 16059 supplies both references to 16149 and moves the source's real list.
+        static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kSelling) == HolderReason::Sale);
         const auto reason = static_cast<ITEM_REMOVE_REASON>(aEdit.player->reason);
         const ScopedSet moving(s_moving, PlayerMove{aFrom.formID, apTo->formID, selected.base->formID});
         aFrom.RemoveItem(selected.base, count, reason, selected.list, apTo);
@@ -88,7 +95,7 @@ int32_t Remove(TESObjectREFR& aFrom, const HolderEdit& aEdit, TESObjectREFR* apT
 
 int32_t Write(TESObjectREFR& aRef, const HolderEdit& aEdit, PlayerCharacter* apPlayer, int32_t& aUnit)
 {
-    if (apPlayer && aEdit.player && aEdit.player->store)
+    if (apPlayer && Stores(aEdit))
         return Remove(*apPlayer, aEdit, &aRef, aUnit);
     if (aEdit.delta < 0)
         return Remove(aRef, aEdit, apPlayer, aUnit);
@@ -121,110 +128,116 @@ int32_t Write(TESObjectREFR& aRef, const HolderEdit& aEdit, PlayerCharacter* apP
     return count;
 }
 
-std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarget, const HolderEdit* apEdit,
-                                bool aPrepare)
+// Whether this is still the holder the caller named.
+bool Names(const HolderTarget& aTarget, const TESObjectREFR* apRef)
 {
     if (!apRef || apRef == PlayerCharacter::Get() || apRef->formID != aTarget.form || apRef->IsDeleted() ||
         !apRef->baseForm || !apRef->GetContainer())
-        return HolderRead{};
-    if (aTarget.id.life == LifeId{})
-    {
-        if (apRef->formType != FormType::Reference || apRef->baseForm->formType != FormType::Container ||
-            apRef->IsTemporary() != (aTarget.id.birth != ActionId{}) || (apRef->IsTemporary() && !aTarget.handle))
-            return HolderRead{};
-    }
-    else if (apRef->formType != FormType::Character || apRef->IsDisabled()) // a hidden chest is filled too (19507)
-        return HolderRead{};
+        return false;
+    if (aTarget.id.life != LifeId{})
+        return apRef->formType == FormType::Character && !apRef->IsDisabled();
+    const bool created = apRef->IsTemporary(); // A hidden chest is filled too (19507).
+    return apRef->formType == FormType::Reference && apRef->baseForm->formType == FormType::Container &&
+           created == (aTarget.id.birth != ActionId{}) && (!created || aTarget.handle);
+}
 
-    const auto handle = apRef->GetHandle().handle.iBits;
-    if (!handle || (aTarget.handle && handle != aTarget.handle))
-        return HolderRead{};
-    static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kSelling) == HolderReason::Sale);
-    if (aPrepare && !apRef->FindContainerChanges())
-    {
-        // 16038 rolls untouched leveled entries. 16040 alone creates an empty changes list.
-        const ItemMenuWatch::Change listed(apRef);
-        if (ReadingMenu())
-            return {};
-        if (apRef->formType == FormType::Reference)
-            apRef->InitInventoryIfRequired();
-        if (ReadingMenu())
-            return {};
-        if (!apRef->GetContainerChanges())
-            return HolderRead{};
-        if (ReadingMenu())
-            return {};
-    }
-    if (!apEdit)
-        return Inspect(*apRef, handle);
+// 16038 rolls untouched leveled entries. 16040 alone creates an empty changes list.
+// None while a menu reads the lists. Its thread can begin between any two steps.
+std::optional<bool> MakeList(TESObjectREFR& aRef, bool aRoll)
+{
+    if (ReadingMenu())
+        return {};
+    if (aRoll && aRef.formType == FormType::Reference)
+        aRef.InitInventoryIfRequired();
+    if (ReadingMenu())
+        return {};
+    if (!aRef.GetContainerChanges())
+        return false;
+    return ReadingMenu() ? std::nullopt : std::optional{true};
+}
 
-    const auto& item = apEdit->item;
+bool ValidEdit(const HolderEdit& aEdit, const HolderTarget& aTarget)
+{
+    const auto& item = aEdit.item;
     const bool bound = item.HasBinding();
-    if (!apEdit->delta || apEdit->delta == INT32_MIN || !item.WellFormed() || item.cannotWear ||
-        (bound && (!apEdit->player || item.worn || item.wornLeft)))
-        return HolderRead{};
+    if (!aEdit.delta || aEdit.delta == INT32_MIN || !item.WellFormed() || item.cannotWear ||
+        (bound && (item.worn || item.wornLeft)))
+        return false;
+    return aEdit.player ? PlayerCharacter::Get() && (bound || !aTarget.copy) : !bound;
+}
 
-    auto* player = apEdit->player ? PlayerCharacter::Get() : nullptr;
-    if (apEdit->player && (!player || (aTarget.copy && !bound)))
-        return HolderRead{};
+// The lists still hold exactly what the edit was agreed on.
+bool Unchanged(const HolderRead& aBefore, const HolderEdit& aEdit, PlayerCharacter* apPlayer)
+{
+    const auto& item = aEdit.item;
+    if (!item.HasBinding())
+        return CountStack(aBefore.items, item) == aEdit.before &&
+               ((!item.worn && !item.wornLeft) || (aBefore.process && aEdit.delta < 0));
+    // Check both sets of whole lists before borrowing the exact source for 16059.
+    if (!apPlayer || !aEdit.player || !aEdit.recheck)
+        return false;
+    const auto bag = Inspect(*apPlayer, apPlayer->GetHandle().handle.iBits);
+    const auto count = Stores(aEdit) ? aEdit.delta : -aEdit.delta;
+    return aEdit.recheck({*aEdit.player, {item, count}}, aBefore.bindings, bag.bindings);
+}
+
+std::optional<HolderRead> Edit(TESObjectREFR& aRef, uint32_t aHandle, const HolderEdit& aEdit)
+{
+    const bool bound = aEdit.item.HasBinding();
+    auto* player = aEdit.player ? PlayerCharacter::Get() : nullptr;
     if (player && !CanEditPlayerBag())
         return {};
-    const ItemMenuWatch::Change listed(apRef);
+    const ItemMenuWatch::Change listed(&aRef);
     const ItemMenuWatch::Change carried(player);
-    if (ReadingMenu())
-        return {};
     // 19689 on an untouched container returns early without changes (16039). Create them first (16040).
-    if (!apRef->GetContainerChanges())
+    const auto made = MakeList(aRef, false);
+    if (!made)
+        return {};
+    if (!*made)
         return HolderRead{};
+    const bool ready = !player || (!bound && !Stores(aEdit)) ||
+                       ((!bound || player->currentProcess) && player->GetContainerChanges());
     if (ReadingMenu())
         return {};
-    bool ready = true;
-    if (player && apEdit->player && (bound || apEdit->player->store))
-        ready = (!bound || player->currentProcess) && player->GetContainerChanges();
+    auto before = Inspect(aRef, aHandle);
     if (ReadingMenu())
         return {};
-
-    auto before = Inspect(*apRef, handle);
-    if (ReadingMenu())
-        return {};
-    if (!ready)
+    if (!ready || !Unchanged(before, aEdit, player))
         return before;
-    if (bound)
-    {
-        // Check both sets of whole lists before borrowing the exact source for 16059.
-        if (!player || !apEdit->recheck)
-            return before;
-        const auto bag = Inspect(*player, player->GetHandle().handle.iBits);
-        const auto action = *apEdit->player;
-        const auto count = action.store ? apEdit->delta : -apEdit->delta;
-        if (!apEdit->recheck({action, {item, count}}, before.bindings, bag.bindings))
-            return before;
-    }
-    else
-    {
-        const auto row = before.items.find(item);
-        if ((row == before.items.end() ? 0 : row->second) != apEdit->before ||
-            ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
-            return before;
-    }
-
     if (ReadingMenu())
         return {};
+
     int32_t unit{};
-    const auto attempted = Write(*apRef, *apEdit, player, unit);
+    const auto attempted = Write(aRef, aEdit, player, unit);
     if (!attempted)
-    {
-        if (ReadingMenu())
-            return {};
-        return before;
-    }
+        return ReadingMenu() ? std::nullopt : std::optional{std::move(before)};
     // Only the pinned references survive the write. Read back the new lists from scratch.
-    auto after = Inspect(*apRef, handle);
+    auto after = Inspect(aRef, aHandle);
     after.attempted = attempted;
     after.giftUnit = unit;
     if (bound && player && player == PlayerCharacter::Get())
         after.playerBindings = Inspect(*player, player->GetHandle().handle.iBits).bindings;
     return after;
+}
+
+std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarget, const HolderEdit* apEdit,
+                                bool aPrepare)
+{
+    const auto handle = Names(aTarget, apRef) ? apRef->GetHandle().handle.iBits : 0;
+    if (!handle || (aTarget.handle && handle != aTarget.handle))
+        return HolderRead{};
+    if (aPrepare && !apRef->FindContainerChanges())
+    {
+        const ItemMenuWatch::Change listed(apRef);
+        const auto made = MakeList(*apRef, true);
+        if (!made)
+            return {};
+        if (!*made)
+            return HolderRead{};
+    }
+    if (!apEdit)
+        return Inspect(*apRef, handle);
+    return ValidEdit(*apEdit, aTarget) ? Edit(*apRef, handle, *apEdit) : HolderRead{};
 }
 } // namespace
 

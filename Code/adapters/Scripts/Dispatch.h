@@ -91,6 +91,7 @@ class Dispatch final : public ScriptPort, public RewardPort
 
   private:
     struct PapyrusCall;
+    struct ItemCheck;
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> Active() const;
     [[nodiscard]] std::optional<BSScript::CallResult> Question(ScriptCallbacks& aCalls, const ScriptView& aView,
                                                                const NativePlan& aPlan, uint32_t aSelf, uint32_t aOther,

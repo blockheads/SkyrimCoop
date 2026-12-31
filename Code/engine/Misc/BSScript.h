@@ -341,6 +341,10 @@ struct BSScript
         virtual void sub_2E();
         virtual ObjectBindPolicy* GetObjectBindPolicy();
 
+        // Queues a call of a method on aHandle's object, or of a global function without one. Takes the new callback.
+        bool Call(uint64_t aHandle, const BSFixedString& acClass, const BSFixedString& acFunction,
+                  IFunctionArguments& aArguments, IStackCallbackFunctor* apCallback);
+
         // Resume only the original instance of this latent stack. Compare identity without borrowing its pointer.
         bool ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue);
     };

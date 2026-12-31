@@ -111,8 +111,7 @@ Json PlayerRecord(const PlayerCharacter& aPlayer, const Coop::SaveAccess& aAcces
     if (!aPlayer.GetContainer())
         return Failure("player inventory unavailable");
     auto row = Baseline::Record(*read.sheet, Coop::Native::ReadBag());
-    const auto& p = aPlayer.position;
-    row["position"] = {p.x, p.y, p.z};
+    row["position"] = aPlayer.position.Values();
     if (const auto* cell = aPlayer.parentCell)
         row["cell"] = Form(cell->formID);
     const auto* world = aPlayer.GetWorldSpace();

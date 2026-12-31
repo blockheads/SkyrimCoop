@@ -80,7 +80,7 @@ Json MoveActor(Actor& aActor, const Json& aRequest)
             return Failure("no editor location");
     }
     else
-        aActor.MoveTo(cell, NiPoint3(glm::vec3((*at)[0], (*at)[1], (*at)[2])));
+        aActor.MoveTo(cell, NiPoint3(*at));
     return {{"ok", true}};
 }
 

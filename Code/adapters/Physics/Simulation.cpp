@@ -4,6 +4,7 @@
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Physics/Simulation.h>
 #include <algorithm>
 
@@ -194,7 +195,7 @@ void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& a
                       Vector(pose.linear), Vector(pose.angular), true);
         }
         if (actor && actor->IsDead())
-            actor->SetPosition(NiPoint3(glm::vec3(aCommand.root.x, aCommand.root.y, aCommand.root.z)), false);
+            actor->SetPosition(PointOf(aCommand.root), false);
     }
     if (aCommand.write == BodyWrite::Sleep || aCommand.write == BodyWrite::PlaceAsleep)
     {

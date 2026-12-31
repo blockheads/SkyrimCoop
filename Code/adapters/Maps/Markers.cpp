@@ -8,6 +8,7 @@
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <adapters/Actors/HeldRef.h>
+#include <adapters/Actors/Places.h>
 #include <adapters/Maps/Map.h>
 #include <adapters/Maps/Movie.h>
 #include <algorithm>
@@ -73,8 +74,7 @@ TESWorldSpace* Outside(const PartyMarker& aMarker, NiPoint3& aPoint)
 
 std::optional<NiPoint3> Project(const PartyMarker& aMarker, const MapMenu& aMenu)
 {
-    const auto& place = aMarker.at.place;
-    NiPoint3 point(glm::vec3(place.x, place.y, place.z));
+    auto point = PointOf(aMarker.at.place);
     if (aMenu.localMapShown)
         return aMarker.localMap ? std::optional{point} : std::nullopt;
     if (!aMenu.worldSpace)
@@ -132,6 +132,57 @@ void Map::Opening(UI& aUi, IMenu& aMenu)
         m_failedHud = false;
 }
 
+void Map::Erase(GFxMovie& aMovie, const std::string& aLayer)
+{
+    aMovie.Invoke((aLayer + ".removeMovieClip").c_str(), nullptr, nullptr, 0);
+    m_layer.clear();
+    m_clips.clear();
+}
+
+const char* Map::Build(GFxMovie& aMovie, const std::string& aParent, const std::string& aLayer, const Overlay& aView)
+{
+    m_layer.clear();
+    m_clips.clear();
+    if (!AttachLayer(aMovie, aParent) || !Read(aMovie, aLayer + "._visible"))
+        return "MarkerContainer";
+    m_layer = aLayer;
+    for (const auto& [player, marker] : aView.members)
+    {
+        const auto name = "Player" + std::to_string(static_cast<uint32_t>(player));
+        auto path = aLayer;
+        path += '.';
+        path += name;
+        if (!AttachPin(aMovie, aLayer, name, m_clips.size() + 1) || !Read(aMovie, path + "._visible"))
+            return "PlayerSetMarker";
+        Set(aMovie, path + "._visible", Boolean(false));
+        Set(aMovie, path + ".enabled", Boolean(false));
+        Set(aMovie, path + ".hitTestDisable", Boolean(true));
+        SetPartyMarkerLabel(aMovie, path, marker.name);
+        m_clips.push_back({path + "._visible", path + "._x", path + "._y"});
+    }
+    m_drawn = aView.labels;
+    return nullptr;
+}
+
+std::optional<std::pair<double, double>> Map::Locate(Clip& aClip, const PartyMarker& aMarker, const MapMenu& aMenu,
+                                                     NiCamera* apCamera)
+{
+    const auto world = aMenu.worldSpace ? aMenu.worldSpace->formID : 0;
+    // Panning changes the camera every draw. Only a move or map change needs a new world point.
+    if (aClip.world != world || aClip.source != aMarker.at || aClip.sameSpace != aMarker.localMap)
+    {
+        aClip.point = Project(aMarker, aMenu);
+        aClip.world = world;
+        aClip.source = aMarker.at;
+        aClip.sameSpace = aMarker.localMap;
+    }
+    NiPoint3 screen;
+    if (apCamera && aClip.point && apCamera->WorldPtToScreenPt3(*aClip.point, screen) && screen.z >= 0 &&
+        screen.x >= 0 && screen.x <= 1 && screen.y >= 0 && screen.y <= 1)
+        return std::pair{static_cast<double>(screen.x), static_cast<double>(1.f - screen.y)};
+    return {};
+}
+
 void Map::Draw(MapMenu& aMenu)
 {
     if (!aMenu.uiMovie)
@@ -146,73 +197,39 @@ void Map::Draw(MapMenu& aMenu)
     const auto parent = root + ".MarkerContainer";
     const auto layer = parent + ".SkyrimCoopPartyMarkers";
     if (!m_layer.empty() && (empty || m_layer != layer || view->labels != m_drawn))
-    {
-        movie.Invoke((m_layer + ".removeMovieClip").c_str(), nullptr, nullptr, 0);
-        m_layer.clear();
-        m_clips.clear();
-    }
+        Erase(movie, m_layer);
     const unsigned bit = local ? 2u : 1u;
     if (empty || (m_failedLayers.load() & bit) || !(local ? aMenu.localMapControlsReady : aMenu.controlsReady))
         return;
-    const auto failed = [&](const char* apPart) {
-        movie.Invoke((layer + ".removeMovieClip").c_str(), nullptr, nullptr, 0);
-        m_layer.clear();
-        m_clips.clear();
+    const auto width = Read(movie, root + ".MapWidth").value_or(0);
+    const auto height = Read(movie, root + ".MapHeight").value_or(0);
+    const char* missing = nullptr;
+    if (!(width > 0 && height > 0))
+        missing = "MapWidth/MapHeight";
+    else if (m_layer.empty() || !Read(movie, layer + "._visible"))
+        missing = Build(movie, parent, layer, *view);
+    if (missing)
+    {
+        Erase(movie, layer);
         // A broken local layer should leave a working world map available and vice versa.
         if (!m_failedLayers.fetch_or(bit))
         {
             ++m_mapFailures;
-            spdlog::warn("Party markers unavailable until MapMenu reopens (check map.swf, {}.{})", root, apPart);
+            spdlog::warn("Party markers unavailable until MapMenu reopens (check map.swf, {}.{})", root, missing);
         }
-    };
-    const auto width = Read(movie, root + ".MapWidth");
-    const auto height = Read(movie, root + ".MapHeight");
-    if (!width || !height || !(*width > 0 && *height > 0))
-        return failed("MapWidth/MapHeight");
-    if (m_layer.empty() || !Read(movie, layer + "._visible"))
-    {
-        m_layer.clear();
-        m_clips.clear();
-        if (!AttachLayer(movie, parent) || !Read(movie, layer + "._visible"))
-            return failed("MarkerContainer");
-        m_layer = layer;
-        for (const auto& [player, marker] : view->members)
-        {
-            const auto name = "Player" + std::to_string(static_cast<uint32_t>(player));
-            auto path = layer;
-            path += '.';
-            path += name;
-            if (!AttachPin(movie, layer, name, m_clips.size() + 1) || !Read(movie, path + "._visible"))
-                return failed("PlayerSetMarker");
-            Set(movie, path + "._visible", Boolean(false));
-            Set(movie, path + ".enabled", Boolean(false));
-            Set(movie, path + ".hitTestDisable", Boolean(true));
-            SetPartyMarkerLabel(movie, path, marker.name);
-            m_clips.push_back({path + "._visible", path + "._x", path + "._y"});
-        }
-        m_drawn = view->labels;
+        return;
     }
 
-    auto* camera = local ? aMenu.localMapCamera
-                         : aMenu.worldCamera.cameraNode ? aMenu.worldCamera.GetNiCamera() : nullptr;
-    const auto world = aMenu.worldSpace ? aMenu.worldSpace->formID : 0;
+    auto* camera = local                          ? aMenu.localMapCamera
+                   : aMenu.worldCamera.cameraNode ? aMenu.worldCamera.GetNiCamera()
+                                                  : nullptr;
     std::size_t index{};
     for (const auto& [id, marker] : view->members)
     {
         auto& clip = m_clips[index++];
-        // Panning changes the camera every draw. Only a move or map change needs a new world point.
-        if (clip.world != world || clip.source != marker.at || clip.sameSpace != marker.localMap)
-        {
-            clip.point = Project(marker, aMenu);
-            clip.world = world;
-            clip.source = marker.at;
-            clip.sameSpace = marker.localMap;
-        }
-        NiPoint3 screen;
-        std::optional<std::pair<double, double>> next;
-        if (camera && clip.point && camera->WorldPtToScreenPt3(*clip.point, screen) &&
-            screen.z >= 0 && screen.x >= 0 && screen.x <= 1 && screen.y >= 0 && screen.y <= 1)
-            next.emplace(static_cast<double>(screen.x) * *width, static_cast<double>(1.f - screen.y) * *height);
+        auto next = Locate(clip, marker, aMenu, camera);
+        if (next)
+            next = {next->first * width, next->second * height};
         if (clip.screen == next)
             continue;
         if (next)

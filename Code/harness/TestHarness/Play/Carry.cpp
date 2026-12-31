@@ -18,11 +18,6 @@ namespace
 {
 using Json = nlohmann::json;
 
-Json Point(const NiPoint3& aPoint)
-{
-    return {aPoint.x, aPoint.y, aPoint.z};
-}
-
 Json ReadCopy(const Coop::Representation& aRow, Coop::SubjectId aId, Coop::WorldId aWorld)
 {
     const auto& record = aRow.record;
@@ -37,10 +32,10 @@ Json ReadCopy(const Coop::Representation& aRow, Coop::SubjectId aId, Coop::World
     auto* actor = Cast<Actor>(TESForm::GetById(key.form));
     if (!actor || actor->IsDeleted() || actor->IsDisabled())
         return copy;
-    copy["position"] = Point(actor->position);
+    copy["position"] = actor->position.Values();
     copy["yaw"] = actor->rotation.z;
     if (const auto* model = actor->GetNiNode())
-        copy["root"] = Point(model->world.translate);
+        copy["root"] = model->world.translate.Values();
     const auto seen = Coop::Runtime::Ports().copies->Observe(aWorld, aId);
     if (seen && seen->key == key)
     {
@@ -59,13 +54,13 @@ Json ReadCopy(const Coop::Representation& aRow, Coop::SubjectId aId, Coop::World
 void InspectCarry(Json& aRow, Coop::SubjectId aObject)
 {
     const auto* player = PlayerCharacter::Get();
-    aRow["position"] = Point(player->position);
+    aRow["position"] = player->position.Values();
     aRow["yaw"] = player->rotation.z;
     aRow["pitch"] = player->rotation.x;
     aRow["cell"] = player->parentCell->formID;
     if (auto* camera = PlayerCamera::Get(); camera && camera->cameraNode)
     {
-        aRow["eye"] = Point(camera->cameraNode->world.translate);
+        aRow["eye"] = camera->cameraNode->world.translate.Values();
         aRow["first_person"] = camera->IsFirstPerson();
     }
     const auto target = Coop::Native::Target();

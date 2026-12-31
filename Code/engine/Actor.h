@@ -269,8 +269,8 @@ struct Actor : TESObjectREFR
     // Its power cooldowns emptied (38825, as Actor::Revert does), and one added unless that power has one (38738).
     void ClearPowerCooldowns() noexcept;
     void SetPowerCooldown(SpellItem* apPower, float aSeconds) noexcept;
-    // Its active effects (MagicTarget::GetActiveEffectList, 38795), null without a process.
-    [[nodiscard]] GameList<ActiveEffect>* GetActiveEffects() noexcept;
+    // Its active effects (MagicTarget::GetActiveEffectList, 38795), none without a process.
+    [[nodiscard]] const GameList<ActiveEffect>& GetActiveEffects() noexcept;
     // The engine keeps the actor alive whatever its health until EndDeferredKill (papyrus StartDeferredKill).
     void StartDeferredKill() noexcept;
     void EndDeferredKill() noexcept;

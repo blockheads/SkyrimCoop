@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
 #include <core/ReferenceTypes.h>
+#include <core/rules/Number.h>
+#include <core/rules/Text.h>
 #include <scenes/rules/Screen.h>
 
 namespace Coop
@@ -90,11 +92,6 @@ std::optional<ScreenEffect> SceneSource::Follow(const ScriptView& aView, uint32_
 
 namespace
 {
-bool Text(std::string_view aText, size_t aMax)
-{
-    return aText.size() <= aMax && !aText.contains('\0');
-}
-
 // A failed conditional button is a single space in 55255. Keep its position but never accept it.
 bool Offered(const ScreenButton& aRow)
 {
@@ -150,10 +147,9 @@ std::optional<ScreenEffect> Current(const ScreenLayers& aLayers, const ScreenEff
 
 bool ValidScreenEffect(const ScreenEffect& aEffect)
 {
-    if (aEffect.resume && (aEffect.op != ScreenOp::Image || aEffect.release || !std::isfinite(*aEffect.resume) ||
-                           *aEffect.resume < 0))
+    if (aEffect.resume && (aEffect.op != ScreenOp::Image || aEffect.release || !Nonnegative(*aEffect.resume)))
         return false;
-    if (!Text(aEffect.text, kScreenText) || !std::isfinite(aEffect.strength) || !std::isfinite(aEffect.second) ||
+    if (!ValidText(aEffect.text, kScreenText) || !std::isfinite(aEffect.strength) || !std::isfinite(aEffect.second) ||
         !std::isfinite(aEffect.duration) || IsCreated(aEffect.form))
         return false;
     switch (aEffect.op)
@@ -197,8 +193,8 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
 
 bool ValidBox(const ScriptBox& aBox)
 {
-    return Text(aBox.text, kScreenText) && aBox.buttons.size() <= kScreenButtons &&
-           std::ranges::all_of(aBox.buttons, [](const auto& row) { return Text(row.label, kButtonText); }) &&
+    return ValidText(aBox.text, kScreenText) && aBox.buttons.size() <= kScreenButtons &&
+           std::ranges::all_of(aBox.buttons, [](const auto& row) { return ValidText(row.label, kButtonText); }) &&
            std::ranges::any_of(aBox.buttons, Offered);
 }
 

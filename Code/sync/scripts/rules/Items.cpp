@@ -18,6 +18,25 @@ ActorLife OtherEnd(const ScriptView& aView, const ScriptMember* apPlayer, uint32
     return {};
 }
 
+// A quest stage that hands one player an item hands it to everyone.
+std::optional<ScriptAction> StoryGift(const NativeCall& aCall, const NativePlan& aPlan, const ScriptMember& aTo,
+                                      bool aSale)
+{
+    const ItemId item{aCall.form};
+    const bool dress = aPlan.task == NativeTask::Dress;
+    const auto& from = aCall.origin;
+    const bool story =
+        from && from->questFragment && !from->body && !from->equipment && !aPlan.cause.personal && !aSale;
+    const auto grant = ClassifyGrant({.item = StackKey{item},
+                                      .operation = dress ? GrantOperation::Equip : GrantOperation::Add,
+                                      .source = GrantSource::World,
+                                      .target = GrantTarget::Player,
+                                      .cause = story ? GrantCause::Story : GrantCause::Personal});
+    if (grant != Grant::StoryGift || (dress && (aPlan.cause.setup || aCall.preventRemoval)))
+        return {};
+    return ScriptAction{dress ? ScriptOp::Dress : ScriptOp::Gift, aTo.player, aTo.body, {}, item, dress ? 1u : 0u};
+}
+
 NativePlan PlanTransfer(const ScriptView& aView, const NativeCall& aCall, const ScriptMember* apDoer, NativePlan aPlan,
                         PlayerId aSeller)
 {
@@ -28,22 +47,13 @@ NativePlan PlanTransfer(const ScriptView& aView, const NativeCall& aCall, const 
     const bool dress = aPlan.task == NativeTask::Dress;
     if (self && (dress || aPlan.task == NativeTask::Add) && IsFileForm(aCall.form))
     {
-        const ItemId item{aCall.form};
         const auto recipient = aCall.self == kPlayerRef ? aPlan.cause.departed.value_or(self->player) : self->player;
-        const bool sale = !dress && item == kGold && recipient == aSeller;
+        const bool sale = !dress && ItemId{aCall.form} == kGold && recipient == aSeller;
         if (sale)
             aPlan.nextSeller = PlayerId{};
-        const auto& from = aCall.origin;
-        const bool story = from && from->questFragment && !from->body && !from->equipment &&
-                           !aPlan.cause.personal && !sale;
-        const auto operation = dress ? GrantOperation::Equip : GrantOperation::Add;
-        const auto grant = ClassifyGrant({.item = StackKey{item}, .operation = operation,
-                                           .source = GrantSource::World, .target = GrantTarget::Player,
-                                           .cause = story ? GrantCause::Story : GrantCause::Personal});
-        if (grant == Grant::StoryGift && !(dress && (aPlan.cause.setup || aCall.preventRemoval)))
+        if (const auto gift = StoryGift(aCall, aPlan, *self, sale))
         {
-            const auto op = dress ? ScriptOp::Dress : ScriptOp::Gift;
-            aPlan.items = ScriptAction{op, self->player, self->body, {}, item, dress ? 1u : 0u};
+            aPlan.items = gift;
             return aPlan;
         }
     }

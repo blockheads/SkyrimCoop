@@ -92,11 +92,9 @@ Json Inspect(TESQuest& aQuest)
 {
     Json stages = Json::array(), objectives = Json::array(), aliases = Json::array();
     for (const auto* stage : aQuest.stages)
-        if (stage)
-            stages.push_back({stage->stageIndex, stage->IsDone()});
+        stages.push_back({stage->stageIndex, stage->IsDone()});
     for (const auto* objective : aQuest.objectives)
-        if (objective)
-            objectives.push_back({objective->index, objective->state});
+        objectives.push_back({objective->index, objective->state});
     const auto game = Coop::Runtime::ActionInput();
     const auto input = game ? game->quests.load() : nullptr;
     for (const auto* alias : aQuest.aliases)

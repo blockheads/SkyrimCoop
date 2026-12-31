@@ -1,12 +1,9 @@
 #include <AI/AIProcess.h>
-#include <Components/TESCondition.h>
 #include <Effects/ActiveEffect.h>
 #include <Forms/BGSPerk.h>
 #include <Forms/MagicItem.h>
 #include <Forms/SpellItem.h>
-#include <Forms/TESQuest.h>
 #include <Misc/MiddleProcess.h>
-#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -14,7 +11,8 @@
 #include <adapters/Magic/Recipes.h>
 #include <adapters/Magic/ScriptCast.h>
 #include <adapters/Magic/Spells.h>
-#include <scripts/DirectTypes.h>
+#include <adapters/Scripts/ConditionItem.h>
+#include <algorithm>
 #include <utility>
 
 namespace Coop::Native
@@ -73,6 +71,72 @@ LandingKind Kind(const EffectSetting& aEffect)
     if (aEffect.eArchetype == EffectArchetypes::kReanimate)
         return LandingKind::Raise;
     return LandingKind::Ordinary;
+}
+
+SpellResult ApplyHitSpell(const SpellLanding& aEvent, Actor& aCaster, Actor& aTarget)
+{
+    auto* selected = HitSpellFor(aCaster, aEvent.spell);
+    if (!selected)
+        return SpellResult::Refused;
+    ENGINE_FUNCTION(apply, 38766);
+    const ScopedSet hit(s_hitSpell, selected);
+    apply(&aTarget, selected, &aCaster, nullptr);
+    return SpellResult::Applied;
+}
+
+// This landing for the target's owner to repeat. None: its spell or source exists in this game only.
+std::optional<SpellLanding> Describe(const MagicTarget::AddTargetData& aData, ActorLife aFrom, ActorLife aTo,
+                                     LandingKind aKind)
+{
+    const auto& effects = aData.pSpell->listOfEffects;
+    const auto entry = std::ranges::find(effects, aData.pEffectItem) - effects.begin();
+    if (entry == effects.length || entry > UINT16_MAX)
+        return {};
+    const auto& point = aData.ExplosionLocation;
+    SpellLanding event{aFrom, aTo, 0, aData.pEffectItem->pEffectSetting->formID, static_cast<uint16_t>(entry),
+                       aData.fMagnitude, aData.fUnkFloat1, {point.x, point.y, point.z},
+                       static_cast<uint8_t>(aData.eCastingSource), aData.bDualCast, aData.bAreaTarget, aKind};
+    if (aFrom == ActorLife{})
+        event.object = aData.pCaster->formID;
+    if (!ReadSpell(event, *aData.pSpell, aData.pSource))
+        return {};
+    return event;
+}
+
+// An object that casts by itself, such as a trap.
+TESObjectREFR* ObjectCaster(uint32_t aId)
+{
+    auto* object = ::Cast<TESObjectREFR>(TESForm::GetById(aId));
+    return object && !object->IsDeleted() && !object->IsTemporary() && object->formType != Actor::Type ? object
+                                                                                                       : nullptr;
+}
+
+// The effect that landed, if this game's spell has the same one.
+EffectItem* NamedEffect(const SpellLanding& aEvent, const MagicItem* apSpell)
+{
+    if (!apSpell || aEvent.entry >= apSpell->listOfEffects.length)
+        return nullptr;
+    auto* item = apSpell->listOfEffects[aEvent.entry];
+    const auto* setting = item ? item->pEffectSetting : nullptr;
+    const bool same = setting && setting->formID == aEvent.effect && Kind(*setting) == aEvent.kind;
+    return same ? item : nullptr;
+}
+
+MagicTarget::AddTargetData Rebuild(const SpellLanding& aEvent, TESObjectREFR* apCaster, MagicItem* apSpell,
+                                   EffectItem* apEffect)
+{
+    MagicTarget::AddTargetData data{};
+    data.pCaster = apCaster;
+    data.pSpell = apSpell;
+    data.pEffectItem = apEffect;
+    data.pSource = aEvent.sourceIsSpell ? apSpell : ::Cast<TESBoundObject>(TESForm::GetById(aEvent.source));
+    data.ExplosionLocation = NiPoint3(aEvent.point);
+    data.fMagnitude = aEvent.magnitude;
+    data.fUnkFloat1 = aEvent.strength;
+    data.bDualCast = aEvent.dual;
+    data.bAreaTarget = aEvent.area;
+    data.eCastingSource = static_cast<MagicSystem::CastingSource>(aEvent.hand);
+    return data;
 }
 } // namespace
 bool Spells::HitSpell(Actor* apVictim, SpellItem* apSpell, Actor* apAttacker) const
@@ -142,32 +206,18 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
         return taken;
     }
     const auto* from = view->actors->Find(caster);
-    if ((!from && !objectDirect) || !to || !setting || !spell || !m_canAct())
-        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
-    uint32_t index = 0;
-    while (index < spell->listOfEffects.length && spell->listOfEffects[index] != aData.pEffectItem)
-        ++index;
-    if (index == spell->listOfEffects.length || index > UINT16_MAX)
+    std::optional<SpellLanding> event;
+    if ((from || objectDirect) && to && setting && spell && m_canAct())
     {
-        view->input->Unsupported();
-        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
+        event = Describe(aData, from ? from->life : ActorLife{}, to->life, kind);
+        if (!event)
+            view->input->Unsupported();
     }
-    const auto& point = aData.ExplosionLocation;
-    SpellLanding event{from ? from->life : ActorLife{}, to->life, 0, setting->formID, static_cast<uint16_t>(index),
-                       aData.fMagnitude, aData.fUnkFloat1, {point.x, point.y, point.z},
-                       static_cast<uint8_t>(aData.eCastingSource), aData.bDualCast, aData.bAreaTarget, kind};
-    if (objectDirect)
-        event.object = aData.pCaster->formID;
-    if (!ReadSpell(event, *spell, aData.pSource))
-    {
-        view->input->Unsupported();
-        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
-    }
-    if (step == SpellLandingStep::ShareSuccess && !apReal(apTarget, aData))
-        return false;
-    if (m_canAct())
-        view->input->Post(std::move(event));
-    return step == SpellLandingStep::ShareSuccess;
+    const bool here = step == SpellLandingStep::ShareSuccess;
+    const bool taken = here && apReal(apTarget, aData);
+    if (event && taken == here && m_canAct())
+        view->input->Post(std::move(*event));
+    return taken;
 }
 SpellResult Spells::Apply(const SpellLanding& e)
 {
@@ -182,16 +232,10 @@ SpellResult Spells::Apply(const SpellLanding& e)
         return SpellResult::Missing;
     if (target->IsDead() != (e.kind == LandingKind::Raise) || m_combat.Protected(target))
         return SpellResult::Refused;
-    TESObjectREFR* source = caster;
-    if (e.object)
-    {
-        source = ::Cast<TESObjectREFR>(TESForm::GetById(e.object));
-        if (!source || source->IsDeleted() || source->IsTemporary() || source->formType == Actor::Type || caster)
-            return SpellResult::Refused;
-    }
-    else if (!caster)
+    if (!e.object && !caster)
         return SpellResult::Missing;
-    else if (caster->IsDead())
+    auto* source = e.object ? ObjectCaster(e.object) : caster;
+    if (!source || (e.object && caster) || (caster && caster->IsDead()))
         return SpellResult::Refused;
     const auto casterSide = e.object ? SpellSide::World : Side(*view, caster);
     if (!MagicCallbacks::MayLand({.from = casterSide, .to = Side(*view, target), .same = caster == target,
@@ -202,44 +246,16 @@ SpellResult Spells::Apply(const SpellLanding& e)
     if (casterSide == SpellSide::OtherPlayer && !m_copies.Trained(e.caster, *caster))
         return SpellResult::Missing;
     if (e.kind == LandingKind::HitSpell)
-    {
-        auto* selected = HitSpellFor(*caster, e.spell);
-        if (!selected || m_copies.Mode(target) != ActorMode::Local)
-            return SpellResult::Refused;
-        ENGINE_FUNCTION(apply, 38766);
-        const ScopedSet hit(s_hitSpell, selected);
-        apply(target, selected, caster, nullptr);
-        return SpellResult::Applied;
-    }
+        return m_copies.Mode(target) == ActorMode::Local ? ApplyHitSpell(e, *caster, *target) : SpellResult::Refused;
     LandingSpell resolved(e);
     auto* spell = resolved.Get();
-    if (!spell || e.entry >= spell->listOfEffects.length)
-        return SpellResult::Refused;
-    auto* item = spell->listOfEffects[e.entry];
-    if (!item || !item->pEffectSetting || item->pEffectSetting->formID != e.effect || Personal(item->pEffectSetting) ||
-        Kind(*item->pEffectSetting) != e.kind ||
+    auto* item = NamedEffect(e, spell);
+    if (!item || Personal(item->pEffectSetting) ||
         !MagicCallbacks::CanInfluence(Side(*view, caster), Side(*view, target), ControlOf(*item->pEffectSetting)))
         return SpellResult::Refused;
-    MagicTarget::AddTargetData data{};
-    data.pCaster = source;
-    data.pSpell = spell;
-    data.pEffectItem = item;
-    if (e.sourceIsSpell)
-        data.pSource = spell;
-    else if (e.source)
-    {
-        data.pSource = ::Cast<TESBoundObject>(TESForm::GetById(e.source));
-        if (!data.pSource)
-            return SpellResult::Refused;
-    }
-    data.ExplosionLocation.x = e.point[0];
-    data.ExplosionLocation.y = e.point[1];
-    data.ExplosionLocation.z = e.point[2];
-    data.fMagnitude = e.magnitude;
-    data.fUnkFloat1 = e.strength;
-    data.bDualCast = e.dual;
-    data.bAreaTarget = e.area;
-    data.eCastingSource = static_cast<MagicSystem::CastingSource>(e.hand);
+    auto data = Rebuild(e, source, spell, item);
+    if (e.source && !data.pSource)
+        return SpellResult::Refused;
     const bool hostile = caster && spell->iHostileCount > 0 && caster != target;
     {
         const ScopedSet scope(s_add, &data);
@@ -291,26 +307,14 @@ std::optional<bool> Spells::CasterCondition(const TESConditionItem* apItem, Cond
     if (!player)
         return std::nullopt;
     // 34526 and 34062 put the victim in actionRef. Only explicit PlayerRef and implicit PC reads move.
-    const bool fixed = (apItem->runOn == RunOn::kReference &&
-                        apItem->runOnRefHandle == player->GetHandle().handle.iBits) ||
-                       (apItem->runOn == RunOn::kQuestAlias && aParams.quest &&
-                        aParams.quest->GetAliasedRef(apItem->dataId) == player);
+    const bool fixed = (apItem->runOn == RunOn::kReference || apItem->runOn == RunOn::kQuestAlias) &&
+                       Subject(*apItem, aParams) == player;
     const auto redirect = DirectTest{apItem->function, fixed}.Redirect();
-    TESConditionItem item = *apItem;
-    item.function = redirect.function;
-    if (redirect.runOnCharacter)
-    {
-        item.runOn = RunOn::kReference;
-        item.runOnRefHandle = s_playerCaster->GetHandle().handle.iBits;
-    }
-    if (!item.flags.usesAliases && !item.flags.usePackData)
-        for (auto& param : item.params)
-            if (param == player)
-                param = s_playerCaster;
-    if (item.function != 72 || !item.params[0] || item.params[0] != TESForm::GetById(7))
+    auto item = AskOf(*apItem, redirect, *player, *s_playerCaster);
+    if (!AsksForPlayer(item))
         return apReal(&item, aParams);
 
-    // GetIsID(Player) compares the base. Only this comparison needs the singleton as the caster's base.
+    // Only this comparison needs the singleton as the caster's base.
     auto params = aParams;
     if (params.targetRef == s_playerCaster)
         params.targetRef = player;

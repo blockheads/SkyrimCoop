@@ -35,7 +35,7 @@ LocalInstall ReadInstall()
 
     for (const auto* mod : manager->mods)
     {
-        if (!mod || !mod->IsLoaded())
+        if (!mod->IsLoaded())
             continue;
         install.plugins.ModList.push_back({PluginName(*mod), mod->GetId(), mod->IsLite()});
     }

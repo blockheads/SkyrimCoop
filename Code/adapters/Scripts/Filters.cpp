@@ -1,4 +1,3 @@
-#include <ExtraData/ExtraAliasInstanceArray.h>
 #include <ExtraData/ExtraDataList.h>
 #include <Forms/TESQuest.h>
 #include <Functions/Papyrus.h>
@@ -16,25 +15,13 @@ namespace
 // Alias definitions belong to plugin quests. Release both list locks before taking any VM lock.
 std::vector<const BGSBaseAlias*> PlayerAliases(uint32_t aQuest)
 {
-    std::vector<const BGSBaseAlias*> aliases;
     auto* player = PlayerCharacter::Get();
     const auto* list = player ? player->GetExtraDataList() : nullptr;
-    if (!list)
-        return aliases;
-    const BSReadLockGuard listLock(list->lock);
-    const auto* array =
-        static_cast<const ExtraAliasInstanceArray*>(list->GetByTypeUnlocked(ExtraDataType::AliasInstanceArray));
-    if (!array)
-        return aliases;
-    const BSReadLockGuard aliasesLock(array->lock);
-    for (const void* entry : array->aliases)
-    {
-        const auto* instance = static_cast<const AliasInstance*>(entry);
-        const auto* alias = instance ? static_cast<const BGSBaseAlias*>(instance->alias) : nullptr;
-        const auto* quest = alias ? alias->owningQuest : nullptr;
-        if (quest && !quest->IsTemporary() && !quest->IsStopped() && (!aQuest || quest->formID == aQuest))
-            aliases.push_back(alias);
-    }
+    auto aliases = list ? list->Aliases() : std::vector<const BGSBaseAlias*>{};
+    std::erase_if(aliases, [&](const BGSBaseAlias* apAlias) {
+        const auto* quest = apAlias ? apAlias->owningQuest : nullptr;
+        return !quest || quest->IsTemporary() || quest->IsStopped() || (aQuest && quest->formID != aQuest);
+    });
     return aliases;
 }
 
