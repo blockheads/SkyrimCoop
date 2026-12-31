@@ -409,9 +409,11 @@ class PartyHeldInCombat(unittest.TestCase):
         self.assertEqual(combat.respawn_hold(dict(row, wolf_combat=2), 0x14), [])
         self.assertTrue(combat.respawn_hold(dict(row, wolf_combat=0), 0x14))
 
-    def test_only_a_standing_guest_needs_the_host_unseen_and_only_while_the_wolf_picks(self):
-        for standing, expected in (("", []), ("client", ["player.setav invisibility 1", "player.setav invisibility 0"])):
+    def test_the_other_player_is_unseen_only_while_the_wolf_picks(self):
+        for standing in ("", "client"):
             ctx = self.held(standing)
+            other = "14" if standing else f"{ctx.client_on_host():X}"
+            expected = [f"{other}.setav invisibility 1", f"{other}.setav invisibility 0"]
             with play.party_held_in_combat(ctx, standing):
                 self.assertEqual([line for line in self.lines(ctx) if "invisibility" in line], expected)
 
@@ -421,7 +423,7 @@ class PartyHeldInCombat(unittest.TestCase):
             self.fail("the party is not in combat")
         ctx.freeze.assert_not_called()
         self.assertEqual(self.lines(ctx)[-4:], ["00000AAA.disable", "00000AAA.markfordelete", "player.stopcombat",
-                                                "player.setav invisibility 0"])
+                                                "14.setav invisibility 0"])
 
     def test_the_killer_swings_with_the_wolf_on_the_stage_behind_it(self):
         for stood, swings in ((0.0, True), (40.0, True), (320.0, True), (90.0, False), (180.0, False)):

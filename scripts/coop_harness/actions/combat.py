@@ -3,7 +3,7 @@ import json
 import math
 import re
 import time
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 
 from .. import probes
@@ -517,8 +517,9 @@ def count_item(ctx, game, form):
 @contextmanager
 def party_held_in_combat(ctx, standing):
     """A frozen host wolf on the stage fights `standing`'s player, so a downed player stays down (HostDeath)."""
-    target, stage = 0x14 if standing == "" else ctx.client_on_host(), ctx.stage_spot()
-    with host_unseen(ctx) if standing else nullcontext():
+    guest, stage = ctx.client_on_host(), ctx.stage_spot()
+    target, other = (guest, 0x14) if standing else (0x14, guest)
+    with unseen_on_host(ctx, other):
         npc, _, _ = ctx.spawn_host_npc(WOLF)  # free: a restrained one never enters combat
         try:
             # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
@@ -556,15 +557,15 @@ def release_combat(ctx, npc):
 
 
 @contextmanager
-def host_unseen(ctx):
-    """The wolf takes the guest while the closer host is invisible."""
-    invisible = ctx.player_command("", {"cmd": "skill", "actor": 0x14, "index": 54})["level"]
-    ctx.console_on("", "player.setav invisibility 1")
+def unseen_on_host(ctx, player):
+    """The wolf takes the standing player while the other, who may be closer, is invisible."""
+    invisible = ctx.player_command("", {"cmd": "skill", "actor": player, "index": 54})["level"]
+    ctx.console_on("", f"{player:X}.setav invisibility 1")
     try:
         yield
     finally:
         with cleanup(ctx):
-            ctx.console_on("", f"player.setav invisibility {invisible}")
+            ctx.console_on("", f"{player:X}.setav invisibility {invisible}")
 
 
 def player_copy(ctx, game):
