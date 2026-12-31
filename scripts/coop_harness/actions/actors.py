@@ -236,9 +236,7 @@ class ActorsActions:
             session_id = spawn_session(ctx, npc)
             ctx.console_on("", f"{npc:08X}.setrestrained 1")
             goal = goal or ctx.stage_spot()
-            start = check(ctx, f"[host] position of {npc:X}", ctx.host_npc_state(npc).get("position"),
-                          actors.positioned, setup=True)
-            ctx.place("", f"{npc:08X}", goal, start)
+            ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": goal})
             until(ctx, "[host] NPC on the stage", lambda: ctx.host_npc_state(npc).get("position"),
                   lambda at: actors.staged(at, goal, vertical=True), 10, setup=True)
             copy = copy_on_stage(ctx, session_id, goal)

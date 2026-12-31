@@ -52,15 +52,16 @@ class SpawnStaging(unittest.TestCase):
         from .actions import actors as staging
         for restrained, after in ((True, []), (False, [call.console_on("", "FF000830.setrestrained 0")])):
             ctx = offline()
-            ctx.host_npc_state.side_effect = [dict(position=[-400.0, -70.0, 0.0]), dict(position=[0.0, 0.0, 0.0])]
+            ctx.host_npc_state.return_value = dict(position=[0.0, 0.0, 0.0])
             with patch.object(staging, "spawn_actor", return_value=0xFF000830), \
                  patch.object(staging, "spawn_session", return_value=7), \
                  patch.object(staging, "copy_on_stage", side_effect=lambda *args: ctx.copy_seen() and 0xFF000DB0):
                 spawned = ActorsActions.spawn_host_npc(ctx, 0x23AB7, restrained=restrained, goal=[0.0, 0.0, 0.0])
             self.assertEqual(spawned, (0xFF000830, 7, 0xFF000DB0))
-            steps = [c for c in ctx.mock_calls if c[0] in ("console_on", "place", "copy_seen")]
+            steps = [c for c in ctx.mock_calls if c[0] in ("console_on", "player_command", "copy_seen")]
             self.assertEqual(steps, [call.console_on("", "FF000830.setrestrained 1"),
-                                     call.place("", "FF000830", [0.0, 0.0, 0.0], [-400.0, -70.0, 0.0]),
+                                     call.player_command("", {"cmd": "move_actor", "actor": 0xFF000830,
+                                                             "position": [0.0, 0.0, 0.0]}),
                                      call.copy_seen(), *after])
 
 
