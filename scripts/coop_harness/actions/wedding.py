@@ -20,7 +20,7 @@ LIVE_AT_HERS, COOK_FOR_ME = 0xC57DF, 0xC6446
 TEMPLE = "RiftenTempleofMara"
 EVERYONE_INSIDE = 10  # set by the quest's own timer on the day: its fragment starts the ceremony's scene (74791)
 I_DO = 0x75C9D  # the vow the priest asks for in his forced conversation
-WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple
+WALKED = 15  # both walk to one spot by the altar, and the first there can stop the other 20 units from its door
 # Where the players enter, side by side; a coc can land at the altar instead.
 DOOR = {"host": [-1356.0, 188.0, 64.0], "guest": [-1356.0, 248.0, 64.0]}
 

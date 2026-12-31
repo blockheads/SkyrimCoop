@@ -922,7 +922,7 @@ class PartyScripts(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "guest still runs package FF7F0"):
             self.ceremony([(0, 0), (walk, walk), (walk, walk)] + [(0, walk)] * 4, [door, altar])
         # The host walked; the guest's character stayed at the door.
-        with self.assertRaisesRegex(Failure, "guest moved 0 units, expected 50 or more"):
+        with self.assertRaisesRegex(Failure, "guest moved 0 units"):
             self.ceremony([(0, 0), (walk, walk), (walk, walk), (0, 0), (0, 0)], [door, (altar[0], door[1])])
         self.assertTrue(story.scene_packages(dict(host=1, guest=1), released=True))
         with self.assertRaises(Missing):
