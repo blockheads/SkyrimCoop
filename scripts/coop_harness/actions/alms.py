@@ -7,7 +7,7 @@ from .story import active_spells
 from .talks import Speaker, click_together, speaker
 from ..checks import dialogue as rules
 from ..checks.inventory import after_payment
-from ..common import BRENUIN, GIFT_OF_CHARITY, GIVE_COIN_INFO, GIVE_COIN_TOPIC
+from ..common import BASELINE_SAVE, BRENUIN, GIFT_OF_CHARITY, GIVE_COIN_INFO, GIVE_COIN_TOPIC
 from ..errors import cleanup
 from ..evidence import check, until
 
@@ -18,9 +18,9 @@ class Beggar(Speaker):
     def party_carries(self, gold):
         self.ctx.set_party_gold(gold)
 
-    def hours_pass(self):
-        """The coin line waits four hours before it is offered again."""
-        self.ctx.console_on("host", "set gamehour to gamehour + 5")
+    def day_passes(self):
+        """The coin line waits four hours before it is offered again. A day, as the baseline puts the hour back (reset_world)."""
+        self.ctx.console_on("host", "set gamehour to gamehour + 24")
 
     def purses(self):
         return self.ctx.player_golds()
@@ -86,10 +86,10 @@ class Beggar(Speaker):
 @contextmanager
 def beggar(ctx):
     """Brenuin, ready to ask for a coin. The players get their own gold back and lose his blessing."""
+    ctx.retry(BASELINE_SAVE)  # the coin waits four hours after an earlier flow gave it, and that clock is put back
     golds = purses(ctx, setup=True)
     try:
         with speaker(ctx, BRENUIN, Beggar) as brenuin:
-            brenuin.hours_pass()
             yield brenuin
     finally:
         for who in ("host", "guest"):

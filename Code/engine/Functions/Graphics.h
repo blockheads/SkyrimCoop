@@ -39,5 +39,6 @@ ENGINE_SIGNATURE(72463, bool(NiControllerSequence*, uint8_t, bool, float, float,
 ENGINE_SIGNATURE(76207, NiAVObject*(BSFaceGenNiNode*, const char**, char)); // NiAVObject::GetBoneFromName
 ENGINE_SIGNATURE(77226, void(BSGraphics::Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*)); // Renderer::Init
 ENGINE_SIGNATURE(77299, Ni2DBuffer*(BSGraphics::Renderer*, uint32_t, uint32_t)); // Renderer::CreateRenderTexture
+ENGINE_SIGNATURE(77322, void(BSGraphics::Renderer*, Ni2DBuffer*));
 ENGINE_SIGNATURE(77866, bool(NiAVObject*, uint32_t, bool aRecurse, bool aForce, bool aAllowActivate)); // NiAVObject::SetMotionType
 ENGINE_SIGNATURE(78383, void(NiAVObject*, bool)); // BSFadeNode::UpdateCollisionObject

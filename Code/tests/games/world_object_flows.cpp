@@ -179,6 +179,33 @@ TEST_CASE_METHOD(ObjectGames, "A predicted door opens once and a load door stays
     CHECK(late.activations.empty());
 }
 
+TEST_CASE_METHOD(ObjectGames, "A load door the guest is opening is not shut by the host's",
+                 "[objects][world][passage][req:general/own-game-first:R4]")
+{
+    for (auto* port : {&home, &away})
+        port->At(inside).state.lock = {};
+    // 14287 on the opening door drops its activator, and the player never travels.
+    auto& pressed = away.At(inside);
+    pressed.recorded = ObjectOpen;
+    pressed.state.open = true;
+    pressed.moving = pressed.pressed = true;
+    guest.Objects().Appeared(inside);
+    Frame();
+    CHECK(pressed.state.open);
+
+    // The host's own door shuts behind its player as they arrive.
+    host.Objects().Inputs()->Changed(inside, ObjectOpen);
+    Frame();
+    CHECK(pressed.state.open);
+    CHECK(away.opens == 0);
+
+    // Left open with nobody going through, it takes the host's state.
+    pressed.moving = pressed.pressed = false;
+    guest.Objects().Appeared(inside);
+    Frame();
+    CHECK_FALSE(pressed.state.open);
+}
+
 TEST_CASE_METHOD(ObjectGames, "An NPC's load door swings on both games without moving a copy through it",
                  "[objects][world][passage][req:general/same-on-every-game:R2][req:features/world:E1]")
 {

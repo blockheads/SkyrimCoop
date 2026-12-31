@@ -294,6 +294,18 @@ class LooseClutter(unittest.TestCase):
         dropped = {**self.LADLE, "id": 0xFF000901}
         self.assertIn("position", reference_differences(dropped, {**dropped, "position": [2700.0, 1985.0, 7043.0]}))
 
+    def test_a_swinging_traps_body_is_each_games_own_until_it_stops(self):
+        def trap(y, motion=4, in_world=True):
+            return {**self.LADLE, "collision": [
+                {**self.LADLE["collision"][0], "motion": motion, "position": [-928.0, y, 298.0], "in_world": in_world}]}
+
+        apart = lambda host, guest, *again: reference_differences(host, guest, *again).keys()
+        self.assertEqual(apart(trap(-3008.0), trap(-3051.0), [trap(-3190.0)], [trap(-3051.0)]), set())
+        self.assertEqual(apart(trap(-3008.0), trap(-3051.0), [trap(-3008.0)], [trap(-3051.0)]), {"collision"})
+        self.assertEqual(apart(trap(-3008.0), trap(-3051.0, in_world=False), [trap(-3190.0)], []), {"collision"})
+        # The game's physics moves this one: it has to come to rest in the same place.
+        self.assertEqual(apart(trap(-3008.0, 2), trap(-3151.0, 2), [trap(-3190.0, 2)], []), {"collision"})
+
     def test_a_keyframed_objects_place_is_still_compared(self):
         door = {**self.LADLE, "collision": [{**self.LADLE["collision"][0], "motion": 4}]}
         self.assertIn("position", reference_differences(door, {**door, "position": [2625.0, 1985.0, 7043.0]}))
@@ -523,8 +535,9 @@ class CurrentActorLinks(unittest.TestCase):
                 self.worlds["client"]["4278193626"] = npc | {"role": "copy", "state": {"dead": dead}, "values": regen(0.0)}
                 self.assertEqual("stamina_regen.delay" in self.problems(), reported)
         self.worlds["client"]["4278193626"]["values"]["stamina_regen"]["damaged"] = False  # the rest stays compared
-        self.worlds["host"]["4278193624"]["state"] = self.worlds["client"]["4278193626"]["state"] = {"dead": True}
         self.assertIn("stamina_regen.damaged", self.problems())
+        self.worlds["host"]["4278193624"]["state"] = self.worlds["client"]["4278193626"]["state"] = {"dead": True}
+        self.assertNotIn("stamina_regen.damaged", self.problems())  # nor anything else left in a dead body
 
     def test_an_ordinary_npc_copy_s_stamina_delay_is_its_own_but_a_player_s_or_a_mount_s_is_compared(self):
         # Orgnar alive and updated in both games, owner 2.30, copy 0.0. Only
@@ -624,6 +637,17 @@ class PoseVisibility(unittest.TestCase):
         worlds = self.worlds(owner_visible=False)
         worlds["client"]["200"]["animation"]["idle"] = 0
         self.assertEqual([key.rsplit(" ", 1)[-1] for key, _ in compare_actors(worlds)], ["animation.idle"])
+
+    def test_only_an_outdoor_riders_own_cell_may_stay_behind(self):
+        def left(**place):
+            worlds = self.worlds(owner_visible=False)
+            for actor, cell in ((worlds["host"]["100"], 39462), (worlds["client"]["200"], 39430)):
+                actor["placement"] = dict(dict(cell=cell, worldspace=60, riding=True), **place)
+            return [key.rsplit(" ", 1)[-1] for key, _ in compare_actors(worlds)]
+
+        self.assertEqual(left(), [])
+        self.assertEqual(left(riding=False), ["placement.cell"])
+        self.assertEqual(left(worldspace=0), ["placement.cell"])
 
     def test_a_players_copy_not_drawn_is_a_stale_observation(self):
         # The guest's player's copy read head 81 for 3.7 s after a
@@ -740,6 +764,7 @@ class NarrowAmbientFilters(unittest.TestCase):
     FURN_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "FURN")
     ACTI_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "ACTI")
 
+    LIGH_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "LIGH")
     TREE_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "TREE")
 
     def frozen_apart(self, ref, node, other_rotate):
@@ -776,26 +801,26 @@ class NarrowAmbientFilters(unittest.TestCase):
         fallen = {**swayed, "collision": [{**body, "in_world": False}]}
         self.assertIn("collision", only_pair(tree, fallen))
 
-    def test_sawmill_log_body_place_is_ignored_while_in_world_and_other_bodies_stay_checked(self):
-        log_body = {"node": "MillLogLeft", "in_world": True, "motion": 4, "position": [19912.0, -43834.0, 119.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
-        other_body = {"node": "MillWheel", "in_world": True, "motion": 4, "position": [100.0, 200.0, 300.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
-        sawmill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0, "position": [0.0, 0.0, 0.0],
-                   "collision": [log_body, other_body]}
-        shifted = {**sawmill, "collision": [{**log_body, "position": [20096.0, -43625.0, 120.0]}, other_body]}
-        self.assertEqual(world_differences({sawmill["id"]: sawmill}, {shifted["id"]: shifted}), {})
-        missing_in_world = {**sawmill, "collision": [{**log_body, "in_world": False}, other_body]}
-        self.assertIn("collision", only_pair(sawmill, missing_in_world))
-        moved_wheel = {**sawmill, "collision": [log_body, {**other_body, "position": [150.0, 200.0, 300.0]}]}
-        self.assertIn("collision", only_pair(sawmill, moved_wheel))
+    def test_a_flickering_lights_node_is_not_state_but_its_place_and_flags_are(self):
+        fire = {"id": 0xAF8BB, "base": 0xAF8BA, "type": self.LIGH_TYPE, "cell": 0x9732, "flags": 0, "changes": 1,
+                "position": [19459.0, -47258.0, -97.0], "rotation": [0.0, 0.0, 0.0],
+                "pose": {"ptlight": {"position": [19456.0, -47259.0, -107.0], "rotate": [1.0] + [0.0] * 8}}}
+        flickered = {**fire, "pose": {"ptlight": {"position": [19461.0, -47255.0, -107.0], "rotate": [1.0] + [0.0] * 8}}}
+        self.assertEqual(world_differences({fire["id"]: fire}, {flickered["id"]: flickered}), {})
+        self.assertIn("position", only_pair(fire, {**flickered, "position": [19659.0, -47258.0, -97.0]}))
+        self.assertIn("flags", only_pair(fire, {**flickered, "flags": 0x800}))
 
-    def test_each_moving_part_of_the_mill_cut_is_a_lag_apart(self):
-        # MillLogRight 5.7 and SawSash 21 units apart mid-cut.
-        parts = [{"node": node, "in_world": True, "motion": 4, "position": [19851.0, -43894.0, 119.0],
-                  "rotation": [0.0, 0.0, 0.0, 1.0]} for node in ("MillLogRight", "SawSash")]
-        sawmill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0,
-                   "position": [0.0, 0.0, 0.0], "collision": parts}
-        cut = {**sawmill, "collision": [{**body, "position": [19847.0, -43899.0, 98.0]} for body in parts]}
-        self.assertEqual(world_differences({sawmill["id"]: sawmill}, {cut["id"]: cut}), {})
+    def test_the_sawmills_moving_parts_are_a_lag_apart_but_its_place_and_flags_are_compared(self):
+        body = {"node": "MillLogRight", "in_world": True, "motion": 4, "position": [19851.0, -43894.0, 119.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
+        mill = {"id": 0x71DFC, "base": 0x71C47, "type": self.FURN_TYPE, "cell": 0x9732, "flags": 0, "position": [0.0, 0.0, 0.0],
+                "collision": [body], "graph": {"IsLoaded": 1}, "pose": {"MillLog1": {"position": [0.0, 0.0, 190.0], "rotate": [1.0] + [0.0] * 8}}}
+        behind = {**mill, "collision": [{**body, "position": [19847.0, -43899.0, 98.0]}], "graph": {"IsLoaded": 0},
+                  "pose": {"MillLog1": {"position": [0.0, 32.0, 228.0], "rotate": [1.0] + [0.0] * 8}}}
+        for base in (mill["base"], 0x6E9C2):  # and a smith's grindstone
+            here, there = {**mill, "base": base}, {**behind, "base": base}
+            self.assertEqual(world_differences({mill["id"]: here}, {mill["id"]: there}), {})
+        self.assertIn("position", only_pair(mill, {**behind, "position": [300.0, 0.0, 0.0]}))
+        self.assertIn("flags", only_pair(mill, {**behind, "flags": 0x800}))
 
     def test_cover_plate_pose_is_still_reported(self):
         plate = {

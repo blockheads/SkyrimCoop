@@ -962,18 +962,23 @@ class JoinActions:
 
     def clicks_race_tab(ctx):
         """The guest's player clicks the race menu's next-category arrow. The menu's movie
-        can miss the cursor's move (RaceSexMenu 52387): a press away from its pointer only brings it, so then the player
-        clicks again (docs/re/systems/race-menu.md)."""
+        can miss the cursor's move (RaceSexMenu 52387), and the press that should bring its pointer too, so then the
+        player clicks again (docs/re/systems/race-menu.md)."""
         target, arrow = BODY_TAB, "RightClickInstance"
         ctx.move_cursor("client", target)
         def state():
             return ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.{arrow}.state")
 
-        for _ in range(2):
+        for clicks_left in (2, 1, 0):
             ctx.player_command("client", {"cmd": "mouse", "button": 0, "down": True})
             try:
-                until(ctx, "[guest] race menu pointer is on the arrow",
-                      lambda: dict(pointer=ctx.race_pointer(), target=target), join.arrow_problems, 5)
+                try:
+                    until(ctx, "[guest] race menu pointer is on the arrow",
+                          lambda: dict(pointer=ctx.race_pointer(), target=target), join.arrow_problems, 2)
+                except TestFailure:
+                    if clicks_left:
+                        continue
+                    raise
                 pressed = until(ctx, f"[guest] the race menu's {arrow} state reads", state,
                                 lambda value: [] if value else ["unreadable arrow state"], 5)
             finally:

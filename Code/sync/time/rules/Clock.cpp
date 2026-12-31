@@ -6,6 +6,12 @@
 
 namespace Coop
 {
+namespace
+{
+// A guest counts on from when it reads the hour. One frozen by a load read it late.
+constexpr uint64_t kSendAgainMs = 10000;
+} // namespace
+
 float SkippedSeconds(float aGameSeconds, float aTimeScale)
 {
     if (aTimeScale <= 0 || aGameSeconds <= 0)
@@ -75,7 +81,7 @@ TimeModel ProjectClock(const ClockAnchor& aAnchor, uint64_t aNow, float aRate)
 
 bool SendClock(const std::optional<ClockAnchor>& aLast, const TimeModel& aCurrent, uint64_t aNow, float aRate)
 {
-    if (!aLast || aNow < aLast->at || aLast->rate != aRate)
+    if (!aLast || aNow < aLast->at || aNow - aLast->at >= kSendAgainMs || aLast->rate != aRate)
         return true;
     auto predicted = ProjectClock(*aLast, aNow, aRate);
     if (std::abs(predicted.Time - aCurrent.Time) > 1.f / 60)

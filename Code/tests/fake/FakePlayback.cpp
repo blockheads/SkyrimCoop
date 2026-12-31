@@ -115,6 +115,8 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         }
         const float shown = positions[key.body.actor].z;
         const auto from = std::exchange(positions[key.body.actor], place);
+        if (const auto down = knock.find(key.body.actor); down != knock.end() && down->second)
+            positions[key.body.actor].z = shown; // A step turns and moves a rising body, never down to the floor.
         if (advance)
         {
             const auto move = CopyTranslation(place.x - from.x, place.y - from.y, 0, 0, advance);

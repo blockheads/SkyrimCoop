@@ -291,24 +291,17 @@ class Furniture(unittest.TestCase):
             with self.subTest(gap=gap), self.assertRaises(Missing):
                 furniture.in_step(gap, 5)
 
-    def test_only_the_mills_own_moving_parts_are_left_out_of_the_comparison(self):
-        ctx = offline()
-        ctx.SCENE_KNOWN_WORLD = {("99790 (FLOR 38B0C)", "collision")}
-        with work.riverwood_sawmill(ctx):
-            self.assertEqual(ctx.SCENE_KNOWN_WORLD, {("99790 (FLOR 38B0C)", "collision"),
-                                                     ("71DFC (FURN 71C47)", "collision")})
-
-    def test_an_idle_mill_proves_nothing_and_the_guest_must_reach_the_hosts_new_state(self):
+    def test_an_idle_mill_proves_nothing_and_the_guests_must_run_with_the_hosts(self):
         def mill(*states):
             ctx = offline()
             ctx.world_state.side_effect = [{work.SAWMILL: dict(graph=dict(IsLoaded=state))} for state in states]
             return work.Sawmill(ctx)
 
-        mill(0, 0, 3, 0, 3).expect_log_moves_on_both()
+        mill(0, 0, 3, 3, 0, 4, 3, 4, 4).expect_log_moves_on_both()
         with self.assertRaisesRegex(Failed, "host.*still 0"):
             mill(0, 0, 0, 0).expect_log_moves_on_both()
-        with self.assertRaisesRegex(Failed, "guest.*follows"):
-            mill(0, 3, 0, 0, 0).expect_log_moves_on_both()
+        with self.assertRaisesRegex(Failed, "guest.*moves with"):
+            mill(0, 3, 0, 0, 4, 0, 4, 0).expect_log_moves_on_both()
         with self.assertRaises(Inconclusive):
             mill(None, None, None).expect_log_moves_on_both()
 

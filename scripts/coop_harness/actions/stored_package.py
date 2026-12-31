@@ -3,6 +3,7 @@ from contextlib import contextmanager
 
 from .quest_references import quest_lets_go, wait_forgotten
 from ..checks import dialogue as rules
+from ..checks.inventory import equals
 from ..common import HOME_CELL, OUTDOOR_CELL
 from ..errors import cleanup
 from ..evidence import check, until
@@ -15,6 +16,8 @@ RABBIT, OTHER_RABBIT = 0x6E296, 0x6E297  # placed by Riverwood with a fixed base
 def riverwood_copy_with_stored_package(ctx):
     """The guest joins while a conversation interrupts one of the host's animals, and gets its stored package."""
     ctx.both_go(OUTDOOR_CELL)
+    for rabbit in (RABBIT, OTHER_RABBIT):
+        living(ctx, rabbit)
     npc = HeldCopy(ctx, RABBIT)
     try:
         with frozen_on_host(ctx, RABBIT, OTHER_RABBIT):  # outside a scene, either one's next AI update ends the talk
@@ -32,6 +35,14 @@ def riverwood_copy_with_stored_package(ctx):
         if npc.in_riverwood:
             with cleanup(ctx):
                 npc.party_leaves_riverwood()
+
+
+def living(ctx, form):
+    """Riverwood's wild kills its rabbits while earlier flows play."""
+    dead = lambda: (ctx.actor_on("host", form).get("state") or {}).get("dead")
+    if dead():
+        ctx.console_on("host", f"{form:X}.resurrect")
+        until(ctx, f"[host] {form:X} lives again", dead, lambda value: equals(value, False, "dead"), 10, setup=True)
 
 
 @contextmanager

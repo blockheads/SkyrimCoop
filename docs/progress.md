@@ -3,7 +3,13 @@
 ## Getting the duo suite green, started 2026-12-16
 
 **What it was.** Started 2026-12-16 on `agent/green-suite` from `97c452d5b`, where 26 of 158 duo scenarios passed
-(29 on a second pair). The pull request gives the final runs.
+(29 on a second pair). Closed 2026-12-31 without a pass that was green throughout. The last whole pass (`e60ea6528`) had
+151 of 155 green. Two failures were test mistakes, fixed since (`2c9607ac5`, `bbb2718dd`, `3f6f075f7`). In the other two
+both games stalled for up to 50 seconds and the guest lost its connection, most likely from a computer short of memory
+(not proven). All four passed when played again on `3f6f075f7`; the other 151 were not replayed there.
+
+**Reading a failure from here on.** Play it again. If it passes, note it; if it fails twice, or a game crashed or froze,
+treat it as a fault of the mod until shown otherwise.
 
 **Faults of the mod it found**
 
@@ -64,10 +70,16 @@
 
 - Clock drift shrinks `PlaybackClock`'s buffer over long sessions (~2 hours at 50 ppm, simulated, not seen in play).
 - A guest's arrow dealt the host no damage in 2 of 50 friendly-fire runs (cause unknown; hits are now logged).
+- A wolf the guest killed with a kill move slid about 600 units, down a slope in QASmoke, and still moved 10 s later (once
+  in some 30 kills, 2026-12-30, `client-melee-kill-credit`; both games showed it alike, cause unknown; its path is logged now).
 - Failed character installs show a generic world-load error in the join panel; mid-cutscene host saves are untested.
 - Radiant job history lacks a start id; an undetected bystander's Wait refusal opens the menu on a guest before failing.
 - Flyers over an unloaded host grid, joining between quest-item bind and pickup, and shrine recasts curing disease again
   remain open.
+- A guest's copy of a mounted NPC kept the cell it had left, about 200 units past an outdoor border, while its horse
+  changed cells (seen once, 2026-12-29). If it never catches up, the rider could go as that cell unloads. Cause unknown.
+- The host froze twice, seen once each: [walking an actor's state machines](re/crashes/2026-12-29-nested-machine-walk-hang.md)
+  and [saving a reference's extra data](re/crashes/2026-12-29-extra-data-walk-hang.md).
 
 ## Rewrite status, 2026-12-13
 
@@ -534,10 +546,12 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   fixed run timed out waiting 8 s for the body to rest (passed on the next run; not masked). Found while writing it: in GameTests, the host's death doesn't
   kill its copy on a guest's game (fake gap or real bug, unchecked).
 
-- **Guest crash in a behaviour expression's evaluate** (2026-11-22, read 2026-11-28, not reproduced): inferred, a modifier with
-  no compiled set (`docs/re/systems/behaviour-expressions.md`); harness readout `graph_expressions` lists an actor's
-  expression modifier clones and whether each holds its set (`docs/bugs.md`, "A guest that never arrives after a
-  fast travel").
+- **A join that gave up after a load that worked** (2026-12-31, once, `native-tools`, run `20261231-025530`): Skyrim's
+  load of the host's world returned true in a second, and for 180 s it still counted as loading (the loading screen or
+  the save system's flag), while the game ran on. The guest was told to try again. The warning names which of the two now.
+- **Crash in a behaviour expression's evaluate** (guest 2026-11-22, host 2026-12-30): a modifier with no compiled set. The
+  set is made before its update now, with a warning in the log. Why a clone comes without one is open
+  (`docs/re/systems/behaviour-expressions.md`).
 - **Host crash freeing a behaviour graph in a guest's beast form** (2026-10-23): noted, not investigated (`docs/re/crashes/2026-10-23-guest-beast-form-graph-gc.md`).
 - **Host crash in `TaskQueue::Drain`, 2 s after a save** (2026-10-19): the Runner queue looked overwritten; not reproduced in six more saves (`docs/re/crashes/2026-10-19-runner-queue-after-save.md`).
 - **Our client update runs on a job thread** inside `HookVMUpdate`. Which AI stage jobs run beside it,

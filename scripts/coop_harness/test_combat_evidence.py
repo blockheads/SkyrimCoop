@@ -409,9 +409,11 @@ class PartyHeldInCombat(unittest.TestCase):
         self.assertEqual(combat.respawn_hold(dict(row, wolf_combat=2), 0x14), [])
         self.assertTrue(combat.respawn_hold(dict(row, wolf_combat=0), 0x14))
 
-    def test_only_a_standing_guest_needs_the_host_unseen_and_only_while_the_wolf_picks(self):
-        for standing, expected in (("", []), ("client", ["player.setav invisibility 1", "player.setav invisibility 0"])):
+    def test_the_other_player_is_unseen_only_while_the_wolf_picks(self):
+        for standing in ("", "client"):
             ctx = self.held(standing)
+            other = "14" if standing else f"{ctx.client_on_host():X}"
+            expected = [f"{other}.setav invisibility 1", f"{other}.setav invisibility 0"]
             with play.party_held_in_combat(ctx, standing):
                 self.assertEqual([line for line in self.lines(ctx) if "invisibility" in line], expected)
 
@@ -421,7 +423,7 @@ class PartyHeldInCombat(unittest.TestCase):
             self.fail("the party is not in combat")
         ctx.freeze.assert_not_called()
         self.assertEqual(self.lines(ctx)[-4:], ["00000AAA.disable", "00000AAA.markfordelete", "player.stopcombat",
-                                                "player.setav invisibility 0"])
+                                                "14.setav invisibility 0"])
 
     def test_the_killer_swings_with_the_wolf_on_the_stage_behind_it(self):
         for stood, swings in ((0.0, True), (40.0, True), (320.0, True), (90.0, False), (180.0, False)):
@@ -482,7 +484,7 @@ class KillMoves(unittest.TestCase):
             self.assertFalse(problems)
             self.assertEqual(times["deaths_apart_s"], 0.25)
             rows[attacker].update(blow=4.11, kill_queued=True)
-            rows[other]["victim"].update(died=5, synced=True, entered=False)
+            rows[other]["victim"].update(died=5.1, synced=True, entered=False)
             rows[other]["blow"] = 4.1
             _, problems = combat.pair_deaths(rows, attacker, 2)
             self.assertEqual(len(problems), 6, problems)
@@ -533,9 +535,9 @@ class KillMoves(unittest.TestCase):
             self.assertEqual(problems, wrong)
 
     def test_the_attacker_presses_one_open_way_and_a_locked_one_fails(self):
-        for clear, button, travelled, said in ((180, "back", 40, 0), (270, "strafe_left", 40, 0), (180, "back", 20, 1)):
+        for clear, button, travelled, said in ((180, "back", 26, 0), (270, "strafe_left", 40, 0), (180, "back", 8, 1)):
             ctx, report = context(3), dict(problems=[])
-            places = iter([0, 0, 10, travelled])
+            places = iter([0, 0, 5, travelled])
             ctx.player_snapshot.side_effect = lambda who: dict(
                 placement=dict(position=[next(places), 0, 0], rotation=[0, 0, 0]))
             ctx.clear_way.side_effect = lambda who, ways, reach: next(w for w in ways if w % 360 == clear)
@@ -862,7 +864,7 @@ class DraggedPlayer(unittest.TestCase):
         ctx.open_bearing.return_value = (90, 200)
         ctx.floor_beneath.side_effect = [0, 2, 40, 0, None]  # the far side is up on a stage
         tries = play.drag_attempts(ctx, "", lying[0], 0)
-        self.assertEqual([(bearing, low) for bearing, low, _ in tries], [(90, False), (90, True), (0, True)])
+        self.assertEqual([bearing for bearing, _ in tries], [90, 0])
         ctx.floor_beneath.side_effect = [None]
         with self.assertRaisesRegex(Inconclusive, "no spot"):
             play.drag_attempts(ctx, "", lying[0], 0)
@@ -872,16 +874,16 @@ class DraggedPlayer(unittest.TestCase):
         ctx.player_command.return_value = dict(state=0)
         parts = [dict(position=[0.0, float(10 * i), 0.0]) for i in range(16)]
         with patch.multiple(play, body_parts=Mock(return_value=parts), log=Mock(), picked_bone=Mock(side_effect=bones)):
-            return ctx, play.aim_at_trunk(ctx, "", 31, [0, 0, 0], 0, [(90, False, [70, 0, 2]), (90, True, [70, 0, 2])])
+            return ctx, play.aim_at_trunk(ctx, "", 31, [0, 0, 0], 0, [(90, [70, 0, 2]), (270, [-70, 0, 2])])
 
     def test_the_first_spine_bone_ends_the_aim_and_the_pelvis_is_the_last_resort(self):
         ctx, found = self.aim(14, play.TRUNK_BONES[0])
         self.assertEqual(found, (play.TRUNK_BONES[0], [14, play.TRUNK_BONES[0]]))
-        ctx.sneak.assert_called_once_with("", False)
+        ctx.place_before.assert_called_once()
         missed = [14] * (2 * 5 * len(play.TRUNK_BONES[:-1]))
         ctx, found = self.aim(*missed, 0)
         self.assertEqual(found, (0, missed))
-        self.assertEqual([c.args for c in ctx.sneak.call_args_list], [("", False), ("", True)])
+        self.assertEqual(ctx.place_before.call_count, 2)
 
     def test_a_body_is_let_go_and_a_button_released_after_a_failure(self):
         for hold, args, released in ((play.grabbing, ("client", 31), call.hold_key("client", "e", 0.1)),

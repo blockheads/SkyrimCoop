@@ -112,6 +112,25 @@ had played their own close. In the party (`213428`), the guest still had the ope
 change and the first pose after the host's close. Both games read closed. No NPC
 activation should run on the copy to repair this difference.
 
+Far from its player a door can stand mid-swing. In `faendal-letter` (2026-12-31, 2 of 4 runs) a farmhouse's door 4,700
+units from the guest read closing (4) there for 15 s, and closed on the host. The world comparison brings the far player
+to such a door (`look_again`), where both must read alike: it was mid-swing in 5 of 6 further runs and closed each time.
+
+## A player's load door, shut while it opens (2026-12-30)
+
+The player's press plays the door's opening first. Its end fades the screen and starts the trip (17924). Meanwhile the
+door holds `ExtraOpenCloseActivateRef`. An edit that shuts the door removes that extra and turns the swing around, so
+the trip never starts.
+
+Seen on the duo (`party-quick-travel`): the guest pressed the inn's door as the host arrived through it. The host's own
+door shut behind its player and went out as a live change. In 4 of 5 logged rounds that change reached the guest's door
+while it was opening (state 2, extra present) and the guest stayed outside with no fade. In the fifth no change came
+and the guest travelled. A refresh on arrival can carry the same closed state.
+
+`PlanObject` leaves the swing of a load door alone while it opens for a press in this game. A door the host opened has
+no such extra here, so the host's close still plays.
+Tests: GameTests "A load door the guest is opening is not shut by the host's".
+
 ## Locks
 
 - `AddLockChange` (19512) records `CHANGE_OBJECT_EXTRA_LOCK` and sends `TESLockChangedEvent` on the reference holding

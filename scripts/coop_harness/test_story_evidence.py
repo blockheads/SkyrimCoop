@@ -677,7 +677,7 @@ class PartyDeeds(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaisesRegex(Failure, detail):
                 self.relief(**changes)
 
-    def dragon(self, gains=(1, 1), stream=True, dies=True, flags=(0x41,)):
+    def dragon(self, gains=(1, 1), stream=True, dies=True):
         ctx = self.ctx
         souls = {"host": 2, "guest": 0}
         body = dict(session_id=5, dead=False)
@@ -685,9 +685,7 @@ class PartyDeeds(unittest.TestCase):
         ctx.copy_of.return_value = 99
         ctx.script_answer.return_value = {"form": 77}
         ctx.host_npc_state.return_value = body
-        flags = list(flags)
-        ctx.actor_snapshot.side_effect = lambda *_: {"state": {"dead": body["dead"]},
-                                                     "mod": {"runtime": {"state1": flags.pop(0) if flags else 0}}}
+        ctx.actor_snapshot.side_effect = lambda *_: {"state": {"dead": body["dead"]}}
         ctx.script_call.side_effect = lambda *_, **__: body.update(dead=dies)
         ctx.dragon_souls.side_effect = souls.__getitem__
         light = dict(shader=False, form=15, target=0x14, aim_target=99)
@@ -700,13 +698,11 @@ class PartyDeeds(unittest.TestCase):
 
         ctx.player_command.side_effect = effects
         with patch.object(dragon_souls, "script_frames", return_value=[]), \
-                dragon_souls.grounded_dragon(ctx) as beast:
-            beast.killed_by("guest")
+                dragon_souls.slain_dragon(ctx, "guest") as beast:
             beast.expect_soul_for_both()
 
     def test_the_guests_dragon_gives_both_one_soul_and_shows_the_streams(self):
         self.dragon()
-        self.ctx.script_call.assert_called_once_with("host", "Actor", "Kill", [{"form": 42}], on=77)
         self.assertEqual([c.args for c in self.ctx.place_before.call_args_list], [("host", 77, 400), ("guest", 99, 400)])
         for changes, detail in ((dict(gains=(1, 2)), "guest gained 2"), (dict(gains=(1, 0)), "guest gained 0"),
                                 (dict(stream=False), "never showed.*no absorb stream")):
@@ -714,24 +710,18 @@ class PartyDeeds(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaisesRegex(Failure, detail):
                 self.dragon(**changes)
 
-    def test_a_dragon_cannot_take_off_from_the_moment_it_appears(self):
+    def test_a_dragon_has_no_ai_from_before_it_appears_until_its_kill(self):
         self.dragon()
         self.ctx.script_answer.assert_called_once_with(
             "host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
-        self.assertEqual([c.args[1] for c in self.ctx.console_on.call_args_list][:2],
-                         ["0000004D.setallowflying 0", "0000004D.enable"])
-
-    def test_another_takes_the_place_of_a_dragon_that_took_off(self):
-        self.dragon(flags=(0x80041, 0x41))
-        self.assertEqual([c.args[1] for c in self.ctx.console_on.call_args_list].count("0000004D.markfordelete"), 2)
-        self.setUp()
-        with self.assertRaisesRegex(Inconclusive, "three dragons took off"):
-            self.dragon(flags=(0x80041,) * 3)
-        self.ctx.script_call.assert_not_called()
+        self.assertEqual([c for c in self.ctx.method_calls if c[0] in ("script_call", "console_on", "freeze")][:4], [
+            call.freeze("host", 77), call.console_on("host", "0000004D.enable"),
+            call.script_call("host", "Actor", "Kill", [{"form": 42}], on=77),
+            call.freeze("host", 77, False)])
 
     def test_a_dragon_that_was_not_placed_is_inconclusive(self):
         self.ctx.script_answer.return_value = None
-        with self.assertRaisesRegex(Inconclusive, "PlaceAtMe placed no dragon"), dragon_souls.grounded_dragon(self.ctx):
+        with self.assertRaisesRegex(Inconclusive, "PlaceAtMe placed no dragon"), dragon_souls.slain_dragon(self.ctx, "guest"):
             pass
 
     def test_a_dragon_that_never_dies_fails_at_its_death_and_is_cleared_away(self):
@@ -917,8 +907,8 @@ class PartyScripts(unittest.TestCase):
             "host", "Quest", "SetCurrentStageID", [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)
         ctx.console_on.assert_not_called()
         # Both entered at the altar and never walked; the walk starts from the door.
-        self.assertEqual(ctx.put_player.call_args_list, [call("", wedding.DOOR), call("client", wedding.DOOR)])
-        self.assertLess(ctx.method_calls.index(call.put_player("client", wedding.DOOR)),
+        self.assertEqual(ctx.put_player.call_args_list, [call("", wedding.DOOR["host"]), call("client", wedding.DOOR["guest"])])
+        self.assertLess(ctx.method_calls.index(call.put_player("client", wedding.DOOR["guest"])),
                         ctx.method_calls.index(call.script_answer("host", "Quest", "SetCurrentStageID",
                                                                   [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)))
 
@@ -932,7 +922,7 @@ class PartyScripts(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "guest still runs package FF7F0"):
             self.ceremony([(0, 0), (walk, walk), (walk, walk)] + [(0, walk)] * 4, [door, altar])
         # The host walked; the guest's character stayed at the door.
-        with self.assertRaisesRegex(Failure, "guest moved 0 units, expected 50 or more"):
+        with self.assertRaisesRegex(Failure, "guest moved 0 units"):
             self.ceremony([(0, 0), (walk, walk), (walk, walk), (0, 0), (0, 0)], [door, (altar[0], door[1])])
         self.assertTrue(story.scene_packages(dict(host=1, guest=1), released=True))
         with self.assertRaises(Missing):

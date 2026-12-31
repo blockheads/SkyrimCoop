@@ -66,6 +66,7 @@ class Bystander:
               lambda count: equals(count, 1, "host daggers"), 30)
 
     def guest_picks_it_up(self):
+        self.ctx.wait_rest("dagger", "guest")  # it bounces on for a second, out from under the crosshair
         self.ctx.stage({"players": {"guest": {"near": "dagger", "gap": 100}}})
         self.ctx.use("client", "dagger")
 

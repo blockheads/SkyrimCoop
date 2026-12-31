@@ -22,6 +22,16 @@
 #include <utility>
 #include <vector>
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#include <sanitizer/lsan_interface.h>
+#define UI_IGNORES_DRIVER_LEAKS const __lsan::ScopedDisabler driver
+#endif
+#endif
+#ifndef UI_IGNORES_DRIVER_LEAKS
+#define UI_IGNORES_DRIVER_LEAKS static_cast<void>(0)
+#endif
+
 namespace
 {
 namespace fs = std::filesystem;
@@ -510,7 +520,10 @@ Rml::Vector2i Draw(Workbench& aApp, WorkbenchRenderer& aRenderer)
     glClearColor(0.055f, 0.060f, 0.065f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
     aRenderer.BeginFrame();
-    aApp.Context->Render();
+    {
+        UI_IGNORES_DRIVER_LEAKS; // NVIDIA 580 keeps 112 bytes of its first draw's shader.
+        aApp.Context->Render();
+    }
     aRenderer.EndFrame();
     return size;
 }

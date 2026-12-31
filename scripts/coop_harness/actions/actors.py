@@ -3,7 +3,7 @@ import math
 import os
 from contextlib import contextmanager
 
-from ..checks import Missing, actors
+from ..checks import Missing, actors, combat
 from ..checks.inventory import equals
 from ..checks.visits import status_view
 from ..common import CREATED_ID, INSTANCE, STAGE_DEPTH
@@ -144,6 +144,24 @@ def spawn_session(ctx, npc):
         sample(ctx, f"registration of {npc:X}", row)
 
 
+def stillness(position_of):
+    """A reader of the position and how long it has held within 2 units. `path`: where it was each time it moved on."""
+    path = []
+
+    def read():
+        at, now = combat.point(position_of()), played()
+        if not path or math.dist(at, path[-1][1]) > 2:
+            path.append((now, at))
+        return dict(position=at, still=now - path[-1][0], path=path)
+
+    return read
+
+
+def comes_to_rest(ctx, label, position_of, seconds, *, setup=False):
+    return until(ctx, label, stillness(position_of), lambda row: combat.elapsed(row["still"], seconds), 10,
+                 setup=setup)["position"]
+
+
 def copy_on_stage(ctx, session_id, goal):
     copy = ctx.copy_of("client", session_id)
 
@@ -159,6 +177,8 @@ def copy_on_stage(ctx, session_id, goal):
 
     until(ctx, f"[guest] copy {copy:X} on the stage", position,
           lambda row: actors.staged_copy(row, session_id, goal), 10)
+    # It drops in from above: a player put beside it before it lands is shoved up to 100 units off.
+    comes_to_rest(ctx, f"[guest] copy {copy:X} has landed", lambda: position().get("position"), 0.2, setup=True)
     return copy
 
 
@@ -216,9 +236,7 @@ class ActorsActions:
             session_id = spawn_session(ctx, npc)
             ctx.console_on("", f"{npc:08X}.setrestrained 1")
             goal = goal or ctx.stage_spot()
-            start = check(ctx, f"[host] position of {npc:X}", ctx.host_npc_state(npc).get("position"),
-                          actors.positioned, setup=True)
-            ctx.place("", f"{npc:08X}", goal, start)
+            ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": goal})
             until(ctx, "[host] NPC on the stage", lambda: ctx.host_npc_state(npc).get("position"),
                   lambda at: actors.staged(at, goal, vertical=True), 10, setup=True)
             copy = copy_on_stage(ctx, session_id, goal)

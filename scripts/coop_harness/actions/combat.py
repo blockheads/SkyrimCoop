@@ -3,7 +3,7 @@ import json
 import math
 import re
 import time
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 
 from .. import probes
@@ -11,7 +11,7 @@ from ..checks import Missing, combat, death, magic
 from ..evidence import check, observing, require_reading, sample, until
 from ..game import player_loaded
 from ..pace import PACE, played
-from .actors import copy_reading
+from .actors import comes_to_rest, copy_reading
 from .magic import counters, frame, reading, status
 from .physics import GAMES, dead_flag, discard, pressing, record_ragdolls
 from ..checks.actors import staged
@@ -390,20 +390,16 @@ class CombatActions:
               lambda row: [] if row["picked"] in TRUNK_BONES else [f"last pick {row['picked']}, prior picks {row['attempts']}"],
               setup=True)
 
-        try:
-            with grabbing(ctx, dragger, copy):
-                stood = position(ctx.player_snapshot(dragger))
-                dragged_bodies = {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}}
-                with record_ragdolls(ctx, "drag-dead-player", dragged_bodies):
-                    ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
-                local = status(ctx, dragger)
-                walked = math.dist(stood, position((local.get("world") or {}).get("20", {})))
-                held = (local.get("player") or {}).get("grabbed") == copy
-                dragged = math.dist(held_from, pelvis(ctx, dragger, copy))
-                contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
-        finally:
-            with cleanup(ctx):
-                ctx.sneak(dragger, False)
+        with grabbing(ctx, dragger, copy):
+            stood = position(ctx.player_snapshot(dragger))
+            dragged_bodies = {dragger: {copy: "the dragger's copy"}, victim: {0x14: "the dead player"}}
+            with record_ragdolls(ctx, "drag-dead-player", dragged_bodies):
+                ctx.carry(instance=dragger, held=copy, buttons=["back"], seconds=back)
+            local = status(ctx, dragger)
+            walked = math.dist(stood, position((local.get("world") or {}).get("20", {})))
+            held = (local.get("player") or {}).get("grabbed") == copy
+            dragged = math.dist(held_from, pelvis(ctx, dragger, copy))
+            contacts = ctx.ragdoll_contacts(dragger, copy) if dragged < 5 else {}
         check(ctx, f"[{dragger or 'host'}] the dragged copy moved",
               dict(dragged=dragged, walked=walked, held=held, picked=picked, contacts=contacts), combat.drag_started)
         ctx.ragdoll_lies_as_owner(owner=victim, actor=0x14, other=dragger, copy=copy)
@@ -521,8 +517,9 @@ def count_item(ctx, game, form):
 @contextmanager
 def party_held_in_combat(ctx, standing):
     """A frozen host wolf on the stage fights `standing`'s player, so a downed player stays down (HostDeath)."""
-    target, stage = 0x14 if standing == "" else ctx.client_on_host(), ctx.stage_spot()
-    with host_unseen(ctx) if standing else nullcontext():
+    guest, stage = ctx.client_on_host(), ctx.stage_spot()
+    target, other = (guest, 0x14) if standing else (0x14, guest)
+    with unseen_on_host(ctx, other):
         npc, _, _ = ctx.spawn_host_npc(WOLF)  # free: a restrained one never enters combat
         try:
             # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
@@ -560,15 +557,15 @@ def release_combat(ctx, npc):
 
 
 @contextmanager
-def host_unseen(ctx):
-    """The wolf takes the guest while the closer host is invisible."""
-    invisible = ctx.player_command("", {"cmd": "skill", "actor": 0x14, "index": 54})["level"]
-    ctx.console_on("", "player.setav invisibility 1")
+def unseen_on_host(ctx, player):
+    """The wolf takes the standing player while the other, who may be closer, is invisible."""
+    invisible = ctx.player_command("", {"cmd": "skill", "actor": player, "index": 54})["level"]
+    ctx.console_on("", f"{player:X}.setav invisibility 1")
     try:
         yield
     finally:
         with cleanup(ctx):
-            ctx.console_on("", f"player.setav invisibility {invisible}")
+            ctx.console_on("", f"{player:X}.setav invisibility {invisible}")
 
 
 def player_copy(ctx, game):
@@ -655,27 +652,6 @@ def lies_with_owner(ctx, npc, copy):
                          lambda: (ctx.host_world(npc).get("placement") or {}).get("position"), 0.5)
     until(ctx, "[guest] the copy's body lies with it", lambda: copy_reading(ctx, "client", copy, "actual", owner=rest),
           lambda row: combat.together(row, POSITION_TOLERANCE), 5)
-
-
-def stillness(position_of):
-    """A reader of the position and how long it has held within 2 units."""
-    anchor = None
-    since = None
-
-    def read():
-        nonlocal anchor, since
-        at = combat.point(position_of())
-        now = played()
-        if anchor is None or math.dist(at, anchor) > 2:
-            anchor, since = at, now
-        return dict(position=at, anchor=anchor, still=now - since)
-
-    return read
-
-
-def comes_to_rest(ctx, label, position_of, seconds, *, setup=False):
-    return until(ctx, label, stillness(position_of), lambda row: combat.elapsed(row["still"], seconds), 10,
-                 setup=setup)["position"]
 
 
 def kill_opportunity(ctx, game, victim):
@@ -1066,7 +1042,8 @@ def survey_ragdolls(ctx, report, victims):
 
 
 def walk_after_pair(ctx, report, attacker):
-    """The attacker is free: it walks off, along the first way with no wall in it."""
+    """The attacker is free: it walks off, along the first way with no wall in it. A few steps show it, as a body can lie
+    in the way."""
     before = ctx.player_snapshot(attacker)
     at, facing = position(before), heading(before.get("placement") or {})
     ways = {facing + 180: "back", facing - 90: "strafe_left", facing + 90: "strafe_right"}
@@ -1074,7 +1051,7 @@ def walk_after_pair(ctx, report, attacker):
         way = ways[ctx.clear_way(attacker, list(ways), 100)]
     with pressing(ctx, attacker, way):
         _, problems = observe_window(ctx, f"[{attacker or 'host'}] the attacker walks ({way})",
-                                     lambda: position(ctx.player_snapshot(attacker)), lambda now: combat.moved(now, at, 30), 3)
+                                     lambda: position(ctx.player_snapshot(attacker)), lambda now: combat.moved(now, at, 10), 3)
     report["problems"].extend(f"[{attacker or 'host'}] attacker after kill move: {p}" for p in problems)
 
 
@@ -1147,10 +1124,9 @@ def drag_attempts(ctx, game, at, along):
         raise Inconclusive(f"[{game or 'host'}] no spot beside the body's trunk on its floor (bearings "
                           f"{sides[0]:.0f}, {sides[1]:.0f})")
     ends = spots([along, (along + 180) % 360], 90)
-    # Try the more open side first. Crouching can reveal a spine hidden under an arm.
+    # The more open side first. Never crouched: hidden from the wolf, the fight ends and the dead player comes back.
     order = sorted(beside, key=lambda side: -ctx.open_bearing(game, at, bearings=[side])[1])
-    tries = [(side, low, beside[side]) for low in (False, True) for side in order]
-    return tries + [(end, True, spot) for end, spot in ends.items()]
+    return [(side, beside[side]) for side in order] + list(ends.items())
 
 
 def picked_bone(ctx, game, copy, wanted, seconds):
@@ -1171,9 +1147,8 @@ def aim_at_trunk(ctx, dragger, copy, held_from, along, tries):
     spine, picks = TRUNK_BONES[:-1], []
     # From the eyes: a third-person camera's crosshair ray starts behind the player (expect_crosshair).
     camera_state = lambda: ctx.player_command(dragger, {"cmd": "camera"}).get("state")
-    for bearing, crouched, spot in tries:
-        log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f}{' crouched' if crouched else ''}")
-        ctx.sneak(dragger, crouched)
+    for bearing, spot in tries:
+        log(f"[{dragger or 'host'}] drags toward bearing {bearing:.0f}")
         ctx.place_before(dragger, copy, math.dist(spot[:2], held_from[:2]), position=spot)
         if camera_state() in (8, 9):
             ctx.hold_key(dragger, "f", 0.1)

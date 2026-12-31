@@ -34,10 +34,16 @@ below). It still compares their placement, flags, 3D and bodies
 - The reference carries change flag 0x10000000, `TESObjectREFR::ChangeFlags::kAnimation` in CommonLib, which the
   comparison already treats as each game's own (`CHANGES_OWN`).
 
+## Lights (LIGH): a flicker that moves the light
+
+A light's record gives how far its flicker moves it: 12 units for `LightCampFire01` (AF8BA, movement amplitude in
+`DATA`). In `faendal-letter` on 2026-12-30 the two games had the light of AF8BB 6 units apart. That each game picks its
+own movement is inferred.
+
 ## What the comparison can still see
 
 The comparison reads each game again over a second and skips nodes that moved. A frozen loop does not move, so that
-skip cannot catch it, and these two kinds are left out by type and base. Placement, the enabled flag, 3D presence and
+skip cannot catch it, and these kinds are left out by type and base. Placement, the enabled flag, 3D presence and
 bodies are still compared (`scripts/test_world_diff.py`, `NarrowAmbientFilters`).
 
 Live, a one-sided difference on a tree could not be made in a session:

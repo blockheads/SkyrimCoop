@@ -203,7 +203,11 @@ class MountsActions:
         ctx.console_on("", f"{ref:x}.setav aggression 0")
         ctx.freeze("", ref, False)
         ctx.place("", f"{ref:x}", goal, goal)
-        return landing(ctx, npc, ref, goal)
+        try:
+            return landing(ctx, npc, ref, goal)
+        except Inconclusive:  # The horse's body once threw a wolf 1400 units up as it dropped beside it.
+            ctx.place("", f"{ref:x}", goal, goal)
+            return landing(ctx, npc, ref, goal)
 
     def wait_seated(ctx, instance):
         until(ctx, f"[{screen(instance)}] player seated and horse entry complete",

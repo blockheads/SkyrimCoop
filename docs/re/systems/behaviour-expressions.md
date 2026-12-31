@@ -36,14 +36,28 @@ with its owner's steps). The surviving stack summary does not say which.
 | Activate (vfunc +0x20) | 59687 | clears the expressions' flags; builds nothing |
 | Release (from dtor 59030) | 58977 | releases and nulls +0x58, then +0x50 |
 
-Read in IDA: a clone gets the template's set as it is when the clone is made (59684). Measured: PrecomputeNodes has
-no static caller (a byte search of every code segment for a call, jump or pointer to it), and no other code calls a
-node's +0x58. Not shown either way: whether a clone ever gets a later precompute.
+Read in IDA: a clone gets the template's set as it is when the clone is made (59684). PrecomputeNodes has no caller.
+Skyrim compiles in the job that loads a behaviour file instead (read in the disassembly, 2026-12-30): 63946 walks the
+loaded graph's nodes (65232) with a `CompileExpressionFunctor`, whose 63920 calls +0x58 on each expression modifier.
+Nothing compiles a clone later.
 
 Measured on the duo (2026-11-28, harness `graph_expressions`): `0_Master.hkb` has one expression modifier,
 `BodyMorphWeightExpressionModifier` (2 expressions), enabled in the third-person graph of both players, a host
 player's copy, Lydia's copy and a Riverwood NPC's copy (disabled there and in the first-person graphs). Every clone
 and template held a compiled set, before and after a party travel.
+
+## The host's crash of 2026-12-30, and the guard
+
+`kill-moves-every` (run `20261230-183252`): the same fault, with its log. The modifier was `StopCombat_EEM` of a bear
+placed 45 ms before (`FF000940`), in the first update of its graph, on a job thread. The dead bear before it had lost its
+graphs 277 ms earlier. A graph on its first update has released nothing, so its clone never had a set: way 1 below. How
+the clone came to be made from a template without one is not shown; nor is a part of ours in it.
+
+`ExpressionUpdate` (`Code/hooks/Intercepts/Graphs.cpp`) calls the modifier's own precompute when its set is missing, before
+59686 reads it, and logs a warning with its name. The clone then has its own set.
+
+Measured with a build that empties every modifier's set once: without the guard both games crashed while loading, at the
+same instruction (`60025+0x17`); with it 61 modifiers were compiled and `client-melee-kill-credit` passed.
 
 ## Two ways to a null set (inferred)
 

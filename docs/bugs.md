@@ -1001,9 +1001,8 @@ Size: small. Needs: the evidence above, then the duo (`party-fast-travels --repe
     the horse's in a state machine's exit (59411) from a replayed event. This one's faulting node is a modifier in an
     update; a replay may or may not be in its stack. All three need a node clone in a state the engine never leaves
     it in, so a shared cause would be how our code makes, replays or frees clones; nothing read so far shows that.
-  - Next: a crash log with registers. The modifier is `rbp` in the unwound 59686 frame (its name at +0x38), and the
-    hook's branch shows in our frames' lines. The heap quarantine cannot catch a freed node: clones and sets come
-    from the Havok memory router's heap (59690, 59688).
+  - 2026-12-30: the host crashed the same way, with its log, in a bear's first graph update. Guarded
+    ([behaviour-expressions.md](re/systems/behaviour-expressions.md)).
 
 ## Found by the full run of 2026-11-22
 

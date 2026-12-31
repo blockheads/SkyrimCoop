@@ -207,7 +207,7 @@ class VanillaTrials(unittest.TestCase):
 
             with self.subTest(step=step), patch.object(actions, "played", side_effect=lambda: 0.4 * len(reads)), \
                  patch.object(actions, "first_body", side_effect=lambda place: dict(position=place)), \
-                 contextlib.nullcontext() if rests else self.assertRaisesRegex(TestFailure, "every object rests"):
+                 contextlib.nullcontext() if rests else self.assertRaisesRegex(actions.Again, "every object rests"):
                 actions.wait_for_pile(ctx, ["", "client"], [{"": 1, "client": 2}], places)
 
     def test_walker_moves_something_and_a_bucket_lost_on_the_way_is_played_again(self):

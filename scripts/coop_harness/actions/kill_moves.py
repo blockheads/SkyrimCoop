@@ -9,7 +9,7 @@ from ..evidence import check, sample
 from ..objects import AnimTrace
 from .combat import KILL_MOVE_TABLE, KILL_MOVE_WEAPONS
 
-TRIES = 6  # Swings per kill move. A row's swing picks one of its kill moves at random.
+TRIES = 12  # Swings per kill move. A row's swing picks one of its kill moves at random.
 LOST = 6  # Swings in a row that told nothing end the table.
 # At 3 health a draugr or a giant kneels (life state 8) and slides off, a hagraven or a spriggan heals
 # (docs/re/systems/kill-moves.md, "What a wound does to the victim").

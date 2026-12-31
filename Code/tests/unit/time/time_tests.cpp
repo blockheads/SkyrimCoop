@@ -148,7 +148,8 @@ TEST_CASE("Clock anchors bound prediction, midnight, travel and rate inputs", "[
     const ClockAnchor idle{{60, 1, 201, 11, 31, 92}, 0};
     const auto later = ProjectClock(idle, 60000, 1.f);
     CHECK(later.Time == 2.f);
-    CHECK_FALSE(SendClock(idle, later, 60000, 1.f));
+    CHECK_FALSE(SendClock(idle, ProjectClock(idle, 9999, 1.f), 9999, 1.f));
+    CHECK(SendClock(idle, ProjectClock(idle, 10000, 1.f), 10000, 1.f));
     CHECK(ProjectClock(anchor, 1077, 1.f).Time == 24);
     CHECK(SendClock(anchor, {3600, .4f, 202, 0, 1, 93}, 1077, 1.f));
     CHECK(HoursUntil(23.5f, 30) == 1.f);

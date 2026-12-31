@@ -157,7 +157,7 @@ Procedure 40 is `AIProcess__ProcStealWarning` (39673), from `UpdateHighProcessAI
 
 ```
 timer (high process +0x200) counts down; out of time: StartAlarm (37554) on the owner's theft
-not at the package location: travel to it (walk, run past 500 units)
+not at the package location: travel to it (walk; run when high process +0x278 is over 500 squared)
 not facing g_thePlayer (Actor__IsFacingRef 37250, 0x14071846b): TurnBodyToPoint (37811) to its position
 then once: owner +0x100 = g_thePlayer's handle (12325), say topic 38 (Steal) to g_thePlayer (39333),
     play default action 55 (39255), and for each theft (type <= 1) on the owner's crime list (extra 0x34):
@@ -205,6 +205,15 @@ while Orgnar sat in package 18 with nothing. The earlier runs of that day failed
 for that reason (`20261220-101057`, `-101910`, `-102455`, `-103420`). The scenario counts the inn's three holders
 (Orgnar, Delphine, the chest) together, and passed with both rounds on pair 1 (`20261220-105735`, Delphine again,
 and `20261220-110146`).
+
+How fast it comes (read on 1.7.104, 2026-12-29). `+0x278` is the squared distance to `g_thePlayer`, written each update by
+`UpdateHighProcessAI` (39637, `0x140704D8D`, from 19824), so the innkeeper ran to a guest whenever the host stood across the
+room. Measured at the bar with Orgnar warning: three of three walked to the host's player in 10 to 12 s, and three of
+three ran to a guest, caught on the bar's end (-1320, 112) and stood there about 7 s before they were beside the guest.
+Two more, in `guest-theft-warned`, still ran on the spot after 30 s, 86 units from the guest, the bottle not taken.
+`Justice::Warning` gives the step the thief's distance: then three of three walked all the way to the guest (eight of
+eight `guest-theft-warned` rounds passed). Separately, in two of eight thefts by the host Delphine's
+warning gave way to her own package (182086) and nothing was taken back: Skyrim's own or not is not measured.
 
 In a scene the warning never runs (measured, not read): with Orgnar in his bar scene (`BCF05`, with Delphine) the type
 34 package was replaced before its first step, for the host's own theft as for the guest's, and the theft was reported

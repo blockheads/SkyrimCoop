@@ -29,6 +29,7 @@ struct bhkWorldObject;
 struct hkEventContext;
 struct hkbBehaviorGraph;
 struct hkbContext;
+struct hkbEvaluateExpressionModifier;
 struct hkbEventsFromRangeModifier;
 struct hkbNode;
 struct hkbNodeIterator;
@@ -50,6 +51,7 @@ ENGINE_SIGNATURE(58329, void(hkbBehaviorGraph*, hkEventContext*, float)); // hkb
 ENGINE_SIGNATURE(59318, void*(hkbNode*, void*, uint32_t, void*, void*, void*, void*, void*, void*, uint8_t, void*)); // coop_hkbBehaviorGraph_ActivateNodes
 ENGINE_SIGNATURE(59319, void*(hkbNode*, void*, uint32_t, void*, void*, void*, void*, void*, void*, uint8_t, void*)); // coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst
 ENGINE_SIGNATURE(59583, void(hkbPoseMatchingGenerator*, void*, float)); // hkbPoseMatchingGenerator::MatchRagdollPose_59583
+ENGINE_SIGNATURE(59686, void(hkbEvaluateExpressionModifier*, const hkEventContext*, float)); // hkbEvaluateExpressionModifier::Update
 ENGINE_SIGNATURE(59723, hkbEventsFromRangeModifier*(hkbEventsFromRangeModifier*, const hkbEventsFromRangeModifier*)); // coop_hkbEventsFromRangeModifier_CopyForClone
 ENGINE_SIGNATURE(60850, void(hkpRigidBody*)); // hkpEntity::deactivate
 ENGINE_SIGNATURE(60959, float(const void*)); // hkpMotion::getMass

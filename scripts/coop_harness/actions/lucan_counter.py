@@ -19,7 +19,7 @@ ARMS_CROSSED = "AnimObjectCounterIdleArmsLoopRight"
 def lucans_shop(ctx):
     """Both players in the shop at noon, with Lucan's copy playing on the guest's game."""
     ctx.console_on("", "set gamehour to 12")
-    ctx.both_go("Lucan's shop", f"player.moveto {LUCAN:X}")
+    ctx.both_go("Lucan's shop", "coc RiverwoodRiverwoodTrader")  # by the door: players at his counter block him from it
     lucan = Lucan(ctx)
     try:
         lucan.expect_copy_plays()

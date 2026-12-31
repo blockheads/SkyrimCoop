@@ -4,8 +4,7 @@ from contextlib import contextmanager
 from functools import partial
 
 from .native_followers import RECRUIT
-from .actors import bodies_loaded, spawn_actor
-from .combat import stillness
+from .actors import bodies_loaded, spawn_actor, stillness
 from .dialogue import activate, option
 from ..checks import Missing, actors, followers
 from ..checks.inventory import equals, point

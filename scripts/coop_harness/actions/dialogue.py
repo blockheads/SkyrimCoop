@@ -1,7 +1,6 @@
 """Actions for the co-op harness."""
 import re
 from ..common import (
-    TURN_SAMPLES,
     ACTIVATE_KEY,
     CAMERA_STATES,
     CHARACTER_LAYER,
@@ -484,7 +483,7 @@ class DialogueActions:
         host = final_list(ctx, instance, f" of topic {topic:X}", lambda row: rules.offered(row, topic, info=info))
         speaker = host.get("speaker")
         if not ctx.FAILING and speaker:
-            problems = [p for p in ctx.check_desync(samples=TURN_SAMPLES) if f"[host {speaker:08X}," in p]
+            problems = [p for p in ctx.check_desync() if f"[host {speaker:08X}," in p]
             if problems:
                 sample(ctx, "speaker desync before pick", {"speaker": speaker}, problems)
                 raise ctx.failure("desync in the conversation: " + " | ".join(problems))

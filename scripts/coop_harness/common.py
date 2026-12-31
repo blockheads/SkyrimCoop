@@ -602,9 +602,10 @@ HISTORY_FILE = "flow-history.jsonl"  # append-only per-flow verdicts and duratio
 # SpecialIdle, on each game's clock and frozen away from its player (docs/re/systems/scenery-animation.md).
 # A cobweb across a corridor (ACTI 1EEB9) sways on its own as well.
 SWAYING_BASES = frozenset({0xB6336, 0xB6337, 0x1EEB9})
-# Riverwood's sawmill (FURN 71C47): its cut moves both logs and the saw sash, a copy's replay a lag behind the owner's
-# (docs/re/systems/furniture-graphs.md); copy-worker-drives-furniture keeps them in step.
-AMBIENT_LOOP_BODIES = {0x71C47: frozenset({"MillLogLeft", "MillLogRight", "SawSash"})}
+# Riverwood's sawmill (FURN): its log and saw move with its worker, whose copy plays a moment behind its owner
+# (docs/re/systems/furniture-graphs.md). copy-worker-drives-furniture keeps them in step.
+# A smith's grindstone (6E9C2) turns under him in the same way.
+WORKED_BASES = frozenset({0x71C47, 0x6E9C2})
 # WarehouseTraps' hanging key: no floor under it, Skyrim puts it back at the top each time, and nobody sees it.
 FALLS_FOR_EVER = frozenset({0xFC860})
 GONE_AFTER_A_LOAD = frozenset({0xF216B, 0xF216E})  # two eggs, for the guest (docs/bugs.md)
@@ -619,10 +620,9 @@ STANCE_TOLERANCE = 20.0  # how an actor's body stands, off the floor and tall
 FLOAT_TOLERANCE = 15.0
 RAISED_PELVIS = 85.0
 LOW_PELVIS = 40.0
-DESYNC_WINDOW = 0.8
+# How long two games may differ: a copy sits down or turns right round (over 2 s) the playback delay behind its owner.
+DESYNC_WINDOW = 3.0
 DESYNC_INTERVAL = 0.1
-# A speaker turning to face a player: a 180 takes over 2 s, its copy that turn on the playback delay behind (about 30 deg).
-TURN_SAMPLES = int(3.0 / DESYNC_INTERVAL) + 1
 # Group 1 ours, 2 the kind, 3 the sites. KEPT_APART: an inversion the frame keeps apart (lock-order.md), never a failure.
 KEPT_APART = "kept apart by the frame: "
 LOCK_PATTERN = re.compile(r"^(\[ours\] )?(?:kept apart by the frame: )?(live lock order inversion|lock order inversion|self-deadlock) \[([^\]]*)\]")

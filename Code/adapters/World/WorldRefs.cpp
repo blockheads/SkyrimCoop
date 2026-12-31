@@ -294,6 +294,7 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
         return facts;
     }
     facts.moving = press.moving;
+    facts.pressed = ref->extraData.Contains(ExtraDataType::OpenCloseActivateRef);
     state.harvested = (ref->formFlags & 0x2000) != 0;
     state.open = press.open;
     state.lock = {press.locked, press.level};

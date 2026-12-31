@@ -48,6 +48,25 @@ TEST_CASE("A passage shares the two ends of its swing but travel stays local", "
     CHECK((RefreshFields(gate, ObjectLocked) & ObjectOpen) != 0);
 }
 
+TEST_CASE("Only a load door opening for a press here keeps its swing", "[objects][world][passage]")
+{
+    ObjectFacts gate{{0x1a704}, 0x60d85, ObjectKind::Passage};
+    gate.model = gate.moving = gate.pressed = gate.state.open = true;
+    gate.state.lock = {true, 25};
+    const ObjectReport closed{{0x1a704}, 0x60d85, {}, ObjectOpen | ObjectLocked};
+    for (const bool snap : {true, false})
+        CHECK(PlanObject(gate, closed, closed.fields, snap).apply.fields == ObjectLocked);
+    // The host's close of a door it opened still plays.
+    gate.pressed = false;
+    CHECK((PlanObject(gate, closed, closed.fields, false).apply.fields & ObjectOpen) != 0);
+    gate.pressed = true;
+    gate.kind = ObjectKind::Door;
+    CHECK((PlanObject(gate, closed, closed.fields, true).apply.fields & ObjectOpen) != 0);
+    gate.kind = ObjectKind::Passage;
+    gate.moving = false;
+    CHECK((PlanObject(gate, closed, closed.fields, true).apply.fields & ObjectOpen) != 0);
+}
+
 TEST_CASE("Unlocking a moving or open door leaves its opening state alone", "[objects][world]")
 {
     ObjectFacts door{{0x1200}, 0x800, ObjectKind::Door};

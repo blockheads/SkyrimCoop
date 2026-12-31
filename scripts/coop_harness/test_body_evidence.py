@@ -542,6 +542,18 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(left, {})
         ctx.put_player.assert_called_once_with("client", "FDA6B", 150.0)  # only the game whose player was far
 
+    def test_a_door_left_mid_swing_far_from_one_player_must_close_once_it_comes_near(self):
+        for closes in (True, False):
+            state = itertools.chain((4, 4), itertools.repeat(3 if closes else 4))
+            ctx = offline(1)
+            ctx.world_state.side_effect = lambda game, refs: {
+                0x13423: dict(id=0x13423, base=0x29CB0, type=29, flags=0, position=[0, 0, 0], open_state=next(state) if game else 3)}
+            ctx.my_position.side_effect = lambda game: [4700 if game else 0, 0, 0]
+            with self.subTest(closes=closes), patch.object(actions.time, "sleep"):
+                left = actions.PhysicsActions.look_again(ctx, {"13423 (DOOR 29CB0)": dict(open_state="3 vs 4")}, seconds=0.05)
+                self.assertEqual(set(left), set() if closes else {"13423 (DOOR 29CB0)"})
+                ctx.put_player.assert_called_once_with("client", "13423", 150.0)
+
     def test_an_object_still_drawn_apart_beside_the_player_fails_by_name(self):
         _, _, left = self.look(guest=lambda beside: 263)
         self.assertEqual(set(left), {"FDA6B (ACTI 1A4BB)"})

@@ -26,6 +26,9 @@ class Measure(unittest.TestCase):
         path[10] = (path[10][0], path[11][1], path[10][2])  # a frame with two steps
         self.assertLess(metrics.measure(path)["jump"], 0.01)
 
+    def test_a_body_slower_than_its_speed_allows_jumps_nothing(self):
+        self.assertEqual(metrics.measure([(t, at, speed + 5) for t, at, speed in flight()[:10]])["jump"], 0)
+
     def test_a_rest_placed_elsewhere_is_a_jump(self):
         path = flight()
         last = path[-1]

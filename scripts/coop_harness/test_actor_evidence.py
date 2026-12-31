@@ -2,6 +2,7 @@
 from contextlib import nullcontext
 from functools import partial
 from types import SimpleNamespace
+import itertools
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -51,17 +52,29 @@ class SpawnStaging(unittest.TestCase):
         from .actions import actors as staging
         for restrained, after in ((True, []), (False, [call.console_on("", "FF000830.setrestrained 0")])):
             ctx = offline()
-            ctx.host_npc_state.side_effect = [dict(position=[-400.0, -70.0, 0.0]), dict(position=[0.0, 0.0, 0.0])]
+            ctx.host_npc_state.return_value = dict(position=[0.0, 0.0, 0.0])
             with patch.object(staging, "spawn_actor", return_value=0xFF000830), \
                  patch.object(staging, "spawn_session", return_value=7), \
                  patch.object(staging, "copy_on_stage", side_effect=lambda *args: ctx.copy_seen() and 0xFF000DB0):
                 spawned = ActorsActions.spawn_host_npc(ctx, 0x23AB7, restrained=restrained, goal=[0.0, 0.0, 0.0])
             self.assertEqual(spawned, (0xFF000830, 7, 0xFF000DB0))
-            steps = [c for c in ctx.mock_calls if c[0] in ("console_on", "place", "copy_seen")]
+            steps = [c for c in ctx.mock_calls if c[0] in ("console_on", "player_command", "copy_seen")]
             self.assertEqual(steps, [call.console_on("", "FF000830.setrestrained 1"),
-                                     call.place("", "FF000830", [0.0, 0.0, 0.0], [-400.0, -70.0, 0.0]),
+                                     call.player_command("", {"cmd": "move_actor", "actor": 0xFF000830,
+                                                             "position": [0.0, 0.0, 0.0]}),
                                      call.copy_seen(), *after])
 
+
+    def test_a_copy_is_on_the_stage_once_it_has_landed(self):
+        from .actions import actors as staging
+        ctx, falls = offline(times=8), iter([70.0, 70.0, 40.0, 10.0])
+        ctx.copy_of.return_value = 12
+        ctx.game.return_value.read_status.side_effect = lambda live: dict(
+            actors={"12": dict(session_id=7, actual=[0.0, 0.0, next(falls, 0.0)])})
+        clock = itertools.count(0, 0.1)
+        with patch.object(staging, "played", lambda: next(clock)):
+            self.assertEqual(staging.copy_on_stage(ctx, 7, [0.0, 0.0, 0.0]), 12)
+        self.assertIsNone(next(falls, None))
 
 
 class ActorEvidence(unittest.TestCase):
@@ -693,11 +706,11 @@ class NpcStories(unittest.TestCase):
         self.assertEqual(ctx.console_on.call_count, 3)
         ctx.unstage.assert_called_once()
 
-    def package_story(self, *, talks=True, ends_after_join=False, copy=(), runtime=(), let_go=True, forgotten=True):
+    def package_story(self, *, killed=(), talks=True, ends_after_join=False, copy=(), runtime=(), let_go=True, forgotten=True):
         """The host's talk lasts while both animals are frozen. A join gives the guest what the host has at that moment."""
         ctx = offline()
         frozen, both = set(), {stored_package.RABBIT, stored_package.OTHER_RABBIT}
-        state = SimpleNamespace(talking=False, guest={}, held=False)
+        state = SimpleNamespace(talking=False, guest={}, held=False, dead=set(killed))
 
         def pair(on):
             return dict(persistent=False, extra_package=on, extra_package_data=on)
@@ -707,6 +720,8 @@ class NpcStories(unittest.TestCase):
 
         def console(who, line):
             state.talking = state.talking or talks and "StartConversation" in line
+            if line.endswith(".resurrect"):
+                state.dead.discard(int(line.split(".")[0], 16))
 
         def join():
             state.guest = dict(pair(state.talking and frozen == both), **dict(runtime))
@@ -715,7 +730,7 @@ class NpcStories(unittest.TestCase):
         def row(who, form):
             state.talking = state.talking and frozen == both
             if who == "host":
-                return dict(mod=dict(runtime=pair(state.talking)))
+                return dict(mod=dict(runtime=pair(state.talking)), state=dict(dead=form in state.dead))
             held = dict(state.guest, persistent=state.held or state.guest["persistent"])
             return dict(dict(role="copy", mod=dict(runtime=held)), **dict(copy))
 
@@ -738,6 +753,11 @@ class NpcStories(unittest.TestCase):
         ctx.in_memory.assert_called_with("guest", stored_package.RABBIT)
         self.assertFalse(self.frozen or ctx.cleanup_errors)
         self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
+
+    def test_a_rabbit_that_died_earlier_is_brought_back_first(self):
+        ctx = self.package_story(killed=[stored_package.OTHER_RABBIT])
+        package.run(ctx)
+        self.assertEqual(ctx.console_on.call_args_list[0], call("host", f"{stored_package.OTHER_RABBIT:X}.resurrect"))
 
     def test_half_the_pair_on_the_guest_is_a_failure_and_the_party_still_goes_home(self):
         ctx = self.package_story(runtime=dict(extra_package=False))

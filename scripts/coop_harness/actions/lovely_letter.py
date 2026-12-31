@@ -14,8 +14,8 @@ def faendal(ctx):
     """Both players beside Faendal in Riverwood, with the clock stopped."""
     with visiting(ctx, "coc Riverwood"):
         try:
-            ctx.go_to("", "faendal", 150.0)
             ctx.go_to("client", "faendal", 250.0)
+            ctx.go_to("", "faendal", 150.0)  # last: he walks on, over a bridge
             yield Faendal(ctx)
         finally:
             with cleanup(ctx):

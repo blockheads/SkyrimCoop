@@ -249,6 +249,28 @@ TEST_CASE("Only a live copy of another driver's airborne horse keeps its height 
     CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, false, false) == TravelStep::Hold);
 }
 
+TEST_CASE("A copy still getting up where its owner stands turns with it and is not placed",
+          "[physics][rising][req:features/physics:E8]")
+{
+    const ActorLife body{SubjectId{711}, LifeId{2}};
+    const ActorKey key{WorldId{1}, body, 10, 5, 6};
+    const PlayerId host{1}, guest{2};
+    Location goal{SubjectId{4}, 120, 15, 70};
+    const Representation row{{host, false, ActorReport{body}}, key};
+    Controller seen{key, goal};
+    seen.place.yaw = 2;
+    seen.ragdolled = true;
+    const auto step = [&] {
+        return DecideStep(key.world, guest, {{body, {}, 80, goal}, host}, &row, seen, goal, true, false);
+    };
+    CHECK(step() == TravelStep::Drive);
+    goal.grounded = false;
+    CHECK(step() == TravelStep::Hold);
+    goal.grounded = true;
+    goal.x += 20;
+    CHECK(step() == TravelStep::Place);
+}
+
 TEST_CASE("A ride stops on the bank only after two ground targets at the same spot",
           "[mounts][stopped-ride][req:features/movement:E3]")
 {

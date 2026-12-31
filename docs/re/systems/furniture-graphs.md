@@ -47,3 +47,7 @@ copy is linked when it loads (`ReferenceLoadedEvent` for the furniture, `Copy3DE
 script created goes by its created id (`CreatedIds`), so a guest's twin under its own id is the one linked. GameTests
 "A copy sitting in a furniture whose 3D loads after links to it as the 3D loads", "A copy sits in the guest's twin of
 a furniture the host's script placed".
+
+A smith's grindstone (`CraftingBlacksmithSharpeningWheel`, 6E9C2) turns under its worker too. In `faendal-letter` on
+2026-12-31 its wheel and pedal stood at other angles in the two games while Alvor sat at it. The end comparison leaves
+out the moving parts of both (`WORKED_BASES`).

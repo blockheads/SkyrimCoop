@@ -1,7 +1,9 @@
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
+#include <Functions/Graphics.h>
 #include <Intercepts/FrameGuards.h>
+#include <NetImmerse/Ni2DBuffer.h>
 
 namespace Hooks
 {
@@ -53,12 +55,28 @@ struct UpdateReplayDelays : Detour<20122>
     }
 };
 
+// The last release takes two references of each part (77322), and each has one: the second reads freed memory.
+struct ReleaseTexture : Detour<77322>
+{
+    static void Hook(BSGraphics::Renderer* apRenderer, Ni2DBuffer* apTexture)
+    {
+        if (InterlockedDecrement(&apTexture->references) != 0)
+            return;
+        apTexture->references = 1;
+        for (auto* part : {apTexture->texture, apTexture->unk08, apTexture->resourceView})
+            if (part)
+                part->AddRef();
+        Real(apRenderer, apTexture);
+    }
+};
+
 Initializer s_guards([] {
     const HookGate gate(__FILE__);
     Install<SetEmitterPosition>();
     Install<UpdatePhysicsTimes>();
     Install<Draw>();
     Install<UpdateReplayDelays>();
+    Install<ReleaseTexture>();
 });
 } // namespace
 

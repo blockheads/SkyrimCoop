@@ -179,6 +179,9 @@ ObjectPlan PlanObject(const ObjectFacts& aHere, const ObjectReport& aWanted, uin
     auto& apply = result.apply;
     if (aHere.kind == ObjectKind::Hazard)
         aFields = Applicable(aHere, aFields);
+    // The trip starts when the pressed load door has opened (17924). Shut before that, it never does.
+    if (aHere.kind == ObjectKind::Passage && aHere.pressed && aHere.moving && aHere.state.open)
+        aFields &= ~ObjectOpen;
     apply.fields = aFields & (changed | ObjectGraph);
     if (aSnap && (aFields & ObjectOpen))
         apply.fields |= ObjectOpen;

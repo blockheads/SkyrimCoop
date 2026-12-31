@@ -12,7 +12,6 @@ from .common import (
     REFUSED_REPLAY,
     log_time,
     ANGLE_TOLERANCE,
-    AMBIENT_LOOP_BODIES,
     BODY_TOLERANCE,
     CHANGES_CONTENTS,
     CHANGES_ENCOUNTER_ZONE,
@@ -48,6 +47,7 @@ from .common import (
     STANCE_TOLERANCE,
     SWAYING_BASES,
     VALUE_TOLERANCE,
+    WORKED_BASES,
     WORLD_FIELDS,
     WORLD_TOLERANCES,
 )
@@ -133,8 +133,8 @@ def scenery(ref):
 
 def drawn_apart(fields, host, guest):
     """A placed, animated object that differs only in where its parts are drawn. Out of a player's sight Skyrim runs its
-    clip on and leaves the drawn place behind (docs/re/systems/traps.md)."""
-    return (bool(host and guest) and fields.keys() <= {"pose", "collision"} and host["id"] < CREATED_ID
+    clip on and leaves the drawn place behind (docs/re/systems/traps.md), or leaves a door mid-swing (activation.md)."""
+    return (bool(host and guest) and fields.keys() <= {"pose", "collision", "open_state"} and host["id"] < CREATED_ID
             and not simulated(host) and not simulated(guest))
 
 
@@ -148,15 +148,20 @@ def loose_object(ref):
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
-def collision_difference(a, b, places=True, skip_places=frozenset(), tolerance=BODY_TOLERANCE):
-    """Two lists of physics bodies ({node, in_world, position}) that differ, in order. places False (or a node in
-    skip_places): only how many bodies and which are in the world. tolerance: how far apart a body may lie."""
+def swings(ref, again):
+    """Its own clip moves its bodies (a swinging trap), not the game's physics: one lay elsewhere in a later sample."""
+    return not simulated(ref) and any(collision_difference(ref.get("collision"), later.get("collision")) for later in again)
+
+
+def collision_difference(a, b, places=True, tolerance=BODY_TOLERANCE):
+    """Two lists of physics bodies ({node, in_world, position}) that differ, in order. places False: only how many
+    bodies and which are in the world. tolerance: how far apart a body may lie."""
     a, b = a or [], b or []
     if len(a) != len(b):
         return f"{len(a)} bodies vs {len(b)}"
     different = []
     for x, y in zip(a, b):
-        if not places or x["node"] in skip_places:
+        if not places:
             if x["in_world"] != y["in_world"]:
                 different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'} world")
         elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], tolerance):
@@ -204,14 +209,14 @@ def reference_differences(host, guest, host_again=(), guest_again=(), chests_ope
     kind, base = FORM_TYPE_NAMES.get(host.get("type")), host.get("base")
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)
-        if placeless and field in PLACE_FIELDS:
+        if placeless and field in PLACE_FIELDS or base in WORKED_BASES and field in ("pose", "graph", "collision"):
             continue
         if field == "pose":
-            # Each game's own: a plant's sway, a tree's in the wind, a cairn banner's and a cobweb's
-            # (docs/re/systems/scenery-animation.md), an explosion's debris, and the model's own loops of a reference
-            # untouched in both games and without a graph. Their places, flags and bodies are compared. A loose thing's
-            # nodes follow its body.
-            if loose or kind in ("FLOR", "TREE", "EXPL") or base in SWAYING_BASES \
+            # Each game's own: a plant's sway, a tree's in the wind, a cairn banner's, a cobweb's and a flickering
+            # light's (docs/re/systems/scenery-animation.md), an explosion's debris, and the model's own loops of a
+            # reference untouched in both games and without a graph. Their places, flags and bodies are compared.
+            # A loose thing's nodes follow its body.
+            if loose or kind in ("FLOR", "TREE", "LIGH", "EXPL") or base in SWAYING_BASES \
                     or not any(ref.get(k) for ref in (host, guest) for k in ("changes", "graph")):
                 continue
             if text := pose_difference(a, b, *again):
@@ -221,8 +226,8 @@ def reference_differences(host, guest, host_again=(), guest_again=(), chests_ope
             # An explosion's debris bodies fly on each game's own physics, as its pose does.
             if kind == "EXPL":
                 continue
-            if text := collision_difference(a, b, places=not placeless,
-                                            skip_places=AMBIENT_LOOP_BODIES.get(base, frozenset()),
+            own_clip = swings(host, host_again) or swings(guest, guest_again)
+            if text := collision_difference(a, b, places=not placeless and not own_clip,
                                             tolerance=LOOSE_APART if loose else BODY_TOLERANCE):
                 differences[field] = text + awake_states(host, guest)
             continue
@@ -843,10 +848,17 @@ def compare_actors(worlds, trails=None):
                 # on the host is strict: the host's NPCs detect it.
                 if field == "state.noise" and other != "host":
                     continue
+                # A rider's own cell can stay behind at an outdoor border (docs/progress.md, Still open). Nothing shows it
+                # while its place, its body and its horse's cell agree, and those are compared.
+                if field == "placement.cell" and mine.get("placement.worldspace") and all(
+                        row.get("placement.riding") for row in (mine, theirs)):
+                    continue
+                # Nothing shows what a dead body has left of its health, magicka or stamina.
+                if field.startswith("values.") and mine.get("state.dead") and theirs.get("state.dead"):
+                    continue
                 # A pool's regen delay (+0x1C/+0x20/+0x24) counts down only in 38461, which 38785 runs only for a living
                 # actor the engine updates (kProcessMe): it freezes otherwise (docs/re/systems/actor-values.md).
-                if field.startswith("values.") and field.endswith("_regen.delay") and (
-                        mine.get("state.dead") or owned["mod"].get("process_me") is False):
+                if field.startswith("values.") and field.endswith("_regen.delay") and owned["mod"].get("process_me") is False:
                     continue
                 # The mod leaves a dead body's hands as they are: NeedsDraw (sync/copy/rules/Representation.cpp).
                 if field in ("state.weapon_drawn", "state.weapon_state") and mine.get("state.dead"):

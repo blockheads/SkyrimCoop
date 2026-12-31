@@ -40,6 +40,7 @@ struct ObjectFacts
     bool model{};
     bool blocked{};
     bool moving{};
+    bool pressed{}; // Someone in this game pressed it, and the end of its swing acts for them.
     uint32_t recorded{};
 };
 
