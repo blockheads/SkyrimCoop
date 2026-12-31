@@ -816,7 +816,9 @@ class NarrowAmbientFilters(unittest.TestCase):
                 "collision": [body], "graph": {"IsLoaded": 1}, "pose": {"MillLog1": {"position": [0.0, 0.0, 190.0], "rotate": [1.0] + [0.0] * 8}}}
         behind = {**mill, "collision": [{**body, "position": [19847.0, -43899.0, 98.0]}], "graph": {"IsLoaded": 0},
                   "pose": {"MillLog1": {"position": [0.0, 32.0, 228.0], "rotate": [1.0] + [0.0] * 8}}}
-        self.assertEqual(world_differences({mill["id"]: mill}, {behind["id"]: behind}), {})
+        for base in (mill["base"], 0x6E9C2):  # and a smith's grindstone
+            here, there = {**mill, "base": base}, {**behind, "base": base}
+            self.assertEqual(world_differences({mill["id"]: here}, {mill["id"]: there}), {})
         self.assertIn("position", only_pair(mill, {**behind, "position": [300.0, 0.0, 0.0]}))
         self.assertIn("flags", only_pair(mill, {**behind, "flags": 0x800}))
 

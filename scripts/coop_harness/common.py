@@ -604,7 +604,8 @@ HISTORY_FILE = "flow-history.jsonl"  # append-only per-flow verdicts and duratio
 SWAYING_BASES = frozenset({0xB6336, 0xB6337, 0x1EEB9})
 # Riverwood's sawmill (FURN): its log and saw move with its worker, whose copy plays a moment behind its owner
 # (docs/re/systems/furniture-graphs.md). copy-worker-drives-furniture keeps them in step.
-SAWMILL_BASE = 0x71C47
+# A smith's grindstone (6E9C2) turns under him in the same way.
+WORKED_BASES = frozenset({0x71C47, 0x6E9C2})
 # WarehouseTraps' hanging key: no floor under it, Skyrim puts it back at the top each time, and nobody sees it.
 FALLS_FOR_EVER = frozenset({0xFC860})
 GONE_AFTER_A_LOAD = frozenset({0xF216B, 0xF216E})  # two eggs, for the guest (docs/bugs.md)

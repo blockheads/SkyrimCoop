@@ -43,11 +43,11 @@ from .common import (
     POSITION_TOLERANCE,
     RAISED_PELVIS,
     ROTATE_TOLERANCE,
-    SAWMILL_BASE,
     SCENERY_SCRIPTS,
     STANCE_TOLERANCE,
     SWAYING_BASES,
     VALUE_TOLERANCE,
+    WORKED_BASES,
     WORLD_FIELDS,
     WORLD_TOLERANCES,
 )
@@ -209,7 +209,7 @@ def reference_differences(host, guest, host_again=(), guest_again=(), chests_ope
     kind, base = FORM_TYPE_NAMES.get(host.get("type")), host.get("base")
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)
-        if placeless and field in PLACE_FIELDS or base == SAWMILL_BASE and field in ("pose", "graph", "collision"):
+        if placeless and field in PLACE_FIELDS or base in WORKED_BASES and field in ("pose", "graph", "collision"):
             continue
         if field == "pose":
             # Each game's own: a plant's sway, a tree's in the wind, a cairn banner's, a cobweb's and a flickering
