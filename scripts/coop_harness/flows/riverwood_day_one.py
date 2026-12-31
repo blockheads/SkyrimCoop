@@ -30,8 +30,8 @@ def arrive(ctx):
 
 def faendal(ctx):
     ctx.find("Faendal", "faendal")
-    ctx.go_to("", "faendal", 150.0)
     ctx.go_to("client", "faendal", 250.0)
+    ctx.go_to("", "faendal", 150.0)
     ctx.talk("", "faendal", ["problem with Sven", "hope"])  # by text: an index replays whatever sits there
     ctx.close_dialogues()
 
@@ -46,8 +46,8 @@ def trader(ctx):
 def reward(ctx):
     ctx.door("", f"{TRADER_IN:X}")
     ctx.find("Faendal", "faendal")
-    ctx.go_to("", "faendal", 150.0)
     ctx.go_to("client", "faendal", 250.0)  # the party walks over together
+    ctx.go_to("", "faendal", 150.0)
     ctx.talk("", "faendal", ["spending any more time with Sven"])
     ctx.close_dialogues()
 
