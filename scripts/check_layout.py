@@ -207,8 +207,10 @@ def import_error(source, origin, included, target):
         return "plugin uses test-only admission or console commands"
     if source.startswith("plugin/Play/") and target == "harness":
         return "player input depends on the harness"
-    if origin == "hooks" and target not in ("hooks", "engine", "common", "base"):
-        return "an intercept reaches beyond the engine and hook support"
+    # A hook calls the live adapters itself. Inputs.h hands them out; the game and its rules stay out of reach.
+    if (origin == "hooks" and target not in ("hooks", "engine", "adapters", "common", "base")
+            and included != "plugin/Play/Inputs.h"):
+        return "an intercept reaches beyond the engine, the adapters and hook support"
     if origin == "encoding" and target not in ("encoding", "common", "base"):
         return "encoding uses a layer above it"
 

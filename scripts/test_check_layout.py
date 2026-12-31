@@ -224,15 +224,17 @@ class HandlerLayout(unittest.TestCase):
         self.assertEqual(code, 1, printed)
         self.assertIn(f"{source} includes {header}", printed)
 
-    def test_installed_intercepts_only_use_hook_support_and_engine_types(self):
+    def test_installed_intercepts_only_use_hook_support_the_engine_and_the_live_adapters(self):
         hook = "hooks/Intercepts/Pickup.cpp"
         code, printed = strict({
-            hook: '#include <Hooks/Detour.h>\n#include <Functions/Actor.h>\n#include "Pickup.h"\n',
+            hook: '#include <Hooks/Detour.h>\n#include <Functions/Actor.h>\n#include "Pickup.h"\n'
+                  '#include <Play/Inputs.h>\n#include <adapters/Inventory/PlacedItems.h>\n',
             "hooks/Intercepts/Pickup.h": "", "hooks/Hooks/Detour.h": "", "engine/Functions/Actor.h": "",
+            "plugin/Play/Inputs.h": "", "adapters/Inventory/PlacedItems.h": "",
         })
         self.assertEqual(code, 0, printed)
-        for header in ("sync/game/Game.h", "sync/inventory/InventoryTypes.h", "adapters/Inventory/PlacedItems.h",
-                       "network/Link.h", "encoding/Values/Holdings.h", "plugin/Play/Runtime.h", "harness/Helper.h"):
+        for header in ("sync/game/Game.h", "sync/inventory/InventoryTypes.h", "network/Link.h",
+                       "encoding/Values/Holdings.h", "plugin/Play/Runtime.h", "harness/Helper.h"):
             with self.subTest(header=header):
                 self.assert_forbidden(hook, header)
 
@@ -392,7 +394,7 @@ class EngineUsesNothingOfOurs(unittest.TestCase):
     def test_hooks_including_the_plugin_fails(self):
         code, printed = strict({"hooks/A.cpp": "#include <Breadcrumbs.h>\n", "plugin/Breadcrumbs.h": ""})
         self.assertEqual(code, 1)
-        self.assertRegex(printed, r"1  an intercept reaches beyond the engine and hook support")
+        self.assertRegex(printed, r"1  an intercept reaches beyond the engine, the adapters and hook support")
 
     def test_an_engine_file_naming_a_hook_word_fails_but_engine_names_pass(self):
         code, printed = strict({"engine/A.cpp": "struct H : Hooks::Detour<1> {};\n"})

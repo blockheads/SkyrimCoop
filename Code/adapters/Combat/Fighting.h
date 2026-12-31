@@ -50,7 +50,8 @@ class Fighting final : public CombatPort
     bool Sweep(void* apCollector) const;
     void Impact(Projectile* apShot, void* apCollector) const;
     void Stop(Actor* apActor, Engine::SignatureOf<38566>* apReal) const;
-    bool Copy(Actor* apActor) const;
+    // Another game runs this actor's combat, or all of this group's.
+    bool Held(Actor* apActor) const;
     bool Held(CombatGroup* apGroup) const;
     bool Update(Actor* apActor) const;
     void Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult) const;

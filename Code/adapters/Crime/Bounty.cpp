@@ -219,7 +219,7 @@ void Justice::Maintain(ActorLife aCopy, bool aChanged, bool aDetect)
 
 bool Justice::Grudge(Actor* apWitness, Actor* apTarget) const
 {
-    if (!apWitness || !apTarget || !m_combat.Copy(apTarget) || !Copy(apTarget) || Copy(apWitness) ||
+    if (!apWitness || !apTarget || !m_combat.Held(apTarget) || !Copy(apTarget) || Copy(apWitness) ||
         apWitness == PlayerCharacter::Get())
         return false;
     const auto world = m_world.load();

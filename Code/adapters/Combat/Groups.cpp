@@ -92,7 +92,7 @@ void Fighting::Stop(Actor* apActor, Engine::SignatureOf<38566>* apReal) const
         view->input->Stopped(row->life);
 }
 
-bool Fighting::Copy(Actor* apActor) const
+bool Fighting::Held(Actor* apActor) const
 {
     return Active() && !s_holding && m_copies.Mode(apActor) != ActorMode::Local;
 }

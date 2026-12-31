@@ -351,7 +351,8 @@ The filename tells you who runs a feature's code. For example, the host decides 
 [`Pickup.cpp`](../Code/sync/inventory/Pickup.cpp). [Clang checks](design/lint.md#ast-rules) that methods of
 `Host` classes stay in `Host*.cpp` and the other feature classes stay in separate files.
 
-Hooks can import engine, hook support, common and base headers. The plugin connects the callbacks.
+Hooks can import engine, adapter, hook support, common and base headers. A hook calls its adapter through
+[`Inputs.h`](../Code/plugin/Play/Inputs.h). The plugin connects the hook files that still have a callback table.
 Adapters can use engine types, other adapters, the narrow interfaces, values and a few common helpers.
 `plugin/Play/` cannot include the harness. Production never includes tests. The
 [observer guards](design/testing.md#harness-observers) are checked separately.

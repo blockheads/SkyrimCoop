@@ -4,7 +4,6 @@
 #include <ContainerEvents.h>
 #include <Intercepts/ActorBase.h>
 #include <Intercepts/Actors.h>
-#include <Intercepts/Combat.h>
 #include <Intercepts/Crime.h>
 #include <Intercepts/Death.h>
 #include <Intercepts/Dialogue.h>
@@ -15,7 +14,6 @@
 #include <Intercepts/Magic.h>
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Objects.h>
-#include <Intercepts/Pairs.h>
 #include <Intercepts/Pickup.h>
 #include <Intercepts/Quests.h>
 #include <Intercepts/SaveList.h>
@@ -177,34 +175,6 @@ void Appeared(uint32_t aForm)
         input->appeared.Post(SubjectId{aForm});
 }
 
-void ConnectPairs()
-{
-    Hooks::SetPairCallbacks({
-        .action = [](auto... args) { return s_live->pairs.Action(args...); },
-        .start = [](auto... args) { return s_live->pairs.Start(args...); },
-        .hit = [](auto... args) { s_live->pairs.Hit(args...); },
-        .participant = [](auto... args) { s_live->pairs.Participant(args...); },
-        .member = [](auto... args) { return s_live->pairs.Member(args...); },
-        .layout = [](auto... args) { return s_live->pairs.Layout(args...); },
-        .sweep = [](auto... args) { return s_live->pairs.SweepClear(args...); },
-        .activate = [](auto... args) { s_live->pairs.Activate(args...); },
-        .deactivate = [](auto... args) { s_live->pairs.Deactivate(args...); },
-        .contact = [](auto... args) { return s_live->pairs.ContactRaised(args...); },
-        .protect = [](auto... args) { return s_live->pairs.Protected(args...); },
-        .queue = [](auto... args) { s_live->pairs.QueueKill(args...); },
-        .push = [](auto... args) { s_live->pairs.Push(args...); },
-        .link = [](auto... args) { s_live->pairs.Link(args...); },
-        .unlink = [](auto... args) { s_live->pairs.Unlink(args...); },
-        .dispatch = [](auto... args) { s_live->pairs.Dispatch(args...); },
-        .kill =
-            [](Actor* apVictim, auto... args) {
-                s_live->pairs.Kill(apVictim, args...);
-                if (CanAct())
-                    s_live->actors.RecordDeath(apVictim);
-            },
-    });
-}
-
 void ConnectScripts()
 {
     s_live->scripts.Initialize();
@@ -345,35 +315,8 @@ void ConnectMagic()
          .value = [](auto... args) { s_live->combat.Value(args...); }});
 }
 
-void ConnectCombat()
+void ConnectCrime()
 {
-    Hooks::SetCombatCallbacks({
-        .process = [](auto... args) { return s_live->combat.Process(args...); },
-        .eligibility = [](auto... args) { return s_live->combat.Eligibility(args...); },
-        .damage = [](auto... args) { return s_live->combat.Damage(args...); },
-        .deal = [](auto... args) { s_live->combat.Deal(args...); },
-        .stagger = [](auto... args) { return s_live->combat.Stagger(args...); },
-        .killed = [](auto... args) { return s_live->combat.Killed(args...); },
-        .health = [](auto... args) { s_live->combat.Health(args...); },
-        .ignoreAttack = [](auto... args) { return s_live->combat.IgnoreAttack(args...); },
-        .ignoreSkill = [] { return s_live->combat.IgnoreSkill(); },
-        .skillUsed = [](int32_t aSkill, float aExperience) {
-            if (CanAct())
-                Native::SkillUsed(aSkill, aExperience);
-        },
-        .swing = [](auto... args) { return s_live->combat.Swing(args...); },
-        .together = [](auto... args) { return s_live->combat.Together(args...); },
-        .sweep = [](auto... args) { return s_live->combat.Sweep(args...); },
-        .impact = [](auto... args) { s_live->combat.Impact(args...); },
-        .stop = [](auto... args) { s_live->combat.Stop(args...); },
-        .copy = [](auto... args) { return s_live->combat.Copy(args...); },
-        .held = [](auto... args) { return s_live->combat.Held(args...); },
-        .update = [](auto... args) { return s_live->combat.Update(args...); },
-        .select = [](auto... args) { s_live->combat.Select(args...); },
-        .hostile = [](auto... args) { return s_live->combat.Hostile(args...); },
-        .reaction = [](auto... args) { return s_live->crime.Reaction(args...); },
-        .attack = [](auto... args) { return s_live->crime.Attack(args...); },
-    });
     Hooks::SetCrimeCallbacks({
         .stealAlarm = [](auto... args) { return s_live->crime.StealAlarm(args...); },
         .caughtPicking = [](auto... args) { return s_live->crime.CaughtPicking(args...); },
@@ -529,6 +472,26 @@ void PreparingLoad(bool aBeforeRevert)
     live.animation.DetachJobs(); // file readers drain separately on the frame thread
 }
 
+Native::ActorCopies& Actors()
+{
+    return s_live->actors;
+}
+
+Native::Fighting& Combat()
+{
+    return s_live->combat;
+}
+
+Native::Justice& Crime()
+{
+    return s_live->crime;
+}
+
+Native::Pairs& Pairs()
+{
+    return s_live->pairs;
+}
+
 void ConnectHooks()
 {
     if (!s_live)
@@ -543,8 +506,7 @@ void ConnectHooks()
     ConnectItems(live.actors, live.holders, &Input);
     ConnectObjects(live.actors, live.physics);
     ConnectQuests(live.actors);
-    ConnectPairs();
-    ConnectCombat();
+    ConnectCrime();
     ConnectDialogue();
     ConnectScripts();
     ConnectFollowers(live.followers, live.dialogue, &Input);

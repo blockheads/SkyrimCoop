@@ -1,11 +1,18 @@
 #include <BSCore/LockOrder.h>
 #include <CallSites.h>
+#include <Functions/Actor.h>
+#include <Functions/Havok.h>
+#include <Functions/Pairs.h>
+#include <Functions/References.h>
 #include <Havok/bhkCollision.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Death.h>
-#include <Intercepts/Combat.h>
 #include <Intercepts/Pairs.h>
+#include <Play/Inputs.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Combat/Fighting.h>
+#include <adapters/Pairs/Pairs.h>
 #include <intrin.h>
 #include <spdlog/spdlog.h>
 
@@ -13,7 +20,8 @@ namespace Hooks
 {
 namespace
 {
-PairCallbacks s_callbacks{};
+using Coop::Runtime::Combat;
+using Coop::Runtime::Pairs;
 
 const void* s_member{};
 const void* s_remove{};
@@ -30,7 +38,7 @@ struct PerformAction : Detour<38949>
 {
     static uint8_t Hook(ActorMediator* apMediator, TESActionData* apData)
     {
-        return s_callbacks.action ? s_callbacks.action(apMediator, apData, &Real) : Real(apMediator, apData);
+        return Pairs().Action(apMediator, apData, &Real);
     }
 };
 
@@ -38,7 +46,7 @@ struct StartPair : Detour<32803>
 {
     static int Hook(void* apManager, TESActionData* apData)
     {
-        return s_callbacks.start ? s_callbacks.start(apManager, apData, &Real) : Real(apManager, apData);
+        return Pairs().Start(apManager, apData, &Real);
     }
 };
 
@@ -46,8 +54,7 @@ struct HitFrame : Detour<42828>
 {
     static bool Hook(void* apHandler, Actor* apActor, const BSFixedString* apEvent)
     {
-        if (s_callbacks.hit)
-            s_callbacks.hit(apActor);
+        Pairs().Hit(apActor);
         return Real(apHandler, apActor, apEvent);
     }
 };
@@ -57,8 +64,8 @@ struct AddParticipant : Detour<32782>
     static bool Hook(BGSSynchronizedAnimationInstance* apScene, const uint32_t* apHandle, const BSFixedString* apName)
     {
         const bool added = Real(apScene, apHandle, apName);
-        if (added && s_callbacks.participant)
-            s_callbacks.participant(apScene, *apHandle, apName);
+        if (added)
+            Pairs().Participant(apScene, *apHandle, apName);
         return added;
     }
 };
@@ -71,8 +78,8 @@ struct HasParticipant : Detour<32784>
     {
         const bool found = Real(apScene, apHandle);
         const auto* caller = _ReturnAddress();
-        if (found && s_callbacks.member && (caller == s_member || caller == s_remove))
-            return s_callbacks.member(apScene, *apHandle, caller == s_remove);
+        if (found && (caller == s_member || caller == s_remove))
+            return Pairs().Member(apScene, *apHandle, caller == s_remove);
         return found;
     }
 };
@@ -81,7 +88,7 @@ struct LayoutParticipants : Detour<32792>
 {
     static bool Hook(BGSSynchronizedAnimationInstance* apScene)
     {
-        return s_callbacks.layout ? s_callbacks.layout(apScene, &Real) : Real(apScene);
+        return Pairs().Layout(apScene, &Real);
     }
 };
 
@@ -90,9 +97,7 @@ struct TryMoveTo : Detour<78260>
     static bool Hook(bhkCharacterController* apController, const void* apPoint, void* apArgument, bool aDepth)
     {
         const bool clear = Real(apController, apPoint, apArgument, aDepth);
-        if (s_callbacks.sweep && _ReturnAddress() == s_sweep)
-            return s_callbacks.sweep(clear);
-        return clear;
+        return _ReturnAddress() == s_sweep ? Pairs().SweepClear(clear) : clear;
     }
 };
 
@@ -100,8 +105,7 @@ struct Activate : Detour<32796>
 {
     static void Hook(BGSSynchronizedAnimationInstance* apScene)
     {
-        if (s_callbacks.activate)
-            s_callbacks.activate(apScene);
+        Pairs().Activate(apScene);
         Real(apScene);
     }
 };
@@ -110,9 +114,7 @@ struct Deactivate : Detour<32797>
 {
     static void Hook(BGSSynchronizedAnimationInstance* apScene)
     {
-        if (s_callbacks.deactivate)
-            return s_callbacks.deactivate(apScene, &Real);
-        Real(apScene);
+        Pairs().Deactivate(apScene, &Real);
     }
 };
 
@@ -124,8 +126,8 @@ struct ContactPoint : Detour<63092>
     {
         const bool before = apListener->triggered;
         Real(apListener, apEvent);
-        if (!before && apListener->triggered && s_callbacks.contact &&
-            s_callbacks.contact(apListener, apEvent, before, apListener->triggered))
+        if (!before && apListener->triggered &&
+            Pairs().ContactRaised(apListener, apEvent, before, apListener->triggered))
             apListener->triggered = false;
     }
 };
@@ -134,9 +136,7 @@ struct Hit : Detour<38586>
 {
     static uint64_t Hook(TESObjectREFR* apRef, HitData* apHit)
     {
-        if (s_callbacks.protect && s_callbacks.protect(apRef))
-            return 0;
-        return ProcessHit(apRef, apHit, &Real);
+        return Pairs().Protected(apRef) ? 0 : Combat().Process(apRef, apHit, &Real);
     }
 };
 
@@ -144,15 +144,13 @@ struct QueueKill : Detour<37316>
 {
     static void Hook(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bool aImmediate)
     {
-        if (!s_callbacks.queue)
-            return Real(apVictim, apKiller, aDamage, aFlag, aImmediate);
         const auto* caller = _ReturnAddress();
         auto source = QueueKillCaller::Other;
         if (caller == s_clip)
             source = QueueKillCaller::KillActor;
         else if (caller == s_end)
             source = QueueKillCaller::EndKillMove;
-        s_callbacks.queue(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Real);
+        Pairs().QueueKill(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Real);
     }
 };
 
@@ -162,8 +160,8 @@ struct Push : Detour<36993>
 
     static void Hook(TaskQueueInterface* apQueue, const BSPackedTask* apTask)
     {
-        if (s_callbacks.push && _ReturnAddress() == s_push)
-            return s_callbacks.push(apQueue, apTask, &Real);
+        if (_ReturnAddress() == s_push)
+            return Pairs().Push(apQueue, apTask, &Real);
         Real(apQueue, apTask);
     }
 };
@@ -175,8 +173,8 @@ struct Link : Detour<36772>
     static bool Hook(BSPackedTaskQueue* apQueue, const BSPackedTask* apTask)
     {
         const bool linked = Real(apQueue, apTask);
-        if (linked && s_callbacks.link && apTask->type == BSPackedTask::kKill)
-            s_callbacks.link(apTask, apQueue->tail);
+        if (linked && apTask->type == BSPackedTask::kKill)
+            Pairs().Link(apTask, apQueue->tail);
         return linked;
     }
 };
@@ -189,10 +187,10 @@ struct Unlink : Detour<36770>
     {
         const auto* node = apQueue->head;
         const bool popped = Real(apQueue, apTask);
-        if (popped && s_callbacks.unlink && apTask->type == BSPackedTask::kKill)
+        if (popped && apTask->type == BSPackedTask::kKill)
         {
             const auto* caller = _ReturnAddress();
-            s_callbacks.unlink(node, apTask, caller == s_pop || caller == s_tryPop);
+            Pairs().Unlink(node, apTask, caller == s_pop || caller == s_tryPop);
         }
         return popped;
     }
@@ -204,8 +202,8 @@ struct Dispatch : Detour<36991>
 
     static void Hook(const BSPackedTask* apTask)
     {
-        if (s_callbacks.dispatch && apTask->type == BSPackedTask::kKill)
-            return s_callbacks.dispatch(apTask, &Kill);
+        if (apTask->type == BSPackedTask::kKill)
+            return Pairs().Dispatch(apTask, &Kill);
         Real(apTask);
     }
 
@@ -229,15 +227,15 @@ template <uint32_t Id> struct KillImpl : Detour<Id>
 
     static void Hook(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bool aImmediate)
     {
-        if (!s_callbacks.kill)
-            return Native(apVictim, apKiller, aDamage, aFlag, aImmediate);
         const auto* caller = _ReturnAddress();
         auto source = KillCaller::Other;
         if (caller == s_taskKill)
             source = KillCaller::Task;
         else if (caller == s_playerKill)
             source = KillCaller::Player;
-        s_callbacks.kill(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Native);
+        Pairs().Kill(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Native);
+        if (Coop::Runtime::ActionInput())
+            Coop::Runtime::Actors().RecordDeath(apVictim);
         if constexpr (Id == 37896)
             AfterKill(apVictim, apKiller);
     }
@@ -308,10 +306,5 @@ bool PairHooksReady() noexcept
            Installed<TryMoveTo>() && Installed<Activate>() && Installed<Deactivate>() && Installed<ContactPoint>() &&
            Installed<Hit>() && Installed<QueueKill>() && Installed<Push>() && Installed<Link>() && Installed<Unlink>() &&
            Installed<Dispatch>() && Installed<KillImpl<40733>>() && Installed<KillImpl<37896>>();
-}
-
-void SetPairCallbacks(PairCallbacks aCallbacks)
-{
-    s_callbacks = aCallbacks;
 }
 } // namespace Hooks
