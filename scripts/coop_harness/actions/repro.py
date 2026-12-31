@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+from .actors import comes_to_rest
 from .magic import wait_frames
 from .physics import discard
 from .. import controls, duo_lock
@@ -595,12 +596,12 @@ class ReproActions:
         mine, theirs = ("guest", "host") if instance else ("host", "guest")
         return ctx.name_handle(name, {mine: dropped, theirs: twin})
 
-    def wait_rest(ctx, name, game="host", seconds=15):
-        """Waits until that game's body of the handle sleeps (at rest)."""
+    def wait_rest(ctx, name, game="host"):
+        """Waits until that game's body of the handle has lain still for a second."""
         instance = "client" if game in ("guest", "client") else ""
         ref = ctx.resolve(name, game)
-        ctx.wait_for(f"[{instance or 'host'}] {name} rests", lambda: (b := ctx.body_of(instance, ref)) and not b["awake"], seconds)
-        position = ctx.body_of(instance, ref)["position"]
+        position = comes_to_rest(ctx, f"[{instance or 'host'}] {name} rests",
+                                 lambda: (ctx.body_of(instance, ref) or {}).get("position"), 1)
         if not hasattr(ctx, "REPRO_RESTS"):
             ctx.REPRO_RESTS = {}
         ctx.REPRO_RESTS[(name, "guest" if instance else "host")] = position
