@@ -362,7 +362,9 @@ LoadResult Storage::Pump(Game* apGame)
     if (!events.empty() || ChangingWorld() || Transferring())
     {
         const auto* game = BGSSaveLoadGame::Get();
-        const bool settled = (!game || !game->IsSavingOrLoading()) && !Native::Creation::Loading();
+        const bool busy = game && game->IsSavingOrLoading();
+        const bool screen = Native::Creation::Loading();
+        const bool settled = !busy && !screen;
         const bool ready = settled && game && Ready();
         const bool mainMenu = settled && Native::Creation::MainMenu();
         update = m_loads.Pump(events,
@@ -370,8 +372,9 @@ LoadResult Storage::Pump(Game* apGame)
         // A warning flushes the log, so the load events above are kept.
         if (update.transfer &&
             (update.transfer->result == LoadResult::Failed || update.transfer->result == LoadResult::Refused))
-            spdlog::warn("The host's world did not load ({}): settled {}, playable {}, main menu {}",
-                         update.transfer->result == LoadResult::Failed ? "failed" : "refused", settled, ready,
+            spdlog::warn("The host's world did not load ({}): save system busy {}, loading screen {}, playable {}, "
+                         "main menu {}",
+                         update.transfer->result == LoadResult::Failed ? "failed" : "refused", busy, screen, ready,
                          mainMenu);
         if (update.recoveredParty)
         {

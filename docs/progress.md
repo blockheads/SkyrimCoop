@@ -540,6 +540,9 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   fixed run timed out waiting 8 s for the body to rest (passed on the next run; not masked). Found while writing it: in GameTests, the host's death doesn't
   kill its copy on a guest's game (fake gap or real bug, unchecked).
 
+- **A join that gave up after a load that worked** (2026-12-31, once, `native-tools`, run `20261231-025530`): Skyrim's
+  load of the host's world returned true in a second, and for 180 s it still counted as loading (the loading screen or
+  the save system's flag), while the game ran on. The guest was told to try again. The warning names which of the two now.
 - **Crash in a behaviour expression's evaluate** (guest 2026-11-22, host 2026-12-30): a modifier with no compiled set. The
   set is made before its update now, with a warning in the log. Why a clone comes without one is open
   (`docs/re/systems/behaviour-expressions.md`).
