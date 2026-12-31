@@ -81,6 +81,24 @@ treat it as a fault of the mod until shown otherwise.
 - The host froze twice, seen once each: [walking an actor's state machines](re/crashes/2026-12-29-nested-machine-walk-hang.md)
   and [saving a reference's extra data](re/crashes/2026-12-29-extra-data-walk-hang.md).
 
+## Code cleanup, 2026-12-29 to 31
+
+`agent/code-review`, from an audit of repeated code and long functions. Players should notice nothing.
+
+- Every request has one handler in `Code/sync/game/Requests.cpp`. A request without one does not build.
+- What was written out in several places has one: checks on forms, bodies, text and numbers (`Values/Identity.h`,
+  `sync/core/rules/`), clocks (`common/Clocks.h`), small files (`common/Files.h`), an actor's cell and position
+  (`adapters/Actors/Places.h`), creating an object in the world (`adapters/World/Sites.h`).
+- 36 functions had 40 branches or more. Two are left, both flat lists of cases: `ScriptInvocation::Plan` and the physics
+  rule `Allows`.
+- The combat and kill move hooks call the game's inputs themselves. The other hook files still have a callback table.
+
+**To check in Skyrim:** a kill move in a cell Skyrim generates or a plugin adds. The two games named such a cell
+differently, so the other one refused to play the move. Both name it by worldspace and grid now.
+
+**Seen in the suite:** `npc-counter-copy-falls-back-in` is inconclusive after `cutscene-controls-reach-party` in the same
+games. It knows the visitor by level and gold, and the guest that rejoined there left a second record with the same ones.
+
 ## Rewrite status, 2026-12-13
 
 Steam Skyrim SE 1.7.104 is the development target. The [architecture guide](architecture.md)
