@@ -50,6 +50,9 @@ is overwritten on the next frame by `rawDaysPassed + GameHour / 24`. Wait, sleep
   host's days, not from its save's.
 - Set time (`/settime`, `HostEngine::SetHour`) runs the host's clock on with `Calendar::Update`
   to that hour, the next day's if it is earlier, as a wait does.
+- A guest counts on from the moment it reads the host's hour (`ProjectClock`), so one whose main loop stood still
+  meanwhile stays that much behind. The host sends the hour again after ten seconds (`SendClock`). Seen 2026-12-31: a
+  guest that stood for over ten seconds as it loaded was 2.7 game minutes behind for 30 s.
 - Not done on a guest: `midnightsPassed` and the DaysPassed event (its Days Passed misc stat stays its
   own). Calling `Update` with the gap would count every day of a join or a long wait into the stat.
 - The old guest code added each frame's delta to `GameDaysPassed`: host jumps never arrived, and from a

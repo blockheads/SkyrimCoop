@@ -358,13 +358,13 @@ TEST_CASE_METHOD(ClockGames, "Starting slow motion leaves the elapsed hour intac
     CHECK(away.local.calendar->Time == 2.25f);
 }
 
-TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets",
+TEST_CASE_METHOD(ClockGames, "A predictable clock is sent again only after ten seconds",
                  "[time][world][req:general/same-on-every-game:R4]")
 {
-    home.local.calendar->TimeScale = 60;
+    home.local.calendar->TimeScale = 600;
     home.local.calendar->Time = 1;
     Settle();
-    now += 60000;
+    now += 6000;
     home.local.calendar->Time = 2;
     host.UpdateAt(now);
     host.BetweenFrames();
@@ -373,6 +373,7 @@ TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets",
     guest.BetweenFrames();
     CHECK(away.local.calendar == home.local.calendar);
 
+    home.local.calendar->TimeScale = 60;
     // Projection stops at midnight until the host supplies the new date.
     home.local.calendar->Time = 23.5f;
     Settle();
@@ -383,6 +384,23 @@ TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets",
     home.Advance(1);
     Settle();
     CHECK(away.local.calendar == TimeModel{60, .5f, 202, 0, 1, 84});
+    CHECK(away.local.calendar == home.local.calendar);
+}
+
+TEST_CASE_METHOD(ClockGames, "A guest that read the hour late, frozen while it loaded, catches up",
+                 "[time][world][join][req:general/same-on-every-game:R4]")
+{
+    home.local.calendar = TimeModel{600, 1, 201, 8, 17, 230};
+    host.UpdateAt(now);
+    Send(host, ana);
+    host.BetweenFrames();
+    now += 6000;
+    home.local.calendar->Time = 2;
+    Settle();
+    REQUIRE(away.local.calendar->Time == 1);
+    now += 6000;
+    home.local.calendar->Time = 3;
+    Settle();
     CHECK(away.local.calendar == home.local.calendar);
 }
 
