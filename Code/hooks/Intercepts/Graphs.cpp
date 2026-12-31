@@ -1,5 +1,7 @@
 #include <Functions/Havok.h>
 #include <Functions/Misc.h>
+#include <Havok/hkEventContext.h>
+#include <Havok/hkbNode.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Graphs.h>
@@ -32,6 +34,20 @@ struct BehaviourUpdate : Detour<58329>
         if (s_callbacks.step)
             return s_callbacks.step(apBehaviour, apContext, aStep, &Real);
         Real(apBehaviour, apContext, aStep);
+    }
+};
+
+// A clone made before its template was compiled has no set, which 59686 reads unchecked.
+struct ExpressionUpdate : Detour<59686>
+{
+    static void Hook(hkbEvaluateExpressionModifier* apModifier, const hkEventContext* apContext, float aStep)
+    {
+        if (apModifier->expressions && !apModifier->compiledExpressionSet)
+        {
+            spdlog::warn("Compiling the expressions of {}, which had none", apModifier->name ? apModifier->name : "a modifier");
+            apModifier->Precompute(*apContext);
+        }
+        Real(apModifier, apContext, aStep);
     }
 };
 
@@ -160,6 +176,7 @@ struct CopyForClone : Detour<59723>
 Initializer s_graphHooks([] {
     Install<GraphUpdate>();
     Install<BehaviourUpdate>();
+    Install<ExpressionUpdate>();
     Install<MatchRagdollPose>();
     Install<SynchronizedClip>();
     Install<GraphGenerate>();

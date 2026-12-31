@@ -148,7 +148,7 @@ struct hkbNode
     virtual void sub_08();
     virtual void sub_09();
     virtual void sub_0A();
-    virtual void sub_0B();
+    virtual void Precompute(const struct hkEventContext& acContext); // 0B
     virtual void sub_0C(); // cloneNode
     // Its memory between updates (a range modifier's last ranges, a damping modifier's last values), which Skyrim's
     // graph save leaves out (hkbEventsFromRangeModifier 59728-59730; coop_hkbBehaviorGraph_getInternalState 58372).
