@@ -89,13 +89,16 @@ if is_plat("windows") then
     set_policy("package.cmake_generator.ninja", true)
 end
 
--- dev mode: the client DLL's edit-build-test loop. NDEBUG like releasedbg, -O1, and debug info
+-- dev mode: the client DLL's edit-build-test loop. NDEBUG like releasedbg, -O1 (-O2 for the DLL: a
+-- big load order calls some hooks millions of times), and debug info
 -- that links fast (a PDB from lld-link; -g1 elsewhere, which keeps file:line in backtraces).
 rule("mode.dev")
     on_config(function (target)
         if is_mode("dev") then
-            target:set("optimize", "fast")
+            target:set("optimize", target:is_plat("windows") and "faster" or "fast")
             if target:is_plat("windows") then
+                -- Inline only what is declared inline: scripts/dead_code.py takes a function without a copy for dead.
+                target:add("cxflags", "/Ob1")
                 -- clang-cl: PDB debug info; lld-link writes it quickly.
                 target:set("symbols", "debug")
             else

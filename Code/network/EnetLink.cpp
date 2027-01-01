@@ -190,12 +190,6 @@ struct EnetLink final : Link
 
 } // namespace
 
-std::atomic<LinkMaker>& LinkMakerSlot() noexcept
-{
-    static std::atomic<LinkMaker> s_maker{nullptr};
-    return s_maker;
-}
-
 std::unique_ptr<Link> MakeLink()
 {
     const LinkMaker cMaker = LinkMakerSlot().load(std::memory_order_relaxed);
