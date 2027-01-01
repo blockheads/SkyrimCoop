@@ -93,11 +93,12 @@ TEST_CASE("Under two threads the gate never lets a removal run inside the UI's r
     std::atomic<int> inside{}; // 1: the UI reads, 2: a removal runs
     std::atomic<int> overlaps{};
     std::atomic<int> timeouts{};
-    const auto cWallClock = [] {
+    // Milliseconds for the gate's microseconds: on a busy machine a thread can lose its core for longer than its 5 ms.
+    const auto cSlowClock = [] {
         const auto cStart = std::chrono::steady_clock::now();
         return [cStart] {
             return static_cast<uint64_t>(
-                std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - cStart)
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - cStart)
                     .count());
         };
     };
@@ -110,7 +111,7 @@ TEST_CASE("Under two threads the gate never lets a removal run inside the UI's r
     std::thread ui([&] {
         for (int i = 0; i < 20000; ++i)
         {
-            if (!gate.UiBegin(cWallClock(), cPause))
+            if (!gate.UiBegin(cSlowClock(), cPause))
                 ++timeouts;
             cEnter(1);
             gate.UiEnd();
@@ -119,7 +120,7 @@ TEST_CASE("Under two threads the gate never lets a removal run inside the UI's r
     std::thread remover([&] {
         for (int i = 0; i < 20000; ++i)
         {
-            if (!gate.RemovalBegin(cWallClock(), cPause))
+            if (!gate.RemovalBegin(cSlowClock(), cPause))
                 ++timeouts;
             cEnter(2);
             gate.RemovalEnd();

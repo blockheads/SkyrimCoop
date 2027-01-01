@@ -6,7 +6,6 @@ Ask xmake for the configured Windows compile commands and read only those dev ob
 Run after the plugin build (docs/design/lint.md, Dead code)."""
 import concurrent.futures
 import json
-import os
 import re
 import shlex
 import subprocess
@@ -163,8 +162,8 @@ def main(build="build/windows/x64/dev", objects="build/.objs"):
         names = kept(map_path)
         if not names:
             raise ValueError(f"no symbols in {map_path}")
-        with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
-            defined = dict(pool.map(functions_of, files))
+        with concurrent.futures.ProcessPoolExecutor() as pool:
+            defined = dict(pool.map(functions_of, files, chunksize=4))
         if not any(defined.values()):
             raise ValueError("no out-of-line functions found: check /Gy and llvm-readobj")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

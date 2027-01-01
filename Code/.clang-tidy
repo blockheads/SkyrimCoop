@@ -40,7 +40,8 @@ Checks: >
   readability-else-after-return,
   readability-inconsistent-declaration-parameter-name,
   readability-misleading-indentation,
-  readability-redundant-*
+  readability-redundant-*,
+  custom-*
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(^|.*/)Code/(adapters|base|common|encoding|engine|harness|hooks|hotreload|network|plugin|sync|tests|ui_models|ui_workbench|vanilla_harness)/.*'
 CheckOptions:
@@ -50,3 +51,37 @@ CheckOptions:
   misc-const-correctness.AnalyzeReferences: true
   misc-const-correctness.WarnPointersAsValues: false
   misc-const-correctness.AllowedTypes: "std::scoped_lock;std::lock_guard;std::unique_lock"
+# Our own rules, for what tidy has no check for (docs/design/lint.md, AST rules).
+CustomChecks:
+  - Name: host-implementation
+    Query: |
+      let hostFile isExpansionInFileMatching("/Host[A-Z][^/]*[.]cpp$")
+      let hostClass ofClass(cxxRecordDecl(matchesName("::Host[A-Z]")))
+      match cxxMethodDecl(isExpansionInMainFile(), isDefinition(), unless(isImplicit()), isExpansionInFileMatching("Code/sync/[^/]+/[^/]+[.]cpp$"), unless(isExpansionInFileMatching("Code/sync/(core|game)/")), ofClass(cxxRecordDecl(isExpansionInFileMatching("Code/sync/[^/]+/[^/]+[.]h$"))), anyOf(allOf(hostClass, unless(hostFile)), allOf(hostFile, unless(hostClass)))).bind("found")
+    Diagnostic:
+      - BindName: found
+        Message: put Host class methods in Host*.cpp and every-game methods in their own file
+        Level: Warning
+  - Name: held-engine-pointer
+    Query: |
+      let ours unless(isExpansionInFileMatching("/(external|tests)/|^/usr/|\\.xmake/packages"))
+      let refCounted cxxRecordDecl(isSameOrDerivedFrom(hasAnyName("::NiRefObject", "::hkReferencedObject", "::BSHandleRefObject", "::TESObjectREFR")))
+      let rawRefCounted hasType(pointerType(pointee(hasDeclaration(refCounted))))
+      let longLived cxxRecordDecl(matchesName("(Service|Bridge|Engine|Watch|Tracker|Cache)$"), unless(isLambda()))
+      match decl(anyOf(varDecl(hasStaticStorageDuration(), unless(hasLocalStorage()), rawRefCounted), fieldDecl(hasParent(longLived), rawRefCounted)), ours).bind("found")
+    Diagnostic:
+      - BindName: found
+        Message: a reference-counted engine object held by raw pointer past the call (hold a handle, an NiPointer or a form id)
+        Level: Warning
+  - Name: hand-scoped
+    Query: |
+      let ours unless(isExpansionInFileMatching("/(external|tests)/|^/usr/|\\.xmake/packages"))
+      let scoped varDecl(hasThreadStorageDuration(), anyOf(hasType(isInteger()), hasType(pointerType()), hasType(enumType())))
+      let exchanged callExpr(callee(functionDecl(hasName("::std::exchange"))), hasArgument(0, declRefExpr(to(scoped))))
+      let restored binaryOperator(isAssignmentOperator(), hasLHS(declRefExpr(to(scoped))), hasAncestor(cxxDestructorDecl()))
+      let twice compoundStmt(has(binaryOperator(isAssignmentOperator(), hasLHS(declRefExpr(to(scoped.bind("v"))))).bind("first")), has(binaryOperator(isAssignmentOperator(), hasLHS(declRefExpr(to(varDecl(equalsBoundNode("v"))))), unless(equalsBoundNode("first")))))
+      match stmt(anyOf(exchanged, restored, twice), ours).bind("found")
+    Diagnostic:
+      - BindName: found
+        Message: a thread-local set and put back by hand (ScopedSet)
+        Level: Warning

@@ -7,7 +7,7 @@ for `--no-dll`, platform differences and the Markdown and RE journal shortcut.
 Alongside [layout checks](../architecture.md#the-layers), the gate checks for
 [retired actor flags and hook dispatch](../../scripts/check_copy_flag.py) and
 [misplaced dialogue state or menu access](../../scripts/check_dialogue_place.py).
-The full gate also checks the Windows dev link and runs two cached C++ lint passes.
+The full gate also checks the Windows dev link and lints the native tests' files and the plugin's.
 
 ## Compiler warnings
 
@@ -37,47 +37,71 @@ On Linux `COOP_SANITIZE=1` selects `build/sanitize`. ASan and UBSan reports fail
 
 ## clang-tidy
 
-[`scripts/lint.py`](../../scripts/lint.py) asks Xmake for the current compile commands. The gate
-checks **all selected translation units**, skipping clean cache hits. The two flags below still
-select distinct targets even though `check.sh --rewrite` is now an alias for `check.sh`.
+[`scripts/lint.py`](../../scripts/lint.py) asks Xmake for the current compile commands and checks **every
+file of the targets below**, skipping those whose clean result still holds.
 
 | Gate step | Selector | Targets |
 |---|---|---|
-| Handler lint | `--rewrite` | `Network`, `SkyrimCoopRules`, `SkyrimCoopSync`, `SkyrimSaveTransfer`, `SkyrimEncoding` and the four test suites |
-| Plugin lint | `--rewrite-plugin` | `SkyrimCoopObjects` (including adapters, hooks and the configured harness), `SkyrimCoopPlugin` and `SkyrimCoopLoader` |
+| Handler lint | `--native` | `Network`, `SkyrimCoopRules`, `SkyrimCoopSync`, `SkyrimSaveTransfer`, `SkyrimEncoding` and the four test suites |
+| Plugin lint | `--plugin` | `SkyrimCoopObjects` (including adapters, hooks and the configured harness), `SkyrimCoopPlugin` and `SkyrimCoopLoader` |
 
-The handler pass uses the sanitized Linux configuration or the Windows test configuration in Git Bash.
-The plugin pass runs after a successful plugin build. Neither pass selects `SkyrimCoopEngine` source
-files directly. Included headers are checked under the including file's settings. For a separate
-review, bare `scripts/lint.py` selects changes since the merge base with `origin/dev` and the transitive
-includers of changed headers. `--all` uses the combined compilation database. `FILE...` selects named files.
+The handler lint uses the sanitized Linux configuration or the Windows test configuration in Git Bash. It checks a file
+with what the file includes itself: the headers that build forces in only save it time.
+The plugin lint runs after a successful plugin build and reads its precompiled header, which the same
+compiler made. Neither selects `SkyrimCoopEngine` source files directly. Included headers are checked under
+the including file's settings. Without a selector the script does both. `FILE...` selects named files of any
+target, e.g. an engine source.
 
 [`Code/.clang-tidy`](../../Code/.clang-tidy) and the layer overrides define the checks. The cognitive
-complexity limit of 5 applies to `hooks/Intercepts/`. Tests and the UI workbench omit the unchecked
-optional access check because tidy cannot see that `REQUIRE` ends the case. Document a real exception
-on its line with `// NOLINT(<check>): <why>`. A tool crash or parse failure is a finding.
+complexity limit of 5 applies to `hooks/Intercepts/`. Tests and the UI workbench omit three checks: unchecked
+optional access, because tidy cannot see that `REQUIRE` ends the case, `optin.core.EnumCastOutOfRange`, because
+tests make invalid enum values on purpose, and the analyzer's `cplusplus.Move`, because `CHECK` names its expression
+twice (`bugprone-use-after-move` still runs). Document a real exception on its line with `// NOLINT(<check>): <why>`. A tool crash or parse failure is a finding.
 
-The cache (`build/lint/clean.json`) depends on source, included and forced headers, compiler arguments,
-rules and tool version. For a source shared by several targets, lint follows each target's include
-paths separately. The cache ignores the order in which Xmake lists targets and preserves the order
-of arguments within each command. The original measurements were 2–35 s per file, about 70% in the analyzer.
-The scheduler budgets 1.2 GB per job, up to eight jobs, with two when memory information is unavailable.
+### What is linted again
+
+A clean result is a file named by its key in `build/lint/clean` of the main checkout, written as each file
+finishes and shared by every checkout: what one worktree found clean is clean in the next. The key covers
+the source, the headers of ours it includes or its command forces in, the compiler arguments, the rules and the tool
+version. For a source shared by several targets it follows each target's include paths separately. It ignores
+the order in which Xmake lists targets and preserves the order of arguments within each command.
+A result nothing asked for in 30 days is deleted.
+
+**A test is linted when it changes itself**, not when a header it includes does. Most changes to a sync header
+reach over a hundred tests, which were most of the lint's time. A header of the tests (`Code/tests/fake`) is linted
+with the first test that includes it. A change that breaks a test still fails its build.
+
+### The static analyzer
+
+`clang-analyzer-*` follows the paths through each function and gives a function up after a number of steps. It
+was more than half of the lint's time, nearly all of it in functions it gives up on anyway. So:
+
+- **40000 steps a function**, not the default 225000. Measured on 2026-12-31 over 60 files: a fifth of the
+  analyzer's time, and 74 of 431 functions given up instead of 58. We then inverted a null check in every
+  function of 100 files that has one (343 seeded bugs): the default found 99 of them, this limit the same
+  99 and one more.
+- **A test's functions are analyzed alone** (`ipa=none`): following each one through its fixture took up to a
+  minute a file. The sanitizers run every test, and production code is followed in full in its own file.
+
+The lint starts as many files as the cores and the free memory hold ([`scripts/room.py`](../../scripts/room.py)),
+at 0.7 GB each, behind the gate's builds and tests.
 
 ## AST rules
 
-`scripts/lint/ast_rules.txt` holds clang-query rules for what tidy has no check for:
+`CustomChecks` in [`Code/.clang-tidy`](../../Code/.clang-tidy) holds our own rules for what tidy has no check
+for. They run with the other checks, in the same parse:
 
-- **`host_implementation`** checks method definitions in the top level of each sync feature. A class
+- **`custom-host-implementation`** checks method definitions in the top level of each sync feature. A class
   declared in a feature header with a name like `HostFollowers` belongs in `Host*.cpp`. Other classes
   such as `Followers` use separate files. Shared rules, file-local helpers, core and game wiring are
   outside this check.
-- **`held_engine_pointer`:** a raw pointer to a reference-counted engine object (`NiRefObject`,
+- **`custom-held-engine-pointer`:** a raw pointer to a reference-counted engine object (`NiRefObject`,
   `hkReferencedObject`, `TESObjectREFR`: references, actors, nodes) in a static, or in a field of a long-lived
   class (`*Service`, `*Bridge`, `*Engine`, `*Watch`, `*Tracker`, `*Cache`). The engine can free it between frames.
   Hold a handle, a form id, or an `NiPointer` that keeps it alive (`CODE_GUIDELINES.md`, Engine object lifetime).
-  A thread-local one is not flagged: it names the actor of the engine call under way, and `hand_scoped` keeps it
-  scoped. Not seen: a pointer inside a container, or in a nested struct of such a class.
-- **`hand_scoped`:** a thread-local flag, number or pointer set around a call and put back by hand (`std::exchange`, two
+  A thread-local one is not flagged: it names the actor of the engine call under way, and `custom-hand-scoped` keeps
+  it scoped. Not seen: a pointer inside a container, or in a nested struct of such a class.
+- **`custom-hand-scoped`:** a thread-local flag, number or pointer set around a call and put back by hand (`std::exchange`, two
   assignments in one block, or an assignment in a destructor). Use `ScopedSet` (`Code/common/ScopedSet.h`): it puts
   the old value back on every return path, and a nested call sees its own value.
 

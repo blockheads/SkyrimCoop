@@ -98,13 +98,25 @@ differently, so the other one refused to play the move. Both name it by worldspa
 
 **Seen in the suite:** `npc-counter-copy-falls-back-in` is inconclusive after `cutscene-controls-reach-party` in the same
 games. It knows the visitor by level and gold, and the guest that rejoined there left a second record with the same ones.
-`ragdoll-lies-as-host` was inconclusive once and failed once, and passed both parts when played again:
+`ragdoll-lies-as-host` was inconclusive once and failed once. The part that failed had passed half an hour earlier, and its
+push was right in 90 more tries. The other part passed when played again:
 
 - Its hillside part could not save its baseline. The host refuses to save for two frames while a script hands out a
   reward, so that no save misses it. This story save's own scripts start doing that 31 to 35 s in, on dev too, and a slow
   start put the save right there.
 - One of its pushes left Lydia standing on the host. Skyrim's AI warped her in the same frame, and a warp ends a
   knockdown ([Knockdown](re/systems/physics.md#knockdown)). One push in 96 did it. The scenario could wait for that warp.
+
+## A faster check, 2026-12-31
+
+`scripts/check.sh` took about 6 minutes, and 37 in a checkout that had to lint everything. It now takes about 20 s with
+little to rebuild and 2.5 minutes after a change to a header most files include ([how](design/testing.md#handler-rewrite)).
+It runs the same cases and checks, at once where they do not need each other. What it gives up:
+
+- A test is linted when it changes itself, not when a header it includes does, and the analyzer looks at each of its
+  functions alone ([lint](design/lint.md#what-is-linted-again)).
+- The analyzer gives a function up after 40,000 steps, not 225,000. Of 343 seeded bugs that lost none it used to find.
+- The sanitized tests are lightly optimized: a bad read whose result nothing uses can go unreported.
 
 ## Rewrite status, 2026-12-13
 

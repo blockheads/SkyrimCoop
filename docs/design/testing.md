@@ -15,21 +15,29 @@ can change between revisions.
 
 | Command | Scope |
 |---|---|
-| `scripts/check.sh` | Four suites on the host platform, native tools, Python and source checks, Windows DLL and loader, dead code and both lint passes. Linux also runs the four Windows suites under Proton. |
+| `scripts/check.sh` | Four suites on the host platform, native tools, Python and source checks, Windows DLL and loader, dead code and the lint of both builds. Linux also runs the four Windows suites under Proton. |
 | `scripts/check.sh --no-dll` | Host-platform suites, tools, Python and source checks and handler lint. Skips Proton, both DLLs, the link check and plugin lint. |
-| `scripts/check_windows_tests.sh` | Windows suites alone under Proton on Linux. See [Windows test gate](#windows-test-gate). |
+| `scripts/check.sh --windows-tests` | Windows suites alone under Proton on Linux. See [Windows test gate](#windows-test-gate). |
 
-`--rewrite` remains an alias on `check.sh`. With only Markdown or RE journal changes since the
+With only Markdown or RE journal changes since the
 `origin/dev` merge base, including staged, unstaged and untracked files, the script runs
 `check_layout.py --strict` followed by `check_re.py` and exits. `CHECK_FORCE=1` disables that
 shortcut. An empty diff takes the normal path.
 The gate configures missing Xmake builds and writes per-step logs to `build/check/`.
-On Linux the gate and Windows runner share a per-checkout lock.
+On Linux a checkout runs one gate at a time. On 2026-12-31 (28 threads, 31 GB) one took 17–20 s with little to rebuild
+and 144 s after a change to `sync/copy/CopyTypes.h`, which most files include.
 
-- Each suite runs in one process per platform. The [Catch2 reporter](../../Code/tests/main.cpp)
-  must print a completion line with a positive case count and zero failures. A nonzero exit fails too.
-  The old 1.5–3 minute estimate used eight `GameTests` shards with separate `GAMETESTS_PORT` values.
-  Use the gate's printed timings for the current unsharded run.
+- [`scripts/check.py`](../../scripts/check.py) starts each step once the steps it needs have passed, and
+  as many commands at once as the free cores and memory hold ([`scripts/room.py`](../../scripts/room.py)):
+  builds and tests first, the lint in what they leave. Three builds can run at once, with up to 12 jobs each,
+  fewer when memory is short. All of it has low priority, so the desktop and a running duo come first. A step whose
+  needs failed says `not run`.
+- Each suite runs in parts of up to 60 cases, each its own process. In every part the
+  [Catch2 reporter](../../Code/tests/main.cpp) must print a completion line with exactly the cases the part
+  was given and zero failures, so a case that is lost fails the suite. So do a nonzero exit and a part still running
+  after five minutes. The message names the file that lists the part's cases: pass it to the binary with `-f` to run
+  them again. Cases run beside others on a busy machine: wait for a state with a generous limit, never for a few
+  milliseconds.
 - The gate reporter records each registered case and the sections Catch2 entered. [`check_sections.py`](../../scripts/check_sections.py)
   checks the source lines against the four logs. An early return inside the first section can prevent
   Catch2 from discovering the others. Group the paths under separate sections or give each one its own
@@ -58,6 +66,9 @@ Keep cases under `Code/tests/`. [UnitTests](../../Code/tests/client/xmake.lua) i
 [HostAuthorityTests](../../Code/tests/host_authority/xmake.lua) includes its local cases and selected fakes,
 and [TPTests](../../Code/tests/xmake.lua) covers Wire and recorded bytes.
 [GameTests](../../Code/tests/games/xmake.lua) includes `games/**.cpp` and `fake/**.cpp`.
+[`GamesPch.h`](../../Code/tests/GamesPch.h) is forced into every file of `GameTests` and `HostAuthorityTests`: the fake
+games most cases play, their code compiled once. A change to one of them, or to a header they include, compiles all
+those files again, so leave out a fake that only a few cases need, and include what a test uses all the same.
 [The binary check](../../scripts/check_game_requirements.py) matches visible game cases under
 `Code/tests/games/` against the names Catch2 lists. A missing case fails even if another test
 still covers the same requirement. Rebuild if a removed case remains in the binary.
@@ -221,7 +232,7 @@ cannot show acquisition age, establish a freed owner or prove the absence of a d
 ### Windows test gate
 
 Only the Windows `UnitTests` binary exercises `[private-files]`. The Windows tests step of
-`scripts/check.sh` runs it through `scripts/check_windows_tests.sh` on Linux. It uses disposable
+`scripts/check.sh` runs it on Linux too. It uses disposable
 directories and real Windows file handles for transfer reservation, publication and cleanup.
 `check_layout.py` permits that single helper header to reach tests. It contains no engine types
 and is called by the save adapter. Pointing the adapter at a plugin helper would reverse the
@@ -231,16 +242,21 @@ On Linux the full gate runs the suites first with ASan and UBSan, then with the 
 plugin's clang-cl, MSVC STL and static CRT under Proton. The Windows pass requires neither
 Steam nor a Skyrim installation. In Git Bash the suites run once as native Windows executables.
 
-On Linux the Windows pass needs Proton with `files/bin/wine64`, GNU `timeout` and `flock`. Set
+On Linux the Windows pass needs Proton with `files/bin/wine64`. Set
 `SKYRIM_PROTON_DIR` in the environment or `~/.config/skyrimcoop/paths.env` if Proton is
 outside `$SKYRIM_STEAM_LIBRARY/Proton 10.0`. Missing Proton fails the gate. The usual
-`scripts/toolchain/setup_msvc_toolchain.sh` supplies the SDK and CRT. The runner refreshes
+`scripts/toolchain/setup_msvc_toolchain.sh` supplies the SDK and CRT. The gate refreshes
 `build/windows-tests-config` with `COOP_MSVC_TESTS=1`, disables the harness and Tracy, and
 keeps incremental objects in `build/windows-tests`. It uses only `build/wine-msvc-tests`
 as its Wine prefix. Run one gate at a time per checkout.
 
-Use `build/check/run-<target>.log` for the native count and `build/check/windows/<target>.log`
-for the Proton count and assertions. The Windows runner gives each suite five minutes. A Windows
+These suites run without address randomization (`setarch -R`). Proton 10 installs a filter on system calls when the C
+library lies above `0x700000000000`, but the filter lets calls through only from `0x700100000000` up. A process whose
+library lands in the 4 GB between dies at its start with signal 31, 1 in 4096, and a gate starts about 50. Measured on
+2026-12-31: of 36,001 short processes exactly the 10 that landed there died, and none of 35,401 without randomization.
+
+Use `build/check/run-<target>.log` for the native run and `build/check/Windows-<target>.log`
+for the Proton one. A Windows
 CRT invalid parameter prints the available function, file, line and module-relative stack addresses
 before termination. Keep the matching executable and PDB from `build/windows-tests/windows/x64/debug`
 to resolve those addresses.
@@ -1564,6 +1580,9 @@ work for specific needs and never run it routinely as an audit.
 (`build/sanitize`), plus `FuzzMessages`, libFuzzer on both message factories. `scripts/check.sh` runs the tests this
 way on Linux: any report fails the gate (`docs/design/lint.md`). The fuzzer runs by hand; a report it finds is fixed
 or goes in `docs/bugs.md`. The tests link no allocator override (rpmalloc is the plugin's only).
+
+To keep the suites short, this build optimizes our sync, encoding and network code lightly (`-O1`) and records lines but
+no variables. Step through a case in the ordinary build (`scripts/xmake-linux.sh` without `COOP_SANITIZE`).
 
 ```bash
 COOP_SANITIZE=1 scripts/xmake-linux.sh f

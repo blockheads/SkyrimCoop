@@ -1,8 +1,8 @@
 #pragma once
 #include <catch2/catch.hpp>
-#include <chrono>
 #include <filesystem>
 #include <plugin/Play/LocalCharacters.h>
+#include <random>
 
 namespace Coop::Tests
 {
@@ -10,7 +10,7 @@ struct CharacterDirectory
 {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() /
-        ("coop-records-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ("coop-records-" + std::to_string(std::random_device{}()));
     const std::filesystem::path directory = root / "characters";
     const LocalCharacters files{directory};
 

@@ -69,13 +69,13 @@ The engine owns every object we touch and frees it on its own schedule.
 | The entry holds a reference that keeps the object alive | `AnimationTrace::m_graphs` |
 
 `scripts/lint.py` checks rules 1 and 2 for reference-counted objects in statics and long-lived classes
-(`held_engine_pointer`, `docs/design/lint.md`).
+(`custom-held-engine-pointer`, `docs/design/lint.md`).
 
 ## Scoped state
 
 A flag or pointer a hook sets around the engine's call is a `ScopedSet` (`Code/common/ScopedSet.h`), never a set and
 a reset by hand: it puts the old value back on every return path, and a nested call sees its own value
-(`hand_scoped`, `docs/design/lint.md`).
+(`custom-hand-scoped`, `docs/design/lint.md`).
 
 ## Commit Naming
 Preface commit messages with one of the following tags:

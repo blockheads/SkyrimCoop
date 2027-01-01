@@ -140,7 +140,7 @@ scripts/xmake-linux.sh build -j8 GameTests && build/linux/x86_64/debug/GameTests
 scripts/xmake-linux.sh build -j8 coop_peer
 
 # Focused lint outside the gate (docs/design/lint.md)
-scripts/lint.py --all                                     # both builds' compilation database, cached
+scripts/lint.py                                           # both builds: every file not yet known clean
 scripts/lint.py FILE...                                   # clang-tidy and the AST rules on selected files
 
 # clangd's compile database (both builds): build/compile_commands.json
