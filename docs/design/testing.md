@@ -25,11 +25,11 @@ With only Markdown or RE journal changes since the
 shortcut. An empty diff takes the normal path.
 The gate configures missing Xmake builds and writes per-step logs to `build/check/`.
 On Linux a checkout runs one gate at a time. On 2026-12-31 (28 threads, 31 GB) one took 17–20 s with little to rebuild
-and 144 s after a change to `sync/copy/CopyTypes.h`, which most files include.
+and 150 s after a change to `sync/copy/CopyTypes.h`, which most files include.
 
 - [`scripts/check.py`](../../scripts/check.py) starts each step once the steps it needs have passed, and
   as many commands at once as the free cores and memory hold ([`scripts/room.py`](../../scripts/room.py)):
-  builds and tests first, the lint in what they leave. Three builds can run at once, with up to 12 jobs each,
+  builds and tests first, the lint in what they leave. Three builds can run at once, with up to 8 jobs each,
   fewer when memory is short. All of it has low priority, so the desktop and a running duo come first. A step whose
   needs failed says `not run`.
 - Each suite runs in parts of up to 60 cases, each its own process. In every part the

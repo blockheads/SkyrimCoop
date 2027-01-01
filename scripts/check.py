@@ -49,7 +49,7 @@ class Gate:
         self.start, self.failed, self.steps = time.monotonic(), [], []
         self.locks, self.order = collections.defaultdict(threading.Lock), itertools.count()
         # Three builds can run at once (the tests', the Windows tests' and the plugin's), at .4 GB a compiler.
-        self.jobs = max(2, min(12, int(self.room.gb / 3 / .4)))
+        self.jobs = max(2, min(8, int(self.room.gb / 3 / .4)))
 
     def step(self, name, work, *needs):
         """Runs `work(log, order)` once the steps it needs have passed. It returns a line to show, or raises Failed."""
