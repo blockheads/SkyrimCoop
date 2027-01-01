@@ -51,8 +51,7 @@ bool RefuseWrite(uint32_t aQuest)
 
 bool AliasCandidate(const TESObjectREFR* apRef)
 {
-    if (!apRef || apRef->formType != Actor::Type)
-        return true;
+    // Compared, never read: the engine offers every reference in the game, and most are not in the cache.
     const auto* actor = static_cast<const Actor*>(apRef);
     return AliasFillCandidate(actor == PlayerCharacter::Get(), s_actors && s_actors->PlayerCopy(actor));
 }

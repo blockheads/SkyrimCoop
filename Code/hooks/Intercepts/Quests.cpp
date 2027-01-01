@@ -157,6 +157,9 @@ struct FillAliases : Detour<25048>
 // Skyrim skips g_thePlayer here and returns 1 (kContinue); skip player copies the same way.
 struct AliasCandidate : Detour<25160>
 {
+    // Millions of calls while a big load order's quests fill their aliases (docs/re/systems/breadcrumbs-cost.md).
+    static constexpr bool kRecorded = false;
+
     static uint32_t Hook(void* apVisitor, TESObjectREFR* apCandidate)
     {
         if (apCandidate && s_calls.aliasCandidate && !s_calls.aliasCandidate(apCandidate))
@@ -283,7 +286,7 @@ Initializer s_quests([] {
     const HookGate gate(__FILE__);
     if (PatchesSuppressed())
         return;
-    if constexpr (SkyrimRuntime::QuestReaders)
+    if (SkyrimRuntime::QuestReaders)
         SwapReaders(std::make_index_sequence<std::size(s_reference)>{},
                     std::make_index_sequence<std::size(s_location)>{});
     Install<QueueQuest<32485>>();

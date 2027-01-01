@@ -306,8 +306,7 @@ Json Observe(Actor& aActor, const Frame& aFrame)
                {"max_health", aActor.GetActorPermanentValue(24)},
                {"max_magicka", aActor.GetActorPermanentValue(25)},
                {"max_stamina", aActor.GetActorPermanentValue(26)},
-               {"stamina_regen", StaminaRegen(aActor)}}},
-             {"effects", Effects(aActor)}};
+               {"stamina_regen", StaminaRegen(aActor)}}}};
     Details(aActor, link, aFrame, row);
     Ai(aActor, aFrame, row);
     Equipment(aActor, row);
@@ -326,7 +325,11 @@ nlohmann::json ActorSnapshot(uint32_t aForm, const Coop::CopyView* apView)
     if (!actor || actor->IsDeleted() || actor->IsStillLoading() || !PlayerCharacter::Get())
         return nullptr;
     const Coop::Native::Reference ref(actor->GetHandle().handle.iBits, actor, aForm);
-    return ref.Get() ? Observe(*actor, Frame{ActorRead::Gameplay, IndexActors(apView)}) : Json(nullptr);
+    if (!ref.Get())
+        return nullptr;
+    auto row = Observe(*actor, Frame{ActorRead::Gameplay, IndexActors(apView)});
+    row["effects"] = Effects(*actor);
+    return row;
 }
 
 nlohmann::json ScriptSnapshot(const Coop::ScriptStatus& aStatus)
@@ -371,13 +374,17 @@ nlohmann::json WorldSnapshot(const Coop::CopyView* apView, ActorRead aRead)
         handles.insert(high.data, high.data + high.length);
     const Frame frame{aRead, IndexActors(apView)};
     world["20"] = Observe(*player, frame);
+    world["20"]["effects"] = Effects(*player);
     for (const auto handle : handles)
     {
         const Coop::Native::Reference ref(handle);
         auto* actor = ref.Get();
         if (!actor || actor == player || actor->IsStillLoading() || !actor->GetNiNode())
             continue;
-        world[std::to_string(actor->formID)] = Observe(*actor, frame);
+        auto& row = world[std::to_string(actor->formID)] = Observe(*actor, frame);
+        // A modded NPC holds about 90 effects. The harness polls this and asks for one actor's with ActorSnapshot.
+        if (aRead == ActorRead::Raw)
+            row["effects"] = Effects(*actor);
     }
     return world;
 }

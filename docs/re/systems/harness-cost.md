@@ -28,6 +28,9 @@ read in IDA on the way, is not on that path: its frames were other samples'.)
 - `CommandServer` runs each command on the main thread, where the engine is safe to read, and answers it in the same
   frame. A reply held for the next frame can meet a `coc`'s load frame (3.6 s), and Python's 3 s timeout then closes the
   connection (two runs of three, measured with a console line's output).
+- The status reply lists active effects for the player only; an actor's own snapshot and bug reports list an NPC's. In
+  Whiterun on Gate to Sovngarde they were 444 KB of a 530 KB reply (3,319 effects on 38 actors). The fallback
+  `status.json` is written at most 1% of the time. Together, 2026-12-31: our update's p95 about 50 ms to 0.7.
 - A reply whose JSON cannot be written (nlohmann throws on a non-UTF-8 name) is a refusal (`DumpCommandReply`).
 - From 2026-11-18 until the rewrite, `world_state` only copied the references on the main thread and a worker built
   their JSON: 21 ms on average, 29 ms at most. The rewrite dropped that, and its queue went on 2026-12-22. One call now

@@ -94,6 +94,9 @@ if not WINDOWS:
 
 
 PRIORITY = -10  # nice
+# The fast cores of a processor that has slow ones too (Intel, 12th generation on): "0-15". The main thread sets the
+# frame rate, and the kernel left it on a slow core half the time (Gate to Sovngarde in Whiterun: 45 fps, 52 on these).
+FAST_CORES = Path("/sys/devices/cpu_core/cpus")
 
 
 class Runtime:
@@ -225,6 +228,8 @@ class Runtime:
         steam = Path(f"/home/{ctx.instance_user(_game=_game)}/.steam/steam") if ctx.instance_user(_game=_game) else STEAM
         env.update(SteamAppId="489830", SteamGameId="489830", STEAM_COMPAT_DATA_PATH=str(_game.prefix),
                    STEAM_COMPAT_CLIENT_INSTALL_PATH=str(steam),
+                   # Proton's gamepad helper for launcher windows: a core's worth of work while the game starts.
+                   PROTON_USE_XALIA="0",
                    # Wine's err: lines and who ends a process (process channel) reach proton.log: a start-up death
                    # (`failed (731)`) shows its cause or its killer; fixme: stays off. Proton's default, -all, hides all.
                    WINEDEBUG=env.get("WINEDEBUG", WINE_ERRORS),
@@ -1184,6 +1189,8 @@ class Runtime:
         # Ahead of the machine's other work, which can take a game from 55 frames a second to 15.
         command = ["bash", "-c", 'sudo -n renice -n "$1" -p $$ >/dev/null || echo "warning: the game runs at normal priority" >&2; '
                    'exec "${@:2}"', "_", str(PRIORITY), *command]
+        if FAST_CORES.exists():
+            command = ["taskset", "-c", FAST_CORES.read_text().strip(), *command]
         started = time.time()
         launcher = subprocess.Popen(
             command,

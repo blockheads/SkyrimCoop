@@ -1344,6 +1344,29 @@ legacy validation is requested. Pack preparation and optimization stay outside S
   - 2026-12-01 (prepared GTS with `SSESlopTweaks` + `pack-slim` + `dxvk.conf`, `memory.high` `6G` -> `2560M`):
     standalone `launch --vanilla` to `QASmoke` 46.9 s (warm shader cache); connected duo (`duo --keep-running` to
     `QASmoke`, both players visible) 92.7 s cold / 76.5 s warm; hot `reload` 6.5 s–10.8 s.
+  - 2026-12-31 (both games to `QASmoke` with `--load-only`, no session; then Whiterun with the world running, 640x360):
+    83 s and 28 fps at first, 41-50 s and a steady 60 fps (the limit) at the end; 65 at the city gate with the limit off.
+    - Our code: [quest aliases](../re/systems/breadcrumbs-cost.md), [the status reply](../re/systems/harness-cost.md)
+      and `PROTON_USE_XALIA=0` (Proton's gamepad helper took a core while the game started).
+    - The test copy: TheosRenderPipeline, Community Shaders and Heliosphan (with HeliosTuning) off (`.dll.off`), short
+      draw distances in `documents/SkyrimPrefs.ini`, 640x360 (`Resolution` in `SSEDisplayTweaks_Custom.ini`),
+      `memory_high` 5G in the world. 3G cost no fps standing still, but the longest load went from 4.1 s to 6.9 s.
+    - The prefixes: Proton writes about 110 MB of DLLs into each at every launch. On the nearly full NVMe drive the game
+      process began 7-17 s after the launch; with both on `/mnt/gaming` (a link in `build/coop-test`) after 3 s.
+    - The fast cores (`FAST_CORES` in `runtime.py`, every duo on Linux): the kernel left the main thread on a slow core
+      about half the time. The same Whiterun view: 45 fps anywhere, 52 on the fast cores. Pinning only the main and
+      dxvk threads gave less.
+    - `Data/SKSE/Plugins/SPS.ini` (Skyrim Performance Solution, read again while the game runs): nearly no shadow casters,
+      small far objects not drawn. 50 to 58 fps.
+    - `documents/Skyrim.ini` and `SkyrimPrefs.ini`: no water reflections, ambient occlusion or screen space reflections,
+      short light and shadow distances. Backups of all three end in `.2026-12-31`.
+    - Light Placer off: 53 to 65 fps at the gate, limit off. Its extra lights cost the main thread about 2 ms a frame
+      (`BSLight::sub_108281`, which lights reach which object).
+    - ShadowBoost and SSEFpsStabilizer off: they raised the shadow distance to 3620-8192 whatever the INI said.
+    - PreSSEDisplayTweaks off: it rewrites its settings and the resolution at every start, and once put both games back
+      to 1920x1080, which the copy to the off-screen display held at 28 fps. Check the window size first when fps halves.
+    - `MaxFrameLatency` 3 instead of 1 gained nothing.
+    - Turning `hdtsmp64` and `cbp` off crashed both games while the player's hair loaded, so they stay on.
 
 ### On Windows
 

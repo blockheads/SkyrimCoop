@@ -60,7 +60,11 @@ struct Link
 
 using LinkMaker = std::unique_ptr<Link> (*)();
 // What makes the links in place of enet's, when set: GameTests' in-memory network. None in a game.
-[[nodiscard]] std::atomic<LinkMaker>& LinkMakerSlot() noexcept;
+[[nodiscard]] inline std::atomic<LinkMaker>& LinkMakerSlot() noexcept
+{
+    static std::atomic<LinkMaker> s_maker{nullptr};
+    return s_maker;
+}
 // An enet link, or the slot's.
 [[nodiscard]] std::unique_ptr<Link> MakeLink();
 } // namespace Net
