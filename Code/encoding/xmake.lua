@@ -10,7 +10,10 @@ target(name)
 
     if is_plat("linux") then
         add_cxxflags("-fPIC")
-    end    
+    end
+    if is_plat("linux") and has_config("sanitize") then
+        add_cxxflags("-fsanitize=fuzzer-no-link") -- the coverage FuzzMessages steers by
+    end
 
     add_packages("glm")
 end

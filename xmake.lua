@@ -18,6 +18,7 @@ set_languages("c99", "cxx23")
 
 if is_plat("linux") then
     add_cxflags("-fPIC")
+    add_cxxflags("-fpch-instantiate-templates")
 end
 
 -- Our targets build clean: a warning fails the build (packages build with their own flags).
@@ -48,6 +49,9 @@ rule_end()
 rule("coop.strict.safe")
     on_load(function (target)
         target:add("cxflags", "-Wunsafe-buffer-usage", "-Wnon-virtual-dtor", {tools = {"clang", "clang_cl"}})
+        if has_config("sanitize") then -- the code under test lightly optimized: its suites run in half the time
+            target:add("cxflags", "-O1", {tools = {"clang"}})
+        end
     end)
 rule_end()
 
@@ -150,6 +154,7 @@ if is_plat("linux") then
     add_requires("zydis v4.1.0")
 elseif has_config("windows_tests") then
     add_requires("catch2 2.13.9", "glfw 3.4", "stb 2024.06.01")
+    add_cxflags("-gline-tables-only", {tools = {"clang_cl"}})
 end
 
 -- spdlog formats with std::format, not its bundled fmt.
@@ -190,8 +195,8 @@ option("sanitize")
     set_description("Build the native Linux targets with ASan, UBSan and libFuzzer's coverage")
 option_end()
 if is_plat("linux") and has_config("sanitize") then
-    -- Any UBSan report stops the test, as an ASan one does: a report fails the gate.
-    add_cxflags("-fsanitize=address,undefined,fuzzer-no-link", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer")
+    -- Any UBSan report stops the test, as an ASan one does: a report fails the gate. It needs lines, not all of -g.
+    add_cxflags("-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-gline-tables-only")
     add_ldflags("-fsanitize=address,undefined", {force = true})
     add_shflags("-fsanitize=address,undefined", {force = true})
 end
