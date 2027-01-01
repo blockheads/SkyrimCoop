@@ -115,6 +115,7 @@ auto s_commands = Coop::MakePluginOwner<CommandServer>();
 LocalSession s_session;
 bool s_started{};
 Clock::time_point s_nextPoll;
+Clock::time_point s_nextStatus;
 
 Json ReloadStatus()
 {
@@ -703,7 +704,11 @@ void Poll()
     s_nextPoll = now + std::chrono::milliseconds(250);
     s_files.PollBootCommand();
     s_session.Poll(s_files.Directory(), now);
+    // The fallback when the socket does not answer, stale after 3 s (game.py): at most 1% of the time where it is dear.
+    if (now < s_nextStatus)
+        return;
     s_files.WriteStatus(Status().dump(-1, ' ', false, Json::error_handler_t::replace));
+    s_nextStatus = now + std::min<Clock::duration>((Clock::now() - now) * 100, std::chrono::seconds(2));
 }
 
 const char* PrepareUnload()

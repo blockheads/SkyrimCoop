@@ -121,6 +121,8 @@ uint32_t WithoutDeath(uint32_t aEnabled)
 struct Adapters
 {
     std::atomic<std::shared_ptr<GameInput>> input;
+    // Whether input is set: every condition the engine tests asks, and loading the pointer takes its lock.
+    std::atomic<bool> attached;
     Native::ActorCopies actors{&DecideActorMode, {&DecideOverlaps, &PassesThrough, &LandingChanged}};
     Native::Developer developer{actors};
     Native::ActorAnimation animation{
@@ -153,9 +155,14 @@ struct Adapters
     Native::Heads heads{combat, &CanAct};
 };
 
+bool Attached()
+{
+    return s_live->attached.load(std::memory_order_acquire);
+}
+
 std::shared_ptr<GameInput> Input()
 {
-    return s_live->input.load();
+    return Attached() ? s_live->input.load() : nullptr;
 }
 
 bool Paired(const ActorKey& aKey)
@@ -203,8 +210,9 @@ void ConnectScripts()
         .condition =
             [](const TESConditionItem* apItem, ConditionCheckParams& aParams,
                Engine::SignatureOf<29924>* apReal) -> std::optional<bool> {
-                return Native::Spells::Evaluating() ? Native::Spells::CasterCondition(apItem, aParams, apReal)
-                                                    : s_live->scripts.Condition(apItem, aParams, apReal);
+                if (Native::Spells::Evaluating())
+                    return Native::Spells::CasterCondition(apItem, aParams, apReal);
+                return Attached() ? s_live->scripts.Condition(apItem, aParams, apReal) : std::nullopt;
             },
     };
     static constexpr Hooks::ScreenCalls screen{.box = &Native::Dispatch::Box, .hud = &Native::Dispatch::Notice};
@@ -213,7 +221,7 @@ void ConnectScripts()
     static constexpr Hooks::SpatialCalls spatial{
         .phase = [](auto... args) { return s_live->scripts.Phase(args...); },
         .list = [](const TESCondition* list, ConditionCheckParams& params, Engine::SignatureOf<29889>* real) {
-            return s_live->scripts.List(list, params, real);
+            return Attached() ? s_live->scripts.List(list, params, real) : real(list, params);
         },
         .command = [](auto... args) { return s_live->scripts.Command(args...); },
         .location = [](auto... args) { return s_live->scripts.Location(args...); },
@@ -650,7 +658,9 @@ void Attach(std::shared_ptr<GameInput> aInput)
     // The world inbox can be published later by GameInput::Deliver. Only guest inboxes request access.
     Hooks::WatchCells(aInput != nullptr);
     Hooks::WatchGrabs(aInput != nullptr);
+    const bool attached = aInput != nullptr;
     live.input.store(std::move(aInput));
+    live.attached.store(attached, std::memory_order_release);
 }
 
 Native::ClipStatus PendingClips()

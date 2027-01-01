@@ -305,7 +305,7 @@ Initializer s_actors([] {
     Install<ClearCachedName>();
     Install<UpdateAI>();
     Install<ApplyMovement>();
-    if constexpr (SkyrimRuntime::PhysicsSites)
+    if (SkyrimRuntime::PhysicsSites)
     {
         Install<WritePosition>();
         Install<PlaceFeet>();

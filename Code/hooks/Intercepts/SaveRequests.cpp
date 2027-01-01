@@ -134,7 +134,7 @@ struct QueueSaveLoad : Hooks::Detour<35769>
 };
 
 Initializer s_requests([] {
-    if constexpr (SkyrimRuntime::JournalSaveReturn != 0)
+    if (SkyrimRuntime::JournalSaveReturn != 0)
     {
         s_journalReturn = Engine::VirtualReturn(82641, SkyrimRuntime::JournalSaveReturn, SkyrimRuntime::JournalSaveCall);
         Install<JournalOverwrite>();

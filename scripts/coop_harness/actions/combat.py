@@ -438,10 +438,6 @@ class CombatActions:
         return lines
 
 
-    def active_spells(ctx, instance, actor):
-        """The spells of the actor's active effects in that game."""
-        return set(effect_ids(ctx.actor_snapshot(instance, actor)))
-
     def cell_objects(ctx, instance):
         """An unavailable cell is different from a cell with no doors."""
         objects = reading(ctx, instance, "objects").get("objects")
