@@ -61,3 +61,27 @@ involving UpdateAI, mode lookup or upkeep, 53 led through ProcessLists::UpdateLo
 IDA 1.7.104, 41302 (RVA 77be80). Workers claim indices in a low-actor list, check the last
 update, and stop at the end of the list or their performance counter deadline (77c144).
 This is a time-budgeted engine loop. Call counts alone do not estimate time spent in our callback.
+
+## Quest aliases at a new world, Gate to Sovngarde, 2026-12-31
+
+Skyrim 1.6.1170, two games, `coc` from the main menu to QASmoke. The host's main thread stayed at 100% for about 24 s;
+70% of its samples were in our DLL. The engine fills the start-up quests' aliases by offering every reference to
+`25160` and testing its conditions (`29889`, `29924`), and we hook all three. Three costs were ours:
+
+- `AliasCandidate` was recorded, so every reference took the recording lock. It is not recorded now.
+- The dev build was `-O1`: `std::atomic` loads and array iterators were real calls. The Windows dev build is now `-O2`
+  with `/Ob1`, which inlines only what is declared inline: plain `-O2` also dropped the copies of our own functions, and
+  `scripts/dead_code.py` took many of them for dead.
+- Without a session, each condition still asked through `Input()`, which took the lock inside
+  `std::atomic<std::shared_ptr>`. `Attached()`, a plain flag, now answers first.
+
+`AliasCandidate` also read each reference's type, and most are not in the cache. It only compares addresses now.
+
+| Main thread, menu to room | busy stretch | ours |
+|---|---|---|
+| all but the build setting (`-O1`) | 20.0 s | 50-60% |
+| `-O2 /Ob1` | 9.0 s | 38% |
+| with the flag in front and no type read | 9.0 s | 21% |
+
+The last step moved the cache misses to the engine's own read, so it saved no measurable time. What remains is the
+engine's scan: 25160's checks, `ExtraDataList::GetExtraData` and its lock, and the conditions.
